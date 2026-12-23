@@ -17,13 +17,14 @@ public sealed record HrPayrollUndeliveredResponse(
 /// <summary>One month, correction or payout payroll has not received.</summary>
 /// <param name="Kind"><c>EXPORT</c>, <c>CORRECTION</c> or <c>PAYOUT</c>.</param>
 /// <param name="EmployeeId">Null only for an event that could not be read, which global scope alone sees.</param>
+/// <param name="DisplayName">Null, as <paramref name="OrgId"/> is, when there is no user row to read it from.</param>
 /// <param name="Year">The month's year; null for a payout.</param>
 /// <param name="Month">Null for a payout.</param>
 /// <param name="EntitlementType">A payout's holiday type; otherwise null.</param>
 /// <param name="EntitlementYear">A payout's holiday year; otherwise null.</param>
 /// <param name="DaysWaiting">Copenhagen calendar days since <paramref name="WaitingSince"/>.</param>
 /// <param name="Reason"><c>REFUSED</c>, <c>PAYROLL_FAULT</c>, <c>UNREACHABLE</c>, <c>WAITING_PAY_CODE</c> or
-/// <c>GIVEN_UP</c>. Null when it has not been tried yet.</param>
+/// <c>GIVEN_UP</c>. Null for a message not tried yet.</param>
 /// <param name="MissingPayCode">Only with <c>WAITING_PAY_CODE</c>.</param>
 /// <param name="ErrorDetail">Payroll's raw error. Always null unless the caller has global scope.</param>
 public sealed record HrPayrollUndeliveredItem(

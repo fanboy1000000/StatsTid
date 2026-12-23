@@ -39,7 +39,13 @@ public sealed class HrFollowUpPayrollReadRepository(DbConnectionFactory connecti
     // settlement row has. Both are for global scope.
     //
     // hr_visible: HR sees a given-up payout only when it can clear it, which is what
-    // POST .../reconcile-payout (VacationSettlementEndpoints) accepts. Keep the two alike.
+    // POST .../reconcile-payout (VacationSettlementEndpoints) accepts. Keep the two alike. The route differs
+    // in two ways that cannot matter: it also looks for a PROCESSED inbox row, but payroll writes that in
+    // the same transaction as the line; and it names two buckets, but a settlement that is not a termination
+    // has lines in no others.
+    //
+    // The bucket and processing_status conditions repeat idx_settlement_payroll_inbox_open (init.sql), so
+    // that finished rows are not read.
     private const string SelectUndeliveredSql =
         """
         WITH undelivered AS (
@@ -70,8 +76,8 @@ public sealed class HrFollowUpPayrollReadRepository(DbConnectionFactory connecti
                    ON s.employee_id = i.employee_id AND s.entitlement_type = i.entitlement_type
                   AND s.entitlement_year = i.entitlement_year AND s.sequence = i.sequence
             WHERE i.bucket = '_EVENT'
-              AND (i.processing_status = 'DEAD_LETTER'
-                   OR (i.processing_status = 'RETRY_PENDING' AND i.missing_pay_code IS NOT NULL))
+              AND i.processing_status IN ('DEAD_LETTER', 'RETRY_PENDING')
+              AND (i.processing_status = 'DEAD_LETTER' OR i.missing_pay_code IS NOT NULL)
               AND s.settlement_state IS DISTINCT FROM 'REVERSED'
               AND s.payout_reconciled_at IS NULL
         )

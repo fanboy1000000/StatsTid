@@ -8,8 +8,9 @@ using StatsTid.SharedKernel.Security;
 namespace StatsTid.Backend.Api.Endpoints;
 
 /// <summary>
-/// HR's list of what payroll has not received. Read-only: payroll's own sender keeps trying, and HR has no
-/// "send now". HR sees its own organisations; a GlobalAdmin sees everyone, with payroll's raw error.
+/// HR's list of what payroll has not received. Read-only, with no "send now": payroll itself keeps sending a
+/// message until it is received, and tries a payout until it gives up. HR sees its own organisations; a
+/// GlobalAdmin sees everyone, with payroll's raw error.
 /// </summary>
 public static class HrFollowUpPayrollEndpoints
 {
@@ -54,7 +55,8 @@ public static class HrFollowUpPayrollEndpoints
             EntitlementType: row.EntitlementType,
             EntitlementYear: row.EntitlementYear,
             WaitingSince: row.WaitingSince,
-            DaysWaiting: today.DayNumber - CopenhagenBusinessDate.FromInstant(row.WaitingSince).DayNumber,
+            // A row can be stamped just after "today" was read.
+            DaysWaiting: Math.Max(0, today.DayNumber - CopenhagenBusinessDate.FromInstant(row.WaitingSince).DayNumber),
             Attempts: row.Attempts,
             Reason: row.Reason,
             MissingPayCode: row.MissingPayCode,
