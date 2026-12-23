@@ -119,7 +119,7 @@ public abstract class SendCheckCalendarTestBase : SendCommandMatrixTestBase
         await AssertOkEmployeeApprovedAsync(await PostSendAsync(client, emp, year, month));
     }
 
-    /// <summary>The coverage 422 (no <c>kind</c>), with <c>missingDays</c> exactly <paramref name="missing"/>,
+    /// <summary>The coverage 422 (<c>kind:"coverage"</c>), with <c>missingDays</c> exactly <paramref name="missing"/>,
     /// <c>totalWorkdays</c> <paramref name="total"/> and <c>coveredDays</c> total minus the missing ones.</summary>
     protected async Task AssertCoverage422CountsAsync(string emp, string org, int year, int month, int total, string[] missing)
     {
