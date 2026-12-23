@@ -15,6 +15,7 @@ public sealed class PeriodEmployeeApprovedAuditMapper : IAuditProjectionMapper<P
             employeeId = @event.EmployeeId,
             periodStart = @event.PeriodStart,
             periodEnd = @event.PeriodEnd,
+            blankWeekdays = @event.BlankWeekdays,
         };
         return new AuditProjectionRowData(
             VisibilityScope: AuditVisibilityScope.TenantTargeted,

@@ -314,11 +314,12 @@ public static class ApprovalEndpoints
             // (read once inside the command, PAT-028) and its refusal log.
             TimeProvider timeProvider,
             ILoggerFactory loggerFactory,
-            // The coverage step's customary days (ExecuteSendAsync, (5d)): the dated profile, the
-            // organisation's custom of the day (ADR-043 D9) and a part day's configuration.
+            // The blank-day check's inputs (ExecuteSendAsync, (5f)): the dated profile, the organisation's
+            // custom of the day (ADR-043 D9), the day's configuration and the flex membership.
             IEmploymentProfileResolver profileResolver,
             CustomOfTheDay customOfTheDay,
             DailyNormCalculator dailyNormCalculator,
+            EmployeeHrFactsRepository hrFactsRepo,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -337,10 +338,12 @@ public static class ApprovalEndpoints
 
             return await ExecuteSendAsync(
                 context.GetActorContext(), context.Response, request.EmployeeId, monthStart, monthEnd,
+                request.AcknowledgedBlankDays,
                 new SendCommandServices(
                     approvalRepo, userRepo, userAgreementCodeRepo, scopeValidator, connectionFactory,
                     timeEntryRepo, absenceRepo, workTimeRepo, outbox, auditMapper, auditRepo,
-                    timeProvider, loggerFactory, profileResolver, customOfTheDay, dailyNormCalculator),
+                    timeProvider, loggerFactory, profileResolver, customOfTheDay, dailyNormCalculator,
+                    hrFactsRepo),
                 ct);
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<PeriodActionResponse>(StatusCodes.Status200OK); // S116 / TASK-11600
@@ -1551,8 +1554,9 @@ public static class ApprovalEndpoints
                 // gate SYMMETRICALLY — both under- AND over-allocation are un-sendable (S87 Step-7a) —
                 // and since S127/TASK-12705 that is no longer a claim about two copies agreeing: the
                 // verdict comes from AllocationBalance.Evaluate, the same call the gate makes. NO
-                // rule-engine / compliance call. A named P1 narrowing: it does NOT mirror the
-                // coverage/uncovered-days arm, so false ≠ sendable.
+                // rule-engine / compliance call. It covers the allocation alone and says nothing about
+                // blank weekdays, which the sender may accept (QUAL-335): false does not mean that every
+                // weekday has a registration.
                 //
                 // The day-set construction stays local and stays SHAPED FOR THIS SURFACE: the two
                 // dictionaries are keyed by (employeeId, date) because they were batched across the
@@ -1868,11 +1872,13 @@ public static class ApprovalEndpoints
         // turn a period_id into the (employeeId, monthStart, monthEnd) triple the command is keyed on,
         // and to refuse ranges the command cannot honestly represent.
         //
-        // Its caller is the re-send button on *Mine perioder*, which renders on DRAFT or REJECTED
-        // (MyPeriods.tsx:324) — SUBMITTED rows reach it too, because a legacy row's only route to the
-        // certified state is through this command (§3.2).
+        // Its caller is the month page's "Godkend måned" when the month already has a row (SkemaPage.tsx).
+        // SUBMITTED rows are admitted too, because a legacy row's only route to the certified state is
+        // through this command (§3.2).
         app.MapPost("/api/approval/{periodId}/employee-approve", async (
             Guid periodId,
+            // Optional: a caller with no blank days to acknowledge sends no body.
+            EmployeeApproveRequest? request,
             ApprovalPeriodRepository approvalRepo,
             UserRepository userRepo,
             UserAgreementCodeRepository userAgreementCodeRepo,
@@ -1887,10 +1893,11 @@ public static class ApprovalEndpoints
             // S147 / TASK-14710 — see the /send adapter: the command's departed-subject floor.
             TimeProvider timeProvider,
             ILoggerFactory loggerFactory,
-            // See the /send adapter: the coverage step's customary days.
+            // See the /send adapter: the blank-day check's inputs.
             IEmploymentProfileResolver profileResolver,
             CustomOfTheDay customOfTheDay,
             DailyNormCalculator dailyNormCalculator,
+            EmployeeHrFactsRepository hrFactsRepo,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -1936,10 +1943,12 @@ public static class ApprovalEndpoints
 
             return await ExecuteSendAsync(
                 context.GetActorContext(), context.Response, period.EmployeeId, period.PeriodStart, period.PeriodEnd,
+                request?.AcknowledgedBlankDays,
                 new SendCommandServices(
                     approvalRepo, userRepo, userAgreementCodeRepo, scopeValidator, connectionFactory,
                     timeEntryRepo, absenceRepo, workTimeRepo, outbox, auditMapper, auditRepo,
-                    timeProvider, loggerFactory, profileResolver, customOfTheDay, dailyNormCalculator),
+                    timeProvider, loggerFactory, profileResolver, customOfTheDay, dailyNormCalculator,
+                    hrFactsRepo),
                 ct);
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<PeriodActionResponse>(StatusCodes.Status200OK); // S116 / TASK-11600
@@ -2286,98 +2295,6 @@ public static class ApprovalEndpoints
         && end.Day == DateTime.DaysInMonth(start.Year, start.Month);
 
     /// <summary>
-    /// The send check's step (5d) 4b: <paramref name="days"/>, expected workdays no registration
-    /// covers, less those the employee's customary day of the day covers (ADR-043 D9). A day is covered
-    /// when the custom that counts is:
-    /// <list type="bullet">
-    ///   <item><description>a whole-day closure day (RQ-h; S150 W2d-8): the institution is closed, flex covers
-    ///   the day and its norm still counts (D-12.P6), so an empty day is no forgotten registration. A part-day
-    ///   closure covers nothing: the open part of the day is an ordinary working morning;</description></item>
-    ///   <item><description>a paid day off given to everyone whose hours on the day fill the day's planned hours
-    ///   (D-12.P4, P5; S150 C-1): a whole-day one always, and an <c>HOURS</c> or <c>FROM_TIME</c> one when
-    ///   <see cref="CustomOfTheDay.ValueOn"/>'s hours are at least the day's planned hours
-    ///   (<see cref="ConsumptionCalculator.PlannedHoursOn"/>, the figure the Skema save's day bound and the month read
-    ///   use) and those are above 0. Payroll credits such a day whole, so it leaves nothing to register. Hours that
-    ///   cannot be computed (a <c>FROM_TIME</c> custom on a weekday with no office-hours window) cover nothing, and
-    ///   payroll refuses the month until it is repaired (W2d-4).</description></item>
-    /// </list>
-    /// A part day that leaves room and an <c>ON_REQUEST</c> custom cover nothing.
-    /// <para><b>The keys are payroll's</b> (S150 R-D30): each day's organisation and agreement come from
-    /// the dated profile in force on it (ADR-040 D4), and the custom that counts is
-    /// <see cref="CustomOfTheDay"/>'s, the Backend's one custom of the day (W2d-16): that exact
-    /// organisation's rows (R-D22: a custom stored on a MAO reaches no one), voided rows skipped,
-    /// <see cref="CustomaryDayPrecedence.Select"/>. Payroll freezes a piece's customs under the same keys
-    /// with the same function (<c>PeriodCalculationService.ResolvePieceCustomsAsync</c>), so the send check,
-    /// the Skema screen and pay pick the same custom for every day, across a transfer or an agreement
-    /// change. A part day's hours are read under the day's own dated configuration, through the profile in
-    /// hand: one configuration resolution per such day, none for any other.</para>
-    /// <para><b>No record, no cover.</b> A day with no profile (the resolver's null), or a record gap
-    /// (its <see cref="EmployeeProfileNotFoundException"/>), stays uncovered, so the 422 names it;
-    /// never a 500.</para>
-    /// <para><b>No lock of its own.</b> The resolver, the customs and the configuration read on their own
-    /// pooled connections, as the projection reads at step 3 do. The profile, agreement-code, organisation and
-    /// customs writers take this employee's <c>employee-</c> lock (a customs write takes it for every employee
-    /// it covers), so the send's lock (step (3)) holds them off until the send commits. One customs read per
-    /// organisation.</para>
-    /// </summary>
-    private static async Task<List<DateOnly>> WithoutCustomCoveredDaysAsync(
-        string employeeId, IReadOnlyList<DateOnly> days, SendCommandServices svc, CancellationToken ct)
-    {
-        var customs = svc.Customs.OnPool();
-        var uncovered = new List<DateOnly>();
-        // shortcut(QUAL-BF-016): one dated-profile resolution (two reads) per uncovered day, on pooled
-        // connections while the send holds its employee- lock; upgrade when a month's send latency is
-        // measured as a problem (one dated-record read over the month instead of one per day).
-        foreach (var day in days)
-        {
-            EmploymentProfile? profile;
-            try
-            {
-                profile = await svc.ProfileResolver.GetByEmployeeIdAtAsync(employeeId, day, ct);
-            }
-            catch (EmployeeProfileNotFoundException)
-            {
-                // Discarded, not logged: its message carries the date, which can be an employment
-                // date (ADR-040 D7; PeriodCalculationService.TryResolveDatedProfileAsync does the same).
-                profile = null;
-            }
-
-            if (profile?.OrgId is not { } orgId)
-            {
-                uncovered.Add(day);
-                continue;
-            }
-
-            // shortcut(QUAL-BF-017): a month already sent is not re-checked when a custom it relied on changes
-            // afterwards (the customs write takes the employee- lock, so the two no longer overlap, but a later
-            // withdrawal leaves the sent month as sent, and HR's worklist names only an exported month); upgrade when
-            // such a month is flagged or re-checked on a customs change.
-            var custom = await customs.SelectAsync(orgId, profile.AgreementCode, day, ct);
-            bool covered;
-            switch (custom)
-            {
-                case { Kind: "CLOSURE_DAY", Part: "WHOLE_DAY" }:
-                case { Kind: "PAID_DAY_OFF", PaidMode: "GIVEN_TO_ALL", Part: "WHOLE_DAY" }:
-                    covered = true;
-                    break;
-                case { Kind: "PAID_DAY_OFF", PaidMode: "GIVEN_TO_ALL" }:
-                    var config = await svc.DailyNormCalculator.ResolveConfigForProfileAsync(profile, day, orgId, ct);
-                    var planned = ConsumptionCalculator.PlannedHoursOn(day, config, profile.PartTimeFraction);
-                    covered = planned > 0m
-                        && CustomOfTheDay.ValueOn(day, custom, config, profile.PartTimeFraction).Hours is { } hours
-                        && hours >= planned;
-                    break;
-                default:
-                    covered = false;
-                    break;
-            }
-            if (!covered)
-                uncovered.Add(day);
-        }
-        return uncovered;
-    }
-
-    /// <summary>
     /// The services <see cref="ExecuteSendAsync"/> needs, bundled so the two adapters can hand the
     /// command one argument instead of eleven. Each adapter builds it from its OWN injected minimal-API
     /// parameters — this record is never model-bound, so it is invisible to the OpenAPI generator.
@@ -2398,12 +2315,13 @@ public static class ApprovalEndpoints
         // Copenhagen date ONCE from this seam (PAT-028) and logs a refusal under the floor's category.
         TimeProvider TimeProvider,
         ILoggerFactory LoggerFactory,
-        // The coverage step (5d): a day's organisation and agreement from the dated profile (ADR-040
-        // D4), that organisation's custom of the day (ADR-043 D9; W2d-16), and for a part day the day's
-        // configuration. All read on their own connections.
+        // The blank-day check (5f): a day's organisation and agreement from the dated profile (ADR-040
+        // D4), that organisation's custom of the day (ADR-043 D9; W2d-16), the day's configuration, and
+        // for a refusal's hours the person's flex membership. All read on their own connections.
         IEmploymentProfileResolver ProfileResolver,
         CustomOfTheDay Customs,
-        DailyNormCalculator DailyNormCalculator);
+        DailyNormCalculator DailyNormCalculator,
+        EmployeeHrFactsRepository HrFactsRepo);
 
     /// <summary>
     /// S127 / TASK-12703 — THE send command. Both routes end here: <c>POST /api/approval/send</c>
@@ -2424,24 +2342,28 @@ public static class ApprovalEndpoints
     /// transaction opened, which made them advisory. Required order, both adapters:
     /// (1) adapter pre-read → (2) tx at READ COMMITTED → (3) advisory lock, first statement →
     /// (4) authoritative re-read by natural key → (5) role floor + the ADR-040 D3 subject-state
-    /// floor (S138), then coverage, then allocation → (6) conditional transition, follow-up UPDATE,
-    /// event, audit.</para>
+    /// floor (S138), then the employment period, unreadable clock times, the allocation and last the
+    /// blank days, so nobody accepts blank days and is then refused for something else → (6)
+    /// conditional transition, follow-up UPDATE, event, audit.</para>
     /// </summary>
     /// <param name="response">Receives the month's new version as <c>ETag</c> when the send succeeds.</param>
     /// <param name="monthStart">The first day of the month. Server-derived on both adapters.</param>
     /// <param name="monthEnd">The last day of that same month.</param>
+    /// <param name="acknowledgedBlankDays">The blank days the sender was shown and accepted. Compared with the
+    /// server's own list at (5f) and never recorded.</param>
     private static async Task<IResult> ExecuteSendAsync(
         ActorContext actor,
         HttpResponse response,
         string employeeId,
         DateOnly monthStart,
         DateOnly monthEnd,
+        IReadOnlyList<DateOnly>? acknowledgedBlankDays,
         SendCommandServices svc,
         CancellationToken ct)
     {
         // S147 / TASK-14710 (PAT-028) — THE single business-date read for this send, before the
-        // transaction opens; the departed-subject write floor at (5a′) is its one consumer. Read here,
-        // in the command both adapters share, so send and employee-approve cannot differ.
+        // transaction opens, for the departed-subject write floor at (5a′) and the blank-day check at (5f).
+        // Read here, in the command both adapters share, so send and employee-approve cannot differ.
         var today = CopenhagenBusinessDate.Today(svc.TimeProvider);
 
         // ── (2) THE TRANSACTION — ISOLATION PINNED EXPLICITLY, NOT THE DEFAULT OVERLOAD ──────────
@@ -2666,29 +2588,23 @@ public static class ApprovalEndpoints
             ?? user.AgreementCode;
         var okVersion = OkVersionResolver.ResolveVersion(monthStart);
 
-        // ── (5d) WORKDAY COVERAGE VALIDATION — WINDOW-AWARE (ADR-040 D6), ON THE ONE CALENDAR (ADR-043 D9) ──
-        // Every expected workday in the month must be covered: by at least one time entry or absence
-        // registration, or by the customary day that counts for the subject on that day when it is a
-        // whole-day closure day (flex covers it, RQ-h) or a paid day off given to everyone that fills the
-        // day's planned hours (step 4b; ADR-043 D9, D-12.P4: such a day is credited automatically, so
-        // nothing need be registered on it). A day is EXPECTED when it is a weekday, not a holiday in
-        // DanishCalendar, and the subject is EMPLOYED on it. Without the window intersection at step 2,
-        // a mid-month hire could never cover their pre-hire weekdays once the D3 registration gates
-        // refuse out-of-window writes, so their first month could never be sent and D6's "a
-        // partially-employed month is approvable as a whole" would be unreachable by construction.
-        // Fires BEFORE the allocation gate; the {missingDays} 422 shape is unchanged, and for a
-        // windowless employee (both dates NULL — D2 unbounded) the intersection is the identity (the
-        // standing characterization pin in AllocationPredicateCharacterizationTests). Both subject reads
-        // at (5a′) are terminated-inclusive, so the window reaches a leaver's final month.
+        // ── (5d) THE EXPECTED WORKDAYS — WINDOW-AWARE (ADR-040 D6), ON THE ONE CALENDAR (ADR-043 D9) ──
+        // The days the blank-day check at (5f) asks about. A day is EXPECTED when it is a weekday, not a
+        // holiday in DanishCalendar, and the subject is EMPLOYED on it. Without the window intersection at
+        // step 2, a mid-month hire would be warned about pre-hire weekdays on which the D3 registration
+        // gates refuse every write. For a windowless employee (both dates NULL — D2 unbounded) the
+        // intersection is the identity (the standing characterization pin in
+        // AllocationPredicateCharacterizationTests). Both subject reads at (5a′) are terminated-inclusive,
+        // so the window reaches a leaver's final month.
 
         // 1. The holidays are DanishCalendar's (ADR-043 D9): the closed list of søgnehelligdage, keyed
         //    by date, for every year, with no database read. Grundlovsdag (5 June) and 24 December are
-        //    not holidays; an institution that gives them off records a customary day (step 4b).
+        //    not holidays; an institution that gives them off records a customary day (5f).
 
         // 2. Expected workdays: weekdays, minus DanishCalendar's holidays, INTERSECTED with the
         //    employment window (ADR-040 D6 — the window enters the send gate as a filter on what is
         //    expected, never as a change to the month's whole-geometry). A customary day is NOT
-        //    subtracted: it stays an expected workday, which step 4b may count as covered.
+        //    subtracted: it stays an expected workday, which (5f) may count as covered.
         //
         //    WINDOW SOURCE — the in-tx subject row, not a second read. The user row at (5a′) was
         //    read on THIS (conn, tx) under the advisory lock, and UserRepository.ReadUser hydrates
@@ -2728,7 +2644,7 @@ public static class ApprovalEndpoints
         // 2b. THE VACUOUS CASE REFUSES (ADR-040 D6; refinement Reviewer-N1 — dual-lens ruling). An
         //     empty intersection means the month lies entirely outside the employment window.
         //     Falling through instead would make such a month vacuously SENDABLE (zero expected
-        //     workdays ⇒ zero uncovered days ⇒ coverage passes on an empty month) — but a fully
+        //     workdays ⇒ zero blank days ⇒ nothing refuses an empty month) — but a fully
         //     non-employed month carries nothing approvable, so it is refused outright. The body is
         //     DATE-FREE per D3's redaction rule: employment dates are HR-scoped (User.cs), and an
         //     error shape that echoed them could be binary-searched by probing months. A windowless
@@ -2750,39 +2666,8 @@ public static class ApprovalEndpoints
         var absences = await svc.AbsenceRepo.GetByEmployeeAndDateRangeAsync(
             employeeId, monthStart, monthEnd, ct);
 
-        // 4. Which workdays carry at least one registration.
-        var entryDates = new HashSet<DateOnly>(timeEntries.Select(e => e.Date));
-        var absenceDates = new HashSet<DateOnly>(absences.Select(a => a.Date));
-
-        var uncoveredDays = expectedWorkdays
-            .Where(d => !entryDates.Contains(d) && !absenceDates.Contains(d))
-            .ToList();
-
-        // 4b. The day's customary day covers it when it is a whole-day closure day or a paid day off
-        //     given to everyone that fills the day's planned hours (ADR-043 D9, D-12.P4, P6; S150 R-D30,
-        //     R-D22, RQ-h, W2d-8, C-1). Asked only of the days registrations leave uncovered, which are all
-        //     inside the employment window (ADR-040 D10: "employed?" before "what profile?"). See
-        //     WithoutCustomCoveredDaysAsync for the rule and the keys. A covered day still counts in
-        //     totalWorkdays and coveredDays below; only missingDays loses it.
-        if (uncoveredDays.Count > 0)
-            uncoveredDays = await WithoutCustomCoveredDaysAsync(employeeId, uncoveredDays, svc, ct);
-
-        // 5. Reject if any workday is uncovered.
-        if (uncoveredDays.Count > 0)
-        {
-            var coveredCount = expectedWorkdays.Count - uncoveredDays.Count;
-            return Results.UnprocessableEntity(new
-            {
-                error = "Ikke alle arbejdsdage er dækket",
-                message = "Følgende arbejdsdage mangler registreringer",
-                missingDays = uncoveredDays.Select(d => d.ToString("yyyy-MM-dd")).ToList(),
-                coveredDays = coveredCount,
-                totalWorkdays = expectedWorkdays.Count,
-            });
-        }
-
         // ── (5e) ALLOCATION-RECONCILIATION GATE (TASK-5604; the owner's reported defect) ─────────
-        // HARD precondition ALONGSIDE coverage: for EVERY day in the month, recorded worked hours
+        // HARD precondition, which no acknowledgement passes: for EVERY day in the month, recorded worked hours
         // (work_time_projection: interval hours alone, ADR-043 D10, D-2.4) must match allocated project hours
         // (NORMAL time entries with a non-null TaskId) within rounding tolerance. Deterministic and
         // read-only over projections — no events, no rule-engine call (P2). Absences are excluded
@@ -2810,7 +2695,7 @@ public static class ApprovalEndpoints
                 : worked;
         }
 
-        // allocated(day): reuse the time-entry list already loaded for coverage (no re-query);
+        // allocated(day): the time-entry list loaded above (no re-query);
         // filter to NORMAL + non-null TaskId.
         var allocatedByDay = new Dictionary<DateOnly, decimal>();
         foreach (var entry in timeEntries)
@@ -2852,6 +2737,51 @@ public static class ApprovalEndpoints
                 unbalancedDays,
             });
         }
+
+        // ── (5f) BLANK WEEKDAYS WARN (QUAL-335) ──────────────────────────────────────────────────
+        // An expected workday is blank when it holds no recorded hours and no absence, and no customary day
+        // covers it. Recorded hours are clock hours or time entries of any kind, with or without a project,
+        // since payroll counts them all; a stored row of 0 hours records nothing. A blank day may be a fixed
+        // day off or a forgotten registration, so the sender must have seen and accepted every one. A day
+        // that cannot be accepted (BlankWeekday.Reason) refuses the send whatever was acknowledged. The list
+        // is worked out here, under the lock, and is the one recorded at (6): the browser's dates only answer
+        // whether the sender has seen it.
+        var enteredByDay = timeEntries.GroupBy(e => e.Date).ToDictionary(g => g.Key, g => g.Sum(e => e.Hours));
+        var absenceDates = absences.Select(a => a.Date).ToHashSet();
+        var blankDays = await BlankWeekday.FindAsync(
+            employeeId,
+            expectedWorkdays
+                .Where(d => workedByDay.GetValueOrDefault(d) == 0m
+                    && enteredByDay.GetValueOrDefault(d) == 0m
+                    && !absenceDates.Contains(d))
+                .ToList(),
+            today, svc.ProfileResolver, svc.Customs, svc.DailyNormCalculator, ct);
+
+        var acknowledged = (acknowledgedBlankDays ?? []).ToHashSet();
+        if (blankDays.Any(day => !day.CanAccept || !acknowledged.Contains(day.Date)))
+        {
+            // Flex membership is not under the send's lock, so the hours can be a moment old; they are only
+            // shown, never stored.
+            var hrFacts = await svc.HrFactsRepo.GetOverlappingAsync(employeeId, monthStart, monthEnd, ct);
+            return Results.UnprocessableEntity(new
+            {
+                error = "Ikke alle arbejdsdage er dækket",
+                kind = "coverage",
+                message = "Følgende arbejdsdage mangler registreringer",
+                missingDays = blankDays.Select(day => day.Date.ToString("yyyy-MM-dd")).ToList(),
+                coveredDays = expectedWorkdays.Count - blankDays.Count,
+                totalWorkdays = expectedWorkdays.Count,
+                blankDays = blankDays.Select(day => new
+                {
+                    date = day.Date.ToString("yyyy-MM-dd"),
+                    canAccept = day.CanAccept,
+                    reason = day.Reason,
+                }).ToList(),
+                hoursUnderNorm = BlankWeekday.TotalUnderNorm(blankDays, hrFacts),
+            });
+        }
+
+        var blankWeekdays = blankDays.Select(day => day.Date).ToList();
 
         // ── (6) THE STATE CHANGE — create-if-absent, then ONE conditional transition ─────────────
         //
@@ -2909,7 +2839,7 @@ public static class ApprovalEndpoints
         if (transition is null)
             return Results.Conflict(new { error = "Period status changed concurrently; refresh and retry." });
 
-        // THE FOLLOW-UP UPDATE. Two jobs the status switch cannot do:
+        // THE FOLLOW-UP UPDATE. Three jobs the status switch cannot do:
         //   (a) the EMPLOYEE_APPROVED SET branch leaves submitted_at NULL (it writes only
         //       employee_approved_at/by), and submitted_at means THE SEND ACT, not "the old endpoint
         //       ran" — ADR-012:60 makes the employee's self-approval the submission act, and the
@@ -2917,11 +2847,12 @@ public static class ApprovalEndpoints
         //       including a reopen → re-send: reopen NULLs the whole decision record and DRAFT is not
         //       manager-visible, so a re-send is a genuinely new send.
         //   (b) it carries the three server-resolved dimensions onto the transition arm, where they
-        //       would otherwise be computed and discarded (§3.3).
+        //       would otherwise be computed and discarded (§3.3);
+        //   (c) it stores the accepted blank days, which the sent month's page shows.
         // No source-state guard here is correct, not an omission: the conditional statement above
         // holds this row's lock to end-of-transaction.
         await svc.ApprovalRepo.StampSendAsync(
-            conn, tx, periodId, actor.ActorId!, orgId, agreementCode, okVersion, ct);
+            conn, tx, periodId, actor.ActorId!, orgId, agreementCode, okVersion, blankWeekdays, ct);
 
         // Deadlines (in-tx). monthEnd IS the month's last day — both adapters guarantee it — so this
         // is the same +2 / +5 the by-id route has always written. S140 / TASK-14004: the offsets now
@@ -2965,6 +2896,7 @@ public static class ApprovalEndpoints
             OrgId = orgId,
             PeriodStart = monthStart,
             PeriodEnd = monthEnd,
+            BlankWeekdays = blankWeekdays,
             ActorId = actor.ActorId,
             ActorRole = actor.ActorRole,
             CorrelationId = actor.CorrelationId
@@ -3012,6 +2944,17 @@ public static class ApprovalEndpoints
         public required string EmployeeId { get; init; }
         public required int Year { get; init; }
         public required int Month { get; init; }
+
+        /// <summary>The blank days the sender was shown and accepts (QUAL-335); a date that is not blank is
+        /// ignored.</summary>
+        public IReadOnlyList<DateOnly>? AcknowledgedBlankDays { get; init; }
+    }
+
+    /// <summary>The optional <c>POST /api/approval/{periodId}/employee-approve</c> body.</summary>
+    private sealed class EmployeeApproveRequest
+    {
+        /// <inheritdoc cref="SendPeriodRequest.AcknowledgedBlankDays"/>
+        public IReadOnlyList<DateOnly>? AcknowledgedBlankDays { get; init; }
     }
 
     private sealed class RejectPeriodRequest

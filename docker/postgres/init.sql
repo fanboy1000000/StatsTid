@@ -1076,6 +1076,9 @@ CREATE TABLE IF NOT EXISTS approval_periods (
     -- The concurrency token of the month (ADR-019; QUAL-309): approve, reject and reopen send it as
     -- If-Match. Every status change adds 1 (ApprovalPeriodRepository); nothing else changes it.
     version             BIGINT      NOT NULL DEFAULT 1,
+    -- The blank weekdays the sender accepted (QUAL-335): the server's own list at the send, empty when
+    -- there were none. Each send replaces it, and the return to DRAFT empties it.
+    blank_weekdays      DATE[]      NOT NULL DEFAULT '{}',
     UNIQUE (employee_id, period_start, period_end)
 );
 CREATE INDEX IF NOT EXISTS idx_approval_employee ON approval_periods(employee_id);
