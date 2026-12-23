@@ -330,6 +330,8 @@ with other hours than the person saw.
 - **A cell is settled only when no write is unanswered and the stored value is known.** Only a read makes an unknown
   value known. Until then the sums show "?", "Godkend måned" is stopped, and typed hours stay on screen marked "Ikke
   bekræftet". "Læs igen" reads the month again.
+- **A month page that opens waits for the saves an earlier page left** (`src/lib/pageSaves.ts`), at most 15 seconds. The cells
+  of a save still unanswered then are unknown until they are read after its answer.
 - **Hours are read by `readHours`** (`src/lib/locale.ts`). "7:30" and "7,30" are 7,5; "7.30" is refused with "Skriv 7,30
   eller 7:30". Text that cannot be read is marked, and the earlier value is kept.
 - **Tests:** `src/lib/__tests__/cellRecords.model.test.ts` generates random orders of typing, answers and reads. One

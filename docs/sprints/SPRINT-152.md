@@ -234,3 +234,12 @@ Fable APPROVED-WITH-WARNINGS (1). No BLOCKER. Ruling 101:
 - **NOTE `(unproven)`, closed (Fable):** the API description names no `If-Match`; that is the convention for every route.
 
 TASK-15260 to 15264, reserved for fallout, were not used. The fixes are TASK-15270.
+
+**Cycle 2 at `dfeee0b5`** (TASK-15270, `ux`, Sonnet). Both lenses APPROVED-WITH-WARNINGS (2 + 2); cycle 1's points closed, both refutations hold. Ruling 102, all fixed in `2ac42a8e`:
+
+- **WARNING (Fable; older than S152):** a month page opened again showed old hours as settled while an earlier page's slow save was still out, so other hours than those shown could be sent.
+- **WARNING (Codex):** after a lost answer the quota dialog dropped later typing and blamed another person.
+- **WARNING (Codex):** "Kvoterne er hentet igen" was said before the read had finished.
+- **WARNING (Fable):** an unregistered shortcut tag. Gone; the round's one new tag is registered under QUAL-330.
+- **NOTE `(unproven)`, closed (Codex):** the month link opens the right person's month. The address holds no person, and the page shows the logged-in one (Fable, read in the code).
+- **Evidence:** vitest 2269 in 166 files; 29 mutations caught.
