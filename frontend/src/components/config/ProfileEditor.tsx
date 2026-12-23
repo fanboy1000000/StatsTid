@@ -304,7 +304,7 @@ export function ProfileEditor({
   }
 
   if (loading) {
-    return <div style={{ padding: '1rem' }}>Indlaeser profil...</div>
+    return <div style={{ padding: '1rem' }}>Indlæser profil...</div>
   }
   if (loadError) {
     return <Alert variant="error">{loadError}</Alert>

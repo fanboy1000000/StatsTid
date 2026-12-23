@@ -195,7 +195,8 @@ async function confirmDeactivate(user: User) {
 
 /** Raw JSON, "null", English and technical error text never reach the user. */
 function expectNothingRaw() {
-  const text = document.body.textContent ?? ''
+  // The button "Annuller" holds the letters "null"; everywhere else they are forbidden.
+  const text = (document.body.textContent ?? '').replaceAll('Annuller', '')
   for (const raw of ['{', '}', 'null', 'undefined', 'HTTP ', '<html', 'Access denied', 'Failed to fetch',
     'TypeError', 'SyntaxError', 'Error', 'Unauthorized', 'scope', 'Bad Gateway', 'Conflict']) {
     expect(text).not.toContain(raw)
