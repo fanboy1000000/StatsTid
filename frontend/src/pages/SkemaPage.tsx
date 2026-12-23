@@ -2026,11 +2026,11 @@ export function SkemaPage() {
           const name = cellName(key)
           return unknownCells.has(key) ? (
             <Alert key={key} variant="error">
-              {name}: {unconfirmedCells.has(key) ? 'Dine timer er måske ikke gemt.' : 'Den gemte værdi kendes ikke.'}{' '}
+              {name}: {!unconfirmedCells.has(key) ? 'Den gemte værdi kendes ikke.' : rowKey === CLOCK_TIMES ? 'Din arbejdstid er måske ikke gemt.' : 'Dine timer er måske ikke gemt.'}{' '}
               {records.sending(key) ? (
                 `En ændring er stadig på vej. ${RELOAD_HINT}`
               ) : (<>
-                {unconfirmedCells.has(key) && `De sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter ${rowKey === CLOCK_TIMES ? 'arbejdstiden' : 'timer i et felt'}. `}
+                {unconfirmedCells.has(key) && `${rowKey === CLOCK_TIMES ? 'Den' : 'De'} sendes igen, når du trykker »Læs igen«, »Godkend måned« eller retter ${rowKey === CLOCK_TIMES ? 'arbejdstiden' : 'timer i et felt'}. `}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -2047,7 +2047,7 @@ export function SkemaPage() {
             <Alert key={key} variant="error" onDismiss={() => records.dismissNotice(key)}>
               {name}: {notices.get(key) === 'restore'
                 ? 'Den tidligere værdi kunne ikke gemmes igen.'
-                : 'Der er gemt en anden værdi, end feltet viste.'} Feltet viser det, der er gemt.
+                : 'Der er gemt en anden værdi, end feltet viste.'} {rowKey === CLOCK_TIMES ? 'Dagen' : 'Feltet'} viser det, der er gemt.
             </Alert>
           )
         })}

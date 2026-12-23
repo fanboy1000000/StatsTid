@@ -145,7 +145,7 @@ const DAY = { name: 'Registrér arbejdstid 2026-03-05' }
 const workDay = () => screen.getByRole('button', DAY)
 const field = (name: 'Fra' | 'Til') => within(screen.getByRole('dialog')).getByLabelText(name) as HTMLInputElement
 const type = (name: 'Fra' | 'Til', value: string) => { fireEvent.change(field(name), { target: { value } }) }
-const unknown = () => screen.queryByText(/Arbejdstid 5\. marts: Den gemte værdi kendes ikke|Arbejdstid 5\. marts: Dine timer er måske ikke gemt/)
+const unknown = () => screen.queryByText(/Arbejdstid 5\. marts: Den gemte værdi kendes ikke|Arbejdstid 5\. marts: Din arbejdstid er måske ikke gemt/)
 const replaced = () => screen.queryByText(/Der er gemt en anden værdi/)
 
 async function approve() {
@@ -280,7 +280,7 @@ describe('a save of clock times that proves nothing about what is stored', () =>
     type('Til', '14:00')
     await pass(1_100)
     await saves[0].answer(500)
-    expect(unknown()).not.toBeNull()
+    expect(unknown()?.textContent).toContain('Din arbejdstid er måske ikke gemt. Den sendes igen,')
     expect(workDay().textContent).toBe('?')
   })
 
@@ -295,7 +295,62 @@ describe('a save of clock times that proves nothing about what is stored', () =>
     await saves[0].answer() // stored last
     expect(field('Til').value).toBe('14:00')
     expect(workDay().textContent).toBe('+2,0')
-    expect(replaced()).not.toBeNull()
+    expect(replaced()?.textContent).toContain('Dagen viser det, der er gemt.')
+  })
+})
+
+// QUAL-346 — a save that waits to be sent again, on a day a later refusal has emptied, has nothing to
+// post: the page withdraws it, reads the day back, and the month can be sent.
+describe('a waiting save of a day that a refusal has emptied', () => {
+  /** The month with no stored clock times, the day's panel open; returns the empty day's grid text. */
+  async function openEmptyDay() {
+    stored = null
+    open()
+    await screen.findByText('Drift & support')
+    const empty = workDay().textContent!
+    fireEvent.click(workDay())
+    return empty
+  }
+
+  /** The day is known and empty on grid, panel and server, and the month is sent. */
+  async function expectEmptyAndSent(empty: string) {
+    expect(unknown()).toBeNull()
+    expect(stored).toBeNull()
+    expect(workDay().textContent).toBe(empty)
+    expect(field('Til').value).toBe('')
+    await approve()
+    expect(sends).toBe(1)
+    expect(screen.queryByText(/Måneden blev ikke sendt/)).toBeNull()
+  }
+
+  it('A out, B out, A answers 500, B answers 422: "Læs igen" settles the day', async () => {
+    const empty = await openEmptyDay()
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    await pass(1_100)
+    expect(saves).toHaveLength(1) // the later save waits its turn
+    await saves[0].answer(500)
+    expect(saves).toHaveLength(2)
+    await saves[1].answer(422)
+    fireEvent.click(screen.getByRole('button', { name: /Læs igen/ }))
+    await pass(100)
+    expect(saves).toHaveLength(2) // nothing is posted for the empty day
+    await expectEmptyAndSent(empty)
+  })
+
+  it('X out, edited to Y and back to X, X answers 422: the day settles by itself', async () => {
+    const empty = await openEmptyDay()
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    type('Til', '14:00')
+    await saves[0].answer(422)
+    await pass(1_100) // the edits' timer finds the day empty
+    expect(saves).toHaveLength(1)
+    await expectEmptyAndSent(empty)
   })
 })
 
@@ -317,6 +372,9 @@ async function run(seed: number, steps: number) {
   // What the person entered and no save has carried successfully or refused.
   let waits = false
   let carried = 0
+  // Whether anything was changed on the month as now loaded. A save that fails for a page or a month
+  // that has been left is dropped, not queued again, so nothing of it waits.
+  let edited = false
 
   stored = '15:00'
   saves = []
@@ -346,35 +404,44 @@ async function run(seed: number, steps: number) {
     return true
   }
   const open_ = () => saves.filter((s) => !s.answered)
+  const halfTyped = () => !!screen.queryByRole('dialog') && !!field('Fra').value && !field('Til').value
   const answer = async (save: Save, status: number) => {
     const newest = save === saves[saves.length - 1]
+    const sendsNothing = halfTyped() // a half-typed day is not queued again
     await save.answer(status)
     // A failure the person still has on screen is re-queued; a refusal or a success is not.
-    if (newest && status !== 200 && status !== 422) waits = true
+    if (edited && !sendsNothing && newest && status !== 200 && status !== 422) waits = true
   }
 
   const operations: [string, number, () => Promise<unknown> | unknown][] = [
-    ['type', 5, () => { if (panel()) { if (!field('Fra').value) type('Fra', '08:00'); type('Til', pick(['11:00', '12:00', '13:00', '14:00', '15:00'])!) } }],
+    ['type', 5, () => {
+      if (!panel()) return false
+      const before = field('Fra').value + field('Til').value
+      if (!field('Fra').value) type('Fra', '08:00')
+      type('Til', pick(['11:00', '12:00', '13:00', '14:00', '15:00'])!)
+      return field('Fra').value + field('Til').value !== before // typing the same time changes nothing
+    }],
     // A half-typed row withdraws the unsent change, or keeps the value last sent and sends that: once
     // the timer has run, nothing typed waits either way.
     ['halfType', 2, async () => { if (panel() && field('Fra').value) { type('Til', ''); await pass(1_100); waits = false } }],
-    ['remove', 1, () => { if (panel() && field('Fra').value) { type('Fra', ''); type('Til', '') } }],
+    ['remove', 1, () => { if (!panel() || !field('Fra').value) return false; type('Fra', ''); type('Til', ''); return true }],
     ['timer', 6, () => pass(1_100)],
     ['outwait', 2, () => pass(16_000)],
     ['store', 3, () => pick(open_().filter((x) => !x.stored))?.store()],
     ['answer', 7, () => { const s = pick(open_()); if (s) return answer(s, s.stored ? pick([200, 200, 500])! : pick([200, 422, 500, 403])!) }],
     ['holdReads', 4, () => { holdReads = !holdReads }],
     ['release', 4, () => pick(reads.filter((r) => !r.released))?.release()],
-    ['next', 1, () => { if (march()) fireEvent.click(screen.getByRole('button', { name: /Næste/ })) }],
+    ['next', 1, () => { if (march()) { edited = false; fireEvent.click(screen.getByRole('button', { name: /Næste/ })) } }],
     ['back', 2, () => { if (screen.queryByText('April 2026')) fireEvent.click(screen.getByRole('button', { name: /Forrige/ })) }],
     ['readAgain', 1, () => { const b = screen.queryByRole('button', { name: /Læs igen/ }); if (b) fireEvent.click(b) }],
   ]
   const deck = operations.flatMap(([name, weight, op]) => Array.from({ length: weight }, () => ({ name, op })))
 
   const problem = (why: string) => `seed ${seed}: ${why}; stored ${stored}\n  ${log.join(' | ')}`
+  // Each save carries what was entered before it left.
+  const carry = () => { if (saves.length > carried) { carried = saves.length; waits = false } }
   const check = () => {
-    // Each save carries what was entered before it left.
-    if (saves.length > carried) { carried = saves.length; waits = false }
+    carry()
     if (!march() || waits || open_().length > 0 || unknown()) return null
     const grid = workDay().textContent
     const worked = stored ? Number(stored.slice(0, 2)) - 8 : null
@@ -385,10 +452,11 @@ async function run(seed: number, steps: number) {
   for (let i = 0; i < steps; i++) {
     const { name, op } = pick(deck)!
     const before = saves.length
-    await op()
+    const changed = (await op()) === true
+    if (changed) edited = true
     await pass(10)
     log.push(name + '[' + (march() ? workDay().textContent : '-') + ' ' + stored + ' ' + open_().length + (waits ? 'w' : '') + (unknown() ? 'u' : '') + ']')
-    if (name === 'type' || name === 'remove') { if (saves.length === before && march()) waits = true }
+    if (changed && saves.length === before) waits = true
     const failed = check()
     if (failed) { page.unmount(); return failed }
   }
@@ -403,11 +471,25 @@ async function run(seed: number, steps: number) {
     const again = screen.queryByRole('button', { name: /Læs igen/ })
     if (again) fireEvent.click(again)
     await pass(1_100)
+    carry()
     if (march() && !unknown() && open_().length === 0 && !waits && reads.every((r) => r.released)) break
   }
-  const end = !march() ? problem('March is not shown at the end')
+  // `check` compares nothing while something waits, so nothing may wait before it.
+  let end = !march() ? problem('March is not shown at the end')
     : unknown() || open_().length > 0 ? problem('never becomes known')
+    : waits ? problem('typed work still waits at the end')
     : check()
+  if (!end) {
+    // A half-typed period refuses the approval, rightly: finish it, as the person would have to.
+    if (halfTyped()) {
+      type('Til', '12:00')
+      await pass(1_100)
+      for (const s of open_()) await answer(s, 200)
+    }
+    const before = sends
+    await approve()
+    if (sends !== before + 1) end = problem(`the month is not sent: ${screen.queryByText(/Måneden blev ikke sendt/)?.parentElement?.textContent ?? 'no reason shown'}`)
+  }
   page.unmount()
   return end
 }
