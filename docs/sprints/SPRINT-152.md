@@ -243,3 +243,13 @@ TASK-15260 to 15264, reserved for fallout, were not used. The fixes are TASK-152
 - **WARNING (Fable):** an unregistered shortcut tag. Gone; the round's one new tag is registered under QUAL-330.
 - **NOTE `(unproven)`, closed (Codex):** the month link opens the right person's month. The address holds no person, and the page shows the logged-in one (Fable, read in the code).
 - **Evidence:** vitest 2269 in 166 files; 29 mutations caught.
+
+**Cycle 3 at `d3b9e3fd`.** Codex BLOCKED (1 + 1), Fable APPROVED-WITH-WARNINGS (1). Ruling 103, all fixed in `3325c2f0`:
+
+- **BLOCKER (Codex; came with cycle 2's fix):** a late read of a day's clock times could replace a newer saved time on screen, while the newer one was stored and sent.
+  Clock times now have the hours' guard, tested with random orders of typing, saving and reading.
+- **WARNING (Fable):** the notice "another value was stored" was shown when the typed clock times had been kept. The same fix.
+- **WARNING (Codex):** a new quota that met an existing type showed the stored fixed fields and sent the typed ones.
+- **NOTE, fixed (Fable, 3):** two hand steps in `OWNER-RUN.md`; QUAL-338's conditions.
+- **Changed for the employee:** a clock-time save without an answer now stops "Godkend måned" for its month, as for hours.
+- **Evidence:** vitest 2280 in 167 files; 13 mutations, 12 caught. The survivor drops a waiting write in a case the agent could not reach from the screen.
