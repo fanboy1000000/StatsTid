@@ -85,7 +85,7 @@ JSON is camelCase. **R/** = `tests/StatsTid.Tests.Regression/`, **U/** = `tests/
 
 ### K3. Audit page filter
 
-`from` and `to` are `yyyy-MM-dd`. The filter is `occurred_at >= start(from)` and `occurred_at < start(to + 1 day)`. `CopenhagenBusinessDate.StartOfDayUtc(DateOnly)` returns a `DateTimeOffset` in UTC. 400 for a date that cannot be read, a date outside 2000-01-01 to 2100-12-31 (`9999-12-31` would otherwise crash the sum), or a from after the to: `{ error }` in Danish. The 400 comes after the access check.
+`from` and `to` are `yyyy-MM-dd`. The filter is `occurred_at >= start(from)` and `occurred_at < start(to + 1 day)`. `CopenhagenBusinessDate.StartOfDayUtc(DateOnly)` returns a `DateTimeOffset` in UTC. 400 for a date that cannot be read, a `from` or `to` outside 2000-01-01 to 2100-12-31, both ends allowed (`9999-12-31` would otherwise crash the sum), or a from after the to: `{ error }` in Danish. The 400 comes after the access check.
 
 ### K4. Access log
 
@@ -96,7 +96,7 @@ JSON is camelCase. **R/** = `tests/StatsTid.Tests.Regression/`, **U/** = `tests/
 | The client gave up (`RequestAborted`, and the error is a cancellation) | `cancelled` | null, or the sent status if an answer had started | none |
 | Everything else | as today | as today | as today |
 
-- **A cancellation error while the client is still connected is a crash,** for example a server call that timed out. It follows the two crash rows above: 500, or the status already sent. Only `RequestAborted` makes it `cancelled`.
+- **A cancellation error while the client is still connected is a crash,** for example a server call that timed out. It follows the two crash rows above: 500, or the status already sent. Without `RequestAborted` it is never `cancelled`.
 - The error is thrown on unchanged. The log write never uses the request's own cancellation token, or a cancelled request would leave no line.
 - Orchestrator and External: `CorrelationIdMiddleware`, authentication, `PolicyDenialAuditRowMiddleware`, authorization, `AuditLoggingMiddleware` (the Backend's order, `B/Program.cs:643-655`).
 
@@ -127,7 +127,7 @@ export interface BlankDaysDialogProps {
   onSendAnyway: (acknowledgedDates: string[]) => void // the dates shown, yyyy-MM-dd, in order
   onClose: () => void
 }
-export function BlankDaysDialog(props: BlankDaysDialogProps): JSX.Element
+export function BlankDaysDialog(props: BlankDaysDialogProps)
 ```
 
 - The dialog calls no server and holds no state of its own. The page owns busy, errors and whether it is open. A new refusal after "Send alligevel" is passed in as a new `refusal`.
@@ -378,7 +378,7 @@ The database ones run in batches after W1, W2 and W3. A test that does not catch
 3. **15405 is on the critical path** and is the largest. If it is late, the three W3 tasks are late. It therefore starts the moment 15401 has merged.
 4. **A forgotten table copy.** The new column breaks every test that builds `approval_periods` by hand. Three copies are known, and a test guards them.
 5. **Tests that pass and prove nothing.** An audit row "hidden from others" is also hidden when it does not exist. Hence the positive control in every C-5 case.
-6. **The guard test is too clever, or too narrow.** It reads the source text of every file under `src` and finds the queue calls and the registered mappers itself; it holds no list of known places. It must accept the events without a mapper by name (`OvertimeCompensationApplied`, `PeriodCalculationCompleted`, `SegmentManifestCreated`, `EntitlementBalanceAdjusted` and the two "not shown" ones), the three start-up seeders, and `PostgresEventStore`'s own implementation. It fails if a listed event gets a mapper.
+6. **The guard test is too clever, or too narrow.** It reads the source text of every file under `src` and finds the queue calls and the registered mappers itself; it holds no list of known places. `_deliveries.EnqueueAsync` in payroll (`PayrollExportService.cs:411`, `RetroactiveCorrectionService.cs:629`) is the message queue to the pay system, not events, and is not counted. It must accept the events without a mapper by name (`OvertimeCompensationApplied`, `PeriodCalculationCompleted`, `SegmentManifestCreated`, `EntitlementBalanceAdjusted` and the two "not shown" ones), the three start-up seeders, and `PostgresEventStore`'s own implementation. It fails if a listed event gets a mapper.
 7. **Two agents and one generated file.** Only the Orchestrator regenerates, after each merge. A page task starts from the regenerated types.
 
 ## For the Orchestrator
@@ -398,3 +398,4 @@ No requirement was found that cannot be built. The two points raised in draft 1 
 - **Draft 1a**, 2026-12-23: the Orchestrator's two rulings (`rulings/plan-d1.md`).
 - **Draft 2**, 2026-12-23: Step 0b cycle 1 (`rulings/step0b-c1.md`).
 - **Draft 2a**, 2026-12-23: K4, a server timeout after the answer has started (Codex, cycle 2).
+- **Draft 2b**, 2026-12-23: Fable's cycle 2 points on K3, K4, K6 and the guard. Step 0b ends here: both lenses approve, no blocker.
