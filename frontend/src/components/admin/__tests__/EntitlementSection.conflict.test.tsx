@@ -26,7 +26,8 @@ const row: Entitlement = {
   version: 4,
 }
 
-const CONFLICT = 'Kvoterne er ændret af en anden og er hentet igen. Åbn rækken igen.'
+const CONFLICT = 'Kvoterne er ændret i mellemtiden og er hentet igen. Åbn rækken igen.'
+const NOT_STORED = 'Kvoten blev ikke gemt. Kvoterne er hentet igen.'
 
 function answer(status: number, body: unknown) {
   mockFetch.mockResolvedValue({
@@ -55,13 +56,24 @@ beforeEach(() => {
 
 describe('a conflict re-reads the quotas', () => {
   it.each(
-    (['create', 'change', 'delete'] as const).flatMap((k) => [404, 409, 412].map((s) => [k, s] as const)),
-  )('%s answered %i', async (kind, status) => {
+    [404, 409, 412],
+  )('delete answered %i', async (status) => {
     answer(status, { error: 'whatever the server says' })
-    const onRefresh = write(kind)
-    expect((await screen.findByRole('alert')).textContent).toBe(CONFLICT)
+    const onRefresh = write('delete')
+    expect(await screen.findByText(CONFLICT)).toBeInTheDocument()
     expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  })
+
+  it.each(
+    (['create', 'change'] as const).flatMap((k) => [404, 409, 412].map((s) => [k, s] as const)),
+  )('%s answered %i keeps the dialog', async (kind, status) => {
+    answer(status, { error: 'whatever the server says' })
+    const onRefresh = write(kind)
+    // Said in the section and in the dialog.
+    expect(await screen.findAllByText(NOT_STORED)).toHaveLength(2)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('heading', { level: 2 })).toBeInTheDocument()
   })
 
   it('after a successful write whose re-read fails, the re-read is offered again', async () => {
@@ -111,8 +123,8 @@ describe('the dialog while its save is out', () => {
     release()
     // Released: a dialog still open is editable, a closed one leaves the row buttons usable.
     await waitFor(() => expect(screen.getByRole('button', { name: 'Rediger' })).toBeEnabled())
-    if (status === 400 || status === 500) expect(screen.getByLabelText(/^Aarlig kvote/)).toBeEnabled()
-    else expect(screen.queryByLabelText(/^Aarlig kvote/)).toBeNull()
+    if (status === 200) expect(screen.queryByLabelText(/^Aarlig kvote/)).toBeNull()
+    else expect(screen.getByLabelText(/^Aarlig kvote/)).toBeEnabled()
   })
 })
 
@@ -127,16 +139,19 @@ describe('a type deleted today', () => {
 })
 
 describe('the version the dialog was opened with', () => {
-  it("is what is sent, although the list has a newer one by then", async () => {
+  it("a newer one in the list is shown first, and sent only when chosen", async () => {
     answer(412, { error: 'Concurrency precondition failed' })
     const onRefresh = vi.fn(async () => true)
     const props = { configId: 'cfg-1', readOnly: false, onRefresh }
     const view = render(<EntitlementSection {...props} entitlements={[row]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Rediger' }))
     view.rerender(<EntitlementSection {...props} entitlements={[{ ...row, annualQuota: 9, version: 5 }]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Gem' }))
+    expect(screen.queryByRole('button', { name: 'Gem' })).toBeNull()
+    expect(screen.getByRole('group', { name: 'Gemt nu' })).toHaveTextContent('Aarlig kvote: 9')
+    expect(mockFetch).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Gem mine i stedet' }))
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1))
-    expect(mockFetch.mock.calls[0][1].headers['If-Match']).toBe('"4"')
+    expect(mockFetch.mock.calls[0][1].headers['If-Match']).toBe('"5"')
   })
 })
 

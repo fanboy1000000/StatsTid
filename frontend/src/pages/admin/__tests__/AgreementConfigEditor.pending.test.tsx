@@ -235,9 +235,9 @@ describe('a quota conflict keeps the agreement edits', () => {
       return { status: 412, body: { error: 'Concurrency precondition failed' } }
     }
     fireEvent.click(within(document.querySelector('form') as HTMLFormElement).getByRole('button', { name: 'Gem' }))
-    await screen.findByText('Kvoterne er ændret af en anden og er hentet igen. Åbn rækken igen.')
+    expect(await screen.findByRole('group', { name: 'Gemt nu' })).toHaveTextContent('Aarlig kvote: 9')
     expect(screen.getByRole('cell', { name: '9' })).toBeInTheDocument()
-    expect(quotaDialog()).toBeNull()
+    expect(quotaDialog()).not.toBeNull()
     expect(input('eveningRate').value).toBe('2')
   })
 
@@ -253,10 +253,11 @@ describe('a quota conflict keeps the agreement edits', () => {
       return answer(url, init)
     })
     fireEvent.click(within(document.querySelector('form') as HTMLFormElement).getByRole('button', { name: 'Gem' }))
-    await screen.findByText(/kunne ikke hentes igen/)
+    await screen.findAllByText(/kunne ikke hentes igen/)
     failReads = false
-    fireEvent.click(button('Prøv igen'))
-    await screen.findByText('Kvoterne er ændret af en anden og er hentet igen. Åbn rækken igen.')
+    // Offered in the section and in the open dialog.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Prøv igen' })[0])
+    await screen.findAllByText('Kvoten blev ikke gemt. Kvoterne er hentet igen.')
     expect(screen.queryByRole('button', { name: 'Prøv igen' })).toBeNull()
     expect(input('eveningRate').value).toBe('2')
   })

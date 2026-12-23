@@ -116,8 +116,8 @@ function mappingLabel(m: WageTypeMappingItem): string {
 }
 
 interface GapFillFormProps {
-  /** Reads the list again after a write of unknown outcome and answers with what to say. */
-  readAfterUnknown: (status: number, what: string) => Promise<string>
+  /** Reads the list again after a write of unknown outcome, saying how that goes. */
+  readAfterUnknown: (status: number, what: string, say: (text: string) => void) => Promise<void>
   busy: boolean
   setBusy: (busy: boolean) => void
   fillGap: (body: WageTypeMappingGapFillRequest) => Promise<void>
@@ -173,8 +173,9 @@ function GapFillForm({ readAfterUnknown, busy, setBusy, fillGap, onFilled, onCan
       const { status } = err as Partial<WageTypeMappingMutationError>
       if (isWageTypeMissing(err)) setWageTypeMissing(true)
       else if (isUnknownOutcome(status)) {
-        const said = await readAfterUnknown(status, 'udfyldningen blev gemt')
-        setRefusal(`${said} En udfyldning med slutdato vises ikke i listen. Er den gemt, svarer et nyt forsøg, at dagene allerede har en lønart.`)
+        setConfirming(false)
+        await readAfterUnknown(status, 'udfyldningen blev gemt', (said) => setRefusal(
+          `${said} En udfyldning med slutdato vises ikke i listen. Er den gemt, svarer et nyt forsøg, at dagene allerede har en lønart.`))
       } else setRefusal(gapFillErrorText(err))
       setConfirming(false)
     } finally {
@@ -322,18 +323,21 @@ export function WageTypeMappingManagement() {
     setFromFill(false)
   }
 
-  const readAfterUnknown = async (status: number, what: string) => {
+  /** Says at once that the list is being read, then how the read went. */
+  const readAfterUnknown = async (status: number, what: string, say: (text: string) => void) => {
+    const said = unknownOutcomeText(status, what)
+    say(`${said} Listen hentes igen.`)
     const read = await refetch()
-    return `${unknownOutcomeText(status, what)} ${read
+    say(`${said} ${read
       ? 'Listen er hentet igen.'
-      : 'Listen kunne ikke hentes igen. Genindlæs siden, før du prøver igen.'}`
+      : 'Listen kunne ikke hentes igen. Genindlæs siden, før du prøver igen.'}`)
   }
 
   const handleRowError = async (item: WageTypeMappingItem, action: 'change' | 'delete', err: unknown) => {
     const { status, body } = err as Partial<WageTypeMappingMutationError>
     const say = (text: string) => setRowError({ key: mappingKey(item), label: mappingLabel(item), text })
     if (isUnknownOutcome(status)) {
-      say(await readAfterUnknown(status, action === 'change' ? 'ændringen blev gemt' : 'tilknytningen blev slettet'))
+      await readAfterUnknown(status, action === 'change' ? 'ændringen blev gemt' : 'tilknytningen blev slettet', say)
       return
     }
     // A stale version also raises the banner, which holds the reload.
@@ -367,7 +371,7 @@ export function WageTypeMappingManagement() {
       const { status, body } = err as Partial<WageTypeMappingMutationError>
       if (isWageTypeMissing(err)) setCreateMissing(true)
       else if (isUnknownOutcome(status)) {
-        setFormError(await readAfterUnknown(status, 'tilknytningen blev oprettet'))
+        await readAfterUnknown(status, 'tilknytningen blev oprettet', setFormError)
       }
       // A create sends no version, so a 412 without one means the key is taken.
       else if (status === 412 && body?.expectedVersion === undefined) {
@@ -438,7 +442,8 @@ export function WageTypeMappingManagement() {
   const storedRow = data.find((m) => mappingKey(m) === editingKey)
   const changedSince = settled && editing && storedRow && storedRow.version !== editing.version ? storedRow : null
   const goneEdit = settled && !storedRow ? editing : null
-  const orphanError = !loading && rowError && !data.some((m) => mappingKey(m) === rowError.key) ? rowError : null
+  // Said above the list while it is being read (the table is not shown then) and when the row is gone.
+  const orphanError = rowError && (loading || !data.some((m) => mappingKey(m) === rowError.key)) ? rowError : null
 
   return (
     <div className={styles.page}>

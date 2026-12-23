@@ -33,9 +33,14 @@ function answer(status: number, body: unknown) {
 /** What the server holds now; every GET lists it. */
 let stored: (typeof row)[]
 let listFails: boolean
+/** While set, a list read waits for it. */
+let listHeld: Promise<void> | null
 function serve(write: () => unknown) {
   mockFetch.mockImplementation(async (_url: string, init?: { method?: string }) => {
-    if ((init?.method ?? 'GET') === 'GET') return listFails ? answer(503, { error: 'x' }) : answer(200, stored)
+    if ((init?.method ?? 'GET') === 'GET') {
+      await listHeld
+      return listFails ? answer(503, { error: 'x' }) : answer(200, stored)
+    }
     return write()
   })
 }
@@ -81,6 +86,7 @@ beforeEach(() => {
   mockFetch.mockReset()
   stored = [row]
   listFails = false
+  listHeld = null
 })
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -129,6 +135,28 @@ describe('a change keeps the version it was opened on', () => {
     expect(screen.queryByLabelText(/^Lønart for NORMAL_WORK/)).toBeNull()
     expect(screen.getByText('SLS_0555')).toBeInTheDocument()
     expect(writes()).toHaveLength(1)
+  })
+
+  it('nothing is said about the opened row while the write is out', async () => {
+    const other = { ...row, timeType: 'VACATION', wageType: 'SLS_0200' }
+    stored = [row, other]
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    mockFetch.mockImplementation(async (_url: string, init?: { method?: string }) => {
+      if ((init?.method ?? 'GET') === 'GET') return answer(200, stored)
+      if (init?.method === 'PUT') return new Promise(() => {})
+      return { ok: true, status: 204, headers: new Headers(), json: async () => null, text: async () => '' }
+    })
+    await renderPage()
+    const rowButton = (code: string, name: string) =>
+      within(screen.getByText(code).closest('tr') as HTMLElement).getByRole('button', { name })
+    await userEvent.setup().click(rowButton('SLS_0110', 'Rediger'))
+    await click('Gem')
+    // Our change has landed and its answer not; another row's delete reads the list again.
+    stored = [colleagues]
+    await userEvent.setup().click(rowButton('SLS_0200', 'Slet'))
+    await waitFor(() => expect(screen.queryByText('SLS_0200')).toBeNull())
+    await screen.findByRole('table')
+    expect(screen.queryByText(/Gemt nu/)).toBeNull()
   })
 
   it.each([
@@ -226,6 +254,31 @@ describe.each([[0, 'Intet svar fra serveren'], [500, 'Serveren svarede med en fe
       expect(field(/^Lønart/).value).toBe('SLS_0200')
       expect(screen.queryByRole('dialog')).toBeNull()
       noClaimOfRefusal()
+    })
+
+    it.each([['change'], ['create']])('%s: says the list is being read until it has been', async (kind) => {
+      let release = () => {}
+      serve(() => {
+        listHeld = new Promise<void>((r) => { release = r })
+        listFails = true
+        return unknownAnswer(status)()
+      })
+      await renderPage()
+      if (kind === 'change') {
+        await click('Rediger')
+        await click('Gem')
+      } else {
+        await click('Opret ny')
+        type(/^Tidstype/, 'VACATION')
+        type(/^OK Version/, 'OK24')
+        type(/^Aftale/, 'AC')
+        await click('Opret')
+      }
+      await screen.findByText(/Listen hentes igen\./)
+      expect(document.body.textContent).not.toContain('Listen er hentet igen')
+      release()
+      await screen.findByText(/Listen kunne ikke hentes igen/)
+      expect(document.body.textContent).not.toContain('Listen hentes igen.')
     })
 
     it('does not claim to have read a list it could not read', async () => {
