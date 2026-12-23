@@ -198,3 +198,11 @@ A wide local test run reached the owner's database once, through a class with th
 - **Not checked:** a real browser. CI-4 runs the browser test that was red in CI-3; the owner's panel run covers the helper.
 
 **The whole of S152 is together at `892e62f8`:** its server code is CI-3's, its frontend is `7cba5237`'s, byte for byte.
+
+### CI-3: the approval work without its screens (run `51177205540` on `5db71307`, 2026-12-22)
+
+- **Green:** Unit 2600, DemoSeed 222, Regression 4028, Smoke 10, vitest 1968, both frontend builds, documents, secret scan. None skipped.
+- **Red as planned, and only that:** the browser test `approval.spec.ts:433`, where the leader rejects; that version's screen did not send the month's version. The other seven pass.
+- **Read by name:** the pay lines of the whole demo year are unchanged (`DemoPayLinesPinTests`, 2); the race classes pass, with no server error (500) in any test's output
+  (Fable N4, ruling 75); the month's version (80 tests in five classes); `ComplianceEmploymentWindowTests` (6); the `SUBMITTED` source check (1).
+- **Time:** the Regression tests took 2 h 55 min.
