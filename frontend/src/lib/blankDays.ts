@@ -8,9 +8,16 @@ export interface BlankDaysRefusal { blankDays: BlankDay[]; hoursUnderNorm: numbe
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 
+// The day must exist: `Date` reads 30 February as 2 March and cannot read month 13.
+function isDay(v: unknown): boolean {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const time = Date.parse(`${v}T00:00:00Z`)
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(v)
+}
+
 // A day that cannot be accepted always says why, with a reason this client has words for.
 function isBlankDay(v: unknown): v is BlankDay {
-  if (!isObject(v) || typeof v.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) return false
+  if (!isObject(v) || !isDay(v.date)) return false
   if (v.canAccept === true) return v.reason === null
   return v.canAccept === false && (REASONS as readonly unknown[]).includes(v.reason)
 }
