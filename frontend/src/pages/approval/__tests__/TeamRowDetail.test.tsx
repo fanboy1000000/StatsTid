@@ -1101,7 +1101,7 @@ describe('TeamRowDetail - the flex cap exception action (S150 TASK-15062)', () =
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Giv undtagelse' }))
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Gemmer…' })).toBeDisabled())
-    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Luk' }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Annullér' })).toBeDisabled()
     release(jsonResponse(ACTIVE, 201))
