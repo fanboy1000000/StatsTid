@@ -301,7 +301,7 @@ public sealed record StoredCorrection(
 - In a payroll test host an unhandled error reaches the test as an exception, not as a 500. Tests that expect "never 500" must catch both.
 - `FakePayrollReceiver` (15311-T) is also used by 15313-T: it remembers ids, checks and stores in one step, and keeps totals per key as REF section 3 says.
 - **A RED test asserts the behaviour first,** before it reads a field that does not exist today: P-4 the 200, P-6 the lines.
-- **Each `-T` report lists the tests in its CI-1 commit, the expected colour, and the failure text seen locally.**
+- **Each `-T` report lists the tests in its CI-1 commit, the expected colour, and the failure text seen locally.** For a test that only CI can run it gives the expected text; the Orchestrator adds the seen one after CI-1, before any behaviour change merges.
 - Trait on each new test: `[Trait("S153", "RED"|"GUARD"|"GATE")]`.
 
 ### Per criterion
