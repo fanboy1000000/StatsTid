@@ -262,6 +262,55 @@ public sealed class PayrollDeliverySenderTests : IAsyncLifetime
         Assert.Contains(logger.Entries, e => e.Exception?.Message == FailsOnceClock.Message);
     }
 
+    /// <summary>
+    /// Shutdown in the middle of a send: the sender stops, the message is still undelivered with no try counted, and a
+    /// new sender delivers it. <b>Mutation:</b> save the interrupted send as a failed try: the count is 1.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task ShutdownInTheMiddleOfASend_LeavesTheMessageUndelivered_AndItIsSentAgain()
+    {
+        var id = await _world.EnqueueExportAsync("emp_stop");
+        var hold = _world.Receiver.HoldNext();
+        using var sender = _world.Sender();
+        await sender.StartAsync(CancellationToken.None);
+        await hold.Arrived.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await sender.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(sender.ExecuteTask!.IsCompleted, "the loop is still running after shutdown");
+        Assert.False(sender.ExecuteTask.IsFaulted, "shutdown ended the loop with an error");
+        var row = await _world.RowAsync(id);
+        Assert.Null(row.DeliveredAt);
+        Assert.Equal(0, row.AttemptCount);
+
+        Assert.Equal(DeliveryTurn.Delivered, await World.TurnAsync(_world.Sender()));
+        Assert.Equal(new[] { id }, _world.Receiver.AcceptedIds);
+        Assert.Equal(2, _world.Receiver.Requests.Count);
+    }
+
+    /// <summary>
+    /// A refusal whose text PostgreSQL cannot store (a NUL, and a character cut in half at 500) is still a saved failed
+    /// try, so the next employee's message goes out. <b>Mutation:</b> store the text as it came: the turn throws, and
+    /// the same message is taken again every round.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task ARefusalTextTheDatabaseCannotStore_IsAFailedTry_AndHoldsUpNobodyElse()
+    {
+        var refused = await _world.EnqueueExportAsync("emp_text");
+        var other = await _world.EnqueueExportAsync("emp_next");
+        _world.Receiver.Refuse(400, "a\0b" + new string('x', 496) + "\U0001F600");
+
+        await World.SendAllAsync(_world.Sender());
+
+        var row = await _world.RowAsync(refused);
+        Assert.Equal(1, row.AttemptCount);
+        Assert.Equal(400, row.LastStatusCode);
+        Assert.InRange(row.LastError!.Length, 1, 500);
+        Assert.Equal(new[] { other }, _world.Receiver.AcceptedIds);
+    }
+
     private sealed class FailsOnceClock : TimeProvider
     {
         public const string Message = "S153: the clock fails once";
