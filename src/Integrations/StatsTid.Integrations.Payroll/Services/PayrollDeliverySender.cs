@@ -64,8 +64,8 @@ public sealed class PayrollDeliverySender(
     }
 
     /// <summary>
-    /// Takes one due message, sends it and saves the result, in one transaction. The row stays locked during the send,
-    /// so no other copy sends it; if this copy dies or stalls, the database frees the row.
+    /// Takes one due message, sends it and saves the result, in one transaction. While the transaction lives, the
+    /// row lock keeps other copies from sending the message; if this copy dies or stalls, the database frees the row.
     /// </summary>
     public async Task<DeliveryTurn> RunOneTurnAsync(CancellationToken ct)
     {
@@ -96,7 +96,7 @@ public sealed class PayrollDeliverySender(
             message.MessageId, message.EmployeeId, message.Year, message.Month, attempt,
             delivered ? "delivered" : "failed", statusCode?.ToString() ?? "none");
 
-        // Payroll has answered: the result is saved even if the host is shutting down.
+        // A completed try is saved even if the host is shutting down.
         await SaveAttemptAsync(conn, tx, message.DeliverySeq, delivered, attempt, statusCode, error, CancellationToken.None);
         await tx.CommitAsync(CancellationToken.None);
         return delivered ? DeliveryTurn.Delivered : DeliveryTurn.Failed;
@@ -113,6 +113,8 @@ public sealed class PayrollDeliverySender(
             await limit.ExecuteNonQueryAsync(ct);
         }
 
+        // Whoever has been due longest goes first, so employees whose sends keep failing cannot starve the others. The
+        // order within one employee is held by NOT EXISTS.
         await using var cmd = new NpgsqlCommand(
             """
             SELECT d.delivery_seq, d.message_id, d.employee_id, d.year, d.month, d.body, d.attempt_count
@@ -124,7 +126,7 @@ public sealed class PayrollDeliverySender(
                   WHERE earlier.employee_id = d.employee_id
                     AND earlier.delivery_seq < d.delivery_seq
                     AND earlier.delivered_at IS NULL)
-            ORDER BY d.delivery_seq
+            ORDER BY d.next_attempt_at, d.delivery_seq
             LIMIT 1
             FOR UPDATE OF d SKIP LOCKED
             """, conn, tx);
@@ -152,7 +154,7 @@ public sealed class PayrollDeliverySender(
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
             };
-            using var response = await httpClientFactory.CreateClient()
+            using var response = await httpClientFactory.CreateClient(nameof(PayrollDeliverySender))
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             statusCode = (int)response.StatusCode;
             if (response.IsSuccessStatusCode)
@@ -166,7 +168,9 @@ public sealed class PayrollDeliverySender(
         catch (Exception ex)
         {
             // With a status code, payroll did answer; only the text of its refusal could not be read.
-            var error = ex is OperationCanceledException ? $"No complete answer within {limits.Send}" : ex.Message;
+            var error = ct.IsCancellationRequested ? "The sender stopped before the whole answer was read"
+                : ex is OperationCanceledException ? $"No complete answer within {limits.Send}"
+                : ex.Message;
             return (false, statusCode, StorableError(error));
         }
     }

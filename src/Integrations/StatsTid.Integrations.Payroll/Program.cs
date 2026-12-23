@@ -89,6 +89,9 @@ builder.Services.AddSingleton<PayrollMappingService>();
 // The one way a message to payroll is written, in the transaction that records the month (ADR-034, amendment 2026-12-23).
 builder.Services.AddSingleton<PayrollDeliveryRepository>();
 // ... and the background sender that delivers it until payroll has said yes.
+// It follows no redirect: a page that answers 200 is not payroll's yes.
+builder.Services.AddHttpClient(nameof(PayrollDeliverySender))
+    .UseSocketsHttpHandler((handler, _) => handler.AllowAutoRedirect = false);
 builder.Services.AddSingleton(PayrollSenderLimits.Default);
 builder.Services.AddHostedService<PayrollDeliverySender>();
 builder.Services.AddSingleton<PayrollExportService>();
