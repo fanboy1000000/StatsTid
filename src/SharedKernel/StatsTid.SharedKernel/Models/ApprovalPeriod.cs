@@ -38,4 +38,9 @@ public sealed class ApprovalPeriod
     /// the database assigns it to a new row, so a period built to be inserted leaves it out.
     /// </summary>
     public long Version { get; init; }
+    /// <summary>
+    /// The blank weekdays accepted at the month's latest send, empty when there were none (QUAL-335). A returned
+    /// month keeps them until its next send, so a reader shows them only while the month is sent.
+    /// </summary>
+    public IReadOnlyList<DateOnly> BlankWeekdays { get; init; } = Array.Empty<DateOnly>();
 }

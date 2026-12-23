@@ -1927,7 +1927,7 @@ public sealed class ApprovalPeriodRepository
             "EMPLOYEE_APPROVED" => "status = 'EMPLOYEE_APPROVED', employee_approved_at = NOW(), employee_approved_by = @actorId",
             "APPROVED" => "status = 'APPROVED', approved_by = @actorId, approved_at = NOW(), designated_approver_id = @designatedApproverId, approval_method = @approvalMethod",
             "REJECTED" => "status = 'REJECTED', approved_by = @actorId, approved_at = NOW(), rejection_reason = @rejectionReason, designated_approver_id = @designatedApproverId, approval_method = @approvalMethod",
-            "DRAFT" => "status = 'DRAFT', submitted_at = NULL, submitted_by = NULL, approved_by = NULL, approved_at = NULL, rejection_reason = NULL, employee_approved_at = NULL, employee_approved_by = NULL",
+            "DRAFT" => "status = 'DRAFT', submitted_at = NULL, submitted_by = NULL, approved_by = NULL, approved_at = NULL, rejection_reason = NULL, employee_approved_at = NULL, employee_approved_by = NULL, blank_weekdays = '{}'",
             _ => throw new ArgumentException($"Invalid status: {status}")
         };
 
@@ -2015,7 +2015,8 @@ public sealed class ApprovalPeriodRepository
     /// <summary>
     /// S127 / TASK-12702 — the send command's FOLLOW-UP UPDATE. Stamps the send act
     /// (<c>submitted_at</c> = <c>NOW()</c>, <c>submitted_by</c>) together with the three
-    /// SERVER-RESOLVED dimensions (<c>org_id</c>, <c>agreement_code</c>, <c>ok_version</c>) on a row
+    /// SERVER-RESOLVED dimensions (<c>org_id</c>, <c>agreement_code</c>, <c>ok_version</c>) and the
+    /// accepted blank weekdays (<paramref name="blankWeekdays"/>, replacing any earlier send's) on a row
     /// already identified by <paramref name="periodId"/>. Both send adapters run it, so a re-send
     /// after a reopen re-stamps, and a legacy row carrying wrong caller-supplied dimensions is
     /// corrected in place.
@@ -2054,13 +2055,14 @@ public sealed class ApprovalPeriodRepository
     public async Task StampSendAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
         Guid periodId, string actorId, string orgId, string agreementCode, string okVersion,
-        CancellationToken ct = default)
+        IReadOnlyList<DateOnly> blankWeekdays, CancellationToken ct = default)
     {
         await using var cmd = new NpgsqlCommand(
             """
             UPDATE approval_periods
                SET submitted_at = NOW(), submitted_by = @actorId,
-                   org_id = @orgId, agreement_code = @agreementCode, ok_version = @okVersion
+                   org_id = @orgId, agreement_code = @agreementCode, ok_version = @okVersion,
+                   blank_weekdays = @blankWeekdays
              WHERE period_id = @periodId
             """, conn, tx);
         cmd.Parameters.AddWithValue("periodId", periodId);
@@ -2068,6 +2070,7 @@ public sealed class ApprovalPeriodRepository
         cmd.Parameters.AddWithValue("orgId", orgId);
         cmd.Parameters.AddWithValue("agreementCode", agreementCode);
         cmd.Parameters.AddWithValue("okVersion", okVersion);
+        cmd.Parameters.AddWithValue("blankWeekdays", NpgsqlDbType.Array | NpgsqlDbType.Date, blankWeekdays.ToArray());
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
@@ -2153,6 +2156,7 @@ public sealed class ApprovalPeriodRepository
         ApprovalMethod = reader.IsDBNull(reader.GetOrdinal("approval_method")) ? null : reader.GetString(reader.GetOrdinal("approval_method")),
         CreatedAt = reader.GetDateTime(reader.GetOrdinal("created_at")),
         Version = reader.GetInt64(reader.GetOrdinal("version")),
+        BlankWeekdays = reader.GetFieldValue<DateOnly[]>(reader.GetOrdinal("blank_weekdays")),
     };
 }
 

@@ -337,7 +337,7 @@ public sealed class ApprovalPeriodSendPrimitivesTests : IClassFixture<ApprovalPe
         Assert.Null(await NullableScalarAsync(conn, tx,
             "SELECT submitted_at FROM approval_periods WHERE period_id = @id", ("id", periodId)));
 
-        await _repo.StampSendAsync(conn, tx, periodId, actorId, OrgId, "HK", "OK24");
+        await _repo.StampSendAsync(conn, tx, periodId, actorId, OrgId, "HK", "OK24", Array.Empty<DateOnly>());
 
         var stamped = await _repo.GetByEmployeeAndPeriodAsync(conn, tx, employeeId, MayStart, MayEnd);
         Assert.NotNull(stamped);

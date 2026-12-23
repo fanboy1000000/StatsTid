@@ -210,6 +210,7 @@ internal static class ForcedRollbackHarness
             ok_version          TEXT        NOT NULL,
             created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             version             BIGINT      NOT NULL DEFAULT 1,
+            blank_weekdays      DATE[]      NOT NULL DEFAULT '{}',
             UNIQUE (employee_id, period_start, period_end)
         );
         CREATE INDEX IF NOT EXISTS idx_approval_employee ON approval_periods(employee_id);
