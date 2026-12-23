@@ -152,8 +152,27 @@ public sealed class PayrollRecordCoverageTests : DatedConfigDockerFixture, IDisp
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'RetroactiveCorrectionRequested'"));
         Assert.Equal(0L, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token)));
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
         Assert.Equal(manifestsBefore, await CountAsync("SELECT COUNT(*) FROM segment_manifests WHERE employee_id = @e", ("e", s.Employee)));
+    }
+
+    /// <summary>The positive case of the zero `payroll_corrections` count above: the same route on an exported March that may be
+    /// corrected stores the token.
+    /// <para><b>Red conditions</b> (GATE): today no correction stores a row: "Expected: 1, Actual: 0".</para></summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task CorrectionOfAnExportedMonth_StoresItsToken()
+    {
+        var s = await SceneAsync();
+        using (var first = await s.Payroll.ExportAsync(s.Employee, Org, Mar01, Mar31))
+            Assert.True(first.StatusCode == HttpStatusCode.OK, $"the first export: {await first.Content.ReadAsStringAsync()}");
+        var token = Guid.NewGuid();
+
+        using var response = await s.Payroll.RecalculateAsync(s.Employee, Org, Mar01, Mar31, token);
+
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        Assert.Equal(1L, await CountAsync(
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
     }
 
     /// <summary><b>R (CI).</b> AC-PIL-i (8). HR replaces the profile from Monday 16 March 2026 through the route (a PUT dated 16 March

@@ -117,7 +117,8 @@ public sealed class MissingPayCodeRefusalTests : IAsyncLifetime
         await _w.Skema.SeedHoursAsync(employeeId, "HK", SkemaPayrollScenario.SurplusDay, 2.0m);
         await _w.CloseGeneralCodeAsync("NORMAL_HOURS", "HK", new DateOnly(2026, 4, 1));
         var before = await _w.RecordedAsync(employeeId);
-        Assert.EndsWith("messages=1", before); // the export queued one message, so an unchanged count means something
+        // The export queued one message and no correction is stored yet; the accepted correction below moves both.
+        Assert.EndsWith("messages=1 | corrections=0", before);
         var token = Guid.NewGuid();
 
         var refused = await _w.Fixture.RecalculateAsync(
@@ -131,6 +132,7 @@ public sealed class MissingPayCodeRefusalTests : IAsyncLifetime
             employeeId, SkemaPayrollScenario.June, SkemaPayrollScenario.JuneEnd, token, realEngine: true);
 
         SkemaPayrollScenario.AssertOk(accepted);
+        Assert.EndsWith("messages=2 | corrections=1", await _w.RecordedAsync(employeeId));
         var correction = FlexLedgerHostFixture.ReadCorrection(accepted.Json);
         var line = Assert.Single(correction.CorrectionLines, l => l.WageType == "SLS_0110");
         Assert.Multiple(

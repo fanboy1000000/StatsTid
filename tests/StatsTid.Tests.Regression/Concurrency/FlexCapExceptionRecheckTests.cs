@@ -191,7 +191,13 @@ public sealed class FlexCapExceptionRecheckTests : DatedConfigDockerFixture, IDi
         Assert.Equal(recordBefore, await ExportRecordStateAsync(employee));
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM outbox_events WHERE event_type = 'RetroactiveCorrectionRequested'"));
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM audit_projection WHERE event_type = 'RetroactiveCorrectionRequested'"));
-        Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token)));
+        Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
+
+        // The refusal left the token free; this is also the positive case of the zero count above.
+        using (var again = await payroll.RecalculateAsync(employee, Org, Mar01, Mar31, token))
+            Assert.True(again.StatusCode == HttpStatusCode.OK, $"the same token again: {await again.Content.ReadAsStringAsync()}");
+        Assert.Equal(1L, await CountAsync(
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
     }
 
     // ═════════════════════════════════════════════════════════════════════

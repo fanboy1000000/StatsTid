@@ -172,8 +172,8 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
     /// AC-A1, correction route. The same broken manifest write under <c>POST /api/payroll/recalculate</c> for an
     /// exported June: <b>503</b> with the same fixed body, and before the correction transaction opens, so the
     /// export baseline (<c>current_effective_lines</c>) is unchanged and there is no
-    /// <c>RetroactiveCorrectionRequested</c> event, no ADR-026 correction audit row, no manifest and no delivered
-    /// idempotency marker. Repeating the request with the SAME idempotency token once the trigger is dropped
+    /// <c>RetroactiveCorrectionRequested</c> event, no ADR-026 correction audit row, no manifest and no stored
+    /// correction answer. Repeating the request with the SAME idempotency token once the trigger is dropped
     /// answers 200 and writes exactly one correction event (non-vacuity: a token the refusal had marked as
     /// delivered would be answered "already processed" with no event).
     ///
@@ -210,13 +210,15 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
         Assert.Equal(0, await CountAsync(
             "SELECT COUNT(*) FROM segment_manifests WHERE employee_id = @e", ("e", employeeId)));
         Assert.Equal(0, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t AND status = 'delivered'", ("t", token)));
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
 
         // Non-vacuity: with the trigger gone, the same request with the same token corrects the month.
         await DropManifestInsertTriggerAsync();
         var (retryStatus, retryJson) = await PostRecalculateAsync(host, employeeId, token);
         Assert.True(retryStatus == HttpStatusCode.OK, $"retry expected 200, got {(int)retryStatus}: {retryJson}");
         Assert.Equal(1, await CountCorrectionEventsAsync(employeeId));
+        Assert.Equal(1, await CountAsync(
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
         Assert.NotEqual(linesBefore, await ReadCurrentEffectiveLinesAsync(employeeId));
     }
 
