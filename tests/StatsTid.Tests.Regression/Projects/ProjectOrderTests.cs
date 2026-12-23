@@ -86,6 +86,30 @@ public sealed class ProjectOrderTests : IClassFixture<CollatedProjectHostFixture
         Assert.Equal(CharacterOrder, await MonthProjectCodesAsync(employee, org));
     }
 
+    /// <summary>
+    /// TASK-15414 (rulings/5a-w1.md, point 5). In the employee's own order, projects at the same
+    /// position follow the code character by character. AA1 has a later position than the other
+    /// four, so it comes last: that shows the employee's own order is the one read.
+    /// <para><b>Red conditions (GUARD).</b> Mutation: drop <c>COLLATE "C"</c> from the tiebreak of
+    /// the own-order read; the column's Danish rule gives a, AE, B, Z1, AA1.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S154", "GUARD")]
+    public async Task MonthOwnOrder_AtTheSamePosition_IsInCharacterOrderOfTheCode()
+    {
+        var org = await SeedProjectsAsync();
+        var employee = await SeedEmployeeAsync(org);
+        await _fx.ExecAsync("INSERT INTO user_skema_preferences (employee_id) VALUES (@p0)", employee);
+        await _fx.ExecAsync(
+            """
+            INSERT INTO user_project_selections (employee_id, project_id, sort_order)
+            SELECT @p0, project_id, CASE WHEN project_code = 'AA1' THEN 1 ELSE 0 END
+            FROM projects WHERE org_id = @p1
+            """, employee, org);
+
+        Assert.Equal(new[] { "AE", "B", "Z1", "a", "AA1" }, await MonthProjectCodesAsync(employee, org));
+    }
+
     // ── helpers ──
 
     /// <summary>Five projects whose stored numbers disagree with their codes, after asserting that

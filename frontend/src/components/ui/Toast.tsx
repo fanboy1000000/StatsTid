@@ -75,7 +75,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </ToastPrimitive.Description>
             )}
             <ToastPrimitive.Close asChild>
-              <button className={styles.close} aria-label="Close">
+              <button className={styles.close} aria-label="Luk">
                 &#x2715;
               </button>
             </ToastPrimitive.Close>

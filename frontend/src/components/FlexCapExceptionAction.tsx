@@ -56,9 +56,9 @@ function ExceptionPanel({ employeeId, year, month }: { employeeId: string; year:
   const wasConfirming = useRef(false)
   const monthLabel = formatMonthLabel(year, month).toLowerCase()
 
-  // Focus returns to the action when the confirm step closes. The Dialog's own restore runs in a
-  // timeout during unmount and lands on <body> when the action re-rendered meanwhile, so this
-  // effect's later timeout puts it back.
+  // Focus returns to the action when the confirm step closes. The Dialog gives it back to the button
+  // that opened the step; this effect's later timeout focuses the panel's button as it stands then,
+  // which also covers a button that was replaced meanwhile.
   useEffect(() => {
     if (confirming) { wasConfirming.current = true; return }
     if (!wasConfirming.current) return
