@@ -65,25 +65,25 @@ public sealed class OrchestratorControlLoop
             {
                 task.Status = "failed";
                 task.ErrorMessage = $"No route for task type: {request.TaskType}";
-                await UpdateTaskAsync(task);
-                return task;
-            }
-
-            var responseBody = await response.Content.ReadAsStringAsync(ct);
-
-            // 4. Validate output
-            if (response.IsSuccessStatusCode && _validator.Validate(request.TaskType, responseBody))
-            {
-                task.Status = "completed";
-                task.OutputData = JsonSerializer.Deserialize<object>(responseBody);
-                task.CompletedAt = DateTime.UtcNow;
-                _logger.LogInformation("Task {TaskId} completed successfully", task.TaskId);
             }
             else
             {
-                task.Status = "failed";
-                task.ErrorMessage = $"HTTP {response.StatusCode}: {responseBody}";
-                _logger.LogWarning("Task {TaskId} failed: {Error}", task.TaskId, task.ErrorMessage);
+                var responseBody = await response.Content.ReadAsStringAsync(ct);
+
+                // 4. Validate output
+                if (response.IsSuccessStatusCode && _validator.Validate(request.TaskType, responseBody))
+                {
+                    task.Status = "completed";
+                    task.OutputData = JsonSerializer.Deserialize<object>(responseBody);
+                    task.CompletedAt = DateTime.UtcNow;
+                    _logger.LogInformation("Task {TaskId} completed successfully", task.TaskId);
+                }
+                else
+                {
+                    task.Status = "failed";
+                    task.ErrorMessage = $"HTTP {response.StatusCode}: {responseBody}";
+                    _logger.LogWarning("Task {TaskId} failed: {Error}", task.TaskId, task.ErrorMessage);
+                }
             }
         }
         // Only the caller's own cancellation: a dispatch that timed out while the caller waits is a failed task.

@@ -62,7 +62,9 @@ public sealed class EventConsumerService : BackgroundService
 
                         if (result.Success)
                         {
-                            await _tracker.MarkDeliveredAsync(messageId, stoppingToken);
+                            // Without the stop token: the outside system has the event, so a stop must not leave it
+                            // pending, to be sent again.
+                            await _tracker.MarkDeliveredAsync(messageId, CancellationToken.None);
                             _circuitBreaker.RecordSuccess();
                         }
                         else
