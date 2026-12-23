@@ -143,9 +143,13 @@ No direct UI consumers. Called by PeriodCalculationService (PAT-005) and Backend
 | Endpoint | Method | UI Consumer | Data Model | Event | Purpose |
 |----------|--------|-------------|------------|-------|---------|
 | `/api/payroll/calculate-and-export` | POST | **None yet** | PeriodCalculationResult, PayrollExportLine | PeriodCalculationCompleted, PayrollExportGenerated | Full period calculate + export (approval-guarded); since S147 the only route that exports |
-| `/api/payroll/recalculate` | POST | **None yet** | CorrectionExportLine | RetroactiveCorrectionRequested | Retroactive correction (idempotent) |
+| `/api/payroll/recalculate` | POST | **None yet** | CorrectionExportLine | RetroactiveCorrectionRequested | Retroactive correction. The same `idempotencyToken` gives the stored answer; nobody may correct their own month (S153) |
 
 **RETIRED (S147, TASK-14716; SEC-054).** `POST /api/payroll/export` (mapped a caller-built calculation result to wage lines) and `POST /api/payroll/export-period` (exported several results in one call) were removed, with their request types and the Orchestrator's `payroll-export` task type. They took pay lines the caller had written, with no approved month and no second person; every export now goes through `/calculate-and-export`. Both paths answer 404 (`RawExportRoutesRetiredTests`).
+
+**RETIRED (S153, TASK-15313).** `POST /api/payroll/export-corrections` turned correction lines written by the caller into payroll text. A correction's lines now go to payroll with the correction itself.
+
+**How a month reaches payroll (S153).** Neither route contacts payroll. Each saves a message in `payroll_deliveries`, and the Payroll service's own sender posts it (ADR-034, amendment 2026-12-23). The Backend's `GET /api/hr/follow-up/payroll-undelivered` lists what has not arrived, for the tile "Ikke modtaget af løn".
 
 ## External Integration Service (external:8080) — Service-to-Service Only
 

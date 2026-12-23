@@ -56,5 +56,5 @@ ADR-034's amendment of 2026-12-23 was written before TASK-15310, as the plan req
 | TASK-15317 | built (`ux`), head `09f23c88`; merged `9d415d8e`. Step 5a: Fable APPROVED-WITH-WARNINGS (a failed read looked like "all received"), APPROVED in cycle 2 | The tile; QUAL-353 |
 | TASK-15319 | in progress (`test-qa`) | The tests still owed; the mutation run |
 | TASK-15320 | built (`backend-infrastructure`), head `d240c3e0`; merged `59e1d375`. Step 5a: Codex and Fable APPROVED | Opened during Step 5a: nobody records their own month as corrected; QUAL-352 |
-| TASK-15321 | in progress (`backend-infrastructure`) | The refusal's sentences in one place (Step 5a of 15320) |
+| TASK-15321 | built (`backend-infrastructure`), head `29b0bb24`; merged `bbd28aa2`. Read by the Orchestrator; Step 7a covers it. Database: 53 of 53 | The refusal's sentences in one place (Step 5a of 15320) |
 | TASK-15318 | built (`ux`), head `813a5470`; merged `a1635524`. Step 5a: Fable APPROVED | HR's text |

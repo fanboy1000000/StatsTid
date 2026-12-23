@@ -137,6 +137,7 @@ Outbound integrations to external systems. Async, event-driven, idempotent.
 - Circuit breaker and exponential backoff for resilience
 - External failures never impact the deterministic core
 - Delivery tracking via outbox pattern ([ADR-004](knowledge-base/decisions/ADR-004-outbox-pattern-guaranteed-delivery.md))
+- Months and corrections go to payroll another way: the message is saved in `payroll_deliveries` together with the month's lock, and the Payroll service's own sender posts it, in order for each employee, until payroll says yes ([ADR-034](knowledge-base/decisions/ADR-034-payroll-export-lock.md), amendment 2026-12-23)
 
 ### Frontend (`frontend/`)
 

@@ -265,7 +265,7 @@ refused by both date clauses; the test file's summary, `PayrollExportPeriodIdent
 
 ## Amendment 2026-12-23 — S153: a sender, and corrections that reach payroll (QUAL-305, QUAL-306, QUAL-258, QUAL-347, QUAL-349; owner rulings OQ-1 = B and OQ-2 = b)
 
-*Decided 2026-12-23, before the code. Each part takes effect when its S153 task merges; the list of tests that pin it is added at the sprint's close.*
+*Decided 2026-12-23, before the code. The code is merged (S153).*
 
 *In plain words.* Until S153 a month was locked first and sent afterwards, once. If that attempt failed, the month stayed locked and unsent. Now the lock and the message are saved together, and a background sender
 keeps trying until payroll has said yes. Corrections go the same way. The lock keeps its meaning: *recorded*, not *received*. Details: `.claude/plans/s153/refinement/REFINEMENT-s153-r3.md` and the contracts in `.claude/plans/PLAN-s153.md`.
@@ -303,3 +303,14 @@ HR sees its own organisations and fixed reasons. The error text is for global sc
 - `POST /api/payroll/export-corrections` is retired: it turned lines written by the caller into payroll text.
 
 **Payouts are still only prepared, never sent** (ADR-033): their pay codes are placeholders. One that lacks a pay code now waits for it instead of being given up. For særlige feriedage the machine and the hand route check each other, as for ordinary holiday.
+
+**Pinned by**
+
+| What | Tests |
+|---|---|
+| The lock and the message together; no settlement line; an unchanged repeat | `PayrollDeliveryQueueTests`, `PayrollDeliverySettlementRefusalTests`, `PayrollExportRepeatTests`, `PayrollSameLinesTests` |
+| Order, retries, one id; the whole journey | `PayrollDeliverySenderTests`; `PayrollDeliverySmokeTests`, `PayrollStandInSmokeTests` |
+| Corrections part by part, sent once | `CorrectionByPartHostTests`, `CorrectionDeliveryTests` |
+| The token and the stored answer | `CorrectionTokenTests`, `CorrectionTokenRaceTests`, `CorrectionTokenStoreRaceTests` |
+| Nobody's own month | `CorrectionOwnMonthTests`, `CorrectionOwnMonthNothingReadTests`, `BackdateWorklistOwnMonthTests`, `OwnMonthCorrectionTests` |
+| What HR may read | `HrFollowUpPayrollEndpointTests`, `HrFollowUpPayrollEdgeTests`, `PayrollDeliveriesReadGuardTests` |

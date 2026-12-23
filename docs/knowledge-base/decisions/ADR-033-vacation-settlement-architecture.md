@@ -161,3 +161,14 @@ Slice 2 corrected the særlige-feriedage (`SPECIAL_HOLIDAY`, the agreement-based
 
 ### S147 note (2026-10-29 — særlige feriedage can now be registered; QUAL-235)
 Slice 2 built the særlige-feriedage settlement, but until S147 no screen could register *taking* one: Skema's absence catalogue omitted `SPECIAL_HOLIDAY_ALLOWANCE`. Every earned day would therefore have looked untaken to the settlement, and been valued for godtgørelse. S147 TASK-14701 + 14701-T (merged `6bf4e6e4`) and TASK-14702 (merged `61d6a98a`), CI-verified at CI-W1 (run `40839583193`), serve the "Særlig feriedag" Skema row. The row is gated on a `SPECIAL_HOLIDAY` entitlement config in force at the month's anchor for the OK version in force then; it allows part days (`fullDayOnly = false`, Aftale om ferie § 13 stk. 2, R2 confirmed); and it is hideable by an admin. Consumption inside the taking window (1 May Y+1 – 30 Apr Y+2) is pinned to reach this ADR's `used` and the snapshot's recorded absences (AC-235-4). This removes the "every day untaken" premise ahead of `Settlement:SpecialHolidaySettlementEnabled`; that gate's go-live cluster (item 7 above) is unchanged. A pre-existing save-path gap is registered separately: an entitlement-mapped code saved where no live config exists is not quota-checked (QUAL-238).
+
+### Amendment 2026-12-23 (S153: a payout waits for its pay code, and særlige feriedage go one way only; QUAL-066, QUAL-349)
+
+*In plain words.* The machine prepares each payout for payroll. Until S153 it gave up after ten tries, also when the only thing missing was a pay code that somebody could add. And a payout of særlige feriedage could be both prepared by the machine and settled by hand.
+
+- **Waiting.** A payout that only lacks its pay code waits, however long it takes. The inbox row stays `RETRY_PENDING` and names the missing code in `missing_pay_code`. Other faults still use the ten tries, and giving up is logged as an Error.
+- **A waiting payout never holds back a ready one.** The emitter pages through the events by position, and a waiting row comes due again at `next_attempt_at`.
+- **One way only.** For særlige feriedage the emitter skips a payout that was settled by hand, and the hand route answers 409 when the machine has already prepared one. Ordinary holiday already did this.
+- **HR sees both kinds** in "Ikke modtaget af løn". What a scoped HR user cannot clear is shown to global scope only.
+- **Accepted limits:** QUAL-350 and QUAL-351. Nothing is sent to payroll yet, since the payout codes are placeholders.
+- **Pinned by** `SettlementPayoutWaitingTests`, `SettlementPayoutWaitingGateTests`, `SpecialHolidayOneWayOnlyTests`, `HrFollowUpPayrollWaitingTests`.
