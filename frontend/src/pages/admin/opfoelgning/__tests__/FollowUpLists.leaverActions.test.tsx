@@ -15,7 +15,8 @@
 //  3 F  the 422 month_outside_employment_period message is shown. Red: same cause - the generic
 //       sentence is shown instead of the server's Danish message.
 //  4 F  a 409 is worded from the parsed error. Red: 7d53bd53 prints "ændret af en anden".
-//  5 F  the coverage 422 lists the missing days. Red: 7d53bd53 has no missingDays handling.
+//  5    replaced by the blank-day cases below (S154): a coverage 422 always carries `message`,
+//       `kind` and `blankDays`, and opens the dialog.
 //  6 F  send posts the employee and month; after it, the row takes the returned status.
 //       Red: 7d53bd53 does not hide Send after a send.
 //  7 F  reject opens a reason box (aria-expanded), and confirming posts {reason} with the id.
@@ -29,10 +30,19 @@
 //       Red: the prop is ignored, 0 calls.
 // 11 F  `onResolved` is called once after a successful reject. Red: 0 calls.
 // 12 B  boundary pin - holds today: a refused action (409) never calls `onResolved`.
+//
+// S154 TASK-15411-T - HR's send with blank weekdays (plan PLAN-s154 contracts K1 and K6; REF A8;
+// criterion A-21). The dialog has its own tests; here the list opens it as HR sending for somebody
+// else, sends the shown dates back once, shows a new refusal and keeps the row in step.
+// S154 RED, on the base: the list opens no dialog, so each test fails at `findByRole('dialog')`
+// (the outcome box shows only the server's `message`, without a date). Deliberate error M29
+// (`message` returned before the dates) is the same failure.
+// S154 GUARD: passes on the base; the mutation is named beside each.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../../../test/renderWithCalendar'
+import { fiveDays, fourFridays, mixed } from '../../../../test/blankDaysFixtures'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('../../../../lib/api', () => ({
@@ -135,15 +145,6 @@ describe('LeaverFinalMonthList row actions', () => {
     const out = await screen.findByTestId(id('outcome'))
     expect(out).toHaveTextContent('Måneden er allerede i status "Godkendt"')
     expect(out).not.toHaveTextContent('ændret af en anden')
-  })
-
-  it('lists the missing days on a coverage 422', async () => {
-    api.post.mockResolvedValue(refusal(422, { kind: 'coverage', missingDays: ['2026-03-02', '2026-03-03'], coveredDays: 19, totalWorkdays: 21 }))
-    renderList([item({ periodId: null, periodVersion: null, periodStatus: 'NONE' })])
-    fireEvent.click(screen.getByTestId(id('send')))
-    const out = await screen.findByTestId(id('outcome'))
-    expect(out).toHaveTextContent('der mangler registreringer for')
-    expect(out).toHaveTextContent('2.3.2026')
   })
 
   it('send posts the employee and month, then the row takes the returned status', async () => {
@@ -249,5 +250,203 @@ describe('LeaverFinalMonthList flex note', () => {
     expect(note.textContent).not.toContain('noteres til HR')
     expect(note.textContent).toContain('Resultatet gemmes i månedens lønopgørelse')
     expect(note.textContent).toContain('Her vises intet tal')
+  })
+})
+
+// S154 TASK-15411-T (A-21, A8).
+const NEW_ROW = () => item({ periodId: null, periodVersion: null, periodStatus: 'NONE' })
+const SEND_PATH = '/api/approval/send'
+const MONTH = { employeeId: 'mette', year: 2026, month: 3 }
+const FRIDAYS = ['2026-03-06', '2026-03-13', '2026-03-20', '2026-03-27']
+const FIVE = ['2026-03-06', '2026-03-13', '2026-03-18', '2026-03-20', '2026-03-27']
+/** The row's answer to a send that succeeded: a new status and a new version. */
+const sent = { ok: true, data: { periodId: PID, status: 'EMPLOYEE_APPROVED', version: 3 } }
+
+const dialog = () => screen.getByRole('dialog')
+const days = () => within(dialog()).getAllByRole('listitem').map((li) => li.textContent!.trim())
+const sendAnyway = () => within(dialog()).getByRole('button', { name: 'Send alligevel' })
+const sends = () => api.post.mock.calls.filter(([path]) => path === SEND_PATH).map(([, o]) => o.body)
+
+/** Presses the row's send button and waits for the dialog that `body` opens. */
+async function openDialog(body: unknown, onResolved: () => void = () => {}) {
+  api.post.mockResolvedValueOnce(refusal(422, body))
+  renderList([NEW_ROW()], onResolved)
+  fireEvent.click(screen.getByTestId(id('send')))
+  await screen.findByRole('dialog')
+}
+
+/** Nothing the person can read holds the wire's words, an ISO date or an id. */
+function expectNothingRaw() {
+  const shown = document.body.textContent ?? ''
+  expect(shown).not.toMatch(/[{}]|2026-\d\d-\d\d|blankDays|missingDays|canAccept|coverage|allocation|Period |Access denied/)
+  expect(shown).not.toContain(PID)
+}
+
+describe('S154 RED HR sees the blank days (A-21)', () => {
+  it('the server\'s real body, message included, opens the dialog with the dates, worded for another', async () => {
+    await openDialog(fourFridays)
+
+    expect(days()).toEqual(['fre 6. marts', 'fre 13. marts', 'fre 20. marts', 'fre 27. marts'])
+    expect(dialog()).toHaveTextContent('Medarbejderen har ikke registreret noget på')
+    expect(dialog()).toHaveTextContent('Dagene tæller som 23,7 timer under normen og ændrer medarbejderens flexsaldo ved fratrædelsen.')
+    expect(dialog()).not.toHaveTextContent('din norm')
+    expect(sends()).toStrictEqual([MONTH])
+    expectNothingRaw()
+  })
+
+  it('days that cannot be accepted: every day is listed, there is no "Send alligevel", and nothing more is sent', async () => {
+    await openDialog(mixed)
+
+    expect(days()).toEqual(['fre 6. marts', 'man 9. marts', 'fre 13. marts', 'tir 31. marts'])
+    expect(dialog()).toHaveTextContent('Der mangler oplysninger om medarbejderens ansættelse den man 9. marts.')
+    expect(within(dialog()).queryByRole('button', { name: 'Send alligevel' })).toBeNull()
+
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Tilbage' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(sends()).toHaveLength(1)
+  })
+
+  it('"Tilbage" sends nothing and leaves the row as it was; the next press asks afresh', async () => {
+    const onResolved = vi.fn()
+    await openDialog(fourFridays, onResolved)
+
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Tilbage' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(sends()).toHaveLength(1)
+    expect(screen.getByTestId(id('status'))).toHaveTextContent('Ikke oprettet')
+    expect(screen.queryByTestId(id('approve'))).not.toBeInTheDocument()
+    expect(onResolved).not.toHaveBeenCalled()
+    expectNothingRaw()
+
+    api.post.mockResolvedValueOnce(refusal(422, fourFridays))
+    fireEvent.click(screen.getByTestId(id('send')))
+    await screen.findByRole('dialog')
+    expect(sends()).toStrictEqual([MONTH, MONTH])
+  })
+
+  it('"Send alligevel" sends the shown dates once; the row takes the new status and version, and the count is told', async () => {
+    const onResolved = vi.fn()
+    await openDialog(fourFridays, onResolved)
+    let answer!: (r: unknown) => void
+    api.post.mockReturnValueOnce(new Promise((r) => { answer = r }))
+
+    const button = sendAnyway()
+    fireEvent.click(button)
+    fireEvent.click(button)
+
+    // While it is out the list holds both buttons.
+    expect(sends()).toStrictEqual([MONTH, { ...MONTH, acknowledgedBlankDays: FRIDAYS }])
+    expect(sendAnyway()).toBeDisabled()
+    expect(within(dialog()).getByRole('button', { name: 'Tilbage' })).toBeDisabled()
+    expect(onResolved).not.toHaveBeenCalled()
+
+    await act(async () => { answer(sent) })
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId(id('status'))).toHaveTextContent('Medarbejder godkendt')
+    expect(screen.queryByTestId(id('send'))).not.toBeInTheDocument()
+    expect(screen.getByTestId(id('outcome'))).toHaveTextContent('Mette Leaver: måneden er sendt.')
+    expect(onResolved).toHaveBeenCalledTimes(1)
+    expect(sends()).toHaveLength(2)
+    expectNothingRaw()
+
+    api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'APPROVED', version: 4 } })
+    fireEvent.click(screen.getByTestId(id('approve')))
+    await waitFor(() => expect(screen.getByTestId(id('status'))).toHaveTextContent(/^Godkendt$/))
+    expect(api.post).toHaveBeenLastCalledWith('/api/approval/{periodId}/approve', { params: { path: { periodId: PID } }, ifMatch: '"3"' })
+  })
+
+  it('a new list when the days have changed, and its dates are the ones sent', async () => {
+    await openDialog(fourFridays)
+    api.post.mockResolvedValueOnce(refusal(422, fiveDays))
+
+    fireEvent.click(sendAnyway())
+
+    await waitFor(() => expect(days()).toEqual(['fre 6. marts', 'fre 13. marts', 'ons 18. marts', 'fre 20. marts', 'fre 27. marts']))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(dialog()).toHaveTextContent('29,6 timer under normen')
+    expect(screen.getByTestId(id('status'))).toHaveTextContent('Ikke oprettet')
+
+    api.post.mockResolvedValueOnce(sent)
+    await waitFor(() => expect(sendAnyway()).toBeEnabled())
+    fireEvent.click(sendAnyway())
+
+    await waitFor(() => expect(screen.getByTestId(id('status'))).toHaveTextContent('Medarbejder godkendt'))
+    expect(sends()).toStrictEqual([
+      MONTH,
+      { ...MONTH, acknowledgedBlankDays: FRIDAYS },
+      { ...MONTH, acknowledgedBlankDays: FIVE },
+    ])
+  })
+
+  it.each([
+    ['somebody else has approved the month', 409, { error: 'Cannot send period with status APPROVED. Only DRAFT, SUBMITTED, or REJECTED periods can be sent.' }, /Måneden er allerede i status "Godkendt"/],
+    ['the hours are not allocated', 422, { error: 'Allocation incomplete', kind: 'allocation', unbalancedDays: [{ date: '2026-03-05', worked: 7.4, allocated: 5, direction: 'under' }] }, /fordeling|fordel/i],
+  ])('another answer to "Send alligevel" (%s) closes the dialog and is told on the row', async (_name, status, body, told) => {
+    const onResolved = vi.fn()
+    await openDialog(fourFridays, onResolved)
+    api.post.mockResolvedValueOnce(refusal(status, body))
+
+    fireEvent.click(sendAnyway())
+
+    await waitFor(() => expect(screen.getByTestId(id('outcome'))).toHaveTextContent(told))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId(id('status'))).toHaveTextContent('Ikke oprettet')
+    expect(onResolved).not.toHaveBeenCalled()
+    expectNothingRaw()
+  })
+
+  // A browser drops the focus of a button that is disabled; jsdom keeps it. The test takes it away
+  // itself while the request is out, so that only a list that gives it back passes.
+  it.each([
+    ['"Tilbage"', () => fireEvent.click(within(dialog()).getByRole('button', { name: 'Tilbage' }))],
+    ['Escape', () => fireEvent.keyDown(document.activeElement ?? dialog(), { key: 'Escape' })],
+  ])('closed with %s, the focus is on the row\'s send button again', async (_name, close) => {
+    let answer!: (r: unknown) => void
+    api.post.mockReturnValueOnce(new Promise((r) => { answer = r }))
+    renderList([NEW_ROW()])
+    const send = screen.getByTestId(id('send'))
+    send.focus()
+    fireEvent.click(send)
+    expect(send).toBeDisabled()
+    const elsewhere = document.body.appendChild(document.createElement('input'))
+    elsewhere.focus()
+    elsewhere.remove()
+    expect(document.body).toHaveFocus()
+
+    await act(async () => { answer(refusal(422, fourFridays)) })
+    await screen.findByRole('dialog')
+    close()
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.getByTestId(id('send'))).toHaveFocus())
+  })
+})
+
+describe('S154 GUARD a send that is not refused for blank days', () => {
+  // Mutation: every 422 from a send opens the dialog (the parser's answer is not checked).
+  it('an allocation refusal opens no dialog and is told in Danish', async () => {
+    api.post.mockResolvedValue(refusal(422, { error: 'Allocation incomplete', kind: 'allocation', unbalancedDays: [{ date: '2026-03-05', worked: 7.4, allocated: 5, direction: 'under' }] }))
+    renderList([NEW_ROW()])
+
+    fireEvent.click(screen.getByTestId(id('send')))
+
+    expect(await screen.findByTestId(id('outcome'))).toHaveTextContent(/fordeling|fordel/i)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expectNothingRaw()
+  })
+
+  // Mutation: the send with no blank days waits for a confirmation in the dialog.
+  it('a month with nothing blank is sent on one press', async () => {
+    api.post.mockResolvedValue(sent)
+    renderList([NEW_ROW()])
+
+    fireEvent.click(screen.getByTestId(id('send')))
+
+    await waitFor(() => expect(screen.getByTestId(id('status'))).toHaveTextContent('Medarbejder godkendt'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(sends()).toStrictEqual([MONTH])
   })
 })
