@@ -107,7 +107,7 @@ public abstract class DatedPayrollFixture : DatedConfigDockerFixture, IAsyncLife
     /// <summary><c>POST /api/payroll/recalculate</c> as GlobalAdmin (a correction of an exported month).</summary>
     protected async Task<(HttpStatusCode Status, string Json)> RecalculateAsync(
         string employeeId, string agreementCode, string okVersion, string orgId, DateOnly start, DateOnly end,
-        string? position = null)
+        string? position = null, Guid? token = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/payroll/recalculate")
         {
@@ -117,7 +117,7 @@ public abstract class DatedPayrollFixture : DatedConfigDockerFixture, IAsyncLife
                 periodStart = start,
                 periodEnd = end,
                 reason = "S148 TASK-14828-T: the configuration changed",
-                idempotencyToken = Guid.NewGuid(),
+                idempotencyToken = token ?? Guid.NewGuid(),
             }),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintGlobalAdminToken());

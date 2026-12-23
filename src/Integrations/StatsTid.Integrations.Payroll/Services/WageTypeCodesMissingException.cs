@@ -3,7 +3,7 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <summary>
 /// A month refused because at least one of its pay lines has no pay code (QUAL-304; ADR-018 D14). Raised by
 /// <see cref="PeriodCalculationService"/> after the rules have run and before anything is written, so neither an export
-/// nor a correction leaves a trace: no manifest, event, export record, audit row or idempotency marker. A replay never
+/// nor a correction leaves a trace: no manifest, event, export record, audit row or stored token. A replay never
 /// raises it.
 ///
 /// <para>

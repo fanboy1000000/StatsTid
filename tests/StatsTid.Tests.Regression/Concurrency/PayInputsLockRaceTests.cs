@@ -326,10 +326,16 @@ public sealed class PayInputsLockRaceTests : DatedConfigDockerFixture, IDisposab
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'RetroactiveCorrectionRequested'"));
         Assert.Equal(0L, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token)));
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
         // The publish's own row: March listed, open.
         var row = await AssertMarchListedAsync(s.Employee, "CONFIG_PUBLISHED");
         Assert.True(row.Open, "the publish's worklist row for March must be open.");
+
+        // The refusal left the token free; this is also the positive case of the zero count above.
+        using (var again = await s.Payroll.RecalculateAsync(s.Employee, Org, Mar01, Mar31, token))
+            Assert.True(again.StatusCode == HttpStatusCode.OK, $"the same token again: {await again.Content.ReadAsStringAsync()}");
+        Assert.Equal(1L, await CountAsync(
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -477,7 +483,14 @@ public sealed class PayInputsLockRaceTests : DatedConfigDockerFixture, IDisposab
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'RetroactiveCorrectionRequested'"));
         Assert.Equal(0L, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token)));
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
+        lookup.Failing = false;
+
+        // The refusal left the token free; this is also the positive case of the zero count above.
+        using (var again = await s.Payroll.RecalculateAsync(s.Employee, Org, Mar01, Mar31, token))
+            Assert.True(again.StatusCode == HttpStatusCode.OK, $"the same token again: {await again.Content.ReadAsStringAsync()}");
+        Assert.Equal(1L, await CountAsync(
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
     }
 
     /// <summary>The recording-time 503: exactly the three members the contract names, the fixed sentence and kind, and no
@@ -712,7 +725,7 @@ public sealed class PayrollEmploymentRecordGapTests : DatedConfigDockerFixture, 
             "SELECT content_hash || '|' || current_effective_lines::text FROM payroll_export_records WHERE employee_id = @e", ("e", employee)));
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM outbox_events WHERE event_type = 'RetroactiveCorrectionRequested'"));
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM audit_projection WHERE event_type = 'RetroactiveCorrectionRequested'"));
-        Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t", ("t", token)));
+        Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", ("t", token)));
         Assert.Equal(manifestsBefore, await CountAsync("SELECT COUNT(*) FROM segment_manifests WHERE employee_id = @e", ("e", employee)));
     }
 

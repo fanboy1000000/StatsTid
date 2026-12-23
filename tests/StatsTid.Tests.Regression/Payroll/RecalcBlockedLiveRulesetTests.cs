@@ -648,6 +648,9 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
             new AuditProjectionRepository(_harness.Factory),
             new RetroactiveCorrectionRequestedAuditMapper(),
             new PayrollExportRecordRepository(_harness.Factory),
+            new PayrollCorrectionRepository(_harness.Factory),
+            new PayrollDeliveryRepository(_harness.Factory, new ConfigurationBuilder().Build(), TimeProvider.System),
+            TimeProvider.System,
             NullLogger<RetroactiveCorrectionService>.Instance);
 
     private static async Task<PeriodCalculationService.PeriodCalculationOutcome> RunShimAsync(

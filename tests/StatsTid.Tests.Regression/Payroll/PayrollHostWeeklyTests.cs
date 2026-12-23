@@ -265,6 +265,7 @@ public sealed class PayrollHostWeeklyTests : IAsyncLifetime
 
         Assert.True(status == HttpStatusCode.OK, $"expected 200, got {(int)status}: {json}");
         Assert.Equal(1, await CountCorrectionEventsAsync(employeeId));
+        Assert.Equal(1, await CountStoredCorrectionsAsync(token));
         Assert.Equal(new[] { (Oct01, Oct31) }, await ReadFrozenPiecesAsync(employeeId));
     }
 
@@ -442,7 +443,7 @@ public sealed class PayrollHostWeeklyTests : IAsyncLifetime
         Assert.Equal(0, await CountCorrectionEventsAsync(employeeId));
         Assert.Empty(await ReadCorrectionAuditDetailsAsync(employeeId));
         Assert.Equal(0, await CountManifestsAsync(employeeId));
-        Assert.Equal(0, await CountDeliveredMarksAsync(token));
+        Assert.Equal(0, await CountStoredCorrectionsAsync(token));
     }
 
     /// <summary>The H13/H14 shape: the recalculation really ran (200, success, exactly one audit row
@@ -771,12 +772,12 @@ public sealed class PayrollHostWeeklyTests : IAsyncLifetime
             .ToList();
     }
 
-    private async Task<int> CountDeliveredMarksAsync(Guid token)
+    private async Task<int> CountStoredCorrectionsAsync(Guid token)
     {
         await using var conn = _db.Create();
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM outbox_messages WHERE idempotency_token = @t AND status = 'delivered'", conn);
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t", conn);
         cmd.Parameters.AddWithValue("t", token);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync());
     }
