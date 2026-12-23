@@ -431,6 +431,28 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
 
     // ─────────────────────────────── helpers ───────────────────────────────
 
+    /// <summary>
+    /// A drain reads no further than the highest position it saw at its start, so events arriving while it runs
+    /// cannot keep it from ending (ruling 15314-c1). The read is called directly with the first event's position as
+    /// that limit.
+    /// <para><b>Red conditions</b> (GATE): drop <c>global_position &lt;= @upToPosition</c> (both come back).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task Read_StopsAtTheUpperPosition()
+    {
+        var first = await Fx.SeedPayoutAsync(Cs, Factory, PayoutKind.AutoPayout);
+        var second = await Fx.SeedPayoutAsync(Cs, Factory, PayoutKind.AutoPayout);
+        var repo = new SettlementInboxLineRepository(Factory);
+
+        var both = await repo.GetUnconsumedSettlementEventsAsync(100, Start, 0, long.MaxValue, CancellationToken.None);
+        Assert.Equal(new[] { first.EventId, second.EventId }, both.Select(e => e.EventId));
+
+        var upToFirst = await repo.GetUnconsumedSettlementEventsAsync(
+            100, Start, 0, both[0].GlobalPosition, CancellationToken.None);
+        Assert.Equal(new[] { first.EventId }, upToFirst.Select(e => e.EventId));
+    }
+
     private SettlementExportEmitter BuildEmitter() => new(
         new SettlementInboxLineRepository(Factory), new WageTypeMappingRepository(Factory), _clock, _log);
 

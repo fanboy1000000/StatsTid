@@ -494,7 +494,7 @@ public sealed class CorrectionTokenRaceTests : IClassFixture<FlexLedgerHostFixtu
     /// <summary>
     /// The route's own token lookups, on a connection that finds <c>payroll_corrections</c> only as a view in a schema of its
     /// own. Dropping the schema makes those lookups fail and nothing else: the correction reads and inserts the token on its
-    /// own transaction's connection.
+    /// own transaction's connection. The service's re-read after a refused insert goes through the same view.
     /// </summary>
     private sealed class RouteLookups
     {

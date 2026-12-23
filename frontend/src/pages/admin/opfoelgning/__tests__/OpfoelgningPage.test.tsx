@@ -231,9 +231,13 @@ describe('OpfoelgningPage — the eleven tiles', () => {
   it('colour appears on exactly the four decision-ready tiles, and on none of the other seven — despite every tile here having a non-zero count', async () => {
     installFetchMock(transferAgreementsOpen)
     renderPage()
-    await waitFor(() => expect(screen.getByTestId('tile-worklist-count').textContent).toBe('1'))
+    await waitFor(() => {
+      expect(screen.getByTestId('tile-worklist-count').textContent).toBe('1')
+      // Its read is the last one started; while it says "Henter…" it cannot be coloured, gated or not.
+      expect(screen.getByTestId('tile-payroll-undelivered-count').textContent).toBe('1')
+    })
     // Sanity: every "not ready" tile DOES have a non-zero count in this fixture,
-    // so an un-gated colour rule would light all ten up, not just four.
+    // so an un-gated colour rule would light all eleven up, not just four.
     expect(screen.getByTestId('tile-uncovered-approvers-count').textContent).toBe('2')
     expect(screen.getByTestId('tile-settlement-reviews-count').textContent).toBe('1')
 
