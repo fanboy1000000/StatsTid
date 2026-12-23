@@ -7,12 +7,9 @@
 //  • the project family is UNCONDITIONED — no If-Match and no If-None-Match
 //    on ANY call;
 //  • URLs byte-identical to the legacy template strings;
-//  • the create POST key set byte-unchanged (projectCode + projectName +
-//    sortOrder);
-//  • THE ACCEPTED-DELTA PIN: the update PUT sends EXACTLY projectName +
-//    sortOrder — the never-bound `projectCode` key is DROPPED (the backend
-//    UpdateProjectRequest never had the member — the S112 accepted-delta
-//    class);
+//  • the create POST sends exactly projectCode + projectName, the update PUT exactly
+//    projectName: the server's request types have no sortOrder (S154 K2), and projectCode
+//    was never bound on update;
 //  • the delete sends NO body and accepts the declared 204.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
@@ -140,44 +137,41 @@ describe('useProjects — typed CRUD, UNCONDITIONED, exact legacy URLs', () => {
     expect(result.current.projects[0]).not.toHaveProperty('isActive')
   })
 
-  it('create → POST /api/projects/{orgId}, UNCONDITIONED, key set byte-unchanged', async () => {
+  // The request types have no sortOrder (contract K2), so a body with it is wrong. The casts keep the
+  // file compiling whether or not the hook's types still name the member.
+  // Mutation: add sortOrder to the create body in the hook.
+  it('[S154 GUARD] create → POST /api/projects/{orgId}, UNCONDITIONED, exactly projectCode + projectName', async () => {
     const calls = projectCalls()
     const { result } = await mount()
+    const data = { projectCode: 'PROJ-002', projectName: 'Drift' } as Parameters<
+      typeof result.current.createProject
+    >[0]
     await act(async () => {
-      await result.current.createProject({
-        projectCode: 'PROJ-002',
-        projectName: 'Drift',
-        sortOrder: 1,
-      })
+      await result.current.createProject(data)
     })
     const post = calls.find((c) => c.method === 'POST')!
     expect(post.url).toBe('/api/projects/STY02')
     expect(post.headers['If-Match']).toBeUndefined()
     expect(post.headers['If-None-Match']).toBeUndefined()
-    expect(post.body).toEqual({ projectCode: 'PROJ-002', projectName: 'Drift', sortOrder: 1 })
+    expect(post.body).toEqual({ projectCode: 'PROJ-002', projectName: 'Drift' })
     expect(Object.keys(post.body as Record<string, unknown>).sort()).toEqual([
-      'projectCode', 'projectName', 'sortOrder',
+      'projectCode', 'projectName',
     ])
   })
 
-  it('update → PUT /api/projects/{orgId}/{projectId}, UNCONDITIONED; THE PINNED POST-DROP KEY SET: exactly projectName + sortOrder (projectCode never bound — dropped)', async () => {
+  it('[S154 RED] update → PUT /api/projects/{orgId}/{projectId}, UNCONDITIONED, exactly projectName, even when the caller object holds more', async () => {
     const calls = projectCalls()
     const { result } = await mount()
+    const data = { projectName: 'Systemudvikling 2', sortOrder: 3, projectCode: 'X' }
     await act(async () => {
-      await result.current.updateProject(projectRow.projectId, {
-        projectName: 'Systemudvikling 2',
-        sortOrder: 3,
-      })
+      await result.current.updateProject(projectRow.projectId, data)
     })
     const put = calls.find((c) => c.method === 'PUT')!
     expect(put.url).toBe(`/api/projects/STY02/${projectRow.projectId}`)
     expect(put.headers['If-Match']).toBeUndefined()
     expect(put.headers['If-None-Match']).toBeUndefined()
-    expect(put.body).toEqual({ projectName: 'Systemudvikling 2', sortOrder: 3 })
-    expect(Object.keys(put.body as Record<string, unknown>).sort()).toEqual([
-      'projectName', 'sortOrder',
-    ])
-    expect(put.body).not.toHaveProperty('projectCode')
+    expect(put.body).toEqual({ projectName: 'Systemudvikling 2' })
+    expect(Object.keys(put.body as Record<string, unknown>)).toEqual(['projectName'])
   })
 
   it('delete → DELETE /api/projects/{orgId}/{projectId}, UNCONDITIONED, NO body, declared 204', async () => {
