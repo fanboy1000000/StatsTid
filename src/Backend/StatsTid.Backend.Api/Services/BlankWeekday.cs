@@ -14,7 +14,7 @@ namespace StatsTid.Backend.Api.Services;
 /// <param name="Date">The day.</param>
 /// <param name="Reason">Null when the day can be accepted, otherwise one of the constants here.</param>
 /// <param name="HoursUnderNorm">What payroll's flex takes for the day, when the person is on the flex scheme: the
-/// day's norm less the hours a part paid day off credits. 0 when the day cannot be accepted.</param>
+/// day's norm less the hours a part paid day off credits. 0 when no record or configuration gives the day a norm.</param>
 internal sealed record BlankWeekday(DateOnly Date, string? Reason, decimal HoursUnderNorm)
 {
     /// <summary>No employment record covers the day; payroll refuses the month.</summary>
@@ -123,9 +123,8 @@ internal sealed record BlankWeekday(DateOnly Date, string? Reason, decimal Hours
                 : day > today ? Ahead
                 : null;
             var credited = DayAllocation.Allocate(planned, worked: 0m, value.Credit, []).CustomCredited;
-            blank.Add(new BlankWeekday(day, reason, reason is null
-                ? MonthNorm.ForDay(day, config.WeeklyNormHours, profile.PartTimeFraction) - credited
-                : 0m));
+            blank.Add(new BlankWeekday(
+                day, reason, MonthNorm.ForDay(day, config.WeeklyNormHours, profile.PartTimeFraction) - credited));
         }
 
         return blank;
