@@ -504,7 +504,7 @@ public class FlexLedgerNeverSilentTests
             service.RecalculateAsync(
                 EmploymentWindowPcsFixture.Profile(Emp),
                 new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 15),
-                reason: "partial", actorId: "admin"));
+                reason: "partial", actorId: "admin", actorOrgId: "ORG_X"));
 
         Assert.Contains("whole calendar month", ex.Message);
         Assert.Equal(0, ledger.ReadCount);

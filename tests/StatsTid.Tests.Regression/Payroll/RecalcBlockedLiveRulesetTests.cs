@@ -160,7 +160,7 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
         var service = BuildCorrectionService(BuildPcs(HoursOf(entries)));
         var result = await service.RecalculateAsync(
             Profile(employeeId),
-            periodStart: Mar01, periodEnd: Mar31, reason: "S145 B2 pin — agreement change recorded after export", actorId: "hr-s145");
+            periodStart: Mar01, periodEnd: Mar31, reason: "S145 B2 pin — agreement change recorded after export", actorId: "hr-s145", actorOrgId: OrgId);
 
         // S145 B2: the correction commits.
         Assert.True(result.Success, result.ErrorMessage);
@@ -238,7 +238,7 @@ public sealed class RecalcBlockedLiveRulesetTests : IAsyncLifetime
         var service = BuildCorrectionService(BuildPcs(HoursOf(entries)));
         var result = await service.RecalculateAsync(
             Profile(employeeId),
-            periodStart: Mar01, periodEnd: Mar31, reason: "S145 B2 pin — profile change recorded after export", actorId: "hr-s145");
+            periodStart: Mar01, periodEnd: Mar31, reason: "S145 B2 pin — profile change recorded after export", actorId: "hr-s145", actorOrgId: OrgId);
 
         // S145 B2: the correction commits (it used to refuse with a split refusal and write nothing).
         Assert.True(result.Success, result.ErrorMessage);

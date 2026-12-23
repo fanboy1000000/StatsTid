@@ -46,7 +46,7 @@ public sealed class PayrollExportEmptyCallTests
                 PeriodId = Guid.NewGuid(),
                 ActorId = "test-actor",
                 ActorRole = "GlobalAdmin",
-                ResolvedTargetOrgId = "ORG_X",
+                ActorOrgId = "ORG_X",
             });
 
         Assert.True(result.Success);

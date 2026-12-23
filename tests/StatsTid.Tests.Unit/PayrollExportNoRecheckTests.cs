@@ -61,7 +61,7 @@ public sealed class PayrollExportNoRecheckTests
             PeriodId = Guid.NewGuid(),
             ActorId = "test-actor",
             ActorRole = "GlobalAdmin",
-            ResolvedTargetOrgId = "ORG_X",
+            ActorOrgId = "ORG_X",
             ManifestId = Guid.NewGuid(),
             FlexLedger = new FlexLedgerWrite
             {

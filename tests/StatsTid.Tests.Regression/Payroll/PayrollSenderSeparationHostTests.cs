@@ -194,7 +194,7 @@ public sealed class PayrollSenderSeparationHostTests : IAsyncLifetime
             Source = "CALCULATE_AND_EXPORT",
             ActorId = "admin-test",
             ActorRole = "GlobalAdmin",
-            ResolvedTargetOrgId = OrgId,
+            ActorOrgId = OrgId,
         };
         var lines = new[]
         {
@@ -217,6 +217,7 @@ public sealed class PayrollSenderSeparationHostTests : IAsyncLifetime
     /// NULL).</summary>
     private async Task<Guid> SeedAsync(string employeeId, string? submittedBy, string? employeeApprovedBy, string? approvedBy)
     {
+        await PayrollExportRecordsTestSchema.SeedUserAsync(_harness.ConnectionString, employeeId, OrgId);
         var periodId = Guid.NewGuid();
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
         await conn.OpenAsync();
