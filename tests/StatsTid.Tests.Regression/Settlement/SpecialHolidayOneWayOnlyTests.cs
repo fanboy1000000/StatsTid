@@ -123,6 +123,41 @@ public sealed class SpecialHolidayOneWayOnlyTests : IAsyncLifetime
         Assert.Equal(rowBefore, await SettlementRowJsonAsync(emp, SettlementEmitterFixture.SpecialHolidayType, Year, 1));
     }
 
+    /// <summary>
+    /// A line alone, without a <c>PROCESSED</c> inbox row, also refuses the hand route (C8). The emitter writes both
+    /// together, so the row is deleted here; otherwise the inbox half of the check would answer for the line half.
+    /// Red conditions (mutation): leave the special bucket, or the ordinary one, out of the line lookup; the status
+    /// then fails with "Expected: Conflict, Actual: OK".
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("S153", "GATE")]
+    public async Task LineWithoutProcessedRow_ThenByHand_Returns409(bool specialHoliday)
+    {
+        var emp = await SettlementEmitterFixture.SeedEmployeeAsync(Cs, "emp_s153_");
+        Guid eventId;
+        if (specialHoliday)
+        {
+            await SeedSpecialHolidayRowAsync(emp, sequence: 1);
+            eventId = await WriteSpecialHolidayEventAsync(emp, sequence: 1);
+        }
+        else
+        {
+            await SettlementEmitterFixture.SeedSettledPayoutRowAsync(Cs, emp, payoutDays: 5m);
+            eventId = await SettlementEmitterFixture.WriteAutoPaidOutEventAsync(Factory, emp, payoutDays: 5m);
+        }
+        await DrainAsync(eventId);
+        await ExecuteAsync("DELETE FROM settlement_payroll_inbox WHERE employee_id = @e", ("e", emp));
+        Assert.Equal(1L, await SettlementEmitterFixture.TotalLineCountAsync(Cs, emp));
+        var type = specialHoliday ? SettlementEmitterFixture.SpecialHolidayType : SettlementEmitterFixture.VacationType;
+        var year = specialHoliday ? Year : VacationYear;
+
+        var rsp = await ReconcileAsync(emp, type, year);
+
+        await AssertAlreadyPreparedAsync(rsp, emp, type, year, sequence: 1);
+    }
+
     // ───────────────────────────── reversed, then settled again ─────────────────────────────
 
     /// <summary>
