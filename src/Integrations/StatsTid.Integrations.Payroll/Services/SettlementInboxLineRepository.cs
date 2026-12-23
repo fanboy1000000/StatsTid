@@ -68,8 +68,17 @@ public sealed class SettlementInboxLineRepository
         _connectionFactory = connectionFactory;
     }
 
-    /// <summary>One raw settlement-event row to consume: <c>events.event_id</c> + type + JSONB body.</summary>
-    public readonly record struct PendingEvent(Guid EventId, string EventType, string Data);
+    /// <summary>One raw settlement-event row to consume: <c>events.event_id</c> + type + JSONB body + position.</summary>
+    public readonly record struct PendingEvent(Guid EventId, string EventType, string Data, long GlobalPosition);
+
+    /// <summary>The highest <c>events.global_position</c> now, 0 when there are no events: where a drain ends.</summary>
+    public async Task<long> GetHighestEventPositionAsync(CancellationToken ct)
+    {
+        await using var conn = _connectionFactory.Create();
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand("SELECT COALESCE(MAX(global_position), 0) FROM events", conn);
+        return (long)(await cmd.ExecuteScalarAsync(ct))!;
+    }
 
     /// <summary>
     /// The authoritative poll selection (S69 Step-0b B1/W8; S71 type-discriminated; S80 R7 adds the
@@ -80,31 +89,39 @@ public sealed class SettlementInboxLineRepository
     /// non-terminal <c>RETRY_PENDING</c> status. ANY terminal row (any bucket, incl. a terminal
     /// <c>'_EVENT'</c> row) excludes the event from re-selection — sound because a multi-bucket
     /// event writes ALL its bucket checkpoints atomically in one tx (R7: no partial subset can ever
-    /// commit). Ordered by <c>global_position</c> for stable cross-type progress; no cursor table
-    /// (events are rare; the inbox is the dedup).
+    /// commit). A payout waiting for its pay code is left out until <paramref name="now"/> reaches its
+    /// <c>next_attempt_at</c> (QUAL-066). Ordered by <c>global_position</c> for stable cross-type
+    /// progress, and read page by page: after <paramref name="afterPosition"/>, up to and including
+    /// <paramref name="upToPosition"/>. No position is stored between drains (events are rare; the inbox is
+    /// the dedup).
     /// </summary>
-    public async Task<IReadOnlyList<PendingEvent>> GetUnconsumedSettlementEventsAsync(int batchSize, CancellationToken ct)
+    public async Task<IReadOnlyList<PendingEvent>> GetUnconsumedSettlementEventsAsync(
+        int batchSize, DateTimeOffset now, long afterPosition, long upToPosition, CancellationToken ct)
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
         await using var cmd = new NpgsqlCommand(
             $"""
-            SELECT e.event_id, e.event_type, e.data::text
+            SELECT e.event_id, e.event_type, e.data::text, e.global_position
             FROM events e
-            WHERE e.event_type IN ('VacationAutoPaidOut', 'TerminationPayoutRequested', 'SettlementReversed', 'SaerligeFeriedagePaidOut')
+            WHERE e.global_position > @afterPosition AND e.global_position <= @upToPosition
+              AND e.event_type IN ('VacationAutoPaidOut', 'TerminationPayoutRequested', 'SettlementReversed', 'SaerligeFeriedagePaidOut')
               AND NOT EXISTS (
                     SELECT 1 FROM settlement_payroll_inbox i
                     WHERE i.source_event_id = e.event_id
-                      AND i.processing_status IN ({TerminalStatusList}))
+                      AND (i.processing_status IN ({TerminalStatusList}) OR i.next_attempt_at > @now))
             ORDER BY e.global_position
             LIMIT @batchSize
             """, conn);
         cmd.Parameters.AddWithValue("batchSize", batchSize);
+        cmd.Parameters.AddWithValue("now", now);
+        cmd.Parameters.AddWithValue("afterPosition", afterPosition);
+        cmd.Parameters.AddWithValue("upToPosition", upToPosition);
 
         var result = new List<PendingEvent>();
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
-            result.Add(new PendingEvent(reader.GetGuid(0), reader.GetString(1), reader.GetString(2)));
+            result.Add(new PendingEvent(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3)));
         return result;
     }
 
@@ -175,9 +192,9 @@ public sealed class SettlementInboxLineRepository
     /// <summary>
     /// Reads the EVENT's settlement row's <c>payout_reconciled_at</c> under the held lock (the
     /// reconciled-skip gate, S69 Step-0b B2). Returns <c>true</c> when an operator has already
-    /// reconciled the §24 bucket (the emitter must then stage NO line and write a
-    /// SKIPPED_RECONCILED checkpoint). A missing row, or a row with a NULL
-    /// <c>payout_reconciled_at</c>, returns <c>false</c> — there is nothing to skip-for, and the
+    /// settled the payout by hand, whether §24 (ordinary holiday) or §15 stk.2/§17 (særlige
+    /// feriedage); the emitter must then stage NO line and write a SKIPPED_RECONCILED checkpoint.
+    /// A missing row, or a row with a NULL <c>payout_reconciled_at</c>, returns <c>false</c> — there is nothing to skip-for, and the
     /// claim path's downstream validation still governs.
     ///
     /// <para>
@@ -501,7 +518,8 @@ public sealed class SettlementInboxLineRepository
     /// another terminal). Then performs the EVENT-LEVEL monotonic completion (R7): a prior
     /// transient-failure diagnostics row at <c>'_EVENT'</c> (RETRY_PENDING) is promoted to the
     /// SAME terminal status, so a completed event never leaves a dangling non-terminal
-    /// event-level row (and the inbox-status read stays unambiguous). The completion UPDATE
+    /// event-level row (and the inbox-status read stays unambiguous). It no longer waits, so its
+    /// two waiting columns are cleared. The completion UPDATE
     /// carries the same <c>WHERE … = 'RETRY_PENDING'</c> guard — it can never clobber a terminal
     /// <c>'_EVENT'</c> row (which the under-lock re-check would have skipped on anyway).
     /// </summary>
@@ -535,7 +553,8 @@ public sealed class SettlementInboxLineRepository
         await using var eventCmd = new NpgsqlCommand(
             $"""
             UPDATE settlement_payroll_inbox
-               SET processing_status = @status, processed_at = NOW(), updated_at = NOW()
+               SET processing_status = @status, processed_at = NOW(), updated_at = NOW(),
+                   next_attempt_at = NULL, missing_pay_code = NULL
              WHERE source_event_id = @eventId
                AND bucket = '{EventLevelBucket}'
                AND processing_status = 'RETRY_PENDING'
@@ -555,8 +574,9 @@ public sealed class SettlementInboxLineRepository
     /// informational only and NOT used as the key). Uses the SAME
     /// <c>WHERE processing_status = 'RETRY_PENDING'</c> guard on the UPDATE — it can NEVER
     /// overwrite a concurrently-committed terminal status. Inserts the row if absent (first
-    /// failure); otherwise bumps <c>attempts</c> + records <c>last_error</c>. Returns <c>true</c>
-    /// when diagnostics were written, <c>false</c> on the completed-event no-op below.
+    /// failure); otherwise bumps <c>attempts</c> + records <c>last_error</c>. The row no longer waits
+    /// for a pay code, so <c>next_attempt_at</c> and <c>missing_pay_code</c> are cleared. Answers
+    /// <see cref="DiagnosticsOutcome.Skipped"/> on the completed-event no-op below.
     ///
     /// <para>
     /// SPRINT-71 Step-5a cycle-1 B1 — the LATE-DIAGNOSTICS guard. Because this write runs in its
@@ -583,7 +603,7 @@ public sealed class SettlementInboxLineRepository
     /// processing of the event (R7).
     /// </para>
     /// </summary>
-    public async Task<bool> WriteDiagnosticsAsync(
+    public async Task<DiagnosticsOutcome> WriteDiagnosticsAsync(
         Guid eventId, SettlementIdentity identity, bool forceDeadLetter, int budget, string error, CancellationToken ct)
     {
         await using var conn = _connectionFactory.Create();
@@ -602,11 +622,13 @@ public sealed class SettlementInboxLineRepository
             if (terminal is not null)
             {
                 await tx.CommitAsync(ct);
-                return false;
+                return DiagnosticsOutcome.Skipped;
             }
 
             // The status is decided server-side off the POST-increment attempts (UPDATE branch) or the
             // first attempt = 1 (INSERT branch). @forceDeadLetter short-circuits both to DEAD_LETTER.
+            // shortcut(QUAL-351): a new row's created_at is the database clock's; upgrade when the two clocks can differ by more than seconds.
+            // shortcut(QUAL-351): tries never reset, so ten unrelated faults during a long wait give the payout up; upgrade before real pay codes are loaded.
             await using var cmd = new NpgsqlCommand(
                 """
                 INSERT INTO settlement_payroll_inbox (
@@ -622,17 +644,25 @@ public sealed class SettlementInboxLineRepository
                           WHEN @forceDeadLetter OR settlement_payroll_inbox.attempts + 1 >= @budget
                           THEN 'DEAD_LETTER' ELSE 'RETRY_PENDING' END,
                       last_error = @error,
+                      next_attempt_at = NULL,
+                      missing_pay_code = NULL,
                       updated_at = NOW()
                   WHERE settlement_payroll_inbox.processing_status = 'RETRY_PENDING'
+                RETURNING processing_status
                 """, conn, tx);
             BindIdentity(cmd, eventId, identity, EventLevelBucket);
             cmd.Parameters.AddWithValue("forceDeadLetter", forceDeadLetter);
             cmd.Parameters.AddWithValue("budget", budget);
             cmd.Parameters.AddWithValue("error", (object?)error ?? DBNull.Value);
-            await cmd.ExecuteNonQueryAsync(ct);
+            var status = await cmd.ExecuteScalarAsync(ct) as string;
 
             await tx.CommitAsync(ct);
-            return true;
+            return status switch
+            {
+                "DEAD_LETTER" => DiagnosticsOutcome.GivenUp,
+                "RETRY_PENDING" => DiagnosticsOutcome.Retrying,
+                _ => DiagnosticsOutcome.Skipped, // no row back: it became terminal without the lock (the poison mark)
+            };
         }
         catch
         {
@@ -640,6 +670,55 @@ public sealed class SettlementInboxLineRepository
                 await tx.RollbackAsync(ct);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Records that a payout waits for a pay code that does not exist yet (QUAL-066). That is nobody's failed
+    /// attempt, so <c>attempts</c> is untouched: the payout is not given up for lacking a code, though other
+    /// faults still count (QUAL-351). The pause equals the row's age, held between 30 seconds and 1 hour. Runs after the rollback in its own re-locked transaction, and
+    /// writes nothing when the event is already finished, for the reasons given at
+    /// <see cref="WriteDiagnosticsAsync"/>. Answers whether the payout was not waiting before, or <c>null</c>
+    /// when nothing was written.
+    /// </summary>
+    public async Task<bool?> WriteWaitingAsync(
+        Guid eventId, SettlementIdentity identity, string missingPayCode, string error, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var conn = _connectionFactory.Create();
+        await conn.OpenAsync(ct);
+        // Disposing an uncommitted transaction rolls it back.
+        await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
+        await AcquireEmployeeLockAsync(conn, tx, identity.EmployeeId, ct);
+        if (await GetTerminalStatusAsync(conn, tx, eventId, bucket: null, ct) is not null)
+            return null;
+
+        // The subquery in RETURNING sees the row as it was before this statement.
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO settlement_payroll_inbox (
+                source_event_id, employee_id, entitlement_type, entitlement_year, sequence, bucket,
+                processing_status, attempts, last_error, missing_pay_code, next_attempt_at, created_at, updated_at)
+            VALUES (
+                @eventId, @employeeId, @entitlementType, @entitlementYear, @sequence, @bucket,
+                'RETRY_PENDING', 0, @error, @missingPayCode, @now + INTERVAL '30 seconds', @now, @now)
+            ON CONFLICT (source_event_id, bucket) DO UPDATE
+              SET last_error = @error,
+                  missing_pay_code = @missingPayCode,
+                  next_attempt_at = @now + LEAST(
+                      GREATEST(@now - settlement_payroll_inbox.created_at, INTERVAL '30 seconds'), INTERVAL '1 hour'),
+                  updated_at = @now
+              WHERE settlement_payroll_inbox.processing_status = 'RETRY_PENDING'
+            RETURNING NOT EXISTS (
+                SELECT 1 FROM settlement_payroll_inbox was
+                WHERE was.source_event_id = @eventId AND was.bucket = @bucket
+                  AND was.missing_pay_code IS NOT NULL)
+            """, conn, tx);
+        BindIdentity(cmd, eventId, identity, EventLevelBucket);
+        cmd.Parameters.AddWithValue("error", error);
+        cmd.Parameters.AddWithValue("missingPayCode", missingPayCode);
+        cmd.Parameters.AddWithValue("now", now);
+        var newlyWaiting = await cmd.ExecuteScalarAsync(ct) as bool?;
+        await tx.CommitAsync(ct);
+        return newlyWaiting;
     }
 
     /// <summary>
@@ -685,6 +764,8 @@ public sealed class SettlementInboxLineRepository
               SET processing_status = 'DEAD_LETTER',
                   attempts = settlement_payroll_inbox.attempts + 1,
                   last_error = @error,
+                  next_attempt_at = NULL,
+                  missing_pay_code = NULL,
                   updated_at = NOW()
               WHERE settlement_payroll_inbox.processing_status = 'RETRY_PENDING'
             """, conn);
@@ -711,6 +792,19 @@ public sealed class SettlementInboxLineRepository
 /// </summary>
 public readonly record struct SettlementIdentity(
     string EmployeeId, string EntitlementType, int EntitlementYear, int Sequence, string Bucket);
+
+/// <summary>What a failed try left behind in the inbox.</summary>
+public enum DiagnosticsOutcome
+{
+    /// <summary>The event was already finished; nothing was written.</summary>
+    Skipped,
+
+    /// <summary>The try was counted; the event is tried again.</summary>
+    Retrying,
+
+    /// <summary>The event is now DEAD_LETTER: out of tries, or a collision.</summary>
+    GivenUp,
+}
 
 /// <summary>
 /// The immutable money-free line to stage (<c>amount</c> is pinned to 0 in SQL — no rate read).

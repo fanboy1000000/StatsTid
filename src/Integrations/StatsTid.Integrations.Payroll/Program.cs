@@ -48,7 +48,7 @@ builder.Services.AddSingleton<WageTypeMappingRepository>();
 // — mutual exclusion, R12). Naturally dormant pre-launch (the D13-gated close emits no events
 // yet; §26/reversal events exist only via the HROrAbove operator endpoints). It depends on
 // SettlementInboxLineRepository (the inbox/line/events-poll repository) + WageTypeMappingRepository
-// (the snapshot-keyed dated lønart lookups, registered above) + a logger — all in this container.
+// (the snapshot-keyed dated lønart lookups, registered above) + TimeProvider + a logger — all in this container.
 // S71 adds NO new registration (the three consumers ride this one hosted service).
 builder.Services.AddSingleton<SettlementInboxLineRepository>();
 builder.Services.AddHostedService<SettlementExportEmitter>();

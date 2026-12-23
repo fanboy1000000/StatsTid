@@ -148,11 +148,14 @@ public sealed class SettlementExportEmitterTests : IAsyncLifetime
     // Scenario 5 — retry → success promotion (C4-B1): RETRY_PENDING then PROCESSED + line.
     // ════════════════════════════════════════════════════════════════════════
 
-    /// <summary>A deterministic failure (no §24 mapping for the snapshot's agreement) leaves a
-    /// <c>RETRY_PENDING</c> inbox row with <c>attempts &gt;= 1</c> and NO line. Once the mapping is
-    /// seeded, a re-drain PROMOTES the inbox to <c>PROCESSED</c> (not left stuck non-terminal) and stages
-    /// the line. Proves the success-path conditional promotion (a bare DO NOTHING would leave it stuck).</summary>
+    /// <summary>A missing pay code (no §24 mapping for the snapshot's agreement) leaves a <c>RETRY_PENDING</c>
+    /// inbox row that waits: no try used, the missing code named, NO line (REF P-10). Once the mapping is seeded
+    /// and the row is due, a re-drain PROMOTES the inbox to <c>PROCESSED</c> (not left stuck non-terminal) and
+    /// stages the line. Proves the success-path conditional promotion (a bare DO NOTHING would leave it stuck).
+    ///
+    /// <para><b>Red conditions</b> (GATE): count the wait as a try (attempts 1).</para></summary>
     [Fact]
+    [Trait("S153", "GATE")]
     public async Task RetryThenSuccess_PromotesInboxToProcessed_AndStagesLine()
     {
         var emp = await SettlementEmitterFixture.SeedEmployeeAsync(Cs);
@@ -167,12 +170,15 @@ public sealed class SettlementExportEmitterTests : IAsyncLifetime
             until: async () => await SettlementEmitterFixture.InboxStatusAsync(Cs, eventId) == "RETRY_PENDING");
 
         Assert.Equal("RETRY_PENDING", await SettlementEmitterFixture.InboxStatusAsync(Cs, eventId));
-        Assert.True((await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId) ?? 0) >= 1);
+        Assert.Equal(0, await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId));
+        Assert.Equal("VACATION_SETTLEMENT_PAYOUT, ZZ_NOMAP, OK24",
+            await SettlementEmitterFixture.MissingPayCodeAsync(Cs, eventId));
         Assert.Equal(0L, await SettlementEmitterFixture.LineCountAsync(Cs, emp));
 
         // (2) Seed the missing §24 mapping, then re-drain ⇒ the RETRY_PENDING row is PROMOTED to
         //     PROCESSED + the line is staged.
         await Insert24MappingAsync(unmappedAgreement, "OK24", SettlementEmitterFixture.SentinelWageType, new DateOnly(2020, 1, 1));
+        await SettlementEmitterFixture.MakeWaitingDueAsync(Cs);
 
         var emitter2 = SettlementEmitterFixture.BuildEmitter(Factory);
         await SettlementEmitterFixture.ProcessOnceAsync(emitter2,
@@ -186,17 +192,19 @@ public sealed class SettlementExportEmitterTests : IAsyncLifetime
     // Scenario 6 — retry → DEAD_LETTER on budget (C2-B1 / B5): no line, parked.
     // ════════════════════════════════════════════════════════════════════════
 
-    /// <summary>With the §24 mapping permanently missing, repeated drains keep the row
-    /// <c>RETRY_PENDING</c> (bumping <c>attempts</c>) until the durable retry budget (MaxAttempts=10) is
-    /// reached, then it transitions to terminal <c>DEAD_LETTER</c> with NO line ever staged — no live or
-    /// hard-coded fallback.</summary>
+    /// <summary>A failure that is not a missing pay code (here: a snapshot without an agreement code) keeps the
+    /// durable retry budget: repeated drains keep the row <c>RETRY_PENDING</c>, bumping <c>attempts</c>, and the
+    /// tenth makes it terminal <c>DEAD_LETTER</c> with NO line ever staged (REF P-10).
+    ///
+    /// <para><b>Red conditions</b> (GUARD): passes before TASK-15314. Mutation: treat every fail-closed cause as
+    /// waiting (no try counted) — the row stays <c>RETRY_PENDING</c>.</para></summary>
     [Fact]
+    [Trait("S153", "GUARD")]
     public async Task RetryBudgetExhausted_DeadLetters_NoLine()
     {
         var emp = await SettlementEmitterFixture.SeedEmployeeAsync(Cs);
-        const string unmappedAgreement = "ZZ_NOMAP";
         var eventId = await SettlementEmitterFixture.WriteAutoPaidOutEventAsync(
-            Factory, emp, payoutDays: 5m, agreementCode: unmappedAgreement, okVersion: "OK24");
+            Factory, emp, payoutDays: 5m, agreementCode: null, okVersion: "OK24");
 
         // Drive drains until DEAD_LETTER (each drain = one attempt; budget = 10). A generous cap on
         // iterations guards against an infinite loop if the lifecycle were wrong (the test would FAIL
@@ -217,6 +225,7 @@ public sealed class SettlementExportEmitterTests : IAsyncLifetime
         }
 
         Assert.Equal("DEAD_LETTER", await SettlementEmitterFixture.InboxStatusAsync(Cs, eventId));
+        Assert.Equal(10, await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId));
         Assert.Equal(0L, await SettlementEmitterFixture.LineCountAsync(Cs, emp));
     }
 

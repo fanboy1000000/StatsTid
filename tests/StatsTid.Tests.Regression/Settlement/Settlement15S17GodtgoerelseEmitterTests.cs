@@ -214,9 +214,12 @@ public sealed class Settlement15S17GodtgoerelseEmitterTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>A deterministic failure (no <c>SPECIAL_HOLIDAY_SETTLEMENT_PAYOUT</c> mapping for the
-    /// snapshot's agreement) leaves a <c>RETRY_PENDING</c> inbox row (<c>attempts ≥ 1</c>) and NO
-    /// line — fail-closed, never a fallback lønart.</summary>
+    /// snapshot's agreement) leaves a <c>RETRY_PENDING</c> inbox row that waits (no try used, the missing code
+    /// named, REF P-10) and NO line — fail-closed, never a fallback lønart.
+    ///
+    /// <para><b>Red conditions</b> (GATE): count the wait as a try (attempts 1).</para></summary>
     [Fact]
+    [Trait("S153", "GATE")]
     public async Task NoGodtgoerelseMapping_FailsClosed_RetryPending_NoLine()
     {
         var emp = await SettlementEmitterFixture.SeedEmployeeAsync(Cs, "emp_s80_");
@@ -229,7 +232,9 @@ public sealed class Settlement15S17GodtgoerelseEmitterTests : IAsyncLifetime
             until: async () => await SettlementEmitterFixture.InboxStatusAsync(Cs, eventId) == "RETRY_PENDING");
 
         Assert.Equal("RETRY_PENDING", await SettlementEmitterFixture.InboxStatusAsync(Cs, eventId));
-        Assert.True((await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId) ?? 0) >= 1);
+        Assert.Equal(0, await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId));
+        Assert.Equal("SPECIAL_HOLIDAY_SETTLEMENT_PAYOUT, ZZ_S80_NOMAP, OK24",
+            await SettlementEmitterFixture.MissingPayCodeAsync(Cs, eventId));
         Assert.Equal(0L, await SettlementEmitterFixture.LineCountAsync(
             Cs, emp, year: 2022, bucket: SettlementEmitterFixture.GodtgoerelseBucket,
             entitlementType: SettlementEmitterFixture.SpecialHolidayType));

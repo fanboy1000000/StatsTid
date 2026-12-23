@@ -195,11 +195,13 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>A settlement-row snapshot whose agreement has NO §26 <c>wage_type_mappings</c> row
-    /// fails CLOSED: no line, no fallback — a non-terminal RETRY_PENDING diagnostics row at the
-    /// event-level <c>'_EVENT'</c> sentinel (R7: transient/deterministic diagnostics key at
-    /// '_EVENT') with <c>attempts ≥ 1</c>. The request stays OPEN (nothing staged ⇒ nothing
-    /// promoted).</summary>
+    /// fails CLOSED: no line, no fallback — a non-terminal RETRY_PENDING row at the event-level
+    /// <c>'_EVENT'</c> sentinel (R7) that waits for the pay code: no try used, the missing code named
+    /// (REF P-10). The request stays OPEN (nothing staged ⇒ nothing promoted).
+    ///
+    /// <para><b>Red conditions</b> (GATE): count the wait as a try (attempts 1).</para></summary>
     [Fact]
+    [Trait("S153", "GATE")]
     public async Task MissingS26Mapping_FailsClosed_RetryPendingAtEventBucket_NoLine()
     {
         var emp = await SettlementEmitterFixture.SeedEmployeeAsync(Cs, "emp_s71_26_");
@@ -217,7 +219,9 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
 
         Assert.Equal("RETRY_PENDING", await SettlementEmitterFixture.InboxStatusForBucketAsync(
             Cs, eventId, SettlementEmitterFixture.EventLevelBucket));
-        Assert.True((await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId) ?? 0) >= 1);
+        Assert.Equal(0, await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId));
+        Assert.Equal("VACATION_TERMINATION_PAYOUT, ZZ_NOMAP, OK24",
+            await SettlementEmitterFixture.MissingPayCodeAsync(Cs, eventId));
         Assert.Equal(0L, await SettlementEmitterFixture.TotalLineCountAsync(Cs, emp));
         Assert.Equal("OPEN", await SettlementEmitterFixture.RequestStateAsync(Cs, emp));
     }
@@ -251,6 +255,7 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
 
         // (2) Seed the missing §26 mapping, re-drain ⇒ line + the R7 valid post-completion shape.
         await InsertS26MappingAsync("ZZ_NOMAP", "OK24");
+        await SettlementEmitterFixture.MakeWaitingDueAsync(Cs); // the row waits out a pause (REF P-10)
         var emitter2 = SettlementEmitterFixture.BuildEmitter(Factory);
         await SettlementEmitterFixture.ProcessOnceAsync(emitter2,
             until: async () => await SettlementEmitterFixture.InboxStatusForBucketAsync(
@@ -318,7 +323,7 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
             if (diagnosticsTask.IsCompleted)
             {
                 var early = await diagnosticsTask;
-                Assert.Fail($"the late diagnostics write completed early (written={early}) without " +
+                Assert.Fail($"the late diagnostics write completed early (outcome={early}) without " +
                             "parking on the employee advisory lock — the in-lock B1 contract was not exercised.");
             }
             parked = await HasUngrantedAdvisoryWaitAsync();
@@ -333,8 +338,7 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
         await foreignTx.CommitAsync();
 
         // The late diagnostics write resumed, saw the terminal row under the lock, and NO-OP'd.
-        var written = await diagnosticsTask;
-        Assert.False(written);
+        Assert.Equal(DiagnosticsOutcome.Skipped, await diagnosticsTask);
 
         // THE VALID SHAPE (Step-5a cycle-1 B1): exactly the real-bucket terminal checkpoint;
         // NO '_EVENT' row at all — and therefore no stranded non-terminal row the poll would
