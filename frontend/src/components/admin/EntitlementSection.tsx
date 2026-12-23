@@ -395,6 +395,9 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
   /** `base`: the row the dialog was opened on, or the stored row shown beside the typed values when
       the person chose theirs over it. */
   const update = async (base: Entitlement) => {
+    // What cannot be changed is the stored quota's, also when the dialog began as a create.
+    const sent = { ...form, accrualModel: base.accrualModel, resetMonth: String(base.resetMonth) }
+    setForm(sent)
     setEditing(base)
     setShowCreate(false)
     keepFocus()
@@ -408,7 +411,7 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
           method: 'PUT',
           params: { path: { configId, entitlementConfigId: base.configId } },
           ifMatch,
-          body: formToUpdateBody(form, base.fullDayOnly),
+          body: formToUpdateBody(sent, base.fullDayOnly),
         },
       )
       if (!result.ok) {
@@ -754,11 +757,12 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                   />
                 </div>
                 <div className={styles.formField}>
-                  <label className={styles.formLabel}>
+                  <label className={styles.formLabel} htmlFor="es-edit-accrual">
                     Akkumuleringsmodel
                     <span className={styles.frozenHint}>(fastlaast)</span>
                   </label>
                   <input
+                    id="es-edit-accrual"
                     className={`${styles.input} ${styles.readOnly}`}
                     type="text"
                     value={accrualModelLabel(editing.accrualModel)}
@@ -767,11 +771,12 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
                   />
                 </div>
                 <div className={styles.formField}>
-                  <label className={styles.formLabel}>
+                  <label className={styles.formLabel} htmlFor="es-edit-resetmonth">
                     Nulstillingsmaaned
                     <span className={styles.frozenHint}>(fastlaast)</span>
                   </label>
                   <input
+                    id="es-edit-resetmonth"
                     className={`${styles.input} ${styles.readOnly}`}
                     type="text"
                     value={MONTH_LABELS[editing.resetMonth] ?? String(editing.resetMonth)}
