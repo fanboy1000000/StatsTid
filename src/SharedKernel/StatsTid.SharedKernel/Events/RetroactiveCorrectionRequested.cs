@@ -20,8 +20,19 @@ public sealed class RetroactiveCorrectionRequested : DomainEventBase
     public required string OkVersion { get; init; }
     public required string Reason { get; init; }
     public required string CorrectedByActorId { get; init; }
+
+    /// <summary>
+    /// The number of correction lines: one per part of the month, pay code, OK version and pay type that changed
+    /// (ADR-034 D5). A finer grain than <see cref="TotalDifferenceHours"/>.
+    /// </summary>
     public required int CorrectionLineCount { get; init; }
+
+    /// <summary>
+    /// The size of the change in hours per pay code over the whole month, added up. It is not the sum of the lines'
+    /// differences: hours that only move between the month's parts give lines, and 0 here.
+    /// </summary>
     public required decimal TotalDifferenceHours { get; init; }
+
     public Guid? IdempotencyToken { get; init; }
 
     /// <summary>

@@ -151,8 +151,8 @@ public sealed class RetroactiveCorrectionService
     /// changed (C4). Under <c>UNTRACKED</c> (a month
     /// before the ledger start, whose record holds no balance: a case-3a calculating export since S147 TASK-14715, or
     /// a month the raw export routes recorded before S147 TASK-14716 retired them) <c>FLEX_PAYOUT</c> is excluded from
-    /// both sides of the diff and the flex delta is
-    /// null, so no flex correction line is emitted and a payout already made is never clawed back; the balances stay
+    /// both sides of the diff, so no
+    /// flex correction line is emitted and a payout already made is never clawed back; the balances stay
     /// null. A month that lost every EMPLOYED day (a windows edit) derives no opening (the function's precondition):
     /// its line diff is corrected, its recorded balances stay unchanged, and its event says so (no opening used,
     /// no provenance, the same closing before and after; reviewer c3 N7, decided: leave unchanged, not refuse),
@@ -332,13 +332,6 @@ public sealed class RetroactiveCorrectionService
                 $"{profile.EmployeeId} derived a {flexOpening.Provenance} opening but settled no flex outcome. " +
                 $"ManifestId={outcome.ManifestId}.");
 
-        // Flex delta is extracted from the merged rule results. Flex is evaluated once
-        // across the whole plan (S145 B1: TimelineAware → SinglePlanEvaluation), so
-        // newResult.RuleResults already carries the period's net delta.
-        // S146 TASK-14605 (R-14 case 3b; reviewer c3 W4): under UNTRACKED the flex is not tracked, so there is no
-        // flex delta and no flex correction line (FLEX_PAYOUT is also excluded from both sides of the diff below).
-        decimal? flexDelta = untracked ? null : ExtractFlexDelta(newResult.RuleResults);
-
         var resolvedOrgId = profile.OrgId
             ?? throw new InvalidOperationException(
                 $"Audit projection: employee {profile.EmployeeId} has no OrgId; cannot resolve target_org_id.");
@@ -437,7 +430,7 @@ public sealed class RetroactiveCorrectionService
             // diff: the recalculation already dropped it (PCS), and the baseline's is set aside here, so a payout
             // that was really paid produces no correction line and is never clawed back. The set-aside payout lines
             // stay in the new effective baseline: nothing reversed them, so they are still what payroll holds
-            // (current_effective_lines = the original plus every correction line, wage type by wage type).
+            // (current_effective_lines = the original with every correction line applied, key by key).
             // This is correct only because M < S is permanent: no month before the ledger start can ever become a
             // ledger record (case 3a pays a first export untracked and never stores: a record without balances when it
             // has lines, none when it has no lines (S147 TASK-14715); case 3b never stores; case 2 applies only to an
@@ -453,12 +446,9 @@ public sealed class RetroactiveCorrectionService
                 newEffectiveLines = diffNew.Concat(lockedBaseline.Where(IsFlexPayout)).ToList();
             }
 
-            // Diff new export lines against the LOCKED baseline. ProduceCorrectionLines already honours
-            // each line's per-line OkVersion (S14), which is exactly what the planner-driven path emits
-            // — so OK-version-aware diffing works whether the planner produced 1 or N segments.
-            correctionLines = ProduceCorrectionLines(
-                profile, diffBaseline, diffNew, periodStart, periodEnd,
-                flexDelta, okTransitionDate, canonicalPreviousOkVersion);
+            // Diff the new export lines against the LOCKED baseline, part by part (ADR-034 D5, QUAL-347).
+            correctionLines = CorrectionLineBuilder.Build(profile.EmployeeId, diffBaseline, diffNew);
+            var changedHours = CorrectionLineBuilder.NetChangedHours(diffBaseline, diffNew);
 
             // S146 TASK-14605 (C1) — the month's closing before and after this correction. Tracked: the engine's
             // closing. UNTRACKED: none (never stored). No EMPLOYED day: unchanged (nothing was settled).
@@ -498,7 +488,7 @@ public sealed class RetroactiveCorrectionService
                 Reason = reason,
                 CorrectedByActorId = actorId,
                 CorrectionLineCount = correctionLines.Count,
-                TotalDifferenceHours = correctionLines.Sum(l => Math.Abs(l.DifferenceHours)),
+                TotalDifferenceHours = changedHours,
                 CorrelationId = correlationId,
                 IdempotencyToken = idempotencyToken,
                 PreviousOkVersion = canonicalPreviousOkVersion,
@@ -707,103 +697,6 @@ public sealed class RetroactiveCorrectionService
         var nextExported = await cmd.ExecuteScalarAsync(ct) is true;
 
         return nextExported ? (nextStart, nextStart.AddMonths(1).AddDays(-1)) : null;
-    }
-
-    /// <summary>
-    /// Extracts the flex balance delta from rule results.
-    /// Looks for the FLEX_BALANCE rule result and computes delta from its line items.
-    /// Returns null if no flex rule result found.
-    /// </summary>
-    private static decimal? ExtractFlexDelta(IReadOnlyList<CalculationResult> ruleResults)
-    {
-        var flexResult = ruleResults.FirstOrDefault(r =>
-            r.RuleId.Equals("FLEX_BALANCE", StringComparison.OrdinalIgnoreCase));
-
-        if (flexResult is null || !flexResult.Success)
-            return null;
-
-        // The flex rule produces line items representing the delta.
-        // Sum all flex line item hours as the delta.
-        return flexResult.LineItems.Sum(li => li.Hours);
-    }
-
-    private static IReadOnlyList<CorrectionExportLine> ProduceCorrectionLines(
-        EmploymentProfile profile,
-        IReadOnlyList<PayrollExportLine> previousLines,
-        IReadOnlyList<PayrollExportLine> newLines,
-        DateOnly periodStart,
-        DateOnly periodEnd,
-        decimal? flexDelta,
-        DateOnly? okTransitionDate,
-        string? previousOkVersion)
-    {
-        var corrections = new List<CorrectionExportLine>();
-
-        // Index previous lines by wage type
-        var previousByWageType = previousLines
-            .GroupBy(l => l.WageType)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        // Index new lines by wage type
-        var newByWageType = newLines
-            .GroupBy(l => l.WageType)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        // All wage types from both sets
-        var allWageTypes = previousByWageType.Keys
-            .Union(newByWageType.Keys)
-            .Distinct();
-
-        foreach (var wageType in allWageTypes)
-        {
-            var prevItems = previousByWageType.GetValueOrDefault(wageType, []);
-            var newItems = newByWageType.GetValueOrDefault(wageType, []);
-
-            var originalHours = prevItems.Sum(l => l.Hours);
-            var originalAmount = prevItems.Sum(l => l.Amount);
-            var correctedHours = newItems.Sum(l => l.Hours);
-            var correctedAmount = newItems.Sum(l => l.Amount);
-            var diffHours = correctedHours - originalHours;
-            var diffAmount = correctedAmount - originalAmount;
-
-            // Only produce correction line if there's a difference
-            if (diffHours != 0 || diffAmount != 0)
-            {
-                // Pick traceability from new lines if available, else from previous
-                var sourceItem = newItems.FirstOrDefault() ?? prevItems.FirstOrDefault();
-
-                // Determine the OK version for this correction line:
-                // - In split mode, use the OkVersion from the new export line (which reflects
-                //   the correct version per segment)
-                // - In single mode, use profile.OkVersion
-                var lineOkVersion = newItems.FirstOrDefault()?.OkVersion
-                    ?? prevItems.FirstOrDefault()?.OkVersion
-                    ?? profile.OkVersion;
-
-                // Attach flex delta only to flex-related wage types
-                var isFlexWageType = sourceItem?.SourceRuleId?.Equals("FLEX_BALANCE", StringComparison.OrdinalIgnoreCase) == true;
-
-                corrections.Add(new CorrectionExportLine
-                {
-                    EmployeeId = profile.EmployeeId,
-                    WageType = wageType,
-                    PeriodStart = periodStart,
-                    PeriodEnd = periodEnd,
-                    OkVersion = lineOkVersion,
-                    OriginalHours = originalHours,
-                    OriginalAmount = originalAmount,
-                    CorrectedHours = correctedHours,
-                    CorrectedAmount = correctedAmount,
-                    DifferenceHours = diffHours,
-                    DifferenceAmount = diffAmount,
-                    SourceRuleId = sourceItem?.SourceRuleId,
-                    SourceTimeType = sourceItem?.SourceTimeType,
-                    FlexDelta = isFlexWageType ? flexDelta : null
-                });
-            }
-        }
-
-        return corrections;
     }
 }
 

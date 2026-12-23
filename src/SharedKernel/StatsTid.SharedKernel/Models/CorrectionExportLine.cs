@@ -1,9 +1,9 @@
 namespace StatsTid.SharedKernel.Models;
 
 /// <summary>
-/// Represents a correction line for retroactive payroll re-export.
-/// Contains both original and corrected amounts, plus the difference
-/// that needs to be sent to the payroll system.
+/// One line of a correction to payroll: what changed for one key (pay code, part start, part end, OK version, pay
+/// type). "Corrected" is the new total for the key and replaces what payroll holds; it is never added to it, and 0
+/// means the key is gone. The difference is corrected minus original (ADR-034 D5).
 /// </summary>
 public sealed class CorrectionExportLine
 {
@@ -22,9 +22,8 @@ public sealed class CorrectionExportLine
     public string? SourceTimeType { get; init; }
 
     /// <summary>
-    /// Flex balance delta for this correction line (ADR-013: single-period, no cascade).
-    /// Represents the difference in flex balance between old and new calculation.
-    /// Null when not applicable (non-flex wage types).
+    /// The corrected paid-out flex hours of this line's own key: the new total, not a difference. 0 when the key is
+    /// gone, null on a line that is not flex.
     /// </summary>
     public decimal? FlexDelta { get; init; }
 }
