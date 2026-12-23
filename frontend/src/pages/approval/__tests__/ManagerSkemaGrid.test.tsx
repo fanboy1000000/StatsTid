@@ -17,6 +17,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
 import { ManagerSkemaGrid } from '../ManagerSkemaGrid'
 import type { SkemaMonthData } from '../../../types'
+import { approval, march, FRIDAYS, WEEKDAYS } from '../../../test/skemaMonthFixtures'
 
 // A minimal but SPEC-SHAPED month fixture (every `SkemaMonthResponse` member present) — empty
 // rows are irrelevant to what this test proves (the header's "today" highlight, which renders
@@ -116,6 +117,30 @@ describe('ManagerSkemaGrid — the served day rows (W2d)', () => {
       expect(cell('Kutymefridag / lukkedag', 6)).toBe('4,4')
       expect(cell('Ferie', 3)).toBe('7,4(7)')
       expect(container.textContent).toContain('Ferie 3. marts: gemt 7,4 t, medregnet 7 t, fordi dagen ikke har plads til mere.')
+    } finally {
+      stable.data = original
+    }
+  })
+})
+
+// S154 RED TASK-15410-T (ruling step4-c1 24; REF A5): the leader's grid shows the total payroll records,
+// so the accepted blank days carry their difference there too. Red on the base: the blank Fridays are ''
+// and the total is +26,6.
+describe('ManagerSkemaGrid — the accepted blank days of a sent month (S154)', () => {
+  it('shows -5,9 on each blank Friday and +3,0 for the month (REF A4)', () => {
+    const original = stable.data
+    stable.data = march({
+      norm: () => 5.92,
+      worked: WEEKDAYS.filter((d) => !FRIDAYS.includes(d)),
+      approval: approval('EMPLOYEE_APPROVED', FRIDAYS),
+    })
+    try {
+      const { container } = renderWithCalendar('2026-03-31', <ManagerSkemaGrid employeeId="emp001" year={2026} month={3} />)
+      const cells = Array.from(container.querySelectorAll('tbody tr'))
+        .find((r) => r.querySelector('td')?.textContent?.startsWith('Diff. fra normtid'))!
+        .querySelectorAll('td')
+      for (const d of FRIDAYS) expect(cells[d].textContent).toBe('-5,9')
+      expect(cells[cells.length - 1].textContent).toBe('+3,0')
     } finally {
       stable.data = original
     }

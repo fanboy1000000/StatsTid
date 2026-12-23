@@ -47,6 +47,7 @@ import skemaGridSource from '../../components/SkemaGrid.tsx?raw'
 import useBalanceSummarySource from '../../hooks/useBalanceSummary.ts?raw'
 import { SkemaPage } from '../SkemaPage'
 import { storeTestLogin } from '../../test/login'
+import { fourFridays } from '../../test/blankDaysFixtures'
 import { lock } from '../../lib/pageSaves'
 import {
   computeDayDiffs,
@@ -1262,6 +1263,7 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
         managerDeadline: null,
         employeeApprovedAt: '2026-04-01T08:00:00Z',
         rejectionReason: null,
+        blankWeekdays: [],
       },
     })
     await renderLoaded()
@@ -1492,6 +1494,7 @@ describe('SkemaPage — QUAL-241: no day panel or edit starts from state not cop
         managerDeadline: null,
         employeeApprovedAt: '2026-04-01T08:00:00Z',
         rejectionReason: null,
+        blankWeekdays: [],
       },
     })
     await renderLoaded()
@@ -2025,6 +2028,7 @@ describe('SkemaPage — R5 locked months', () => {
         managerDeadline: null,
         employeeApprovedAt: '2026-04-01T08:00:00Z',
         rejectionReason: null,
+        blankWeekdays: [],
       },
     })
     const { container } = await renderLoaded()
@@ -2640,18 +2644,15 @@ describe('SkemaPage — R5 full-day snap (served basis)', () => {
 // `submitAndApprove` (the send arm) rather than `employeeApprove` (the by-id arm).
 // ═══════════════════════════════════════════════════════════════════════════════
 describe('SkemaPage — AC-15: the send 422s surface through the real flow', () => {
-  it('the COVERAGE shape ({missingDays}) renders Danish guidance, not raw JSON', async () => {
+  // S154 RED (plan PLAN-s154 K1, K6): the coverage refusal carries `kind` and `blankDays` and is
+  // answered by the dialog. The page's own cases are in `SkemaPage.blankDays.test.tsx`.
+  it('the COVERAGE shape ({blankDays}) opens the dialog, not raw JSON', async () => {
     await renderLoaded()
-    approveResponder = () =>
-      jsonResponse(
-        { missingDays: ['2026-03-05', '2026-03-06'], coveredDays: 20, totalWorkdays: 22 },
-        422,
-      )
+    approveResponder = () => jsonResponse(fourFridays, 422)
     fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
 
-    expect(await screen.findByText(/Ikke alle arbejdsdage er dækket \(20 af 22\)/)).toBeInTheDocument()
-    // The raw body must not leak — this is the half that goes red when the parse
-    // is missing, because `setError` on the send leg renders the JSON verbatim.
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(4)
     expect(screen.queryByText(/"missingDays"/)).toBeNull()
   })
 
