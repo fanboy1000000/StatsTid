@@ -682,6 +682,11 @@ app.MapPost("/api/payroll/recalculate", async (
     {
         refusal = await CorrectAsync();
     }
+    catch (CorrectionTokenUsedException)
+    {
+        // The correction itself found the token on another employee or month: known, so not looked up again below.
+        return CorrectionTokenUsed();
+    }
     catch (Exception ex) when (!ct.IsCancellationRequested)
     {
         // Logged here, because the answer below may be another one and then this error is seen nowhere else.
@@ -694,9 +699,13 @@ app.MapPost("/api/payroll/recalculate", async (
     if (answer is not null)
         return await AnswerAsync(answer);
 
-    // The one place every refusal and failure passes, also an error no branch handles: another request with this token may
-    // have committed since the lookup above, or this one's commit may have landed without its reply. The stored answer is
-    // then the true one (QUAL-305).
+    // A handled refusal means this call saved nothing, and nobody else can hold a token made for it.
+    if (refusal is not null && request.IdempotencyToken is null)
+        return refusal;
+
+    // Every other refusal and failure, also an error no branch handles: another request with this token may have committed
+    // since the lookup above, or this one's commit may have landed without its reply. The stored answer is then the true
+    // one (QUAL-305).
     StoredCorrection? knownNow;
     try
     {
@@ -709,7 +718,7 @@ app.MapPost("/api/payroll/recalculate", async (
             ex, "Whether the correction with token {IdempotencyToken} is stored could not be read. Not answered to the caller: {Refusal}",
             token, refusal is IValueHttpResult { Value: { } value }
                 ? System.Text.Json.JsonSerializer.Serialize(value) : "the error logged above");
-        return CorrectionOutcomeUnknown();
+        return CorrectionOutcomeUnknown(token);
     }
     if (knownNow is not null)
         return await AnswerKnownTokenAsync(knownNow);
@@ -747,11 +756,6 @@ app.MapPost("/api/payroll/recalculate", async (
                 request.OkTransitionDate,
                 request.PreviousOkVersion,
                 ct);
-        }
-        catch (CorrectionTokenUsedException)
-        {
-            // Another employee's or month's correction took the token while this one was calculated.
-            return CorrectionTokenUsed();
         }
         catch (PayrollExportNotFoundException ex)
         {
@@ -908,13 +912,15 @@ static IResult? RefuseUnidentifiedOrOwnMonth(ILoggerFactory loggerFactory, Actor
 }
 
 // The ONE response when a correction was refused or failed and its token then could not be looked up: it may be saved. 503,
-// since a repeat settles it once the database can be read. Both failures are in the log.
-static IResult CorrectionOutcomeUnknown() =>
+// since a repeat settles it once the database can be read. The token is given, because a caller who sent none does not know
+// the one made for the call. Both failures are in the log.
+static IResult CorrectionOutcomeUnknown(Guid token) =>
     Results.Json(new
     {
         success = false,
-        error = "It is not known whether the correction was saved. Sending it again with the same token is safe: a saved correction is answered again, not made twice.",
-        kind = "payroll-correction-outcome-unknown"
+        error = "It is not known whether the correction was saved. Sending it again with the same token, given here as idempotencyToken, is safe: a saved correction is answered again, not made twice.",
+        kind = "payroll-correction-outcome-unknown",
+        idempotencyToken = token
     }, statusCode: 503);
 
 // The ONE response for a token already used to correct another employee or month. It names nobody.
