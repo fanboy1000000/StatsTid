@@ -45,7 +45,9 @@
 // lets ANY HR-capable actor mark a SETTLED_YEAR row "Recalculated" once they
 // have performed that reversal themselves; the row still shows the reversal
 // route as inert TEXT ONLY (no form — OQ-4), and the instruction CARD stays
-// Global-Admin-only and network-call-free regardless of kind.
+// Global-Admin-only and network-call-free regardless of kind. Nobody corrects
+// their OWN month (QUAL-352, owner ruling OQ-2 of S153): there a Global Admin
+// gets neither the card nor the two verbs, as the server refuses both.
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../../contexts/AuthContext'
 import { hasMinRole } from '../../../lib/roles'
@@ -168,7 +170,7 @@ function periodLabel(row: BackdateWorklistRow): string {
 }
 
 export default function WorklistList({ onResolved }: WorklistListProps) {
-  const { role } = useAuth()
+  const { role, user } = useAuth()
   const isGlobalAdmin = hasMinRole(role, 'GlobalAdmin')
   const { fetchWorklist, resolveWorklistItem } = useHrBackdateWorklist()
   const { toast } = useToast()
@@ -322,10 +324,13 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
             // SETTLED_YEAR's remedy is the settlement reversal, which is HROrAbove
             // (SettlementReversalEndpoints.cs:243) — any HR-capable actor may mark
             // it.
-            const canMarkRecalculated = isSettledYear || isGlobalAdmin
+            // Nobody corrects their own exported month (QUAL-352): another Global Admin must.
+            const isOwnRow = user?.employeeId === row.employeeId
+            const canCorrectMonth = isGlobalAdmin && !isOwnRow
+            const canMarkRecalculated = isSettledYear || canCorrectMonth
             // "Håndteret manuelt" (S144): the fix was made outside the system. Same remedy-tracking
-            // gate as the server (EXPORTED_MONTH GlobalAdmin-only, SETTLED_YEAR any HR); it claims no recalculation.
-            const canHandleManually = isSettledYear || isGlobalAdmin
+            // gate as the server (EXPORTED_MONTH another GlobalAdmin, SETTLED_YEAR any HR); it claims no recalculation.
+            const canHandleManually = isSettledYear || canCorrectMonth
             const notice = rowNotice[row.worklistId]
             const resolving = resolvingId === row.worklistId
 
@@ -383,7 +388,7 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
                     </div>
                   ) : (
                     <>
-                      {isExportedMonth && isGlobalAdmin && (
+                      {isExportedMonth && canCorrectMonth && (
                         <div className={styles.recalcCard} data-testid={`worklist-recalc-card-${row.worklistId}`}>
                           <div className={styles.recalcTitle}>Kør genberegning via Payroll-API</div>
                           <ul className={styles.recalcFacts}>
@@ -409,9 +414,11 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
                           </ul>
                         </div>
                       )}
-                      {isExportedMonth && !isGlobalAdmin && (
+                      {isExportedMonth && !canCorrectMonth && (
                         <div className={styles.hint} data-testid={`worklist-recalc-hint-${row.worklistId}`}>
-                          Genberegning kræver en Global Administrator.
+                          {isGlobalAdmin
+                            ? 'Din egen måned skal rettes af en anden Global Administrator.'
+                            : 'Genberegning kræver en Global Administrator.'}
                         </div>
                       )}
                       {/* OQ-4: text only, no reversal form — unconditional (unaffected by role). */}
