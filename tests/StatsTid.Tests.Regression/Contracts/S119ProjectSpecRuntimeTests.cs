@@ -119,8 +119,13 @@ public sealed class S119ProjectSpecRuntimeTests : IAsyncLifetime
     /// <summary>The exact-201 create + matcher + the 4-member key set, then the LIST re-read
     /// serving the SAME row with the IDENTICAL member set — the one-<c>ProjectResponse</c>
     /// sibling rule proven at both sites on live bytes. PRECONDITION-FREE pinned: no If-Match
-    /// sent, and NO ETag on either response.</summary>
+    /// sent, and NO ETag on either response.
+    /// <para>S154 B-4 (K2): the request no longer has <c>sortOrder</c>; a body that still sends it
+    /// is accepted and ignored, and the new project's number is the default 0.</para>
+    /// <para><b>Red conditions (S154 RED).</b> A create that stores the body's number answers 7
+    /// where 0 is expected.</para></summary>
     [Fact]
+    [Trait("S154", "RED")]
     public async Task Create_Post201Exact_SameSiblingShapeAtBothSites_PreconditionFree()
     {
         using var admin = AdminClient();
@@ -140,7 +145,7 @@ public sealed class S119ProjectSpecRuntimeTests : IAsyncLifetime
         S118ContractAssert.AssertExactKeySet(created, ProjectKeys, "project create 201 (sibling site 1)");
         Assert.Equal("S119_CRT", created.GetProperty("projectCode").GetString());
         Assert.Equal("S119 Kontraktprojekt", created.GetProperty("projectName").GetString());
-        Assert.Equal(7, created.GetProperty("sortOrder").GetInt32());
+        Assert.Equal(0, created.GetProperty("sortOrder").GetInt32());
         var projectId = created.GetProperty("projectId").GetGuid();
 
         // Sibling site 2 — the list row is the SAME record shape with the SAME values.
@@ -151,7 +156,7 @@ public sealed class S119ProjectSpecRuntimeTests : IAsyncLifetime
         var listRow = FindByCode(JsonDocument.Parse(listBody).RootElement, "S119_CRT");
         S118ContractAssert.AssertExactKeySet(listRow, ProjectKeys, "project list row (sibling site 2)");
         Assert.Equal(projectId, listRow.GetProperty("projectId").GetGuid());
-        Assert.Equal(7, listRow.GetProperty("sortOrder").GetInt32());
+        Assert.Equal(0, listRow.GetProperty("sortOrder").GetInt32());
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
@@ -201,17 +206,20 @@ public sealed class S119ProjectSpecRuntimeTests : IAsyncLifetime
     //  Op 6 — PUT /api/projects/{orgId}/{projectId} — 2-member; PRECONDITION-FREE.
     // ════════════════════════════════════════════════════════════════════════════════
 
-    /// <summary>The update PUT with the POST-DROP request key set (<c>projectName</c> +
-    /// <c>sortOrder</c> only — the never-bound <c>projectCode</c> key is gone, the S112
-    /// accepted-delta class): 200 through the matcher, the EXACT 2-member
+    /// <summary>The update PUT (S154 B-4: only <c>projectName</c> is written; the
+    /// <c>sortOrder</c> this body still sends is ignored): 200 through the matcher, the EXACT 2-member
     /// <c>{projectId, updated: true}</c>, sent WITHOUT any precondition header (pinned — the
     /// family has no If-Match surface) and serving NO ETag. The list re-read proves the edit
-    /// landed (name + sortOrder changed, projectCode untouched).</summary>
+    /// landed (name changed; projectCode and the stored number untouched).
+    /// <para><b>Red conditions (S154 RED).</b> A rename that writes the body's number leaves 9
+    /// where the stored 4 is expected.</para></summary>
     [Fact]
+    [Trait("S154", "RED")]
     public async Task Update_Put200_TwoMemberEcho_PreconditionFreePinned()
     {
         using var admin = AdminClient();
         var projectId = await CreateProjectAsync(admin, "S119_UPD", "S119 Før-navn", 1);
+        await StoreSortOrderAsync(projectId, 4); // a number only the database knows, so "as it was" can be seen
 
         using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
             HttpMethod.Put, $"/api/projects/{Org}/{projectId}",
@@ -235,7 +243,7 @@ public sealed class S119ProjectSpecRuntimeTests : IAsyncLifetime
             "/api/projects/{orgId}", "get");
         var row = FindByCode(JsonDocument.Parse(listBody).RootElement, "S119_UPD"); // code untouched by the edit
         Assert.Equal("S119 Efter-navn", row.GetProperty("projectName").GetString());
-        Assert.Equal(9, row.GetProperty("sortOrder").GetInt32());
+        Assert.Equal(4, row.GetProperty("sortOrder").GetInt32());
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
@@ -357,6 +365,18 @@ public sealed class S119ProjectSpecRuntimeTests : IAsyncLifetime
             scopes: new[] { new RoleScope(StatsTidRoles.Employee, Org, "ORG_ONLY") });
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
+    }
+
+    private async Task StoreSortOrderAsync(Guid projectId, int sortOrder)
+    {
+        await using var conn = new Npgsql.NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var batch = new Npgsql.NpgsqlBatch(conn);
+        var command = new Npgsql.NpgsqlBatchCommand("UPDATE projects SET sort_order = @sort WHERE project_id = @id");
+        command.Parameters.AddWithValue("sort", sortOrder);
+        command.Parameters.AddWithValue("id", projectId);
+        batch.BatchCommands.Add(command);
+        Assert.Equal(1, await batch.ExecuteNonQueryAsync());
     }
 
     /// <summary>Create a project through the REAL admin POST (precondition-free by family
