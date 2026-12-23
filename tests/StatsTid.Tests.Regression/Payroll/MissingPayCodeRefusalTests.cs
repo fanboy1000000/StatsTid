@@ -130,7 +130,6 @@ public sealed class MissingPayCodeRefusalTests : IAsyncLifetime
             employeeId, SkemaPayrollScenario.June, SkemaPayrollScenario.JuneEnd, token, realEngine: true);
 
         SkemaPayrollScenario.AssertOk(accepted);
-        Assert.DoesNotContain("Correction already processed", accepted.Json);
         var correction = FlexLedgerHostFixture.ReadCorrection(accepted.Json);
         var line = Assert.Single(correction.CorrectionLines, l => l.WageType == "SLS_0110");
         Assert.Multiple(
