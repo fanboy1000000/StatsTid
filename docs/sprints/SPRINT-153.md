@@ -49,9 +49,11 @@ ADR-034's amendment of 2026-12-23 was written before TASK-15310, as the plan req
 | TASK-15310 | built (`payroll-integration`), head `685c4cdc`; not merged. Step 5a: Codex and Fable APPROVED in cycle 1. Database: 23 of 23 on the head, 157 more on `0b85330b`; 7 need Docker | The message is saved with the lock |
 | TASK-15311 | built (`payroll-integration`), head `2660ea17`; not merged. Step 5a: Codex BLOCKED (a redirect counted as a receipt), both APPROVED in cycle 2. Three new tests red before the fix; the one mutation caught | The sender and the stand-in |
 | TASK-15312 | built (`payroll-integration`), head `da37dbde`; not merged. Step 5a: both APPROVED-WITH-WARNINGS, rulings carried out. Database: 105 of 105 | Corrections part by part |
-| TASK-15313 | in progress (`payroll-integration`) | Token, message, own month |
-| TASK-15314 | built (`payroll-integration`), head `3da0800a`; not merged. Step 5a: Codex BLOCKED (waiting payouts could still block a ready one), both APPROVED in cycle 2 | A payout waits for its pay code; QUAL-351 |
+| TASK-15313 | third small round (`payroll-integration`). Step 5a: Codex and Fable APPROVED-WITH-WARNINGS in cycles 1 and 2 (what the answer says when the database fails at the worst moment) | Token, message, own month |
+| TASK-15314 | built (`payroll-integration`), head `3da0800a`; not merged. Step 5a: Codex BLOCKED (waiting payouts could still block a ready one), both APPROVED in cycle 2. Three new tests red before the fix; database 60 of 60 and 56 of 56 | A payout waits for its pay code; QUAL-351 |
 | TASK-15315 | built (`payroll-integration`), head `a6955f05`; not merged. Step 5a: Codex APPROVED, Fable APPROVED-WITH-WARNINGS, rulings carried out. Database: 72 of 72; the one mutation caught | Særlige feriedage go one way only; QUAL-350 |
-| TASK-15316 | in progress (`backend-infrastructure`) | HR's list |
-| TASK-15317, TASK-15319 | not started | The tile; the mutation run |
+| TASK-15316 | built (`backend-infrastructure`), head `acb7b212`; not merged. Step 5a: Codex APPROVED, Fable APPROVED-WITH-WARNINGS (the list read the whole inbox; an index), both APPROVED in cycle 2 | HR's list |
+| TASK-15317 | built (`ux`), head `09f23c88`; not merged. Step 5a: Fable APPROVED-WITH-WARNINGS (a failed read looked like "all received"), APPROVED in cycle 2 | The tile; QUAL-353 |
+| TASK-15319 | not started | The tests still owed; the mutation run |
+| TASK-15320 | built (`backend-infrastructure`), head `d240c3e0`; not merged. Step 5a: Codex and Fable APPROVED | Opened during Step 5a: nobody records their own month as corrected; QUAL-352 |
 | TASK-15318 | built (`ux`), head `813a5470`; not merged. Step 5a: Fable APPROVED | HR's text |
