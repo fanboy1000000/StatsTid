@@ -10,7 +10,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using StatsTid.Infrastructure;
 using StatsTid.Integrations.External.Services;
 using StatsTid.Orchestrator.Services;
 using StatsTid.SharedKernel.Security;
@@ -178,6 +180,75 @@ public sealed class GivenUpHosts : IAsyncLifetime
                     services.Remove(consumer);
                 }
             });
+    }
+}
+
+/// <summary>The event consumer over the test database, and its rows in <c>outbox_messages</c>. The consumer sends every
+/// pending row there is, so a test removes its own rows when it ends.</summary>
+internal static class Consumers
+{
+    public static EventConsumerService New(string connectionString, ScriptedOutbound outbound)
+    {
+        var factory = new DbConnectionFactory(connectionString);
+        return new EventConsumerService(
+            factory,
+            new ExternalApiClient(
+                outbound, new ConfigurationBuilder().Build(), NullLogger<ExternalApiClient>.Instance),
+            new DeliveryTracker(factory, NullLogger<DeliveryTracker>.Instance),
+            NullLogger<EventConsumerService>.Instance);
+    }
+
+    public static async Task<Guid> SeedMessageAsync(string connectionString)
+    {
+        var messageId = Guid.NewGuid();
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO outbox_messages (message_id, destination, payload)
+            VALUES (@id, 'external', '{"eventType":"test"}'::jsonb)
+            """, conn);
+        cmd.Parameters.AddWithValue("id", messageId);
+        await cmd.ExecuteNonQueryAsync();
+        return messageId;
+    }
+
+    public static async Task<(string Status, int Attempts, string? Error)> MessageAsync(
+        string connectionString, Guid messageId)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT status, attempt_count, error_message FROM outbox_messages WHERE message_id = @id", conn);
+        cmd.Parameters.AddWithValue("id", messageId);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), "the message is gone");
+        return (reader.GetString(0), reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetString(2));
+    }
+
+    public static async Task WaitUntilDeliveredAsync(string connectionString, Guid messageId)
+    {
+        var deadline = DateTime.UtcNow + ScriptedOutbound.Limit;
+        while ((await MessageAsync(connectionString, messageId)).Status != "delivered")
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the message was never delivered");
+            await Task.Delay(100);
+        }
+    }
+
+    public static async Task StopAsync(EventConsumerService consumer)
+    {
+        using var limit = new CancellationTokenSource(ScriptedOutbound.Limit);
+        await consumer.StopAsync(limit.Token);
+    }
+
+    public static async Task DeleteAsync(string connectionString, params Guid[] messageIds)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("DELETE FROM outbox_messages WHERE message_id = ANY(@ids)", conn);
+        cmd.Parameters.AddWithValue("ids", messageIds);
+        await cmd.ExecuteNonQueryAsync();
     }
 }
 

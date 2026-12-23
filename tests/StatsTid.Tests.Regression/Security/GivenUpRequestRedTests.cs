@@ -109,7 +109,7 @@ public sealed class GivenUpRequestRedTests(GivenUpHosts hosts) : IClassFixture<G
             NullLogger<AuditLoggingMiddleware>.Instance);
 
         var request = Task.Run(() => log.InvokeAsync(context, new AuditLogRepository(factory)));
-        await WaitForTheBlockedWriteAsync(request);
+        await WaitForABlockedWriteAsync("orchestrator_tasks", request);
         caller.Cancel();
         rowLock.Release();
         var error = await Record.ExceptionAsync(() => request.WaitAsync(ScriptedOutbound.Limit));
@@ -185,26 +185,88 @@ public sealed class GivenUpRequestRedTests(GivenUpHosts hosts) : IClassFixture<G
         Assert.DoesNotContain(Secret, body);
     }
 
-    private async Task WaitForTheBlockedWriteAsync(Task request)
+    /// <summary>
+    /// The event consumer is stopped after the outside system took the event and before the row says so. The row must
+    /// still be marked delivered, or the event is sent a second time at the next start. The row is locked while the send
+    /// is answered; a second message, delivered by the next run, shows that the run got past the first one.
+    /// <para><b>Red conditions</b> (RED): the mark uses the stop token and is cancelled: "Expected: (delivered, 1, null)
+    /// Actual: (pending, 0, null)".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S154", "RED")]
+    public async Task EventConsumerStoppedAfterASend_StillMarksTheEventDelivered()
+    {
+        var db = hosts.ConnectionString;
+        var messageId = await Consumers.SeedMessageAsync(db);
+        Guid? laterId = null;
+        try
+        {
+            await using var holder = new NpgsqlConnection(db);
+            await holder.OpenAsync();
+            NpgsqlTransaction? rowLock = null;
+            var outbound = new ScriptedOutbound();
+            var call = outbound.Set(ScriptedOutbound.NoCorrelation, async (_, _) =>
+            {
+                rowLock = await holder.BeginTransactionAsync();
+                await using var lockRow = new NpgsqlCommand(
+                    "SELECT 1 FROM outbox_messages WHERE message_id = @id FOR UPDATE", holder, rowLock);
+                lockRow.Parameters.AddWithValue("id", messageId);
+                await lockRow.ExecuteScalarAsync();
+                return ScriptedOutbound.Delivered();
+            });
+
+            using (var consumer = Consumers.New(db, outbound))
+            {
+                await consumer.StartAsync(CancellationToken.None);
+                await WaitForABlockedWriteAsync("outbox_messages", consumer.ExecuteTask!);
+                var stopping = Consumers.StopAsync(consumer);
+                // A mark that listens to the stop ends the run at once. One that does not is still waiting for the
+                // lock, and finishes when it is let go.
+                await Task.WhenAny(stopping, Task.Delay(TimeSpan.FromSeconds(3)));
+                await rowLock!.CommitAsync();
+                await stopping;
+                Assert.True(consumer.ExecuteTask!.IsCompleted, "the consumer did not stop");
+            }
+
+            Assert.Equal(("delivered", 1, (string?)null), await Consumers.MessageAsync(db, messageId));
+
+            var again = outbound.Set(
+                ScriptedOutbound.NoCorrelation, (_, _) => Task.FromResult(ScriptedOutbound.Delivered()));
+            laterId = await Consumers.SeedMessageAsync(db);
+            using var next = Consumers.New(db, outbound);
+            await next.StartAsync(CancellationToken.None);
+            await Consumers.WaitUntilDeliveredAsync(db, laterId.Value);
+            await Consumers.StopAsync(next);
+
+            Assert.Equal(1, again.Count);
+        }
+        finally
+        {
+            await Consumers.DeleteAsync(db, messageId, laterId ?? Guid.Empty);
+        }
+    }
+
+    private async Task WaitForABlockedWriteAsync(string table, Task running)
     {
         var deadline = DateTime.UtcNow + ScriptedOutbound.Limit;
         await using var conn = new NpgsqlConnection(hosts.ConnectionString);
         await conn.OpenAsync();
         while (DateTime.UtcNow < deadline)
         {
-            Assert.False(request.IsCompleted, $"the request ended before its write was blocked: {request.Exception}");
+            Assert.False(running.IsCompleted, $"the run ended before its write was blocked: {running.Exception}");
             await using var cmd = new NpgsqlCommand(
                 """
                 SELECT COUNT(*) FROM pg_stat_activity
                 WHERE datname = current_database() AND wait_event_type = 'Lock'
-                  AND query LIKE '%UPDATE orchestrator_tasks%'
+                  AND query LIKE '%UPDATE ' || @table || '%'
                 """, conn);
+            cmd.Parameters.AddWithValue("table", table);
             if ((long)(await cmd.ExecuteScalarAsync())! > 0)
                 return;
             await Task.Delay(50);
         }
 
-        Assert.Fail("the final status write never waited for the row lock");
+        Assert.Fail($"no write to {table} ever waited for the row lock");
     }
 
     private async Task<string?> TaskStatusAsync(string taskType)

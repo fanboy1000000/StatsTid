@@ -58,7 +58,7 @@ public sealed class PayrollNoUserRowTests(PayrollNoUserRowDatabase db) : IClassF
     /// <summary>
     /// <para><b>Guard</b> (GATE: needs K5's <c>ActorOrgId</c>): mutation: when the employee has no <c>users</c> row, fall
     /// back to <c>context.ActorOrgId</c> (or skip the audit row) instead of throwing. The export then succeeds:
-    /// "expected an exception".</para>
+    /// "Value is null", expected <c>InvalidOperationException</c>.</para>
     /// </summary>
     [Fact]
     [Trait("S154", "GATE")]
@@ -81,14 +81,15 @@ public sealed class PayrollNoUserRowTests(PayrollNoUserRowDatabase db) : IClassF
 
         var error = await Record.ExceptionAsync(() => ExportAsync(service, unknown));
 
-        Assert.True(error is not null, "expected an exception");
+        Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(before, await TotalsAsync());
         Assert.Equal(0L, await ForEmployeeAsync("payroll_export_records", unknown));
     }
 
     /// <summary>
     /// <para><b>Guard</b> (GATE: needs K5's <c>actorOrgId</c>): mutation: when the employee has no <c>users</c> row, fall
-    /// back to <c>profile.OrgId</c> instead of throwing. The correction then succeeds: "expected an exception".</para>
+    /// back to <c>profile.OrgId</c> instead of throwing. The correction then succeeds: "Value is null", expected
+    /// <c>InvalidOperationException</c>.</para>
     /// </summary>
     [Fact]
     [Trait("S154", "GATE")]
@@ -106,7 +107,7 @@ public sealed class PayrollNoUserRowTests(PayrollNoUserRowDatabase db) : IClassF
 
         var error = await Record.ExceptionAsync(() => RecalculateAsync(unknown));
 
-        Assert.True(error is not null, "expected an exception");
+        Assert.IsType<InvalidOperationException>(error);
         Assert.Equal(before, await TotalsAsync());
         Assert.Equal(lines, await EffectiveLinesAsync(unknown));
     }

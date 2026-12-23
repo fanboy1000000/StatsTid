@@ -1,10 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
-using Npgsql;
-using StatsTid.Infrastructure;
-using StatsTid.Integrations.External.Services;
 
 namespace StatsTid.Tests.Regression.Security;
 
@@ -89,71 +84,39 @@ public sealed class GivenUpRequestGuardTests(GivenUpHosts hosts) : IClassFixture
     [Trait("S154", "GUARD")]
     public async Task EventConsumerStoppedDuringASend_LeavesTheEventToBeSentAgain()
     {
-        var messageId = Guid.NewGuid();
-        await using (var conn = new NpgsqlConnection(hosts.ConnectionString))
+        var db = hosts.ConnectionString;
+        var messageId = await Consumers.SeedMessageAsync(db);
+        try
         {
-            await conn.OpenAsync();
-            await using var insert = new NpgsqlCommand(
-                """
-                INSERT INTO outbox_messages (message_id, destination, payload)
-                VALUES (@id, 'external', '{"eventType":"test"}'::jsonb)
-                """, conn);
-            insert.Parameters.AddWithValue("id", messageId);
-            await insert.ExecuteNonQueryAsync();
+            var outbound = new ScriptedOutbound();
+            var call = outbound.Set(ScriptedOutbound.NoCorrelation, ScriptedOutbound.HangUntilCancelled);
+
+            using (var consumer = Consumers.New(db, outbound))
+            {
+                await consumer.StartAsync(CancellationToken.None);
+                await call.Entered.Task.WaitAsync(ScriptedOutbound.Limit);
+                await Consumers.StopAsync(consumer);
+
+                Assert.True(consumer.ExecuteTask!.IsCompleted, "the consumer did not stop");
+                Assert.False(consumer.ExecuteTask.IsFaulted, consumer.ExecuteTask.Exception?.ToString());
+            }
+
+            Assert.True(call.SawCancel, "the send never saw the stop: the test proved nothing");
+            Assert.Equal(1, call.Count);
+            Assert.Equal(("pending", 0, (string?)null), await Consumers.MessageAsync(db, messageId));
+
+            outbound.Set(ScriptedOutbound.NoCorrelation, (_, _) => Task.FromResult(ScriptedOutbound.Delivered()));
+            using var next = Consumers.New(db, outbound);
+            await next.StartAsync(CancellationToken.None);
+            await Consumers.WaitUntilDeliveredAsync(db, messageId);
+            await Consumers.StopAsync(next);
+
+            Assert.Equal(("delivered", 1, (string?)null), await Consumers.MessageAsync(db, messageId));
         }
-
-        var outbound = new ScriptedOutbound();
-        var call = outbound.Set(ScriptedOutbound.NoCorrelation, ScriptedOutbound.HangUntilCancelled);
-
-        using (var consumer = Consumer(outbound))
+        finally
         {
-            await consumer.StartAsync(CancellationToken.None);
-            await call.Entered.Task.WaitAsync(ScriptedOutbound.Limit);
-            using var limit = new CancellationTokenSource(ScriptedOutbound.Limit);
-            await consumer.StopAsync(limit.Token);
-
-            Assert.True(consumer.ExecuteTask!.IsCompleted, "the consumer did not stop");
-            Assert.False(consumer.ExecuteTask.IsFaulted, consumer.ExecuteTask.Exception?.ToString());
+            await Consumers.DeleteAsync(db, messageId);
         }
-
-        Assert.True(call.SawCancel, "the send never saw the stop: the test proved nothing");
-        Assert.Equal(1, call.Count);
-        Assert.Equal(("pending", 0, (string?)null), await MessageAsync(messageId));
-
-        var again = outbound.Set(ScriptedOutbound.NoCorrelation, (_, _) => Task.FromResult(ScriptedOutbound.Delivered()));
-        using var next = Consumer(outbound);
-        await next.StartAsync(CancellationToken.None);
-        await again.Entered.Task.WaitAsync(ScriptedOutbound.Limit);
-        var deadline = DateTime.UtcNow + ScriptedOutbound.Limit;
-        while ((await MessageAsync(messageId)).Status != "delivered" && DateTime.UtcNow < deadline)
-            await Task.Delay(100);
-        using var stop = new CancellationTokenSource(ScriptedOutbound.Limit);
-        await next.StopAsync(stop.Token);
-
-        Assert.Equal(("delivered", 1, (string?)null), await MessageAsync(messageId));
-    }
-
-    private EventConsumerService Consumer(ScriptedOutbound outbound)
-    {
-        var factory = new DbConnectionFactory(hosts.ConnectionString);
-        return new EventConsumerService(
-            factory,
-            new ExternalApiClient(
-                outbound, new ConfigurationBuilder().Build(), NullLogger<ExternalApiClient>.Instance),
-            new DeliveryTracker(factory, NullLogger<DeliveryTracker>.Instance),
-            NullLogger<EventConsumerService>.Instance);
-    }
-
-    private async Task<(string Status, int Attempts, string? Error)> MessageAsync(Guid messageId)
-    {
-        await using var conn = new NpgsqlConnection(hosts.ConnectionString);
-        await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand(
-            "SELECT status, attempt_count, error_message FROM outbox_messages WHERE message_id = @id", conn);
-        cmd.Parameters.AddWithValue("id", messageId);
-        await using var reader = await cmd.ExecuteReaderAsync();
-        Assert.True(await reader.ReadAsync(), "the message is gone");
-        return (reader.GetString(0), reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetString(2));
     }
 
     private async Task AssertFailedSendAsync(GivenUpHosts.Host host, Guid correlationId)
