@@ -256,7 +256,7 @@ public class AuditRowBesideEventGuardTests
 
                 // A helper that queues whatever its caller hands it (an event typed as the interface or as a type
                 // parameter) cannot be named here; it is judged on the shape alone: it must keep the id and use it.
-                // shortcut(pending): a helper's callers are not checked per event type, and the scan reads text, not
+                // shortcut(pending): (accepted) a helper's callers are not checked per event type, and the scan reads text, not
                 // types; upgrade when a helper takes events it cannot write rows for, or the text shape stops matching.
                 if (eventName is "IDomainEvent" or "TEvent" or "DomainEventBase")
                 {

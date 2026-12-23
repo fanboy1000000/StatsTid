@@ -60,13 +60,14 @@ public sealed class ReportingLineAuditFixture : IAsyncLifetime
     }
 
     /// <summary>A line written directly, so the act of the test is the only write that goes through HTTP.</summary>
-    public async Task SeedLineAsync(string employeeId, string managerId, string relationship = "PRIMARY") =>
+    public async Task SeedLineAsync(
+        string employeeId, string managerId, string relationship = "PRIMARY", string orgId = LineOrg) =>
         await _lines.AssignAsync(null, new ReportingLineModel
         {
             ReportingLineId = Guid.Empty,
             EmployeeId = employeeId,
             ManagerId = managerId,
-            OrganisationId = LineOrg,
+            OrganisationId = orgId,
             Relationship = relationship,
             EffectiveFrom = new DateOnly(2026, 1, 1),
             Source = "MANUAL",
@@ -155,10 +156,10 @@ public sealed class ReportingLineAuditFixture : IAsyncLifetime
     }
 
     /// <summary>Every row: the line's organisation as the target, the acting person and where THEY belong.</summary>
-    public static void AssertAttribution(IEnumerable<PageRow> rows, string actorId) =>
+    public static void AssertAttribution(IEnumerable<PageRow> rows, string actorId, string lineOrg = LineOrg) =>
         Assert.All(rows, r =>
         {
-            Assert.Equal(LineOrg, r.TargetOrgId);
+            Assert.Equal(lineOrg, r.TargetOrgId);
             Assert.Equal(actorId, r.ActorId);
             Assert.Equal(ActorOrg, r.ActorPrimaryOrgId);
         });
@@ -267,17 +268,22 @@ public sealed class ReportingLineAuditTests : IClassFixture<ReportingLineAuditFi
         ReportingLineAuditFixture.AssertAttribution(rows, actor);
     }
 
+    /// <summary>
+    /// The removal is refused (409) when it would leave the organisation with two tops, so this one has its own
+    /// organisation holding a single line: nothing another test or the start-up data adds can reach it.
+    /// </summary>
     [Fact]
     [Trait("S154", "RED")]
     public async Task RemovingALine_IsOnTheAuditPage()
     {
-        const string actor = "rla_rm_actor", emp = "rla_rm_emp", mgr = "rla_rm_mgr";
+        const string actor = "rla_rm_actor", emp = "rla_rm_emp", mgr = "rla_rm_mgr", org = "RLA_RM";
         await _f.SeedAsync(ActorOrg, actor);
-        await _f.SeedAsync(LineOrg, emp, mgr);
-        await _f.SeedLineAsync(emp, mgr);
+        foreach (var id in new[] { emp, mgr })
+            await RegressionSeed.SeedEmployeeAsync(_f.ConnectionString, id, org, "HK");
+        await _f.SeedLineAsync(emp, mgr, orgId: org);
 
         await ExpectAsync(HttpStatusCode.NoContent, await ReportingLineAuditFixture.SendAsync(
-            _f.Admin(actor), HttpMethod.Delete, $"/api/admin/reporting-lines/{emp}",
+            _f.Admin(actor, org), HttpMethod.Delete, $"/api/admin/reporting-lines/{emp}",
             precondition: ReportingLineAuditFixture.IfMatch(1)));
 
         var rows = await ReportingLineAuditFixture.AuditPageAsync(_f.GlobalAdmin("rla_reader"), actor);
@@ -285,7 +291,7 @@ public sealed class ReportingLineAuditTests : IClassFixture<ReportingLineAuditFi
         Assert.Equal("ReportingLineSuperseded", rows[0].EventType);
         Assert.Equal(mgr, rows[0].Detail("previousManagerId"));
         Assert.Null(rows[0].Detail("newManagerId"));
-        ReportingLineAuditFixture.AssertAttribution(rows, actor);
+        ReportingLineAuditFixture.AssertAttribution(rows, actor, org);
     }
 
     [Fact]
