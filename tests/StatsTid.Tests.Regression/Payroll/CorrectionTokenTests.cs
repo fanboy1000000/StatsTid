@@ -1,0 +1,220 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using StatsTid.SharedKernel.Models;
+using static StatsTid.Tests.Regression.Payroll.FlexLedgerHostFixture;
+
+namespace StatsTid.Tests.Regression.Payroll;
+
+/// <summary>
+/// S153 / TASK-15313-T (P-6, P-6d, P-7's removed route; contract C7) — a correction's request number ("token"): a repeat
+/// gives the same answer, the same number for another month or person is refused, and the route that formatted typed
+/// correction lines is gone. Docker-gated: CI-verified.
+/// </summary>
+[Trait("Category", "Docker")]
+public sealed class CorrectionTokenTests : IClassFixture<FlexLedgerHostFixture>
+{
+    private static readonly DateOnly Jun = new(2026, 6, 1);
+    private static readonly DateOnly Jul = new(2026, 7, 1);
+
+    private readonly FlexLedgerHostFixture _fx;
+
+    public CorrectionTokenTests(FlexLedgerHostFixture fixture) => _fx = fixture;
+
+    /// <summary>June exported with 1-15 June recorded; 16-30 June recorded afterwards, so a correction has one line:
+    /// 11 weekdays of 7.4 (81.4 hours) become 22 (162.8).</summary>
+    private async Task<string> SeedCorrectableJuneAsync(string tag)
+    {
+        var employeeId = await SeedExportedAsync(tag, new DateOnly(2026, 6, 15));
+        await _fx.SeedWeekdayHoursAsync(employeeId, new DateOnly(2026, 6, 16), new DateOnly(2026, 6, 30));
+        return employeeId;
+    }
+
+    private async Task<string> SeedExportedAsync(string tag, DateOnly recordedTo)
+    {
+        var employeeId = $"EMP-S153-TOK-{tag}-{Guid.NewGuid().ToString("N")[..6]}";
+        await _fx.SeedEmployeeAsync(employeeId);
+        await _fx.SeedApprovedMonthAsync(employeeId, Jun);
+        await _fx.SeedWeekdayHoursAsync(employeeId, Jun, recordedTo);
+        _fx.Engine.Configure(employeeId, Jun, closing: 0m);
+        var exported = await _fx.CalculateAndExportMonthAsync(employeeId, Jun);
+        Assert.True(exported.Status == HttpStatusCode.OK, $"seed export of June failed: {exported.Json}");
+        return employeeId;
+    }
+
+    /// <summary>
+    /// P-6: the same token for the same month answers again with the same lines and the same correction id; one correction
+    /// event and one audit row exist.
+    ///
+    /// <para><b>Red conditions</b> (RED): today the repeat answers <c>{success, message: "Correction already processed",
+    /// idempotencyToken}</c>, so "the repeat answer has no correctionLines" fails. After the lines: <c>correctionId</c>,
+    /// <c>idempotencyToken</c> and <c>delivery</c> are asserted. Mutation: answer the repeat by calculating again instead of
+    /// from the stored text (the lines would be empty).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "RED")]
+    public async Task SameTokenSameMonth_RepeatGivesSameLinesAndCorrectionId()
+    {
+        var employeeId = await SeedCorrectableJuneAsync("P6");
+        var token = Guid.NewGuid();
+
+        var first = await _fx.RecalculateMonthAsync(employeeId, Jun, token);
+        Assert.True(first.Status == HttpStatusCode.OK, first.Json);
+        var line = Assert.Single(ReadCorrection(first.Json).CorrectionLines);
+        Assert.Equal(("SLS_0110", Jun, new DateOnly(2026, 6, 30), "OK26"),
+            (line.WageType, line.PeriodStart, line.PeriodEnd, line.OkVersion));
+        Assert.Equal((81.4m, 162.8m, 81.4m), (line.OriginalHours, line.CorrectedHours, line.DifferenceHours));
+
+        var repeat = await _fx.RecalculateMonthAsync(employeeId, Jun, token);
+
+        Assert.True(repeat.Status == HttpStatusCode.OK, repeat.Json);
+        using var repeatDoc = JsonDocument.Parse(repeat.Json);
+        Assert.True(repeatDoc.RootElement.TryGetProperty("correctionLines", out var lines),
+            $"the repeat answer has no correctionLines: {repeat.Json}");
+        Assert.Equal(1, lines.GetArrayLength());
+        CorrectionCaller.AssertSameAnswer(first.Json, repeat.Json);
+
+        using var firstDoc = JsonDocument.Parse(first.Json);
+        Assert.NotEqual(Guid.Empty, repeatDoc.RootElement.GetProperty("correctionId").GetGuid());
+        Assert.Equal(firstDoc.RootElement.GetProperty("correctionId").GetGuid(),
+            repeatDoc.RootElement.GetProperty("correctionId").GetGuid());
+        Assert.Equal(token, repeatDoc.RootElement.GetProperty("idempotencyToken").GetGuid());
+        Assert.False(string.IsNullOrEmpty(repeatDoc.RootElement.GetProperty("delivery").GetString()));
+        Assert.Equal(1, await _fx.CountCorrectionEventsAsync(employeeId));
+        Assert.Equal(1, await _fx.CountAuditRowsAsync(employeeId, "RetroactiveCorrectionRequested"));
+    }
+
+    /// <summary>
+    /// P-6, a correction that changes nothing: it is recorded, and its repeat answers with the same empty line list and
+    /// correction id.
+    ///
+    /// <para><b>Red conditions</b> (RED): today the repeat answers with no <c>correctionLines</c> member, so "the repeat
+    /// answer has no correctionLines" fails.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "RED")]
+    public async Task SameToken_CorrectionWithoutLines_RepeatGivesStoredAnswer()
+    {
+        var employeeId = await SeedExportedAsync("P6-NOLINES", new DateOnly(2026, 6, 30));
+        var token = Guid.NewGuid();
+
+        var first = await _fx.RecalculateMonthAsync(employeeId, Jun, token);
+        Assert.True(first.Status == HttpStatusCode.OK, first.Json);
+        Assert.Empty(ReadCorrection(first.Json).CorrectionLines);
+
+        var repeat = await _fx.RecalculateMonthAsync(employeeId, Jun, token);
+
+        Assert.True(repeat.Status == HttpStatusCode.OK, repeat.Json);
+        using var repeatDoc = JsonDocument.Parse(repeat.Json);
+        Assert.True(repeatDoc.RootElement.TryGetProperty("correctionLines", out var lines),
+            $"the repeat answer has no correctionLines: {repeat.Json}");
+        Assert.Equal(0, lines.GetArrayLength());
+        CorrectionCaller.AssertSameAnswer(first.Json, repeat.Json);
+        using var firstDoc = JsonDocument.Parse(first.Json);
+        Assert.Equal(firstDoc.RootElement.GetProperty("correctionId").GetGuid(),
+            repeatDoc.RootElement.GetProperty("correctionId").GetGuid());
+        Assert.Equal(1, await _fx.CountCorrectionEventsAsync(employeeId));
+    }
+
+    /// <summary>
+    /// P-6: a token used for one employee and month is refused 409 <c>payroll-correction-token-used</c> for another employee
+    /// and for another month of the same employee; the answer names nobody and nothing is corrected.
+    ///
+    /// <para><b>Red conditions</b> (RED): today both answer 200 "Correction already processed", so "expected 409, got 200"
+    /// fails. Mutation: match the token alone, without employee and month.</para>
+    /// </summary>
+    [Theory]
+    [Trait("S153", "RED")]
+    [InlineData("other-employee")]
+    [InlineData("other-month")]
+    public async Task TokenUsedElsewhere_Is409_NamesNobody_NothingCorrected(string elsewhere)
+    {
+        var owner = await SeedCorrectableJuneAsync("P6-OWNER");
+        var token = Guid.NewGuid();
+        var first = await _fx.RecalculateMonthAsync(owner, Jun, token);
+        Assert.True(first.Status == HttpStatusCode.OK, first.Json);
+
+        var target = elsewhere == "other-employee" ? await SeedCorrectableJuneAsync("P6-OTHER") : owner;
+        var month = elsewhere == "other-employee" ? Jun : Jul;
+        var eventsBefore = await _fx.CountCorrectionEventsAsync(target);
+        var callsBefore = _fx.Engine.CallCountFor(target);
+
+        var response = await _fx.RecalculateMonthAsync(target, month, token);
+
+        CorrectionCaller.AssertTokenUsed(response, owner, target);
+        Assert.Equal(eventsBefore, await _fx.CountCorrectionEventsAsync(target));
+        Assert.Equal(callsBefore, _fx.Engine.CallCountFor(target));
+    }
+
+    /// <summary>
+    /// P-6d: a repeated token never calculates, also when the reason or the profile differs: the rule engine is not called
+    /// again and the month's stored calculations are unchanged.
+    ///
+    /// <para><b>Kind GUARD</b> (holds today). Mutation: move the token lookup after the calculation: the engine-call count
+    /// and the manifest count rise.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GUARD")]
+    public async Task RepeatedToken_NeverCalculates_AlsoWithAnotherReasonAndProfile()
+    {
+        var employeeId = await SeedCorrectableJuneAsync("P6D");
+        var token = Guid.NewGuid();
+        var first = await _fx.RecalculateMonthAsync(employeeId, Jun, token);
+        Assert.True(first.Status == HttpStatusCode.OK, first.Json);
+        var calls = _fx.Engine.CallCountFor(employeeId);
+        var manifests = await _fx.CountManifestsAsync(employeeId);
+        Assert.True(calls > 0, "the first correction must have calculated");
+
+        var client = _fx.StubHost.CreateClient();
+        var otherProfile = new EmploymentProfile
+        {
+            EmployeeId = employeeId,
+            AgreementCode = "AC",
+            OkVersion = "OK24",
+            EmploymentCategory = "Standard",
+            PartTimeFraction = 0.5m,
+            OrgId = OrgId,
+        };
+        var repeat = await CorrectionCaller.PostAsync(client, MintGlobalAdminToken(),
+            CorrectionCaller.Body(employeeId, Jun, token, reason: "another reason", profile: otherProfile));
+
+        Assert.True(repeat.Status == HttpStatusCode.OK, repeat.Json);
+        Assert.Equal(calls, _fx.Engine.CallCountFor(employeeId));
+        Assert.Equal(manifests, await _fx.CountManifestsAsync(employeeId));
+        Assert.Equal(1, await _fx.CountCorrectionEventsAsync(employeeId));
+    }
+
+    /// <summary>
+    /// P-7: <c>POST /api/payroll/export-corrections</c>, which formatted whatever lines the caller typed, is removed.
+    ///
+    /// <para><b>Red conditions</b> (RED): today the route answers 200 with the SLS text, so "expected 404, got 200" fails.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "RED")]
+    public async Task ExportCorrectionsRoute_IsGone()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/payroll/export-corrections")
+        {
+            Content = JsonContent.Create(new
+            {
+                correctionLines = new[]
+                {
+                    new CorrectionExportLine
+                    {
+                        EmployeeId = "EMP-S153-TOK-TYPED", WageType = "SLS_0110", PeriodStart = Jun,
+                        PeriodEnd = new DateOnly(2026, 6, 30), OkVersion = "OK26",
+                        OriginalHours = 1m, OriginalAmount = 0m, CorrectedHours = 2m, CorrectedAmount = 0m,
+                        DifferenceHours = 1m, DifferenceAmount = 0m,
+                    },
+                },
+            }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintGlobalAdminToken());
+
+        var response = await _fx.StubHost.CreateClient().SendAsync(request);
+
+        Assert.True(response.StatusCode == HttpStatusCode.NotFound,
+            $"expected 404, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+    }
+}
