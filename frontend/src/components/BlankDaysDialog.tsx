@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, type RefObject } from 'react'
 import type { BlankDayReason, BlankDaysRefusal } from '../lib/blankDays'
 import { DANISH_MONTHS, formatDanishNumber } from '../lib/locale'
 import { Button } from './ui/Button'
@@ -13,6 +13,8 @@ export interface BlankDaysDialogProps {
   /** The dates shown, yyyy-MM-dd, in order. */
   onSendAnyway: (acknowledgedDates: string[]) => void
   onClose: () => void
+  /** The page's send button, which gets the focus back on closing (`ui/Dialog`). */
+  returnFocusTo?: RefObject<HTMLElement | null>
 }
 
 // As the month grid writes them (`SkemaGrid`).
@@ -53,7 +55,7 @@ function reasonSentence(reason: BlankDayReason, dates: string[], self: boolean):
  * months, so each date names its month. The page owns whether the
  * window is open, `busy` and any error; a new `refusal` replaces what is shown.
  */
-export function BlankDaysDialog({ refusal, audience, busy, onSendAnyway, onClose }: BlankDaysDialogProps) {
+export function BlankDaysDialog({ refusal, audience, busy, onSendAnyway, onClose, returnFocusTo }: BlankDaysDialogProps) {
   const textId = useId()
   const textRef = useRef<HTMLDivElement>(null)
   // A disabled button cannot hold the focus, so a send in progress would drop it onto the page
@@ -76,6 +78,7 @@ export function BlankDaysDialog({ refusal, audience, busy, onSendAnyway, onClose
       onOpenChange={(open) => { if (!open && !busy) onClose() }}
       title="Dage uden registrering"
       describedBy={textId}
+      returnFocusTo={returnFocusTo}
     >
       <div id={textId} ref={textRef} tabIndex={-1} className={styles.body}>
         <p className={styles.text}>{self ? 'Du' : 'Medarbejderen'} har ikke registreret noget på</p>
