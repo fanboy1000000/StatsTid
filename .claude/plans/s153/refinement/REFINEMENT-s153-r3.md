@@ -145,7 +145,7 @@ Holding a transaction open during a network call is normally avoided. It is acce
 | Recorded now | 200, `success: true` meaning **recorded**, plus `exportId` and `delivery` |
 | Repeat, same lines and flex | 200, the original `exportId`, the current `delivery`. No second record, export event or message. The repeat saves its own calculation proof, as today |
 | Repeat, something changed | 409 `payroll-export-conflict`, as today |
-| A month skipped without a record (PES:470) | 200 as today, `exportId` empty |
+| A month skipped without a record (PES:470) | 200 as today, `exportId` null |
 | "Calculation succeeded but payroll export failed", 422 (PP:571-585) | gone: that state no longer exists |
 | All other refusals | unchanged |
 
