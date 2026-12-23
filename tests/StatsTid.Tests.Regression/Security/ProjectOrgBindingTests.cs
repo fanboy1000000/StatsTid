@@ -181,9 +181,12 @@ public sealed class ProjectOrgBindingTests : IAsyncLifetime
     /// <b>Kind F</b> for the first half. Red conditions: the 404 assertion. On <c>45b86bcc</c>
     /// <c>UpdateAsync(Guid projectId, ...)</c> ran <c>UPDATE projects SET project_name = @projectName, sort_order =
     /// @sortOrder WHERE project_id = @projectId</c>, and the scope check passed for A, so it answered 200 and B's row
-    /// changed. The second half is a guard (green on both).
+    /// changed. The second half is a guard (green on both), except its stored number: S154 B-4 (K2), a rename
+    /// writes only the name. <b>Red conditions (S154 RED).</b> A rename that writes the body's sortOrder leaves
+    /// 6 where 5 is expected.
     /// </summary>
     [Fact]
+    [Trait("S154", "RED")]
     public async Task AdminOverAAndB_AddressBinding_404ForMismatch_200ForMatch()
     {
         using var admin = LocalAdminOver(OrgA, OrgB);
@@ -200,17 +203,20 @@ public sealed class ProjectOrgBindingTests : IAsyncLifetime
         Assert.Equal(200, (int)match.StatusCode);
         var (name, sort, active) = await ReadProjectAsync(_projectB);
         Assert.Equal("Omdøbt B", name);
-        Assert.Equal(6, sort);
+        Assert.Equal(5, sort); // S154 B-4: a rename leaves the stored number alone
         Assert.True(active);
     }
 
     /// <summary>
-    /// What it proves: editing one's own inactive project still works. The PUT answers 200, the name and sort order
-    /// are updated, and the project stays inactive.
+    /// What it proves: editing one's own inactive project still works. The PUT answers 200, the name is updated,
+    /// the stored sort number is as it was (S154 B-4) and the project stays inactive.
+    /// <para><b>Red conditions (S154 RED).</b> A rename that writes the body's sortOrder leaves 11 where 4 is
+    /// expected.</para>
     /// <b>Kind R</b> (guard against over-blocking). Red conditions: none on <c>45b86bcc</c> (its UPDATE had no
     /// <c>is_active</c> condition); it goes red if the fix adds an active-only condition.
     /// </summary>
     [Fact]
+    [Trait("S154", "RED")]
     public async Task OwnInactiveProject_Put_200_UpdatesAndStaysInactive()
     {
         using var admin = LocalAdminOfA();
@@ -222,17 +228,20 @@ public sealed class ProjectOrgBindingTests : IAsyncLifetime
 
         var (name, sort, active) = await ReadProjectAsync(_inactiveProjectA);
         Assert.Equal("Genåbnet navn", name);
-        Assert.Equal(11, sort);
+        Assert.Equal(4, sort);
         Assert.False(active);
     }
 
     /// <summary>
     /// What it proves: the binding does not over-block. The administrator edits A's own project (200,
     /// <c>ProjectUpdateResponse</c>, row changed), deactivates it (204, inactive), and deactivates it again (204).
+    /// <para><b>Red conditions (S154 RED, B-4).</b> A rename that writes the body's sortOrder leaves 8 where the
+    /// stored 3 is expected.</para>
     /// <b>Kind R</b> (regression guard). Red conditions: none on the base, where this is green too; it goes red if
     /// the fix over-blocks the own organisation or makes a repeated deactivation a 404.
     /// </summary>
     [Fact]
+    [Trait("S154", "RED")]
     public async Task OwnOrganisation_PutAndDelete_StillWork()
     {
         using var admin = LocalAdminOfA();
@@ -246,7 +255,7 @@ public sealed class ProjectOrgBindingTests : IAsyncLifetime
         Assert.True(body.GetProperty("updated").GetBoolean());
         var (name, sort, active) = await ReadProjectAsync(_projectA);
         Assert.Equal("Omdøbt A", name);
-        Assert.Equal(8, sort);
+        Assert.Equal(3, sort);
         Assert.True(active);
 
         using var del = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
