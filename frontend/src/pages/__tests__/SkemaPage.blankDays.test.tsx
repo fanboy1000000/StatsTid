@@ -427,3 +427,39 @@ describe('S154 GUARD the refusals that are not about blank days', () => {
     expect(told()).not.toContain('work_time_interval_unreadable')
   })
 })
+
+// S154 TASK-15410, the implementer's own (not 15410-T's).
+// Red conditions (S154 RED): after a send that succeeds the send button is gone and the focus is left
+// on the page's body.
+describe('S154 RED the focus after a send that succeeds goes to the month status', () => {
+  const status = () => screen.getByText('Indsendt').parentElement
+
+  it('after "Send alligevel"', async () => {
+    await open()
+
+    fireEvent.click(sendAnyway())
+    await screen.findByText('Indsendt')
+
+    await waitFor(() => expect(status()).toHaveFocus())
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // No dialog. The focus is moved off the disabled button by hand, as in the tests above.
+  it('after a first press with no blank days', async () => {
+    const answer = deferred()
+    replies.push(async () => { await answer.wait; return sent() })
+    await load()
+    const button = screen.getByRole('button', { name: 'Godkend måned' })
+    button.focus()
+
+    fireEvent.click(button)
+    await waitFor(() => expect(sends).toHaveLength(1))
+    const elsewhere = document.body.appendChild(document.createElement('input'))
+    elsewhere.focus()
+    elsewhere.remove()
+
+    await act(async () => { answer.release() })
+
+    await waitFor(() => expect(status()).toHaveFocus())
+  })
+})
