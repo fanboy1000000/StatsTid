@@ -96,7 +96,7 @@ JSON is camelCase. **R/** = `tests/StatsTid.Tests.Regression/`, **U/** = `tests/
 | The client gave up (`RequestAborted`, and the error is a cancellation) | `cancelled` | null, or the sent status if an answer had started | none |
 | Everything else | as today | as today | as today |
 
-- **A cancellation error while the client is still connected is a crash,** for example a server call that timed out: `failure`, 500. Only `RequestAborted` makes it `cancelled`.
+- **A cancellation error while the client is still connected is a crash,** for example a server call that timed out. It follows the two crash rows above: 500, or the status already sent. Only `RequestAborted` makes it `cancelled`.
 - The error is thrown on unchanged. The log write never uses the request's own cancellation token, or a cancelled request would leave no line.
 - Orchestrator and External: `CorrelationIdMiddleware`, authentication, `PolicyDenialAuditRowMiddleware`, authorization, `AuditLoggingMiddleware` (the Backend's order, `B/Program.cs:643-655`).
 
@@ -294,7 +294,7 @@ Branch `ci/s154-w0`: today's code with the RED and GUARD regression tests. No GA
 - **A-25** (c2, ruling 5): a blank day with no agreement configuration in force gives `no-agreement-configuration` and is refused also when acknowledged. A configuration read that fails gives 503.
 - **No body.** `/employee-approve` with no body and no content type, and with `{}`, sends a fully covered month as today.
 - **M2's test** holds the project's row locked, starts both renames, sees both waiting, then lets go.
-- **C-12** has a twin: a cancellation error while the client is connected gives `failure`, 500.
+- **C-12** has a twin: a cancellation error while the client is connected gives `failure`, with 500 before an answer has started and the sent status after.
 - **C-5** always has a positive control: somebody who should see the row does. Two refusals beside it: HR in another organisation, and a person who is HR in A and leader in B when the row belongs to B. For projects the actor in the positive case belongs to another organisation than the project, as a global administrator does. For reporting lines also c2's ruling 4: an actor from A and a line in B, seen by HR in B, with A as the actor's organisation.
 - **B-6** puts a trigger in the test's own database that refuses the audit row, and then finds the project unchanged and no event queued.
 - **C-11** needs a request that starts its answer and then crashes. Suggestion: a probe placed after the application's own pipeline, on an address no route has. The author checks that it passes through the real log.
@@ -397,3 +397,4 @@ No requirement was found that cannot be built. The two points raised in draft 1 
 - **Draft 1**, 2026-12-23: for Step 0b. Part A follows the owner's answer A to question 1, so there is no waiting task for it and no payroll safeguard.
 - **Draft 1a**, 2026-12-23: the Orchestrator's two rulings (`rulings/plan-d1.md`).
 - **Draft 2**, 2026-12-23: Step 0b cycle 1 (`rulings/step0b-c1.md`).
+- **Draft 2a**, 2026-12-23: K4, a server timeout after the answer has started (Codex, cycle 2).
