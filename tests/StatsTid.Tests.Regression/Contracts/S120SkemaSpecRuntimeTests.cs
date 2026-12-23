@@ -58,9 +58,10 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
     private static readonly string[] DayRowKeys =
         { "date", "plannedHours", "closureDay", "customaryDay", "customaryDayHours", "onFlexScheme", "flexDailyCreditCapHours" };
 
-    /// <summary>The EXACT 7 members of <c>SkemaApprovalInfo</c> (the wrapper's 4th member).</summary>
+    /// <summary>The EXACT 8 members of <c>SkemaApprovalInfo</c> (the wrapper's 4th member); the eighth,
+    /// <c>blankWeekdays</c>, is S154 K1's.</summary>
     private static readonly string[] ApprovalKeys =
-        { "periodId", "status", "employeeDeadline", "managerDeadline", "employeeApprovedAt", "rejectionReason", "version" };
+        { "periodId", "status", "employeeDeadline", "managerDeadline", "employeeApprovedAt", "rejectionReason", "version", "blankWeekdays" };
 
     /// <summary>The EXACT 3 members of the SHARED <c>SkemaRowPreferencesResponse</c> (month GET
     /// member AND the PUT 200 body — the sibling rule).</summary>
@@ -201,7 +202,7 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
 
     /// <summary>The 4th wrapper member's POPULATED branch via REAL choreography: the employee sends
     /// the March approval period through <c>POST /api/approval/send</c>, and the month GET then serves
-    /// <c>approval</c> as the exact 7-member <c>SkemaApprovalInfo</c> — matcher-recursed through the
+    /// <c>approval</c> as the exact 8-member <c>SkemaApprovalInfo</c> — matcher-recursed through the
     /// wrapper, the 5-state <c>status</c> enum exercised on the live "EMPLOYEE_APPROVED".
     ///
     /// <para>S127 / TASK-12712: <c>/api/approval/submit</c> is retired; <c>/send</c> gates on workday
@@ -240,6 +241,8 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
         // now, where the retired bare /submit left it null.
         Assert.Equal(JsonValueKind.String, approval.GetProperty("employeeApprovedAt").ValueKind);
         Assert.Equal(JsonValueKind.Null, approval.GetProperty("rejectionReason").ValueKind);
+        // S154 K1: never null; empty for a month sent with every weekday covered.
+        Assert.Equal(0, approval.GetProperty("blankWeekdays").GetArrayLength());
     }
 
     // ════════════════════════════════════════════════════════════════════════════════

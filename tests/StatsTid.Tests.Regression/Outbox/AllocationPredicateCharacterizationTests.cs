@@ -133,13 +133,10 @@ public sealed class AllocationPredicateCharacterizationFixture : IAsyncLifetime
 ///     row where the rounded totals differ from the raw ones — which is how it caught, at capture
 ///     time, that the allocation-breakdown reports its month-level <c>worked</c> / <c>allocated</c>
 ///     RAW and rounds only inside the per-day comparison. Both are pinned (see <c>Row</c>).</item>
-///   <item><b>#6 replaces the "nothing distributed at all" case, which is unreachable.</b> A day with
-///     worked hours and NO time entry at all fails the WORKDAY-COVERAGE check that sits above the
-///     gate (<c>:1387-1444</c>) and 422s with <c>"Ikke alle arbejdsdage er dækket"</c> before the
-///     allocation gate is ever evaluated — asserted, not assumed, by
-///     <see cref="GateIsBelowCoverage_WorkedHoursWithNoRegistrationAtAll_IsRefusedByCoverageNotAllocation"/>.
-///     The reachable form of "the employee distributed nothing" is an ordinary entry with no project
-///     named: it satisfies coverage, and contributes zero to distributed.</item>
+///   <item><b>#6 is the "nothing distributed" case with an entry.</b> A day with worked hours and NO time
+///     entry at all is refused by the allocation check too (S154 K1; it is not blank) — asserted by
+///     <see cref="WorkedHoursWithNoEntryAtAll_IsRefusedByAllocation_NotAsABlankDay"/>. #6 is an ordinary entry
+///     with no project named: it keeps the day from being blank and contributes zero to distributed.</item>
 ///   <item><b>#7 has no <c>work_time_projection</c> row at all</b>, which is how worked reaches 0
 ///     while the day still exists in the comparison (it enters through the distributed side).</item>
 /// </list>
@@ -377,18 +374,21 @@ public sealed class AllocationPredicateCharacterizationTests
     }
 
     /// <summary>
-    /// Pins the REACHABILITY precondition the whole table depends on: the allocation gate sits BELOW
-    /// the workday-coverage check, so a day carrying worked hours and no registration at all never
-    /// reaches the allocation arm — it is refused by coverage first.
+    /// The order of the send's checks (S154 K1: employment period, unreadable clock times, allocation,
+    /// blank days): a day with recorded clock time and no time entry is never blank, so its month is
+    /// refused by the ALLOCATION check and not by the blank-day check.
     ///
-    /// <para>This is why the value table has no "distributed nothing at all" row and uses C6 (an
-    /// ordinary entry naming no project) as the reachable form instead. Stating that in a comment
-    /// would leave the table's shape resting on an unchecked claim; this asserts it. It also pins an
-    /// ordering TASK-12705 must not disturb: were the collapse to hoist the shared predicate above
-    /// coverage, this case would start returning <c>kind:"allocation"</c> and go red.</para>
+    /// <para>The value table above has no "distributed nothing at all" row and uses C6 (an ordinary
+    /// entry naming no project) instead; this is the fact about the shape with no entry at all.</para>
+    ///
+    /// <para><b>Red conditions.</b> Today the blank-day (coverage) check runs first and names the case day:
+    /// no <c>kind</c> member, so reading <c>kind</c> fails with "The given key was not present in the dictionary"
+    /// (the assertion below reports the body instead). Mutation after the change: running the blank-day check
+    /// before the allocation check gives <c>kind:"coverage"</c>.</para>
     /// </summary>
     [Fact]
-    public async Task GateIsBelowCoverage_WorkedHoursWithNoRegistrationAtAll_IsRefusedByCoverageNotAllocation()
+    [Trait("S154", "RED")]
+    public async Task WorkedHoursWithNoEntryAtAll_IsRefusedByAllocation_NotAsABlankDay()
     {
         // Worked hours on the case day, and NOTHING else on it — no time entry, no absence. The rest
         // of the month is covered exactly as every table row covers it.
@@ -406,12 +406,13 @@ public sealed class AllocationPredicateCharacterizationTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, rsp.StatusCode);
 
         var body = JsonDocument.Parse(raw).RootElement;
-        // The COVERAGE shape, not the allocation shape — and the day named is the case day.
-        Assert.False(body.TryGetProperty("kind", out _),
-            $"expected the coverage refusal, got an allocation refusal: {raw}");
-        Assert.Equal("Ikke alle arbejdsdage er dækket", body.GetProperty("error").GetString());
-        var missing = body.GetProperty("missingDays").EnumerateArray().Select(d => d.GetString()).ToList();
-        Assert.Equal(new[] { CaseDay.ToString("yyyy-MM-dd") }, missing);
+        Assert.True(body.TryGetProperty("kind", out var kind), $"expected the allocation refusal, got: {raw}");
+        Assert.Equal("allocation", kind.GetString());
+        var day = Assert.Single(body.GetProperty("unbalancedDays").EnumerateArray().ToList());
+        Assert.Equal(CaseDay.ToString("yyyy-MM-dd"), day.GetProperty("date").GetString());
+        Assert.Equal(7.40m, day.GetProperty("worked").GetDecimal());
+        Assert.Equal(0.00m, day.GetProperty("allocated").GetDecimal());
+        Assert.Equal("under", day.GetProperty("direction").GetString());
     }
 
     /// <summary>
