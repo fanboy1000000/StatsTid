@@ -6,3 +6,6 @@
 3. **C6** (15311-T, found): the stand-in's lock covers the GET as well.
 4. **C5** (15311-T): the sender is registered with `AddHostedService<PayrollDeliverySender>()`; both test hosts remove it.
 5. **C9** (15316-T): `oldestAnchor` is the Copenhagen date of the oldest item's `waitingSince`.
+6. **C9, the tile's remaining words** (15317-T): kind is "Måned" (EXPORT), "Rettelse" (CORRECTION) or "Udbetaling" (PAYOUT). An event that could not be read: "Kan ikke læses" where the name would be. Entitlement types use the
+   labels the folder already has. A message not tried yet shows "Venter på at blive sendt" (C9 wins over REF). Colour and count label as the neighbours. Told the owner with the other texts.
+7. **15317 also gets the comment in `ProcessTile.tsx`** that says ten tiles.
