@@ -124,18 +124,13 @@ public static class ReportingLineEndpoints
                     context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
 
-            // 3. Fetch predecessor (if any) BEFORE the write tx to determine if this is
-            //    a first assignment or a supersession — needed for audit action routing.
-            var predecessor = expectedVersion is not null
-                ? await repo.GetActiveByEmployeeAndRelationshipAsync(request.EmployeeId, relationship, ct)
-                : null;
-
-            // 4. Single-transaction: state + audit + outbox (ADR-018 D3).
+            // 3. Single-transaction: state + audit + outbox (ADR-018 D3).
             //    S74-7403 B1/B1-companion: the same-tree + manager-active validation now runs
             //    IN-TX, AFTER the tree lock, under ReadCommitted — so a concurrent R10 delete cannot
             //    deactivate the manager between validation and insert and leave an active edge to an
             //    inactive manager (orphan). Order: open tx → resolve employee tree root → acquire
             //    tree lock → validate same-tree/manager-active in-tx → cycle guard → AssignAsync.
+            ReportingLine? predecessor;
             ReportingLine persisted;
             try
             {
@@ -205,6 +200,12 @@ public static class ReportingLineEndpoints
                         CreatedAt = DateTime.UtcNow,
                     };
 
+                    // The line this assignment closes (null for a first one), for the event and the audit rows.
+                    // Read under the organisation's reporting lock, which every writer of these lines holds:
+                    // versions start again at 1 for a new line, so an earlier read could name another line
+                    // that has the same version.
+                    predecessor = (await repo.GetActiveByEmployeeInTxAsync(conn, tx, request.EmployeeId, ct))
+                        .SingleOrDefault(l => l.Relationship == relationship);
                     persisted = await repo.AssignAsync(conn, tx, expectedVersion, newLine, ct);
 
                     // Determine audit action.
@@ -666,17 +667,13 @@ public static class ReportingLineEndpoints
                     context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
 
-            // 3. Fetch predecessor for audit routing.
-            var predecessor = expectedVersion is not null
-                ? await repo.GetActiveByEmployeeAndRelationshipAsync(employeeId, "ACTING", ct)
-                : null;
-
-            // 4. Atomic tx.
+            // 3. Atomic tx.
             //    S74-7403 B1/B1-companion: same-tree + manager-active validation runs IN-TX, after
             //    the tree lock, under ReadCommitted (an ACTING edge to a concurrently-deactivated
             //    manager would be an orphan just like a PRIMARY one). Order: open tx → resolve
             //    employee tree root → acquire tree lock → validate same-tree/manager-active in-tx →
             //    cycle guard → AssignAsync.
+            ReportingLine? predecessor;
             ReportingLine persisted;
             try
             {
@@ -736,6 +733,10 @@ public static class ReportingLineEndpoints
                         CreatedAt = DateTime.UtcNow,
                     };
 
+                    // The line this assignment closes, read under the lock for the same reason as on the
+                    // PRIMARY assign.
+                    predecessor = (await repo.GetActiveByEmployeeInTxAsync(conn, tx, employeeId, ct))
+                        .SingleOrDefault(l => l.Relationship == "ACTING");
                     persisted = await repo.AssignAsync(conn, tx, expectedVersion, newLine, ct);
 
                     var isSupersession = predecessor is not null;
