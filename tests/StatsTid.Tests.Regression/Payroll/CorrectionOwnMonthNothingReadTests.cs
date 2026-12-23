@@ -99,6 +99,7 @@ public sealed class CorrectionOwnMonthNothingReadTests
         using var doc = JsonDocument.Parse(response.Json);
         Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
         Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("error").GetString()));
+        Assert.Equal("payroll-correction-token-not-accepted", doc.RootElement.GetProperty("kind").GetString());
     }
 
     /// <summary>The control: another person's month on the same host fails, because the database is really absent.</summary>
