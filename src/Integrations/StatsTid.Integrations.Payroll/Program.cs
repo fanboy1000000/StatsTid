@@ -575,8 +575,20 @@ app.MapPost("/api/payroll/calculate-and-export", async (
         exportId = exportResult.ExportId.Length == 0 ? null : exportResult.ExportId;
     }
 
-    var delivery = await deliveries.ReadMonthDeliveryAsync(
-        result.EmployeeId, request.PeriodStart.Year, request.PeriodStart.Month, ct);
+    string delivery;
+    try
+    {
+        delivery = await deliveries.ReadMonthDeliveryAsync(
+            result.EmployeeId, request.PeriodStart.Year, request.PeriodStart.Month, ct);
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException && exportId is not null)
+    {
+        // The caller gets a server error for a month that IS recorded; without this line the log looks as if nothing was.
+        loggerFactory.CreateLogger("StatsTid.Integrations.Payroll.Export").LogWarning(
+            ex, "Payroll export {ExportId} is recorded, but where its messages stand could not be read. A repeat answers it.",
+            exportId);
+        throw;
+    }
 
     // S146 TASK-14605 (R-14 case 3b), and since S147 TASK-14715 (SEC-054 step 1; OQ-3 remedy (i)) case 3a: a month
     // before the ledger start ran UNTRACKED, whether it was already recorded (3b) or this is its first export (3a).

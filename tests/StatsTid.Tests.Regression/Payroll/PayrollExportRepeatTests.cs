@@ -91,7 +91,7 @@ public sealed class PayrollExportRepeatTests : IClassFixture<FlexLedgerHostFixtu
 
         var repeat = await _fx.CalculateAndExportMonthAsync(employeeId, Jun);
 
-        AssertConflict(repeat);
+        AssertConflict(repeat, "with different content");
         Assert.Equal(corrected, await _fx.RequireRecordAsync(employeeId, Jun));
         Assert.Equal(1, await _fx.CountExportEventsAsync(employeeId));
     }
@@ -114,7 +114,7 @@ public sealed class PayrollExportRepeatTests : IClassFixture<FlexLedgerHostFixtu
 
         var repeat = await _fx.CalculateAndExportMonthAsync(employeeId, Jun);
 
-        AssertConflict(repeat);
+        AssertConflict(repeat, "with different content");
         Assert.Equal(before, await _fx.RequireRecordAsync(employeeId, Jun));
         Assert.Equal(1, await _fx.CountExportEventsAsync(employeeId));
     }
@@ -133,7 +133,7 @@ public sealed class PayrollExportRepeatTests : IClassFixture<FlexLedgerHostFixtu
 
         var repeat = await _fx.CalculateAndExportMonthAsync(employeeId, Jun);
 
-        AssertConflict(repeat);
+        AssertConflict(repeat, "same lines but a different flex");
         Assert.Equal(before, await _fx.RequireRecordAsync(employeeId, Jun));
         Assert.Equal(1, await _fx.CountExportEventsAsync(employeeId));
     }
@@ -184,10 +184,12 @@ public sealed class PayrollExportRepeatTests : IClassFixture<FlexLedgerHostFixtu
     private static void AssertStatus(HttpStatusCode expected, (HttpStatusCode Status, string Json) response) =>
         Assert.True(response.Status == expected, $"expected {(int)expected}, got {(int)response.Status}: {response.Json}");
 
-    private static void AssertConflict((HttpStatusCode Status, string Json) response)
+    /// <summary>The 409, and by its own sentence which comparison refused.</summary>
+    private static void AssertConflict((HttpStatusCode Status, string Json) response, string sentence)
     {
         AssertStatus(HttpStatusCode.Conflict, response);
         using var doc = JsonDocument.Parse(response.Json);
         Assert.Equal("payroll-export-conflict", Str(doc.RootElement, "kind"));
+        Assert.Contains(sentence, Str(doc.RootElement, "error"));
     }
 }

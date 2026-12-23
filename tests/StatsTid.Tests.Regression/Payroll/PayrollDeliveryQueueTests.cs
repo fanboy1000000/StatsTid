@@ -5,9 +5,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using StatsTid.SharedKernel.Models;
 using StatsTid.Tests.Regression.Hosting;
+using StatsTid.Tests.Regression.Overtime;
 using static StatsTid.Tests.Regression.Payroll.FlexLedgerHostFixture;
 
 namespace StatsTid.Tests.Regression.Payroll;
@@ -49,20 +51,8 @@ public sealed class PayrollDeliveryQueueTests : IClassFixture<FlexLedgerHostFixt
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(new FixedTimeProvider(now));
         }));
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/payroll/calculate-and-export")
-        {
-            Content = JsonContent.Create(new
-            {
-                profile = Profile(employeeId),
-                entries = Array.Empty<TimeEntry>(),
-                absences = Array.Empty<AbsenceEntry>(),
-                periodStart = Jun,
-                periodEnd = Jun30,
-            }),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintGlobalAdminToken());
 
-        using var response = await host.CreateClient().SendAsync(request);
+        using var response = await host.CreateClient().SendAsync(JuneExportRequest(employeeId));
 
         var json = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)response.StatusCode}: {json}");
@@ -241,6 +231,44 @@ public sealed class PayrollDeliveryQueueTests : IClassFixture<FlexLedgerHostFixt
         Assert.Empty(await MessagesAsync(employeeId));
     }
 
+    /// <summary>
+    /// The month is recorded, but where its messages stand cannot be read (the table is renamed under an unchanged repeat, which
+    /// writes nothing): the call fails, and the log holds one warning that names the export id.
+    /// <para><b>Red conditions (GATE).</b> Mutation: remove the catch around the read in <c>Program.cs</c>: no warning. The
+    /// call must still fail: swallowing the error answers 200.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task DeliveryCannotBeRead_TheCallFails_AndTheLogNamesTheExport()
+    {
+        var employeeId = await SeedJuneAsync("UNREAD");
+        AssertStatus(HttpStatusCode.OK, await _fx.CalculateAndExportMonthAsync(employeeId, Jun));
+        var exportId = (await _fx.RequireRecordAsync(employeeId, Jun)).ExportId.ToString();
+        var logs = new OvertimeSelfDecisionFixture.CapturingLogProvider();
+        await using var host = _fx.StubHost.WithWebHostBuilder(b =>
+            b.ConfigureTestServices(services => services.AddSingleton<ILoggerProvider>(logs)));
+        var client = host.CreateClient();
+
+        HttpStatusCode? status = null;
+        await ExecuteAsync("ALTER TABLE payroll_deliveries RENAME TO s153_payroll_deliveries_away");
+        try
+        {
+            using var response = await client.SendAsync(JuneExportRequest(employeeId));
+            status = response.StatusCode;
+        }
+        catch (PostgresException)
+        {
+            // The test host surfaces an unhandled error as an exception, not a 500.
+        }
+        finally
+        {
+            await ExecuteAsync("ALTER TABLE s153_payroll_deliveries_away RENAME TO payroll_deliveries");
+        }
+
+        Assert.True(status is null or HttpStatusCode.InternalServerError, $"expected a server error, got {status}");
+        Assert.Single(logs.Snapshot(), l => l.Level == LogLevel.Warning && l.Message.Contains(exportId, StringComparison.Ordinal));
+    }
+
     // ─── helpers ──────────────────────────────────────────────────────────
 
     private sealed record Message(
@@ -254,6 +282,23 @@ public sealed class PayrollDeliveryQueueTests : IClassFixture<FlexLedgerHostFixt
         await _fx.SeedApprovedMonthAsync(employeeId, Jun);
         await _fx.SeedWeekdayHoursAsync(employeeId, Jun, Jun30);
         return employeeId;
+    }
+
+    private static HttpRequestMessage JuneExportRequest(string employeeId)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/payroll/calculate-and-export")
+        {
+            Content = JsonContent.Create(new
+            {
+                profile = Profile(employeeId),
+                entries = Array.Empty<TimeEntry>(),
+                absences = Array.Empty<AbsenceEntry>(),
+                periodStart = Jun,
+                periodEnd = Jun30,
+            }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintGlobalAdminToken());
+        return request;
     }
 
     private async Task<IReadOnlyList<Message>> MessagesAsync(string employeeId)

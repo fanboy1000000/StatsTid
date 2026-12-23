@@ -4979,6 +4979,22 @@ CREATE TABLE IF NOT EXISTS payroll_export_records (
 CREATE INDEX IF NOT EXISTS idx_payroll_export_records_period
     ON payroll_export_records (period_id);
 
+-- schema_migrations ledger entry — mirrors the init.sql s69-adr033-slice1b
+-- template. The `CREATE TABLE IF NOT EXISTS` + `CREATE INDEX IF NOT EXISTS`
+-- above run on EVERY init.sql execution (greenfield AND a full re-run against an
+-- older database — init.sql is applied in full), so they ARE the additive
+-- migration for a legacy DB; the DO block records only the ledger key (documentary
+-- for greenfield, a forward-compat marker if init.sql ever runs against an older
+-- database). No `CREATE TABLE` inside the DO block — that would make
+-- generate_db_schema.py double-count the table.
+DO $$
+BEGIN
+    INSERT INTO schema_migrations (migration_id, notes)
+    VALUES ('s90-payroll-export-lock', 'S90/TASK-9001 (ADR-034): payroll_export_records — the per-(employee_id, year, month) payroll-export lock + corrections manifest + duplicate-export idempotency. Row existence == sent to payroll (Backend reads cross-context, Payroll is sole writer); UNIQUE (employee_id, year, month) + content_hash = idempotency; original_lines immutable first-export manifest + current_effective_lines updated when a correction export commits (B3); period_id nullable (raw /export bypasses approval). Atomic write lands in TASK-9002 (this migration is schema + event + audit mapper only). Greenfield only — no production data.')
+    ON CONFLICT (migration_id) DO NOTHING;
+END
+$$;
+
 -- Messages to payroll (ADR-034, amendment 2026-12-23), written only by the Payroll
 -- service, in the transaction that records the month or its correction. A row is kept
 -- after delivery. delivery_seq is taken under the employee's payroll-ledger- lock, so
@@ -5020,22 +5036,6 @@ CREATE TABLE IF NOT EXISTS payroll_corrections (
     answer            TEXT         NOT NULL,
     created_at        TIMESTAMPTZ  NOT NULL
 );
-
--- schema_migrations ledger entry — mirrors the init.sql s69-adr033-slice1b
--- template. The `CREATE TABLE IF NOT EXISTS` + `CREATE INDEX IF NOT EXISTS`
--- above run on EVERY init.sql execution (greenfield AND a full re-run against an
--- older database — init.sql is applied in full), so they ARE the additive
--- migration for a legacy DB; the DO block records only the ledger key (documentary
--- for greenfield, a forward-compat marker if init.sql ever runs against an older
--- database). No `CREATE TABLE` inside the DO block — that would make
--- generate_db_schema.py double-count the table.
-DO $$
-BEGIN
-    INSERT INTO schema_migrations (migration_id, notes)
-    VALUES ('s90-payroll-export-lock', 'S90/TASK-9001 (ADR-034): payroll_export_records — the per-(employee_id, year, month) payroll-export lock + corrections manifest + duplicate-export idempotency. Row existence == sent to payroll (Backend reads cross-context, Payroll is sole writer); UNIQUE (employee_id, year, month) + content_hash = idempotency; original_lines immutable first-export manifest + current_effective_lines updated when a correction export commits (B3); period_id nullable (raw /export bypasses approval). Atomic write lands in TASK-9002 (this migration is schema + event + audit mapper only). Greenfield only — no production data.')
-    ON CONFLICT (migration_id) DO NOTHING;
-END
-$$;
 
 -- =========================================================================
 -- S136 / TASK-13601 — users_employment_window_check (ADR-040 D1 data-layer
