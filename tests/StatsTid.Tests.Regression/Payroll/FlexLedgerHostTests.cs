@@ -482,12 +482,12 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
 
     /// <summary>
     /// AC-C3 (a), the export route against a raw-recorded month (kind F, Docker; R-16, reviewer c3 N3). June already has a RAW
-    /// record whose lines (none) equal what the calculation produces, so the CONTENT hash is the same; but the calculating route
+    /// record whose lines (none) equal what the calculation produces, so the LINES are the same; but the calculating route
     /// would record <c>LEDGER_START 0 -> closing</c> and the raw record holds no balances: the triple differs, so the answer
     /// is 409 <c>payroll-export-conflict</c> ("the same lines but a different flex balance or recorded flex outcome ... use a
     /// correction"; R-5a-139), and the raw record is left as it was.
     ///
-    /// <para><b>Red conditions.</b> Without the triple compare (the pre-S146 same-hash no-op) the response is 200 and the
+    /// <para><b>Red conditions.</b> Without the triple compare (a same-lines no-op) the response is 200 and the
     /// raw record is untouched: the status assertion fails. This is the fact the brief names as expecting the 409.</para>
     /// </summary>
     [Fact]
@@ -938,7 +938,7 @@ public sealed class FlexLedgerHostTests : IClassFixture<FlexLedgerHostFixture>
 
     /// <summary>
     /// AC-C6, an UNTRACKED raw month re-run (kind B, "boundary pin — holds today"; R-26). The ledger starts in June; May holds a
-    /// raw record with no lines and the calculation again produces none, so the SAME-hash raw re-run is already a no-op. The
+    /// raw record with no lines and the calculation again produces none, so the SAME-lines raw re-run is already a no-op. The
     /// discriminating assertion is what the response says: <c>flexProvenance == "UNTRACKED"</c> with no balances and the
     /// plain-words note, while the record's balances stay null and no event was emitted.
     ///

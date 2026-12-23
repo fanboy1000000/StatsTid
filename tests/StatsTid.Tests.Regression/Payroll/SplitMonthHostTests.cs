@@ -34,10 +34,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 ///
 /// <para>
 /// <b>The factory (C-B9, R-58).</b> ONE <c>PayrollHostFactory(cs, new RuleRegistry().GetAll(), useRealRuleEngine:
-/// true)</c> for the class. The shared stub answers payroll's delivery call with 404, which turns a COMMITTED
-/// export into a 422 (<c>PayrollHostRecalcBlockedTests.cs:198-207</c>); the real-engine option answers it with 200
-/// (<c>PayrollHostFactory.cs:61-82</c>), so a 200 here means "calculated and exported". SP1 needs the real engine;
-/// it is harmless to IB3.
+/// true)</c> for the class. The export only queues its message and contacts nobody, so a 200 here means "calculated,
+/// recorded and queued". SP1 needs the real engine; it is harmless to IB3.
 /// </para>
 ///
 /// Docker-gated (Testcontainers Postgres + full init.sql): CI-verified, never locally green.

@@ -154,7 +154,7 @@ public sealed class Slice3bSentinelCoverageTests
     }
 
     /// <summary>The companion census direction: the one way a message is written (<c>PayrollDeliveryRepository</c>, contract
-    /// C2) carries the <c>SLS_TBD_</c> prefix guard, and neither it nor the export service references the staged-line table —
+    /// C2) carries the <c>SLS_TBD_</c> prefix guard, and neither it, the export service nor the sender references the staged-line table —
     /// pinned textually so a refactor that moves or weakens the prefix refusal fails THIS test, not just the behavioural ones.
     /// Comments are removed first, so a comment alone cannot satisfy it.
     /// <para><b>Red conditions (GATE).</b> The repository does not exist before TASK-15310. Mutations: keep the prefix only in a
@@ -171,6 +171,8 @@ public sealed class Slice3bSentinelCoverageTests
         Assert.Contains("SLS_TBD_", repository, StringComparison.Ordinal);          // the prefix sentinel lives here
         Assert.DoesNotContain("settlement_export_lines", repository, StringComparison.Ordinal); // and it never reads staged lines
         Assert.DoesNotContain("settlement_export_lines", exportService, StringComparison.Ordinal);
+        var sender = WithoutComments(File.ReadAllText(Path.Combine(servicesPath, "PayrollDeliverySender.cs")));
+        Assert.DoesNotContain("settlement_export_lines", sender, StringComparison.Ordinal);
     }
 
     /// <summary>The C# source without its comments; string literals are kept (they may contain "//").</summary>

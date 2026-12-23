@@ -88,6 +88,12 @@ builder.Services.AddSingleton<EmployeeProfileRepository>();
 builder.Services.AddSingleton<PayrollMappingService>();
 // The one way a message to payroll is written, in the transaction that records the month (ADR-034, amendment 2026-12-23).
 builder.Services.AddSingleton<PayrollDeliveryRepository>();
+// ... and the background sender that delivers it until payroll has said yes.
+// It follows no redirect: a page that answers 200 is not payroll's yes.
+builder.Services.AddHttpClient(nameof(PayrollDeliverySender))
+    .UseSocketsHttpHandler((handler, _) => handler.AllowAutoRedirect = false);
+builder.Services.AddSingleton(PayrollSenderLimits.Default);
+builder.Services.AddHostedService<PayrollDeliverySender>();
 builder.Services.AddSingleton<PayrollExportService>();
 // S90 / TASK-9004 (ADR-034): the corrections seam over payroll_export_records — reads
 // current_effective_lines as the /recalculate diff baseline (B3) and rewrites it in the

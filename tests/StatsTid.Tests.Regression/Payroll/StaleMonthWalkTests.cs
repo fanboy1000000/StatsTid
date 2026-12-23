@@ -541,13 +541,13 @@ public sealed class StaleMonthWalkTests : IClassFixture<FlexLedgerHostFixture>, 
 
     /// <summary>
     /// <b>F (CI).</b> R-5a-139 carry 2, the order of the two checks: a re-export of a recorded month whose earlier month is
-    /// stale is refused <c>payroll-prior-month-stale</c> at admission, never answered 200 as a same-hash no-op. June and
-    /// July are exported with no hours (no lines, so a re-export has the same content hash and would reach the flex compare:
+    /// stale is refused <c>payroll-prior-month-stale</c> at admission, never answered 200 as a same-lines no-op. June and
+    /// July are exported with no hours (no lines, so a re-export has the same lines and would reach the flex compare:
     /// June <c>LEDGER_START</c> 0 to -162.80, July <c>CHAINED</c> -162.80). HR then has the person off from Monday 15 June
     /// and on from Monday 22 June (a change inside June; July's window is unchanged). July's re-export answers 409 naming
     /// 2026-06; July's record keeps its export id and there is still one July export event.
     /// <para><b>Red conditions (F).</b> On master nothing compares June's text, July's own outcome is unchanged (its opening
-    /// is June's recorded closing, its text all on), so the re-export is the same-hash no-op: 200 with the original export
+    /// is June's recorded closing, its text all on), so the re-export is the same-lines no-op: 200 with the original export
     /// id, and the 409 assertion fails.</para>
     /// </summary>
     [Fact]
