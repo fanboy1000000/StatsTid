@@ -8,7 +8,7 @@
 // already-scheduled change. These pins are written to FAIL if either
 // regresses.
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { CannotRegisterList } from '../FollowUpLists'
@@ -330,7 +330,87 @@ describe('Opfølgning — S153: the tile "Ikke modtaget af løn" (P-9)', () => {
     installPage([])
     renderOpfoelgning()
     const empty = await screen.findByTestId('list-payroll-undelivered-empty')
-    expect(empty).toHaveTextContent('Alt er modtaget af løn.')
+    expect(empty.textContent).toBe('Alle eksporterede måneder og rettelser er modtaget af løn.')
+  })
+})
+
+// S153 Step 7a ruling 4: opening the list reads it again, tile and list together.
+describe('Opfølgning — S153: opening the payroll list reads it again', () => {
+  const respond = (status: number, items: ReturnType<typeof undeliveredItem>[]) => {
+    const body = { today: TODAY, count: items.length, oldestAnchor: items.length ? '2025-09-03' : null, items }
+    return { ok: status === 200, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) } as Response
+  }
+
+  /** Each payroll read waits until the test answers it, so the order of the answers is the test's. */
+  function installHeldReads() {
+    installPage([])
+    const other = globalThis.fetch
+    const reads: ((response: Response) => void)[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) =>
+      url.includes('payroll-undelivered')
+        ? new Promise<Response>((resolve) => { reads.push(resolve) })
+        : other(url, init)))
+    return reads
+  }
+
+  const answer = (read: (response: Response) => void, status: number, items: ReturnType<typeof undeliveredItem>[] = []) =>
+    act(async () => { read(respond(status, items)) })
+
+  const tileCount = () => screen.queryByTestId('tile-payroll-undelivered-count')?.textContent
+
+  it('shows a message queued after the page opened, on the tile and in the list', async () => {
+    const reads = installHeldReads()
+    const user = userEvent.setup()
+    renderOpfoelgning('/admin/opfoelgning')
+    await answer(reads[0], 200)
+    expect(tileCount()).toBe('0')
+
+    await user.click(screen.getByTestId('tile-payroll-undelivered'))
+    expect(reads).toHaveLength(2)
+    // The old answer must not stand as current while the new one is out.
+    expect(screen.queryByTestId('list-payroll-undelivered-empty')).not.toBeInTheDocument()
+    expect(screen.getByTestId('tile-payroll-undelivered-state').textContent).toBe('Henter…')
+
+    await answer(reads[1], 200, [undeliveredItem({})])
+    expect(tileCount()).toBe('1')
+    expect(screen.getByTestId('list-payroll-undelivered')).toHaveTextContent('Anna And')
+  })
+
+  it('reads once when the page is opened on the list address', async () => {
+    const reads = installHeldReads()
+    renderOpfoelgning()
+    await answer(reads[0], 200)
+    expect(reads).toHaveLength(1)
+    expect(tileCount()).toBe('0')
+  })
+
+  it('keeps the newer answer when an older one arrives after it', async () => {
+    const reads = installHeldReads()
+    const user = userEvent.setup()
+    renderOpfoelgning('/admin/opfoelgning')
+    await user.click(screen.getByTestId('tile-payroll-undelivered'))
+    expect(reads).toHaveLength(2)
+
+    await answer(reads[1], 200, [undeliveredItem({})])
+    await answer(reads[0], 200)
+    expect(tileCount()).toBe('1')
+    expect(screen.getByTestId('list-payroll-undelivered')).toHaveTextContent('Anna And')
+  })
+
+  it('shows a failed re-read as a failure, not the old number', async () => {
+    const reads = installHeldReads()
+    const user = userEvent.setup()
+    renderOpfoelgning('/admin/opfoelgning')
+    await answer(reads[0], 200)
+
+    await user.click(screen.getByTestId('tile-payroll-undelivered'))
+    expect(reads).toHaveLength(2)
+    await answer(reads[1], 500)
+
+    expect(screen.getByTestId('tile-payroll-undelivered-state').textContent).toBe('Kunne ikke hentes')
+    expect(tileCount()).toBeUndefined()
+    expect(screen.getByTestId('list-payroll-undelivered-error')).toBeInTheDocument()
+    expect(screen.queryByTestId('list-payroll-undelivered-empty')).not.toBeInTheDocument()
   })
 })
 
