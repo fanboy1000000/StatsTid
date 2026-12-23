@@ -2,7 +2,19 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using StatsTid.Infrastructure;
+using StatsTid.Integrations.Payroll.Services;
 using StatsTid.SharedKernel.Models;
+using StatsTid.Tests.Regression.Overtime;
 using static StatsTid.Tests.Regression.Payroll.FlexLedgerHostFixture;
 
 namespace StatsTid.Tests.Regression.Payroll;
@@ -219,6 +231,155 @@ public sealed class CorrectionTokenTests : IClassFixture<FlexLedgerHostFixture>
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.GetProperty("idempotencyToken").GetGuid();
     }
+
+    /// <summary>
+    /// The correction is saved, but where the month's messages stand cannot be read (Step 7a, ruling 2). The answer is a 503
+    /// that says so and gives the token and the correction's id, also to a caller who sent no token and for a repeat. Sent
+    /// again with that token when the read works, it gives the stored lines: one correction, one message.
+    ///
+    /// <para><b>Red conditions</b> (RED): the failed read leaves the route as a server error: "expected 503, got 500".</para>
+    /// </summary>
+    [Theory]
+    [Trait("S153", "RED")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SavedButDeliveryCannotBeRead_Is503WithTheToken_AndTheRepeatGivesTheAnswer(bool tokenSent)
+    {
+        var employeeId = await SeedCorrectableJuneAsync("INCOMPLETE");
+        Guid? sent = tokenSent ? Guid.NewGuid() : null;
+        var logs = new OvertimeSelfDecisionFixture.CapturingLogProvider();
+        await using var host = HostWith(services =>
+        {
+            // Only the read of where the messages stand opens a connection here; the message itself is written on the
+            // correction's own. In a schema that does not exist the read finds no table.
+            services.Replace(ServiceDescriptor.Singleton(sp => new PayrollDeliveryRepository(
+                new DbConnectionFactory(new NpgsqlConnectionStringBuilder(_fx.ConnectionString) { SearchPath = "s153_nowhere" }
+                    .ConnectionString),
+                sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<TimeProvider>())));
+            services.AddSingleton<ILoggerProvider>(logs);
+        });
+        var client = host.CreateClient();
+        Task<(HttpStatusCode Status, string Json)> CorrectAsync(HttpClient on, Guid? token) => CorrectionCaller.PostNeverThrowAsync(
+            on, MintGlobalAdminToken(), CorrectionCaller.Body(employeeId, Jun, token));
+
+        var (token, correctionId) = AssertSavedAnswerIncomplete(await CorrectAsync(client, sent));
+
+        Assert.NotEqual(Guid.Empty, token);
+        if (tokenSent)
+            Assert.Equal(sent, token);
+        Assert.Equal(1, await _fx.CountAsync(
+            "SELECT COUNT(*) FROM payroll_corrections WHERE idempotency_token = @t AND correction_id = @c AND employee_id = @e",
+            ("t", token), ("c", correctionId), ("e", employeeId)));
+        Assert.Equal((token, correctionId), AssertSavedAnswerIncomplete(await CorrectAsync(client, token)));
+        Assert.Equal(2, logs.Snapshot().Count(l =>
+            l.Level == LogLevel.Warning && l.Message.Contains("could not be read", StringComparison.Ordinal)
+            && l.Message.Contains(correctionId.ToString(), StringComparison.Ordinal)));
+
+        var repeat = await CorrectAsync(_fx.StubHost.CreateClient(), token);
+
+        Assert.True(repeat.Status == HttpStatusCode.OK, $"expected 200, got {(int)repeat.Status}: {repeat.Json}");
+        var line = Assert.Single(ReadCorrection(repeat.Json).CorrectionLines);
+        Assert.Equal((81.4m, 162.8m, 81.4m), (line.OriginalHours, line.CorrectedHours, line.DifferenceHours));
+        Assert.Equal(token, TokenIn(repeat.Json));
+        using var doc = JsonDocument.Parse(repeat.Json);
+        Assert.Equal(correctionId, doc.RootElement.GetProperty("correctionId").GetGuid());
+        Assert.Equal(1, await _fx.CountCorrectionEventsAsync(employeeId));
+        Assert.Equal(1, await CorrectionCaller.CountMessagesAsync(_fx, employeeId));
+    }
+
+    private static (Guid Token, Guid CorrectionId) AssertSavedAnswerIncomplete((HttpStatusCode Status, string Json) response)
+    {
+        Assert.True(response.Status == HttpStatusCode.ServiceUnavailable, $"expected 503, got {(int)response.Status}: {response.Json}");
+        using var doc = JsonDocument.Parse(response.Json);
+        Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("payroll-correction-saved-answer-incomplete", doc.RootElement.GetProperty("kind").GetString());
+        var error = doc.RootElement.GetProperty("error").GetString()!;
+        Assert.Contains("The correction is saved", error);
+        Assert.Contains("same token", error);
+        return (TokenIn(response.Json), doc.RootElement.GetProperty("correctionId").GetGuid());
+    }
+
+    /// <summary>
+    /// The caller goes away while the delivery is being read: the request ends as cancelled, and nothing is logged or answered
+    /// as a failed read. The read is held by a lock on its table until the caller has cancelled.
+    ///
+    /// <para><b>Kind GUARD.</b> Mutation: catch the cancellation in <c>AnswerAsync</c> too: the request ends with an answer.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GUARD")]
+    public async Task CancelledWhileDeliveryIsRead_StaysCancelled()
+    {
+        var employeeId = await SeedCorrectableJuneAsync("CANCEL");
+        var token = Guid.NewGuid();
+        var first = await _fx.RecalculateMonthAsync(employeeId, Jun, token);
+        Assert.True(first.Status == HttpStatusCode.OK, first.Json);
+        var ending = new RequestEnding();
+        var logs = new OvertimeSelfDecisionFixture.CapturingLogProvider();
+        await using var host = HostWith(services =>
+        {
+            services.AddSingleton<IStartupFilter>(ending);
+            services.AddSingleton<ILoggerProvider>(logs);
+        });
+        var client = host.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, CorrectionCaller.Route)
+        {
+            Content = JsonContent.Create(CorrectionCaller.Body(employeeId, Jun, token)),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintGlobalAdminToken());
+        using var caller = new CancellationTokenSource();
+
+        await using var conn = _fx.Db.Create();
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var cmd = new NpgsqlCommand("LOCK TABLE payroll_deliveries IN ACCESS EXCLUSIVE MODE", conn, tx))
+            await cmd.ExecuteNonQueryAsync();
+        var repeat = client.SendAsync(request, caller.Token);
+        Assert.True(
+            await PriorMonthExportRaceTests.WaitUntilAsync(
+                async () => await _fx.CountAsync(
+                    """
+                    SELECT COUNT(*) FROM pg_stat_activity
+                    WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'
+                      AND query LIKE '%FROM payroll_deliveries%'
+                    """) == 1,
+                TimeSpan.FromSeconds(30), () => repeat.IsCompleted),
+            "the repeat was never seen reading the delivery");
+        caller.Cancel();
+
+        var ended = await ending.Exception.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(ended is OperationCanceledException, $"expected a cancelled request, got: {ended?.ToString() ?? "an answer"}");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repeat);
+        Assert.DoesNotContain(logs.Snapshot(), l => l.Message.Contains("could not be read", StringComparison.Ordinal));
+    }
+
+    /// <summary>How the host's request ended: its exception, or null when it was answered.</summary>
+    private sealed class RequestEnding : IStartupFilter
+    {
+        private readonly TaskCompletionSource<Exception?> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<Exception?> Exception => _ended.Task;
+
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, rest) =>
+            {
+                try
+                {
+                    await rest(context);
+                    _ended.TrySetResult(null);
+                }
+                catch (Exception ex)
+                {
+                    _ended.TrySetResult(ex);
+                    throw;
+                }
+            });
+            next(app);
+        };
+    }
+
+    private WebApplicationFactory<RetroactiveCorrectionService> HostWith(Action<IServiceCollection> configure) =>
+        _fx.StubHost.WithWebHostBuilder(builder => builder.ConfigureTestServices(configure));
 
     /// <summary>
     /// P-7: <c>POST /api/payroll/export-corrections</c>, which formatted whatever lines the caller typed, is removed.

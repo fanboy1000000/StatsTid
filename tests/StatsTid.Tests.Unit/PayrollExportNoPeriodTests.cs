@@ -108,6 +108,7 @@ public sealed class PayrollExportNoPeriodTests
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
             new PayrollDeliveryRepository(factory, configuration, TimeProvider.System),
+            TimeProvider.System,
             NullLogger<PayrollExportService>.Instance);
     }
 

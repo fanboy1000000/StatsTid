@@ -96,6 +96,7 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
             new PayrollDeliveryRepository(factory, new ConfigurationBuilder().Build(), TimeProvider.System),
+            TimeProvider.System,
             NullLogger<PayrollExportService>.Instance);
     }
 
