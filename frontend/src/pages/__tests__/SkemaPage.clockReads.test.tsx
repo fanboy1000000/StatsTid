@@ -13,7 +13,7 @@ import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
 import { storeTestLogin } from '../../test/login'
-import { endLogin } from '../../lib/pageSaves'
+import { endLogin, flushAndLock } from '../../lib/pageSaves'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -295,7 +295,7 @@ describe('a save of clock times that proves nothing about what is stored', () =>
     await saves[0].answer() // stored last
     expect(field('Til').value).toBe('14:00')
     expect(workDay().textContent).toBe('+2,0')
-    expect(replaced()?.textContent).toContain('Dagen viser det, der er gemt.')
+    expect(replaced()?.textContent).toContain('Der er gemt en anden værdi, end dagen viste. Dagen viser det, der er gemt.')
   })
 })
 
@@ -338,6 +338,83 @@ describe('a waiting save of a day that a refusal has emptied', () => {
     await pass(100)
     expect(saves).toHaveLength(2) // nothing is posted for the empty day
     await expectEmptyAndSent(empty)
+  })
+
+  /** Codex's order up to the point where the waiting save has nothing left to post. */
+  async function refusedBehindAWaitingSave() {
+    const empty = await openEmptyDay()
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    await pass(1_100)
+    await saves[0].answer(500)
+    await saves[1].answer(422)
+    holdReads = true
+    return empty
+  }
+
+  it('"Godkend måned" pressed at once waits for the read after the withdrawal, and sends', async () => {
+    const empty = await refusedBehindAWaitingSave()
+    await approve()
+    expect(reads).toHaveLength(1)
+    expect(sends).toBe(0)
+    expect(screen.queryByText(/Måneden blev ikke sendt/)).toBeNull()
+    holdReads = false
+    await reads[0].release()
+    expect(sends).toBe(1)
+    expect(unknown()).toBeNull()
+    expect(workDay().textContent).toBe(empty)
+  })
+
+  it('"Godkend måned" with that read never answering sends nothing, and the day is unknown', async () => {
+    await refusedBehindAWaitingSave()
+    await approve()
+    await pass(16_000)
+    await pass(16_000)
+    expect(sends).toBe(0)
+    expect(unknown()).not.toBeNull()
+    expect(workDay().textContent).toBe('?')
+  })
+
+  /** A waiting save withdrawn by the edits' timer, on a day in doubt: the read after it is held. */
+  async function withdrawnByTheTimer() {
+    await openEmptyDay()
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    await pass(1_100)
+    await saves[0].answer(500) // the day is in doubt, so the withdrawal is followed by a read
+    type('Til', '13:00')
+    type('Til', '15:00')
+    await saves[1].answer(422)
+    holdReads = true
+    await pass(1_100)
+    expect(reads).toHaveLength(1)
+  }
+
+  it('"Godkend måned" waits for that read when the edits\' timer made the withdrawal', async () => {
+    await withdrawnByTheTimer()
+    await approve()
+    expect(sends).toBe(0)
+    expect(screen.queryByText(/Måneden blev ikke sendt/)).toBeNull()
+    holdReads = false
+    await reads[0].release()
+    expect(sends).toBe(1)
+  })
+
+  it('"Log ud" waits for that read too, and reports everything saved', async () => {
+    await withdrawnByTheTimer()
+    let outcome: string | null = null
+    const held = flushAndLock()
+    void held.answer.then((report) => { outcome = report.outcome })
+    await pass(100)
+    expect(outcome).toBeNull()
+    holdReads = false
+    await reads[0].release()
+    expect(outcome).toBe('saved')
+    act(() => held.release())
   })
 
   it('X out, edited to Y and back to X, X answers 422: the day settles by itself', async () => {

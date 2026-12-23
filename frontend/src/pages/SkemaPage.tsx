@@ -882,15 +882,15 @@ export function SkemaPage() {
   }, [records, readBack])
 
   /** Days that will not send after all: their waiting writes go, as refused (nothing of the
-      person's waits). */
-  const withdrawClockWrites = useCallback((dates: string[]) => {
+      person's waits). Resolves when the read that may follow has ended. */
+  const withdrawClockWrites = useCallback((dates: string[]): Promise<void> => {
     const env = dataMonthRef.current
     const writes = dates.flatMap((date) => {
       const seq = workTimeQueuedRef.current.get(date)
       workTimeQueuedRef.current.delete(date)
       return seq === undefined ? [] : [{ date, seq }]
     })
-    if (env) void answerClockWrites(env, writes, 'refused')
+    return env ? answerClockWrites(env, writes, 'refused') : Promise.resolve()
   }, [answerClockWrites])
 
   /** Send work-time rows under their own month (the month on screen when they were queued). On
@@ -1025,13 +1025,24 @@ export function SkemaPage() {
       from the live refs NOW). A day with intervals is posted; a day whose period rows were all
       removed (marked by `handleWorkIntervalsChange`) is posted as a removal; any other day with
       no interval is posted as NOTHING — the server refuses an empty posted day (400
-      `skema_work_time_day_empty`), and a stale or half-typed day is not an intent to remove. */
+      `skema_work_time_day_empty`), and a stale or half-typed day is not an intent to remove.
+      The read that follows a withdrawal is waited for like a save's own: it is part of what this
+      returns, and a flush or "Log ud" that starts while it is out waits for it too. */
   const fireWorkTimeSave = useCallback((dates: string[]): Promise<SaveOutcome> => {
     const env = dataMonthRef.current
     if (!env) return Promise.resolve('saved')
     const posted = dates.filter((d) => (workIntervalsRef.current.get(d)?.length ?? 0) > 0)
     const removed = dates.filter((d) => !posted.includes(d) && workTimeRemovedRef.current.has(d))
-    withdrawClockWrites(dates.filter((d) => !posted.includes(d) && !removed.includes(d)))
+    const dropped = dates.filter((d) => !posted.includes(d) && !removed.includes(d))
+    const read = withdrawClockWrites(dropped).then((): SaveOutcome => 'saved')
+    if (dropped.length > 0) {
+      workTimeSavesInFlightRef.current.set(read, env)
+      unsettledSavesRef.current.set(read, env)
+      void read.finally(() => {
+        workTimeSavesInFlightRef.current.delete(read)
+        unsettledSavesRef.current.delete(read)
+      })
+    }
     const open = openDayRef.current
     if (open !== null && dates.includes(open)) {
       for (const p of panelPeriodsRef.current) {
@@ -1041,7 +1052,8 @@ export function SkemaPage() {
         else if (periodHours(p) !== null && start !== null && end !== null) sentRowsRef.current.set(p.id, { start, end })
       }
     }
-    return sendWorkTime(env, buildWorkTimePayload(posted, workIntervalsRef.current), removed)
+    const sent = sendWorkTime(env, buildWorkTimePayload(posted, workIntervalsRef.current), removed)
+    return Promise.all([sent, read]).then(([outcome]) => outcome)
   }, [sendWorkTime, withdrawClockWrites])
 
   /** Bound a WHOLE flush (the in-flight saves it awaits AND the saves it fires itself). On timeout
@@ -1637,7 +1649,7 @@ export function SkemaPage() {
         halfTypedDaysRef.current.add(date)
         if (workTimeDirtyRef.current.delete(date)) {
           workTimeRemovedRef.current.delete(date)
-          withdrawClockWrites([date])
+          void withdrawClockWrites([date]) // typing waits for nothing
           restoreWorkTimeDays([date])
         }
         return
@@ -2047,7 +2059,7 @@ export function SkemaPage() {
             <Alert key={key} variant="error" onDismiss={() => records.dismissNotice(key)}>
               {name}: {notices.get(key) === 'restore'
                 ? 'Den tidligere værdi kunne ikke gemmes igen.'
-                : 'Der er gemt en anden værdi, end feltet viste.'} {rowKey === CLOCK_TIMES ? 'Dagen' : 'Feltet'} viser det, der er gemt.
+                : `Der er gemt en anden værdi, end ${rowKey === CLOCK_TIMES ? 'dagen' : 'feltet'} viste.`} {rowKey === CLOCK_TIMES ? 'Dagen' : 'Feltet'} viser det, der er gemt.
             </Alert>
           )
         })}
