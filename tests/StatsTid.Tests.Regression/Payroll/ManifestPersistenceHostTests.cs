@@ -142,7 +142,7 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
         Assert.Equal(0, await CountAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'PayrollExportGenerated'",
             ("s", $"employee-{employeeId}")));
-        Assert.Equal(0, await CountAsync("SELECT COUNT(*) FROM outbox_messages WHERE destination = 'payroll'"));
+        Assert.Equal(0, await CountAsync("SELECT COUNT(*) FROM payroll_deliveries"));
         Assert.Equal(0, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'PayrollExportGenerated'"));
         Assert.Equal(0, await CountAsync(
@@ -159,6 +159,7 @@ public sealed class ManifestPersistenceHostTests : IAsyncLifetime
         await DropManifestInsertTriggerAsync();
         var (retryStatus, retryJson) = await PostCalculateAndExportAsync(host, employeeId);
         Assert.True(retryStatus == HttpStatusCode.OK, $"retry expected 200, got {(int)retryStatus}: {retryJson}");
+        Assert.Equal(1, await CountAsync("SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e", ("e", employeeId)));
         Assert.Equal(1, await CountAsync(
             "SELECT COUNT(*) FROM payroll_export_records WHERE employee_id = @e", ("e", employeeId)));
     }

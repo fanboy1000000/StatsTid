@@ -117,6 +117,7 @@ public sealed class MissingPayCodeRefusalTests : IAsyncLifetime
         await _w.Skema.SeedHoursAsync(employeeId, "HK", SkemaPayrollScenario.SurplusDay, 2.0m);
         await _w.CloseGeneralCodeAsync("NORMAL_HOURS", "HK", new DateOnly(2026, 4, 1));
         var before = await _w.RecordedAsync(employeeId);
+        Assert.EndsWith("messages=1", before); // the export queued one message, so an unchanged count means something
         var token = Guid.NewGuid();
 
         var refused = await _w.Fixture.RecalculateAsync(
