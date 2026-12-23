@@ -327,21 +327,18 @@ public static class BackdateWorklistEndpoints
         string.Equals(actor.ActorRole, StatsTidRoles.GlobalAdmin, StringComparison.Ordinal);
 
     /// <summary>
-    /// Nobody records their own month as corrected (QUAL-352; owner ruling OQ-2, S153): the payroll recalculation refuses
-    /// the same callers with the same two sentences, so they cannot have carried it out. A sign-in without an id cannot be
-    /// told apart from the employee. Null when the caller may go on.
+    /// Nobody records their own month as corrected (QUAL-352): the payroll recalculation refuses the same callers by the
+    /// same rule (<see cref="OwnMonthCorrection"/>), so they cannot have carried it out. Null when the caller may go on.
     /// </summary>
     private static IResult? RefuseUnidentifiedOrOwnMonth(ILoggerFactory loggerFactory, ActorContext actor, string employeeId)
     {
-        var reason = string.IsNullOrWhiteSpace(actor.ActorId) ? "The caller could not be identified"
-            : DepartedSubject.IsSelf(actor.ActorId, employeeId) ? "An employee cannot correct their own month"
-            : null;
+        var reason = OwnMonthCorrection.RefusalReason(actor.ActorId, employeeId);
         if (reason is null)
             return null;
 
         loggerFactory.CreateLogger("StatsTid.Backend.Api.Endpoints.BackdateWorklistEndpoints.OwnMonth").LogWarning(
             "Access denied ({Clause}): {Reason}. Actor={ActorId} Role={ActorRole} Route={Route} CorrelationId={CorrelationId}",
-            "own-month-correction", reason, actor.ActorId, actor.ActorRole,
+            OwnMonthCorrection.ClauseName, reason, actor.ActorId, actor.ActorRole,
             "POST /api/hr/backdate-worklist/{worklistId}/resolve", actor.CorrelationId);
         return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
     }

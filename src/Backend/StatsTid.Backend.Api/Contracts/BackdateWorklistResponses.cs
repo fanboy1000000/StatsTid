@@ -66,8 +66,8 @@ public sealed record BackdateWorklistRow(
 /// <c>RECALCULATED</c>, <c>DISMISSED</c> or <c>HANDLED_MANUALLY</c> — HR's assertion, recorded
 /// alongside the derived flags, never replacing them. HANDLED_MANUALLY records "fixed outside the
 /// system", RECALCULATED "re-planned through the correction path" (QUAL-165). On an EXPORTED_MONTH
-/// row both RECALCULATED and HANDLED_MANUALLY are Global-Admin-only. <paramref name="Reason"/> is required (a resolution
-/// without a reason is not an audit trail).
+/// row both RECALCULATED and HANDLED_MANUALLY are Global-Admin-only, and nobody may use them for their own month.
+/// <paramref name="Reason"/> is required (a resolution without a reason is not an audit trail).
 /// </summary>
 public sealed record ResolveBackdateWorklistRequest(string Resolution, string Reason);
 

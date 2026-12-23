@@ -895,19 +895,16 @@ app.MapPost("/api/payroll/recalculate", async (
 
 app.Run();
 
-// Nobody corrects their own month, employed or not (owner OQ-2, S153; ADR-034, amendment 2026-12-23), and a sign-in without
-// an id cannot be told apart from the employee. Reads nothing but the sign-in and the request. Null when the caller may go on.
+// The rule is OwnMonthCorrection's. Reads nothing but the sign-in and the request. Null when the caller may go on.
 static IResult? RefuseUnidentifiedOrOwnMonth(ILoggerFactory loggerFactory, ActorContext actor, string employeeId)
 {
-    var reason = string.IsNullOrWhiteSpace(actor.ActorId) ? "The caller could not be identified"
-        : DepartedSubject.IsSelf(actor.ActorId, employeeId) ? "An employee cannot correct their own month"
-        : null;
+    var reason = OwnMonthCorrection.RefusalReason(actor.ActorId, employeeId);
     if (reason is null)
         return null;
 
     loggerFactory.CreateLogger(RecalculateLogCategory).LogWarning(
         "Access denied ({Clause}): {Reason}. Actor={ActorId} Role={ActorRole} Route={Route} CorrelationId={CorrelationId}",
-        "own-month-correction", reason, actor.ActorId, actor.ActorRole, "POST /api/payroll/recalculate", actor.CorrelationId);
+        OwnMonthCorrection.ClauseName, reason, actor.ActorId, actor.ActorRole, "POST /api/payroll/recalculate", actor.CorrelationId);
     return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 }
 

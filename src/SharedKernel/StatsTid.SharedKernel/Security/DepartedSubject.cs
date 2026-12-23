@@ -61,8 +61,8 @@ namespace StatsTid.SharedKernel.Security;
 ///   actor's own membership and state (no <c>is_active</c> filter, because the delete re-homes inactive
 ///   members too), through <see cref="IsDeparted(bool, DateOnly?, DateOnly)"/>.</description></item>
 /// </list>
-/// <para><c>POST /api/payroll/recalculate</c> uses only <see cref="IsSelf"/>: nobody corrects their own month, employed or
-/// departed, so it reads no record (ADR-034, amendment 2026-12-23).</para>
+/// <para><c>POST /api/payroll/recalculate</c> uses only <see cref="IsSelf"/>, through <see cref="OwnMonthCorrection"/>: nobody
+/// corrects their own month, employed or departed, so it reads no record (ADR-034, amendment 2026-12-23).</para>
 ///
 /// <para><b>Date-free by construction (ADR-040 D3, D7).</b> <see cref="DenyReason"/> names no date,
 /// so the refusal cannot leak an employment date or be probed for one.</para>

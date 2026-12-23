@@ -23,7 +23,7 @@ namespace StatsTid.Tests.Regression.Worklist;
 /// worklist, and a caller whose sign-in carries no id records nobody's. <c>RECALCULATED</c> and <c>HANDLED_MANUALLY</c>
 /// both say that a payroll correction was carried out, which <c>POST /api/payroll/recalculate</c> refuses for the same
 /// caller. <c>DISMISSED</c>, and every resolution of a settled year, stay as they were.
-/// Docker-gated: CI-verified. One host for the class; every case seeds its own person and row.
+/// Docker-gated. One host for the class; every case seeds its own person and row.
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class BackdateWorklistOwnMonthTests : IClassFixture<DepartedSelfHostFixture>
@@ -155,7 +155,7 @@ public sealed class BackdateWorklistOwnMonthTests : IClassFixture<DepartedSelfHo
     /// </summary>
     [Theory]
     [Trait("S153", "GUARD")]
-    [InlineData("self", "EXPORTED_MONTH", "DISMISSED")]
+    [InlineData("self", "EXPORTED_MONTH", "DISMISSED")] // holds today's behaviour, not a decision: the owner has not ruled on it
     [InlineData("null", "EXPORTED_MONTH", "DISMISSED")]
     [InlineData("self", "SETTLED_YEAR", "RECALCULATED")]
     [InlineData("self", "SETTLED_YEAR", "HANDLED_MANUALLY")]
