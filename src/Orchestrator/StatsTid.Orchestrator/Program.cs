@@ -23,6 +23,7 @@ builder.Services.AddSingleton<OrchestratorControlLoop>();
 // any task record is persisted. Pulls in the same repositories the Backend uses.
 builder.Services.AddSingleton<OrganizationRepository>();
 builder.Services.AddSingleton<UserRepository>();
+builder.Services.AddSingleton<AuditLogRepository>();
 // S147 / TASK-14703 (BC-6, R-30): the validator now takes the server clock (its departed-self clause
 // compares the target's last day of employment with the Copenhagen business day), so this host must
 // register one or the validator cannot be built and the host does not start. TimeProvider.System is the
@@ -37,7 +38,11 @@ var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseAuthentication();
+// The two parts of the access log (SEC-080, SEC-038). The refusal writer stands before authorization, because a refusal
+// ends the request there; the log stands after it. So a request leaves one line, never two.
+app.UseMiddleware<PolicyDenialAuditRowMiddleware>();
 app.UseAuthorization();
+app.UseMiddleware<AuditLoggingMiddleware>();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "orchestrator" }));
 
