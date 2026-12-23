@@ -6,6 +6,7 @@ using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Events;
 using StatsTid.SharedKernel.Interfaces;
 using StatsTid.SharedKernel.Models;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace StatsTid.Integrations.Payroll.Services;
@@ -47,6 +48,9 @@ public sealed class RetroactiveCorrectionService
     private readonly AuditProjectionRepository _auditRepo;
     private readonly IAuditProjectionMapper<RetroactiveCorrectionRequested> _auditMapper;
     private readonly PayrollExportRecordRepository _exportRecordRepo;
+    private readonly PayrollCorrectionRepository _corrections;
+    private readonly PayrollDeliveryRepository _deliveries;
+    private readonly TimeProvider _clock;
     private readonly ILogger<RetroactiveCorrectionService> _logger;
 
     public RetroactiveCorrectionService(
@@ -56,6 +60,9 @@ public sealed class RetroactiveCorrectionService
         AuditProjectionRepository auditRepo,
         IAuditProjectionMapper<RetroactiveCorrectionRequested> auditMapper,
         PayrollExportRecordRepository exportRecordRepo,
+        PayrollCorrectionRepository corrections,
+        PayrollDeliveryRepository deliveries,
+        TimeProvider clock,
         ILogger<RetroactiveCorrectionService> logger)
     {
         _calculationService = calculationService;
@@ -64,6 +71,9 @@ public sealed class RetroactiveCorrectionService
         _auditRepo = auditRepo;
         _auditMapper = auditMapper;
         _exportRecordRepo = exportRecordRepo;
+        _corrections = corrections;
+        _deliveries = deliveries;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -158,7 +168,15 @@ public sealed class RetroactiveCorrectionService
     /// no provenance, the same closing before and after; reviewer c3 N7, decided: leave unchanged, not refuse),
     /// and the next month is named when M held a ledger triple (R-48).
     /// </para>
+    /// <para>
+    /// <strong>Once per token, and on its way to payroll (ADR-034, amendment 2026-12-23; QUAL-305, QUAL-306).</strong>
+    /// The correction transaction also stores the answer under <paramref name="idempotencyToken"/> and, when there are
+    /// lines, queues the message to payroll. A call whose token is already stored returns that stored answer and writes
+    /// nothing. Without a token the service makes one, so the call is a correction of its own.
+    /// </para>
     /// </summary>
+    /// <exception cref="CorrectionTokenUsedException">The token was used for another employee or month; nothing was
+    /// written.</exception>
     /// <exception cref="ManifestNotPersistedException">The recalculation's manifest was not persisted (or a
     /// successful result carries none); nothing was written.</exception>
     /// <exception cref="FlexLedgerRefusalException">The month's opening could not be derived (admission), or the
@@ -212,6 +230,7 @@ public sealed class RetroactiveCorrectionService
         // (consistent with how PayrollExportService keys a record by line.PeriodStart).
         var corrYear = periodStart.Year;
         var corrMonth = periodStart.Month;
+        var token = idempotencyToken ?? Guid.NewGuid();
 
         // Pre-compute existence gate (corrections-only-post-lock): a month with NO export record was
         // never sent to payroll → there is nothing to correct; reject BEFORE the (expensive) rule-engine
@@ -352,8 +371,8 @@ public sealed class RetroactiveCorrectionService
                 $"cannot record what ran. ManifestId={outcome.ManifestId}.");
         var ran = PeriodCalculationService.FirstEmployedSegmentPiece(frozenInputs.Pieces, periodStart);
 
-        // ── BLOCKER 2 + 3 — the baseline read + diff + event + audit + baseline-UPDATE + idempotency-
-        // marker (S132/QUAL-006) are now ONE MANDATORY, SERIALIZED transactional unit. ──
+        // ── BLOCKER 2 + 3 — the baseline read + diff + event + audit + baseline-UPDATE + stored
+        // answer + message to payroll are ONE MANDATORY, SERIALIZED transactional unit. ──
         //
         // BLOCKER 3: the AUTHORITATIVE diff baseline is re-read under SELECT … FOR UPDATE INSIDE this
         // tx and the row lock is HELD through the diff compute + the UpdateCurrentEffectiveLinesAsync
@@ -366,10 +385,7 @@ public sealed class RetroactiveCorrectionService
         // must FAIL the whole call (rethrow → the endpoint maps a 5xx) and roll the tx back — it must
         // NEVER be swallowed into a phantom Success=true (which would hand the caller correction lines
         // while leaving the baseline un-advanced → the exact B3 double-count this sprint prevents).
-        IReadOnlyList<CorrectionExportLine> correctionLines;
-        (DateOnly Start, DateOnly End)? nextPeriod;
-        decimal? closingBefore;
-        decimal? closingAfter;
+        RetroactiveCorrectionResult result;
         await using (var conn = _connectionFactory.Create())
         {
             await conn.OpenAsync(ct);
@@ -389,6 +405,11 @@ public sealed class RetroactiveCorrectionService
             // as in every writer of payroll_export_records: a correction of M and an export of M+1 (which reads M's
             // closing) serialize here, whichever comes first.
             await PayrollExportRecordRepository.AcquireFlexLedgerLocksAsync(conn, tx, new[] { profile.EmployeeId }, ct);
+
+            // Saves a second call with the same token the rechecks, when the first committed while this one waited. The
+            // guard is TryInsertAsync below.
+            if (await _corrections.FindAsync(conn, tx, token, ct) is { } alreadyStored)
+                return StoredResult(alreadyStored, profile.EmployeeId, corrYear, corrMonth);
 
             // S146 TASK-14605 (R-14) — the under-lock recheck: the same function on in-transaction reads must give
             // the (opening, provenance) THIS correction's calculation used — not M's recorded values, which are
@@ -447,13 +468,13 @@ public sealed class RetroactiveCorrectionService
             }
 
             // Diff the new export lines against the LOCKED baseline, part by part (ADR-034 D5, QUAL-347).
-            correctionLines = CorrectionLineBuilder.Build(profile.EmployeeId, diffBaseline, diffNew);
+            var correctionLines = CorrectionLineBuilder.Build(profile.EmployeeId, diffBaseline, diffNew);
             var changedHours = CorrectionLineBuilder.NetChangedHours(diffBaseline, diffNew);
 
             // S146 TASK-14605 (C1) — the month's closing before and after this correction. Tracked: the engine's
             // closing. UNTRACKED: none (never stored). No EMPLOYED day: unchanged (nothing was settled).
-            closingBefore = lockedRecord.ClosingBalance;
-            closingAfter = flexOpening is null
+            var closingBefore = lockedRecord.ClosingBalance;
+            var closingAfter = flexOpening is null
                 ? closingBefore
                 : untracked ? null : newResult.ClosingFlexBalance;
 
@@ -466,7 +487,7 @@ public sealed class RetroactiveCorrectionService
             // M (no triple) is not named: M+1 cannot have chained from it (case 4b refuses).
             var nextMonthOpeningStale = closingBefore != closingAfter
                 || (flexOpening is null && lockedRecord.OpeningBalance is not null);
-            nextPeriod = await NextPeriodToRecalculateAsync(
+            var nextPeriod = await NextPeriodToRecalculateAsync(
                 conn, tx, profile.EmployeeId, corrYear, corrMonth, nextMonthOpeningStale, ct);
 
             // Emit RetroactiveCorrectionRequested (MANDATORY — see BLOCKER 2 above).
@@ -490,7 +511,7 @@ public sealed class RetroactiveCorrectionService
                 CorrectionLineCount = correctionLines.Count,
                 TotalDifferenceHours = changedHours,
                 CorrelationId = correlationId,
-                IdempotencyToken = idempotencyToken,
+                IdempotencyToken = token,
                 PreviousOkVersion = canonicalPreviousOkVersion,
                 Position = ran?.Position,
                 ManifestId = manifestId,
@@ -563,83 +584,87 @@ public sealed class RetroactiveCorrectionService
                     $"forsvandt under korrektionen; korrektionen blev rullet tilbage.");
             }
 
-            // ── QUAL-006 (S132) — mark the idempotency token delivered IN THIS SAME tx ──
-            // The duplicate-prevention marker now commits ATOMICALLY with the correction event +
-            // audit row + baseline advance it guards. Pre-S132 this INSERT lived in the
-            // /api/payroll/recalculate endpoint in a SEPARATE tx that ran AFTER this one committed,
-            // and its failure was swallowed by an empty catch — silently disarming the guard for that
-            // token, so a same-token retry re-ran the correction and emitted a PHANTOM second
-            // correction event + audit row (auditability + idempotency invariants; ADR-034). Folding
-            // it in here makes the marker load-bearing under the same BLOCKER 2 contract as the event
-            // and audit insert above:
-            //   • a failed marker write ROLLS BACK the whole correction (rethrow → the endpoint maps a
-            //     5xx) — nothing half-applied, so a clean retry re-runs the correction from scratch;
-            //   • the UNIQUE constraint on outbox_messages.idempotency_token fails a concurrent /
-            //     duplicate same-token correction CLOSED here (23505 → rollback) instead of letting it
-            //     double-emit — the guard is now enforced at the write boundary, not only by the
-            //     endpoint's best-effort pre-check.
-            // A null token (non-endpoint callers / test fixtures that opt out of idempotency) writes
-            // no marker — the same contract as before this change.
-            if (idempotencyToken.HasValue)
+            // The answer and the message, in this same transaction: a lost answer can be asked for again with the token,
+            // and what payroll must hear is queued exactly when the baseline moves.
+            var correctionId = Guid.NewGuid();
+            var correctedAt = _clock.GetUtcNow();
+            result = new RetroactiveCorrectionResult
             {
-                try
-                {
-                    await using var markCmd = new Npgsql.NpgsqlCommand(
-                        """
-                        INSERT INTO outbox_messages (destination, payload, status, delivered_at, idempotency_token)
-                        VALUES ('retroactive-correction', '{}', 'delivered', NOW(), @token)
-                        """, conn, tx);
-                    markCmd.Parameters.AddWithValue("token", idempotencyToken.Value);
-                    await markCmd.ExecuteNonQueryAsync(ct);
-                }
-                catch (Exception ex)
-                {
-                    // LOUD, not swallowed (the QUAL-006 defect was an empty catch here-in-spirit): record
-                    // the token + employee/period + the exception so the failure is diagnosable, then
-                    // rethrow so the tx rolls back and the whole correction fails closed. A Postgres
-                    // 23505 unique_violation here means a concurrent/duplicate same-token correction was
-                    // fail-closed (the guard doing its job); any other exception is a real marker-write
-                    // fault — either way the correction MUST NOT be reported as succeeded.
-                    _logger.LogError(ex,
-                        "Idempotency-mark write failed for retroactive correction (token {IdempotencyToken}, employee {EmployeeId}, period {PeriodStart}..{PeriodEnd}); rolling back the correction — no event, audit row, or baseline change was committed.",
-                        idempotencyToken.Value, profile.EmployeeId, periodStart, periodEnd);
-                    throw;
-                }
+                CorrectionId = correctionId,
+                IdempotencyToken = token,
+                EmployeeId = profile.EmployeeId,
+                PeriodStart = periodStart,
+                PeriodEnd = periodEnd,
+                CorrectionLines = correctionLines,
+                Success = true,
+                NextPeriodToRecalculateStart = nextPeriod?.Start,
+                NextPeriodToRecalculateEnd = nextPeriod?.End,
+                // S146 TASK-14605: the same flex members as the event, plus a plain statement when flex was not
+                // tracked (R-14 case 3b) or not settled (no EMPLOYED day, reviewer c3 N7).
+                OpeningFlexBalanceUsed = flexOpening is null || untracked ? null : flexOpening.Balance,
+                ClosingFlexBalanceBefore = closingBefore,
+                ClosingFlexBalanceAfter = closingAfter,
+                FlexProvenance = flexOpening?.Provenance,
+                FlexNote = flexOpening is null
+                    ? NoEmployedDayFlexNote
+                    : untracked ? FlexLedgerOpening.UntrackedNote(flexOpening.LedgerStart) : null,
+                // QUAL-284 (NR-1): the same clip list as the event, so the response names every absence the recalculation
+                // counted below its stored hours; null when none was clipped.
+                ClippedAbsences = newResult.ClippedAbsences,
+            }.AsStored();
+
+            if (!await _corrections.TryInsertAsync(conn, tx, new StoredCorrection(
+                    correctionId, token, profile.EmployeeId, corrYear, corrMonth, result.StoredAnswer!, correctedAt), ct))
+            {
+                // Another correction took the token meanwhile and has committed. This one leaves nothing.
+                await tx.RollbackAsync(ct);
+                var winner = await _corrections.FindAsync(token, ct)
+                    ?? throw new InvalidOperationException(
+                        $"The token {token} was refused as already used, but no stored correction has it. Nothing was written.");
+                return StoredResult(winner, profile.EmployeeId, corrYear, corrMonth);
             }
 
-            // COMMIT — releases the FOR UPDATE lock; the baseline is durably advanced and (for a
-            // tokened call) the idempotency marker is set. Any throw above disposes the tx (rollback)
-            // WITHOUT this commit and propagates (BLOCKER 2: no swallow).
+            if (correctionLines.Count > 0)
+            {
+                var exportId = await ReadExportIdAsync(conn, tx, profile.EmployeeId, corrYear, corrMonth, ct);
+                await _deliveries.EnqueueAsync(conn, tx, PayrollMessage.ForCorrection(
+                    correctionId, exportId, manifestId, profile.EmployeeId, corrYear, corrMonth,
+                    correctionLines, correctedAt), ct);
+            }
+
+            // COMMIT releases the locks. Any throw above disposes the transaction without it and propagates (BLOCKER 2: no
+            // swallow), so the token stays free.
             await tx.CommitAsync(ct);
         }
 
         _logger.LogInformation(
             "Retroactive correction for {EmployeeId} period {PeriodStart}-{PeriodEnd}: {LineCount} correction lines{SplitInfo}",
-            profile.EmployeeId, periodStart, periodEnd, correctionLines.Count,
+            profile.EmployeeId, periodStart, periodEnd, result.CorrectionLines.Count,
             okTransitionDate.HasValue ? $" (split at {okTransitionDate.Value:yyyy-MM-dd}, {canonicalPreviousOkVersion} → {canonicalCurrentOkVersion})" : "");
 
-        return new RetroactiveCorrectionResult
-        {
-            EmployeeId = profile.EmployeeId,
-            PeriodStart = periodStart,
-            PeriodEnd = periodEnd,
-            CorrectionLines = correctionLines,
-            Success = true,
-            NextPeriodToRecalculateStart = nextPeriod?.Start,
-            NextPeriodToRecalculateEnd = nextPeriod?.End,
-            // S146 TASK-14605: the same flex members as the event, plus a plain statement when flex was not
-            // tracked (R-14 case 3b) or not settled (no EMPLOYED day, reviewer c3 N7).
-            OpeningFlexBalanceUsed = flexOpening is null || untracked ? null : flexOpening.Balance,
-            ClosingFlexBalanceBefore = closingBefore,
-            ClosingFlexBalanceAfter = closingAfter,
-            FlexProvenance = flexOpening?.Provenance,
-            FlexNote = flexOpening is null
-                ? NoEmployedDayFlexNote
-                : untracked ? FlexLedgerOpening.UntrackedNote(flexOpening.LedgerStart) : null,
-            // QUAL-284 (NR-1): the same clip list as the event, so the response names every absence the recalculation
-            // counted below its stored hours; null when none was clipped.
-            ClippedAbsences = newResult.ClippedAbsences,
-        };
+        return result;
+    }
+
+    /// <summary>The answer already stored under a token, if it was used for this employee and month.</summary>
+    private static RetroactiveCorrectionResult StoredResult(
+        StoredCorrection stored, string employeeId, int year, int month) =>
+        stored.IsFor(employeeId, year, month)
+            ? RetroactiveCorrectionResult.FromStored(stored.Answer)
+            : throw new CorrectionTokenUsedException();
+
+    /// <summary>The id of the month's export record, which the message to payroll names. The caller holds the row's lock.</summary>
+    private static async Task<Guid> ReadExportIdAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string employeeId, int year, int month, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT export_id FROM payroll_export_records
+            WHERE employee_id = @employeeId AND year = @year AND month = @month
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("employeeId", employeeId);
+        cmd.Parameters.AddWithValue("year", year);
+        cmd.Parameters.AddWithValue("month", month);
+        return (Guid)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
     /// <summary>
@@ -702,6 +727,33 @@ public sealed class RetroactiveCorrectionService
 
 public sealed class RetroactiveCorrectionResult
 {
+    private static readonly JsonSerializerOptions StoredJsonOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// The text stored in <c>payroll_corrections.answer</c>. The first answer and every repeat are built from it. Null on a
+    /// refusal, which is not stored. Internal, so it is never part of the JSON.
+    /// </summary>
+    internal string? StoredAnswer { get; private set; }
+
+    internal static RetroactiveCorrectionResult FromStored(string answer)
+    {
+        var result = JsonSerializer.Deserialize<RetroactiveCorrectionResult>(answer, StoredJsonOptions)
+            ?? throw new InvalidOperationException("A stored correction holds no answer.");
+        result.StoredAnswer = answer;
+        return result;
+    }
+
+    /// <summary>This result as a repeat will read it back, so the text is known to be readable before it is saved.</summary>
+    internal RetroactiveCorrectionResult AsStored() => FromStored(JsonSerializer.Serialize(this, StoredJsonOptions));
+
+    /// <summary>The correction's own id, also the id of its message to payroll. Absent on a refusal.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? CorrectionId { get; init; }
+
+    /// <summary>The request's token, or the one made for it. Absent on a refusal.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? IdempotencyToken { get; init; }
+
     public required string EmployeeId { get; init; }
     public required DateOnly PeriodStart { get; init; }
     public required DateOnly PeriodEnd { get; init; }

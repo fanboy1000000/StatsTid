@@ -265,6 +265,9 @@ public sealed class RetroactiveCorrectionTrailTests : IAsyncLifetime
             new AuditProjectionRepository(factory),
             new RetroactiveCorrectionRequestedAuditMapper(),
             new PayrollExportRecordRepository(factory),
+            new PayrollCorrectionRepository(factory),
+            new PayrollDeliveryRepository(factory, new ConfigurationBuilder().Build(), TimeProvider.System),
+            TimeProvider.System,
             NullLogger<RetroactiveCorrectionService>.Instance);
     }
 

@@ -477,6 +477,9 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
             new AuditProjectionRepository(factory),
             new RetroactiveCorrectionRequestedAuditMapper(),
             new PayrollExportRecordRepository(factory),
+            new PayrollCorrectionRepository(factory),
+            new PayrollDeliveryRepository(factory, new ConfigurationBuilder().Build(), TimeProvider.System),
+            TimeProvider.System,
             NullLogger<RetroactiveCorrectionService>.Instance);
     }
 
@@ -514,6 +517,9 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
             new AuditProjectionRepository(factory),
             new RetroactiveCorrectionRequestedAuditMapper(),
             new PayrollExportRecordRepository(factory),
+            new PayrollCorrectionRepository(factory),
+            new PayrollDeliveryRepository(factory, new ConfigurationBuilder().Build(), TimeProvider.System),
+            TimeProvider.System,
             NullLogger<RetroactiveCorrectionService>.Instance);
     }
 

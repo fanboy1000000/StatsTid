@@ -495,6 +495,9 @@ public class FlexLedgerNeverSilentTests
             new StatsTid.Infrastructure.AuditProjectionRepository(factory),
             auditMapper: null!,
             new PayrollExportRecordRepository(factory),
+            corrections: null!,
+            deliveries: null!,
+            TimeProvider.System,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<RetroactiveCorrectionService>.Instance);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>

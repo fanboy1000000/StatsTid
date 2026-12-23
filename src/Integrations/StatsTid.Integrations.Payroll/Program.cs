@@ -1,7 +1,6 @@
 using StatsTid.Auth;
 using StatsTid.Infrastructure;
 using StatsTid.Infrastructure.Outbox;
-using StatsTid.Infrastructure.Resilience;
 using StatsTid.Infrastructure.Security;
 using StatsTid.Integrations.Payroll.Services;
 using StatsTid.SharedKernel.Calendar;
@@ -120,6 +119,8 @@ builder.Services.AddProjectionHoursReader();
 // the manifest.
 builder.Services.AddSingleton<ISegmentManifestStore, PostgresSegmentManifestStore>();
 builder.Services.AddSingleton<PeriodCalculationService>();
+// Each correction's stored answer, one per idempotency token (ADR-034, amendment 2026-12-23).
+builder.Services.AddSingleton<PayrollCorrectionRepository>();
 builder.Services.AddSingleton<RetroactiveCorrectionService>();
 // S45: cross-process audit projection for RetroactiveCorrectionRequested
 builder.Services.AddSingleton<AuditProjectionRepository>();
@@ -173,7 +174,6 @@ builder.Services.AddSingleton<AgreementConfigRepository>();
 builder.Services.AddSingleton<PositionOverrideRepository>();
 builder.Services.AddSingleton<ConfigResolutionService>();
 builder.Services.AddSingleton<IAgreementConfigLookup>(sp => sp.GetRequiredService<ConfigResolutionService>());
-builder.Services.AddSingleton<IdempotencyGuard>();
 
 // JWT minting service (TASK-2010): used by HttpRuleClassificationProvider to mint
 // service-to-service tokens for the GET /api/rules/classifications fetch. JwtSettings
@@ -210,10 +210,9 @@ builder.Services.AddSingleton<UserRepository>();
 // S147 / TASK-14703 (BC-6, R-30): the validator now takes the server clock (its departed-self clause
 // compares the target's last day of employment with the Copenhagen business day), so this host must
 // register one or the validator cannot be built and the host does not start. TimeProvider.System is the
-// production clock, as in the Backend host; tests override it with a fixed provider (PAT-008). The
-// /recalculate departed-self guard reads the same registration. Every other service in this container
-// whose constructor takes an OPTIONAL TimeProvider already fell back to TimeProvider.System, so they
-// now receive the same clock from the container and behave identically.
+// production clock, as in the Backend host; tests override it with a fixed provider (PAT-008). Every other
+// service in this container whose constructor takes an OPTIONAL TimeProvider already fell back to
+// TimeProvider.System, so they now receive the same clock from the container and behave identically.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<OrgScopeValidator>();
 
@@ -253,6 +252,9 @@ app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "payr
 // S146 Step 7a (R-56): the log category of the flex-ledger refusal line (FlexLedgerRefused), taken by the two
 // calculating handlers, /calculate-and-export and /recalculate.
 const string FlexLedgerLogCategory = "StatsTid.Integrations.Payroll.FlexLedger";
+
+// The log category of what only /recalculate does: refusing the caller, and answering by token.
+const string RecalculateLogCategory = "StatsTid.Integrations.Payroll.Recalculate";
 
 app.MapPost("/api/payroll/calculate-and-export", async (
     CalculateAndExportRequest request,
@@ -613,14 +615,12 @@ app.MapPost("/api/payroll/calculate-and-export", async (
 
 // Retroactive correction endpoint: intentionally NOT guarded by period approval.
 // Corrections are initiated by admins for already-exported periods where rules or data changed.
-// Idempotency guard prevents duplicate correction processing (TASK-1001).
+// The order of the checks is a contract (ADR-034, amendment 2026-12-23): the body, who is asking, the token, then the rest.
 app.MapPost("/api/payroll/recalculate", async (
     RecalculateRequest request,
     RetroactiveCorrectionService correctionService,
-    IdempotencyGuard idempotencyGuard,
-    // S147 / TASK-14703 (F1): the departed-self guard's deny-only subject read and its clock.
-    UserRepository userRepo,
-    TimeProvider timeProvider,
+    PayrollCorrectionRepository corrections,
+    PayrollDeliveryRepository deliveries,
     // The typed-entry refusal's read of the month's current recorded hours (RefuseTypedEntriesAsync).
     IRecordedHoursReader hoursReader,
     ILoggerFactory loggerFactory,
@@ -648,29 +648,10 @@ app.MapPost("/api/payroll/recalculate", async (
     if (RefusePeriodNotAMonth(request.PeriodStart, request.PeriodEnd) is { } periodRefusal)
         return periodRefusal;
 
-    // S147 / TASK-14703 (QUAL-230 T5a; F1 — the Codex cycle-5 BLOCKER): a departed person cannot correct
-    // their OWN pay. This route is GlobalAdminOnly with no org-scope check by design, so the validator's
-    // departed-self clause (R-30) never runs here; the guard is inline. When the correction names the
-    // actor (Ordinal; an id-less token never matches), the actor's record is read terminated-inclusive —
-    // a DENY-ONLY read (inventoried on DepartedSubject): it can only refuse — and a departed self
-    // (deactivated, or past their last day) answers 403 with the date-free reason. It sits after the three
-    // body refusals and BEFORE the idempotency lookup below (P-4), so a refused call reads and writes
-    // nothing else: no baseline, correction event, audit row or idempotency marker, and an already-delivered
-    // token cannot answer "Correction already processed" first. A subject that cannot be read at all is not
-    // refused here; the route's own outcome applies. "Today" is read once, only when the identity matches.
-    var guardActor = httpContext.GetActorContext();
-    if (DepartedSubject.IsSelf(guardActor.ActorId, request.Profile.EmployeeId))
-    {
-        var self = await userRepo.GetByIdIncludingTerminatedAsync(guardActor.ActorId!, ct);
-        if (self is not null && DepartedSubject.IsDeparted(self, CopenhagenBusinessDate.Today(timeProvider)))
-        {
-            loggerFactory.CreateLogger("StatsTid.Integrations.Payroll.Recalculate").LogWarning(
-                "Access denied ({Clause}): Actor={ActorId} Role={ActorRole} Route={Route} CorrelationId={CorrelationId}",
-                DepartedSubject.ClauseName, guardActor.ActorId, guardActor.ActorRole,
-                "POST /api/payroll/recalculate", guardActor.CorrelationId);
-            return Results.Json(new { error = "Access denied", reason = DepartedSubject.DenyReason }, statusCode: 403);
-        }
-    }
+    // Who is asking. Before the token and every other read, so the refusal says nothing about the month or the person.
+    var actor = httpContext.GetActorContext();
+    if (RefuseUnidentifiedOrOwnMonth(loggerFactory, actor, request.Profile.EmployeeId) is { } callerRefusal)
+        return callerRefusal;
 
     var authHeader = httpContext.Request.Headers.Authorization.FirstOrDefault();
     Guid? correlationId = httpContext.Request.Headers.TryGetValue("X-Correlation-Id", out var corrValues)
@@ -678,194 +659,250 @@ app.MapPost("/api/payroll/recalculate", async (
             ? parsedCorr
             : null;
 
-    // Resolve idempotency token: use provided or generate new
-    var idempotencyToken = request.IdempotencyToken ?? Guid.NewGuid();
+    var token = request.IdempotencyToken ?? Guid.NewGuid();
+    if (await corrections.FindAsync(token, ct) is { } known)
+        return await AnswerKnownTokenAsync(known);
 
-    // Check idempotency: if this token was already processed, return early
-    if (await idempotencyGuard.HasBeenDeliveredAsync(idempotencyToken, ct))
-    {
-        return Results.Ok(new
-        {
-            success = true,
-            message = "Correction already processed",
-            idempotencyToken
-        });
-    }
-
-    // Typed time is refused by name (QUAL-232, QUAL-202): after the idempotency fast path, so a token already delivered
-    // keeps its original answer, and before the correction is calculated — no manifest, no correction event, no baseline
-    // or balance change, no ADR-026 audit row, no idempotency marker.
-    if (await RefuseTypedEntriesAsync(
-            hoursReader, loggerFactory, request.Profile.EmployeeId, request.PeriodStart, request.PeriodEnd,
-            "recalculate", ct) is { } typedEntriesRefusal)
-        return typedEntriesRefusal;
-
-    // Extract actor ID from claims
-    var actorId = httpContext.User.FindFirst("sub")?.Value ?? "unknown";
-
-    RetroactiveCorrectionResult result;
+    string? answer = null;
+    IResult? refusal = null;
+    System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
     try
     {
-        // S90 / TASK-9004 (B3): the diff baseline is read from payroll_export_records
-        // (current_effective_lines), NOT from the request body — corrections require a prior
-        // export. A never-exported month throws PayrollExportNotFoundException → a clean 422 below.
-        // S145 TASK-14508 (R14): no hours are passed — the recalculation reads the employee's current
-        // recorded rows itself. S146 TASK-14605 (R-14): no opening flex balance either — it is derived.
-        result = await correctionService.RecalculateAsync(
-            request.Profile,
-            request.PeriodStart,
-            request.PeriodEnd,
-            request.Reason,
-            actorId,
-            authHeader,
-            correlationId,
-            idempotencyToken,
-            request.OkTransitionDate,
-            request.PreviousOkVersion,
-            ct);
+        refusal = await CorrectAsync();
     }
-    catch (PayrollExportNotFoundException ex)
+    catch (Exception ex) when (!ct.IsCancellationRequested)
     {
-        // A correction of a month never sent to payroll — there is nothing to correct; the operator
-        // reopens/edits instead (corrections-only-post-lock). Discriminated so the FE can branch.
-        return Results.Json(new
+        // Logged here, because the answer below may be the stored one and then this error is seen nowhere else.
+        loggerFactory.CreateLogger(RecalculateLogCategory).LogError(
+            ex, "The correction of {EmployeeId}, {Month:yyyy-MM}, with token {IdempotencyToken} failed.",
+            request.Profile.EmployeeId, request.PeriodStart, token);
+        failure = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+    }
+
+    if (answer is not null)
+        return await AnswerAsync(answer);
+
+    // The one place every refusal and failure passes, also an error no branch handles: another request with this token may
+    // have committed since the lookup above, and its answer is then the true one (QUAL-305).
+    if (await FindTokenAfterFailureAsync() is { } knownNow)
+        return await AnswerKnownTokenAsync(knownNow);
+    failure?.Throw();
+    return refusal!;
+
+    // Null when the month was corrected; answer then holds the stored text. Otherwise the refusal.
+    async Task<IResult?> CorrectAsync()
+    {
+        // Typed time is refused by name (QUAL-232, QUAL-202): after the token, so a stored correction
+        // keeps its answer, and before the correction is calculated — no manifest, no correction event, no baseline
+        // or balance change, no ADR-026 audit row, no idempotency marker.
+        if (await RefuseTypedEntriesAsync(
+                hoursReader, loggerFactory, request.Profile.EmployeeId, request.PeriodStart, request.PeriodEnd,
+                "recalculate", ct) is { } typedEntriesRefusal)
+            return typedEntriesRefusal;
+
+        RetroactiveCorrectionResult result;
+        try
         {
-            success = false,
-            error = ex.Message,
-            kind = "payroll-not-exported",
-            employeeId = request.Profile.EmployeeId,
-            periodStart = request.PeriodStart,
-            periodEnd = request.PeriodEnd
-        }, statusCode: 422);
-    }
-    catch (PlannerInvariantViolation ex) when (PayrollPlanRefusalProblem.TryCreate(ex) is { } problem)
-    {
-        // S144 TASK-14403: the planner REFUSED the month (a whole-period rule would be evaluated in
-        // 2+ segments). Since S145 B2 payroll's own rule set never refuses a split month here, so
-        // this answers only a rule set that holds such a rule (a test fixture). The
-        // correction service plans BEFORE it opens its transaction, so nothing was written: the
-        // export baseline, the correction event and the idempotency marker are all untouched. 422
-        // with the redacted problem (counts + causes, never dates or the employee id); any OTHER
-        // planner violation is a bug and falls through as a 500.
-        return Results.Json(problem, statusCode: 422);
-    }
-    catch (FlexLedgerRefusalException ex)
-    {
-        // S146 TASK-14605 (QUAL-188; R-14): either admission could not derive the month's opening flex balance
-        // (payroll-prior-month-not-recorded: the employed previous month has no ledger record — "export it first",
-        // or "correct it first" for a raw one; or, since S147 TASK-14700, payroll-prior-month-stale: an earlier
-        // recorded month is out of date, naming the earliest to recalculate first), raised before the correction
-        // transaction opens; or the under-lock recheck inside the correction transaction found the ledger changed
-        // while the correction was computed (payroll-ledger-changed), and the transaction rolled back. Either way
-        // nothing was written: no baseline or balance change, no correction event, no audit row, no idempotency
-        // marker (a retry with the same token is not short-circuited). 409 naming the month.
-        return FlexLedgerRefused(flexLedgerLogger, ex, "recalculate");
-    }
-    catch (PayInputsChangedException ex)
-    {
-        // S148 PIL (B-2): inside the correction transaction, under the shared pay-inputs lock and after the flex
-        // recheck, the recalculation's derivation ran again and no longer gave the inputs it froze, or could not cover a
-        // day of the month. The transaction rolled back: no baseline or balance change, no correction event, no audit
-        // row, no idempotency marker (a retry with the same token is not short-circuited). The recalculation's own
-        // manifest stays. 409 payroll-inputs-changed: run the correction again.
-        return PayInputsChanged(loggerFactory, ex, "recalculate");
-    }
-    catch (RecordingConfigUnavailableException)
-    {
-        // S148 PIL (B-2): the pay-inputs recheck inside the correction transaction could not read the agreement
-        // configuration. The transaction rolled back, so nothing was corrected and the export record is unchanged; the
-        // recalculation and its manifest exist, hence the recording-time sentence, not ConfigUnavailable()'s. Fixed 503.
-        return RecordingConfigUnavailable();
-    }
-    catch (RuleClassificationsUnavailableException)
-    {
-        // S144 TASK-14412 (ruling B1): the rule set could not be fetched. The correction service
-        // plans (inside CalculateAsync) BEFORE it opens its transaction, so the export baseline, the
-        // correction event and the idempotency marker are all untouched. Fixed 503.
-        return RulesUnavailable();
-    }
-    catch (ConfigLookupUnavailableException)
-    {
-        // ADR-043 D12 (P-13; wave-5 batch-C ruling 12): the agreement configuration in force could not be read. The
-        // correction service calculates BEFORE it opens its transaction, so the export baseline, the correction
-        // event, the audit row and the idempotency marker are all untouched. Fixed 503, the same body as
-        // /calculate-and-export's.
-        return ConfigUnavailable();
-    }
-    catch (NoConfigInForceException)
-    {
-        // ADR-043 D12 (P-13; ruling 12): no published agreement configuration is in force for a day of the month.
-        // Raised before the correction transaction opens, so nothing was written. Fixed 422, the same body as
-        // /calculate-and-export's.
-        return ConfigNotInForce();
-    }
-    catch (StatsTid.SharedKernel.Exceptions.EmployeeProfileNotFoundException)
-    {
-        // No employment record (profile, agreement code or organisation) covers a day the month evaluates. The
-        // recalculation throws it (RecordGap) while it derives the month's inputs, before its first rule-engine call and
-        // before the correction transaction opens, so nothing was written: no baseline, correction event, audit row or
-        // idempotency marker. Fixed 422, the same body as /calculate-and-export's; the server log line
-        // employment_record_gap names the missing record. (Inside the correction transaction the pay-inputs recheck
-        // turns a record gap into payroll-inputs-changed, so this arm never answers for a recording.)
-        return EmploymentRecordGap();
-    }
-    catch (ManifestNotPersistedException)
-    {
-        // S146 TASK-14604 (QUAL-205; R-22, R-27): the recalculation's manifest was not persisted, so the
-        // correction would link a manifest that exists nowhere. RetroactiveCorrectionService calls
-        // ThrowIfNotProvable BEFORE it opens its correction transaction, so nothing was written: no correction
-        // event, no ADR-026 audit row, no baseline change and no idempotency marker (a retry with the same
-        // token is not short-circuited). Fixed 503, the same body as /calculate-and-export's.
-        return ManifestNotPersisted();
-    }
-    catch (WageTypeCodesMissingException ex)
-    {
-        // At least one pay line of the recalculation has no pay code (QUAL-304). Raised before the correction
-        // transaction opens, so the export record, its balances and the idempotency token are untouched: the same token
-        // works once the code is added. 422, the same body as /calculate-and-export's.
-        return WageTypeCodesMissing(ex);
+            // S90 / TASK-9004 (B3): the diff baseline is read from payroll_export_records
+            // (current_effective_lines), NOT from the request body — corrections require a prior
+            // export. A never-exported month throws PayrollExportNotFoundException → a clean 422 below.
+            // S145 TASK-14508 (R14): no hours are passed — the recalculation reads the employee's current
+            // recorded rows itself. S146 TASK-14605 (R-14): no opening flex balance either — it is derived.
+            result = await correctionService.RecalculateAsync(
+                request.Profile,
+                request.PeriodStart,
+                request.PeriodEnd,
+                request.Reason,
+                actor.ActorId!,
+                authHeader,
+                correlationId,
+                token,
+                request.OkTransitionDate,
+                request.PreviousOkVersion,
+                ct);
+        }
+        catch (CorrectionTokenUsedException)
+        {
+            // Another employee's or month's correction took the token while this one was calculated.
+            return CorrectionTokenUsed();
+        }
+        catch (PayrollExportNotFoundException ex)
+        {
+            // A correction of a month never sent to payroll — there is nothing to correct; the operator
+            // reopens/edits instead (corrections-only-post-lock). Discriminated so the FE can branch.
+            return Results.Json(new
+            {
+                success = false,
+                error = ex.Message,
+                kind = "payroll-not-exported",
+                employeeId = request.Profile.EmployeeId,
+                periodStart = request.PeriodStart,
+                periodEnd = request.PeriodEnd
+            }, statusCode: 422);
+        }
+        catch (PlannerInvariantViolation ex) when (PayrollPlanRefusalProblem.TryCreate(ex) is { } problem)
+        {
+            // S144 TASK-14403: the planner REFUSED the month (a whole-period rule would be evaluated in
+            // 2+ segments). Since S145 B2 payroll's own rule set never refuses a split month here, so
+            // this answers only a rule set that holds such a rule (a test fixture). The
+            // correction service plans BEFORE it opens its transaction, so nothing was written: the
+            // export baseline, the correction event and the idempotency marker are all untouched. 422
+            // with the redacted problem (counts + causes, never dates or the employee id); any OTHER
+            // planner violation is a bug and falls through as a 500.
+            return Results.Json(problem, statusCode: 422);
+        }
+        catch (FlexLedgerRefusalException ex)
+        {
+            // S146 TASK-14605 (QUAL-188; R-14): either admission could not derive the month's opening flex balance
+            // (payroll-prior-month-not-recorded: the employed previous month has no ledger record — "export it first",
+            // or "correct it first" for a raw one; or, since S147 TASK-14700, payroll-prior-month-stale: an earlier
+            // recorded month is out of date, naming the earliest to recalculate first), raised before the correction
+            // transaction opens; or the under-lock recheck inside the correction transaction found the ledger changed
+            // while the correction was computed (payroll-ledger-changed), and the transaction rolled back. Either way
+            // nothing was written: no baseline or balance change, no correction event, no audit row, no idempotency
+            // marker (a retry with the same token is not short-circuited). 409 naming the month.
+            return FlexLedgerRefused(flexLedgerLogger, ex, "recalculate");
+        }
+        catch (PayInputsChangedException ex)
+        {
+            // S148 PIL (B-2): inside the correction transaction, under the shared pay-inputs lock and after the flex
+            // recheck, the recalculation's derivation ran again and no longer gave the inputs it froze, or could not cover a
+            // day of the month. The transaction rolled back: no baseline or balance change, no correction event, no audit
+            // row, no idempotency marker (a retry with the same token is not short-circuited). The recalculation's own
+            // manifest stays. 409 payroll-inputs-changed: run the correction again.
+            return PayInputsChanged(loggerFactory, ex, "recalculate");
+        }
+        catch (RecordingConfigUnavailableException)
+        {
+            // S148 PIL (B-2): the pay-inputs recheck inside the correction transaction could not read the agreement
+            // configuration. The transaction rolled back, so nothing was corrected and the export record is unchanged; the
+            // recalculation and its manifest exist, hence the recording-time sentence, not ConfigUnavailable()'s. Fixed 503.
+            return RecordingConfigUnavailable();
+        }
+        catch (RuleClassificationsUnavailableException)
+        {
+            // S144 TASK-14412 (ruling B1): the rule set could not be fetched. The correction service
+            // plans (inside CalculateAsync) BEFORE it opens its transaction, so the export baseline, the
+            // correction event and the idempotency marker are all untouched. Fixed 503.
+            return RulesUnavailable();
+        }
+        catch (ConfigLookupUnavailableException)
+        {
+            // ADR-043 D12 (P-13; wave-5 batch-C ruling 12): the agreement configuration in force could not be read. The
+            // correction service calculates BEFORE it opens its transaction, so the export baseline, the correction
+            // event, the audit row and the idempotency marker are all untouched. Fixed 503, the same body as
+            // /calculate-and-export's.
+            return ConfigUnavailable();
+        }
+        catch (NoConfigInForceException)
+        {
+            // ADR-043 D12 (P-13; ruling 12): no published agreement configuration is in force for a day of the month.
+            // Raised before the correction transaction opens, so nothing was written. Fixed 422, the same body as
+            // /calculate-and-export's.
+            return ConfigNotInForce();
+        }
+        catch (StatsTid.SharedKernel.Exceptions.EmployeeProfileNotFoundException)
+        {
+            // No employment record (profile, agreement code or organisation) covers a day the month evaluates. The
+            // recalculation throws it (RecordGap) while it derives the month's inputs, before its first rule-engine call and
+            // before the correction transaction opens, so nothing was written: no baseline, correction event, audit row or
+            // idempotency marker. Fixed 422, the same body as /calculate-and-export's; the server log line
+            // employment_record_gap names the missing record. (Inside the correction transaction the pay-inputs recheck
+            // turns a record gap into payroll-inputs-changed, so this arm never answers for a recording.)
+            return EmploymentRecordGap();
+        }
+        catch (ManifestNotPersistedException)
+        {
+            // S146 TASK-14604 (QUAL-205; R-22, R-27): the recalculation's manifest was not persisted, so the
+            // correction would link a manifest that exists nowhere. RetroactiveCorrectionService calls
+            // ThrowIfNotProvable BEFORE it opens its correction transaction, so nothing was written: no correction
+            // event, no ADR-026 audit row, no baseline change and no idempotency marker (a retry with the same
+            // token is not short-circuited). Fixed 503, the same body as /calculate-and-export's.
+            return ManifestNotPersisted();
+        }
+        catch (WageTypeCodesMissingException ex)
+        {
+            // At least one pay line of the recalculation has no pay code (QUAL-304). Raised before the correction
+            // transaction opens, so the export record, its balances and the idempotency token are untouched: the same token
+            // works once the code is added. 422, the same body as /calculate-and-export's.
+            return WageTypeCodesMissing(ex);
+        }
+
+        if (!result.Success)
+            return Results.UnprocessableEntity(result);
+
+        answer = result.StoredAnswer;
+        return null;
     }
 
-    if (!result.Success)
-        return Results.UnprocessableEntity(result);
-
-    // QUAL-006 (S132): the idempotency token is now marked delivered ATOMICALLY inside
-    // RetroactiveCorrectionService.RecalculateAsync's correction transaction (the same tx as the
-    // correction event + audit row + baseline advance), so the duplicate-prevention marker can no
-    // longer be lost independently of the correction it guards. Pre-S132 the marker was written HERE
-    // in a separate post-commit tx and its failure was swallowed by an empty catch — silently
-    // disarming the guard for that token and letting a same-token retry emit a phantom second
-    // correction event + audit row. A marker-write failure now rolls the whole correction back and
-    // surfaces as a 5xx (logged with the token/employee/period inside RecalculateAsync); the result
-    // reaching this line is fully committed, marker included. The HasBeenDeliveredAsync pre-check
-    // above remains the cheap fast-path dedupe that avoids re-running the calc for an already-marked
-    // token; the in-tx marker + its UNIQUE constraint are the authoritative guard behind it.
-    return Results.Ok(result);
-}).RequireAuthorization("GlobalAdminOnly");
-
-// Correction export endpoint: formats correction lines into SLS correction format.
-// Pure formatting — no side effects, no DB writes. Used after retroactive recalculation
-// to produce the delta export file for the payroll system.
-app.MapPost("/api/payroll/export-corrections", (CorrectionExportRequest request) =>
-{
-    if (request.CorrectionLines.Count == 0)
-        return Results.BadRequest(new { success = false, error = "No correction lines to export" });
-
-    var exportId = request.ExportId ?? Guid.NewGuid().ToString();
-    var timestamp = DateTime.UtcNow;
-    var formatted = SlsExportFormatter.FormatCorrections(request.CorrectionLines, exportId, timestamp);
-
-    return Results.Ok(new
+    async Task<StoredCorrection?> FindTokenAfterFailureAsync()
     {
-        success = true,
-        exportId,
-        timestamp,
-        recordCount = request.CorrectionLines.Count,
-        slsContent = formatted
-    });
+        try
+        {
+            return await corrections.FindAsync(token, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            // The caller gets the first failure, not this one. A repeat with the token looks it up again.
+            loggerFactory.CreateLogger(RecalculateLogCategory).LogWarning(
+                ex, "A correction was refused or failed, and its token {IdempotencyToken} could not be looked up again.", token);
+            return null;
+        }
+    }
+
+    async Task<IResult> AnswerKnownTokenAsync(StoredCorrection stored) =>
+        stored.IsFor(request.Profile.EmployeeId, request.PeriodStart.Year, request.PeriodStart.Month)
+            ? await AnswerAsync(stored.Answer)
+            : CorrectionTokenUsed();
+
+    // The first answer and every repeat: the stored text, plus where the month's messages stand now.
+    async Task<IResult> AnswerAsync(string storedAnswer)
+    {
+        var body = System.Text.Json.Nodes.JsonNode.Parse(storedAnswer)!.AsObject();
+        try
+        {
+            body["delivery"] = await deliveries.ReadMonthDeliveryAsync(
+                request.Profile.EmployeeId, request.PeriodStart.Year, request.PeriodStart.Month, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The caller gets a server error for a correction that IS recorded; without this line the log looks as if
+            // nothing was.
+            loggerFactory.CreateLogger(RecalculateLogCategory).LogWarning(
+                ex, "Correction {CorrectionId} is recorded, but where the month's messages stand could not be read. A repeat with the same token answers it.",
+                body["correctionId"]?.ToString());
+            throw;
+        }
+        return Results.Ok(body);
+    }
 }).RequireAuthorization("GlobalAdminOnly");
 
 app.Run();
+
+// Nobody corrects their own month, employed or not (owner OQ-2, S153; ADR-034, amendment 2026-12-23), and a sign-in without
+// an id cannot be told apart from the employee. Reads nothing but the sign-in and the request. Null when the caller may go on.
+static IResult? RefuseUnidentifiedOrOwnMonth(ILoggerFactory loggerFactory, ActorContext actor, string employeeId)
+{
+    var reason = string.IsNullOrWhiteSpace(actor.ActorId) ? "The caller could not be identified"
+        : DepartedSubject.IsSelf(actor.ActorId, employeeId) ? "An employee cannot correct their own month"
+        : null;
+    if (reason is null)
+        return null;
+
+    loggerFactory.CreateLogger(RecalculateLogCategory).LogWarning(
+        "Access denied ({Clause}): {Reason}. Actor={ActorId} Role={ActorRole} Route={Route} CorrelationId={CorrelationId}",
+        "own-month-correction", reason, actor.ActorId, actor.ActorRole, "POST /api/payroll/recalculate", actor.CorrelationId);
+    return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+}
+
+// The ONE response for a token already used to correct another employee or month. It names nobody.
+static IResult CorrectionTokenUsed() =>
+    Results.Json(new
+    {
+        success = false,
+        error = CorrectionTokenUsedException.ErrorSentence,
+        kind = CorrectionTokenUsedException.KindValue
+    }, statusCode: 409);
 
 // S144 TASK-14412 (Step 7a cycle 2, ruling B1) — the ONE response for "the Rule Engine's rule
 // classification set could not be obtained, so the period could not be planned". 503 because the
@@ -1256,12 +1293,6 @@ public sealed class RecalculateRequest
     /// Required when OkTransitionDate is set; ignored otherwise.
     /// </summary>
     public string? PreviousOkVersion { get; init; }
-}
-
-public sealed class CorrectionExportRequest
-{
-    public required List<CorrectionExportLine> CorrectionLines { get; init; }
-    public string? ExportId { get; init; }
 }
 
 // Program is internal by design: in the test projects, `Program` means Backend.Api's public Program

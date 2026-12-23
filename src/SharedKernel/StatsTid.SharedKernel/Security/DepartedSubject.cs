@@ -30,7 +30,7 @@ namespace StatsTid.SharedKernel.Security;
 ///   <item><description>inside <c>OrgScopeValidator</c>'s two employee overloads, right after the
 ///   target read (R-30), so every route that reaches an employee through them refuses a departed
 ///   self with no handler change;</description></item>
-///   <item><description>inline at the thirteen write routes that reach an employee another way, and as
+///   <item><description>inline at the twelve write routes that reach an employee another way, and as
 ///   one derived check in the manager-removal route (R-31, P-1; the S147 census, F4). Each answers
 ///   <c>403 { error = "Access denied", reason = <see cref="DenyReason"/> }</c> BEFORE any write and logs
 ///   a WARNING naming <see cref="ClauseName"/> and the route.</description></item>
@@ -59,10 +59,10 @@ namespace StatsTid.SharedKernel.Security;
 ///   they are the designee;</description></item>
 ///   <item><description><c>DELETE /api/admin/units/{id}</c> — one in-transaction <c>SELECT</c> of the
 ///   actor's own membership and state (no <c>is_active</c> filter, because the delete re-homes inactive
-///   members too), through <see cref="IsDeparted(bool, DateOnly?, DateOnly)"/>;</description></item>
-///   <item><description><c>POST /api/payroll/recalculate</c> (Payroll host) — the actor, when the
-///   correction names them.</description></item>
+///   members too), through <see cref="IsDeparted(bool, DateOnly?, DateOnly)"/>.</description></item>
 /// </list>
+/// <para><c>POST /api/payroll/recalculate</c> uses only <see cref="IsSelf"/>: nobody corrects their own month, employed or
+/// departed, so it reads no record (ADR-034, amendment 2026-12-23).</para>
 ///
 /// <para><b>Date-free by construction (ADR-040 D3, D7).</b> <see cref="DenyReason"/> names no date,
 /// so the refusal cannot leak an employment date or be probed for one.</para>
