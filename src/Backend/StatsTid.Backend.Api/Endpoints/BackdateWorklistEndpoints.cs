@@ -38,7 +38,8 @@ namespace StatsTid.Backend.Api.Endpoints;
 ///     missing / malformed, 412 when stale); 404 unknown id; 403 out of scope; 403 when a
 ///     NON-GlobalAdmin resolves an <c>EXPORTED_MONTH</c> row as <c>RECALCULATED</c> or (S144)
 ///     <c>HANDLED_MANUALLY</c> (S140 / TASK-14010, owner ruling OQ-7 (a) — see the in-handler
-///     gate); 409 already resolved, or the employee's organisation changed after the scope check
+///     gate), or when anyone does so on their OWN month or without an id in the sign-in (QUAL-352);
+///     409 already resolved, or the employee's organisation changed after the scope check
 ///     (SEC-062, the organisation-drift guard: the transaction rolls back, nothing is written or
 ///     revealed); 422 bad verb (verbs: <c>RECALCULATED</c>,
 ///     <c>DISMISSED</c>, <c>HANDLED_MANUALLY</c>) / blank reason. The resolve writes the row, emits
@@ -185,9 +186,9 @@ public static class BackdateWorklistEndpoints
             var assertsPayrollAct =
                 string.Equals(body.Resolution, WorklistResolutions.Recalculated, StringComparison.Ordinal)
                 || string.Equals(body.Resolution, WorklistResolutions.HandledManually, StringComparison.Ordinal);
-            if (assertsPayrollAct
-                && string.Equals(existing.Kind, WorklistKinds.ExportedMonth, StringComparison.Ordinal)
-                && !IsGlobalAdmin(actor))
+            var assertsMonthCorrection = assertsPayrollAct
+                && string.Equals(existing.Kind, WorklistKinds.ExportedMonth, StringComparison.Ordinal);
+            if (assertsMonthCorrection && !IsGlobalAdmin(actor))
             {
                 return Results.Json(new
                 {
@@ -198,6 +199,10 @@ public static class BackdateWorklistEndpoints
                            + $"{WorklistResolutions.Dismissed}.",
                 }, statusCode: 403);
             }
+
+            if (assertsMonthCorrection
+                && RefuseUnidentifiedOrOwnMonth(loggerFactory, actor, existing.EmployeeId) is { } callerRefusal)
+                return callerRefusal;
 
             if (existing.ResolvedAt is not null)
             {
@@ -320,6 +325,26 @@ public static class BackdateWorklistEndpoints
     /// </summary>
     private static bool IsGlobalAdmin(ActorContext actor) =>
         string.Equals(actor.ActorRole, StatsTidRoles.GlobalAdmin, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Nobody records their own month as corrected (QUAL-352; owner ruling OQ-2, S153): the payroll recalculation refuses
+    /// the same callers with the same two sentences, so they cannot have carried it out. A sign-in without an id cannot be
+    /// told apart from the employee. Null when the caller may go on.
+    /// </summary>
+    private static IResult? RefuseUnidentifiedOrOwnMonth(ILoggerFactory loggerFactory, ActorContext actor, string employeeId)
+    {
+        var reason = string.IsNullOrWhiteSpace(actor.ActorId) ? "The caller could not be identified"
+            : DepartedSubject.IsSelf(actor.ActorId, employeeId) ? "An employee cannot correct their own month"
+            : null;
+        if (reason is null)
+            return null;
+
+        loggerFactory.CreateLogger("StatsTid.Backend.Api.Endpoints.BackdateWorklistEndpoints.OwnMonth").LogWarning(
+            "Access denied ({Clause}): {Reason}. Actor={ActorId} Role={ActorRole} Route={Route} CorrelationId={CorrelationId}",
+            "own-month-correction", reason, actor.ActorId, actor.ActorRole,
+            "POST /api/hr/backdate-worklist/{worklistId}/resolve", actor.CorrelationId);
+        return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+    }
 
     // ── projection: storage row → wire DTO (derived fields computed here, DB-free) ──
 
