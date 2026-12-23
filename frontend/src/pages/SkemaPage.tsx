@@ -1414,6 +1414,9 @@ export function SkemaPage() {
   // A loaded month with an earlier page's save still out: what it writes is entered in the records
   // as a write in flight (unknown: "?" in the sums, "Godkend måned" stopped), and the answer reads
   // it back. Declared after the hydration effect, which must have run for the same data.
+  // shortcut(pending): the read after the answer updates the cells and clock times, not the figures
+  // computed from the loaded month (the balance strip's absence usage); upgrade when that read replaces
+  // the month data without dropping what is typed and unsent.
   useLayoutEffect(() => {
     if (!data) return
     const env: MonthEnv = { year: data.year, month: data.month }
