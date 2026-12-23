@@ -5,7 +5,7 @@
 > Update the schema in `init.sql`, then run `python tools/generate_db_schema.py`.
 > CI fails (`tools/check_docs.py`) if this file drifts from init.sql.
 
-**Total: 74 tables** (54 primary, 20 audit).
+**Total: 76 tables** (56 primary, 20 audit).
 
 ---
 
@@ -1436,6 +1436,8 @@
 | processing_status | TEXT | No |  |  |
 | attempts | INT | No |  | 0 |
 | last_error | TEXT | Yes |  |  |
+| next_attempt_at | TIMESTAMPTZ | Yes |  |  |
+| missing_pay_code | TEXT | Yes |  |  |
 | processed_at | TIMESTAMPTZ | Yes |  |  |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
@@ -1447,6 +1449,7 @@
 **Indexes:**
 - `idx_settlement_payroll_inbox_retry_pending` on (processing_status) WHERE processing_status = 'RETRY_PENDING'
 - `idx_settlement_payroll_inbox_settlement` on (employee_id, entitlement_type, entitlement_year, sequence, bucket)
+- `idx_settlement_payroll_inbox_open` on (created_at) WHERE bucket = '_EVENT' AND processing_status IN ('DEAD_LETTER', 'RETRY_PENDING')
 
 ## settlement_export_lines
 
@@ -1581,6 +1584,41 @@
 **Indexes:**
 - `idx_payroll_export_records_period` on (period_id)
 
+## payroll_deliveries
+
+| Column | Type | Null | Key | Default |
+|--------|------|------|-----|---------|
+| delivery_seq | BIGSERIAL | No | PK |  |
+| message_id | UUID | No | UNIQUE |  |
+| kind | TEXT | No |  |  |
+| employee_id | TEXT | No |  |  |
+| year | INT | No |  |  |
+| month | INT | No |  |  |
+| body | TEXT | No |  |  |
+| created_at | TIMESTAMPTZ | No |  |  |
+| next_attempt_at | TIMESTAMPTZ | No |  |  |
+| attempt_count | INT | No |  | 0 |
+| last_attempt_at | TIMESTAMPTZ | Yes |  |  |
+| last_status_code | INT | Yes |  |  |
+| last_error | TEXT | Yes |  |  |
+| delivered_at | TIMESTAMPTZ | Yes |  |  |
+
+**Indexes:**
+- `idx_payroll_deliveries_pending` on (employee_id, delivery_seq) WHERE delivered_at IS NULL
+- `idx_payroll_deliveries_month` on (employee_id, year, month)
+
+## payroll_corrections
+
+| Column | Type | Null | Key | Default |
+|--------|------|------|-----|---------|
+| correction_id | UUID | No | PK |  |
+| idempotency_token | UUID | No | UNIQUE |  |
+| employee_id | TEXT | No |  |  |
+| year | INT | No |  |  |
+| month | INT | No |  |  |
+| answer | TEXT | No |  |  |
+| created_at | TIMESTAMPTZ | No |  |  |
+
 ## hr_backdate_worklist
 
 | Column | Type | Null | Key | Default |
@@ -1693,5 +1731,7 @@
 | 71 | user_absence_selections | -- |
 | 72 | manager_vikar | -- |
 | 73 | payroll_export_records | -- |
-| 74 | hr_backdate_worklist | -- |
+| 74 | payroll_deliveries | -- |
+| 75 | payroll_corrections | -- |
+| 76 | hr_backdate_worklist | -- |
 
