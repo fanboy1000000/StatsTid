@@ -52,8 +52,9 @@ namespace StatsTid.Tests.Regression.Security;
 /// <b>Docker:</b> NONE of these tests need a container. The External host's two background services
 /// (<c>OutboxPublisher</c>, <c>EventConsumerService</c>) swallow all non-cancellation exceptions in
 /// their poll loops, so the host boots with no live Postgres; the 401/403/400/413 paths short-circuit
-/// (authorization runs before the handler; the size/shape checks run before any outbound call), and
-/// the 200 happy-path's only side effect — the outbound HTTP POST — is replaced by an in-memory stub.
+/// (authorization runs before the handler; the size/shape checks run before any outbound call), the
+/// access log's failed write never changes an answer, and the 200 happy-path's outbound HTTP POST is
+/// replaced by an in-memory stub. The host's database address is a closed port.
 /// So the whole class runs in CI without <c>[Trait("Category","Docker")]</c>.
 /// </para>
 /// </summary>
@@ -225,23 +226,27 @@ public sealed class ExternalSendAuthorizationAndEnvelopeTests
     /// the test project, mirroring how the Rule Engine harness uses <c>RuleRegistry</c>) in-process.
     ///
     /// <para>
-    /// Two overrides make the host bootable and the happy-path hermetic:
+    /// The overrides below make the host bootable and the happy-path hermetic:
     /// <list type="bullet">
     /// <item><see cref="CreateHost"/> injects <c>Jwt:SigningKey/Issuer/Audience</c> into HOST
     /// configuration (fires BEFORE <c>Program.cs</c> reads them for <c>AddStatsTidJwtAuth</c>) so
-    /// minted tokens validate deterministically.</item>
+    /// minted tokens validate deterministically, and the database address.</item>
     /// <item><see cref="ConfigureWebHost"/> replaces the outbound <see cref="IHttpClientFactory"/>
     /// with a stub returning a 200 + <c>messageId</c>, so the GlobalAdmin happy-path never touches a
     /// real external system. The last registration wins, so the singleton
     /// <see cref="ExternalApiClient"/> captures the stub.</item>
     /// </list>
-    /// No database is provided: the host's background poll loops tolerate an unreachable Postgres, and
-    /// none of the tested paths perform DB work.
+    /// The database address is a closed port, never left out: the host would otherwise fall back to
+    /// <c>localhost:5432</c>, and its background poll loops and the access log would use whatever database is there.
+    /// Both tolerate an unreachable one.
     /// </para>
     /// </summary>
     public sealed class ExternalHostFactory : WebApplicationFactory<ExternalApiClient>
     {
         internal const string DevSigningKey = "StatsTid_Sprint3_DevKey_MustBeAtLeast32BytesLong!";
+
+        private const string Unreachable =
+            "Host=127.0.0.1;Port=1;Database=na;Username=na;Password=na;Timeout=1;Command Timeout=1";
 
         // One shared outbound stub so a test can read back what the endpoint forwarded.
         private readonly StubExternalHttpClientFactory _outboundStub = new();
@@ -255,6 +260,7 @@ public sealed class ExternalSendAuthorizationAndEnvelopeTests
             builder.ConfigureHostConfiguration(cfg => cfg.AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
+                    ["ConnectionStrings:EventStore"] = Unreachable,
                     ["Jwt:SigningKey"] = DevSigningKey,
                     ["Jwt:Issuer"] = "statstid",
                     ["Jwt:Audience"] = "statstid",

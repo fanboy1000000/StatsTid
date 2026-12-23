@@ -67,7 +67,7 @@ resolve_designated_approver(employee_id):
   4. if depth > 10 OR no line exists → return NULL (fall back to org-scope)
 ```
 
-Evaluated at **approval-request time** (not submission time). Depth > 3 emits an auditable `FallbackTraversalWarning` event.
+Evaluated at **approval-request time** (not submission time). Depth > 3 emits an auditable `FallbackTraversalWarning` event. (S154: it is kept in the event store and not shown on the audit page. Every change of a reporting line is shown there, written in the same transaction as the change.)
 
 ### D6 — Acting manager (vikarierende leder)
 

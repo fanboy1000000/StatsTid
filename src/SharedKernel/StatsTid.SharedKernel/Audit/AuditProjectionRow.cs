@@ -41,7 +41,8 @@ public sealed record AuditProjectionRow(
 /// <param name="ActorId">Restrict to this actor (matches both
 /// actor_id and the secondary actor_primary_org_id path). Null = no filter.</param>
 /// <param name="OccurredAtFrom">Inclusive lower bound on occurred_at. Null = no lower bound.</param>
-/// <param name="OccurredAtTo">Inclusive upper bound on occurred_at. Null = no upper bound.</param>
+/// <param name="OccurredAtToExclusive">Upper bound on occurred_at, itself excluded (ADR-018 D8).
+/// Null = no upper bound.</param>
 /// <param name="VisibilityScopes">Restrict to these visibility_scope values
 /// (multi-value; subset of the 3-tier enum). Null or empty = no visibility filter
 /// (applied AFTER the scope-by-target / scope-by-actor coverage clause).</param>
@@ -50,5 +51,5 @@ public sealed record AuditQueryFilter(
     string? TargetOrgId = null,
     string? ActorId = null,
     DateTimeOffset? OccurredAtFrom = null,
-    DateTimeOffset? OccurredAtTo = null,
+    DateTimeOffset? OccurredAtToExclusive = null,
     IReadOnlyList<string>? VisibilityScopes = null);

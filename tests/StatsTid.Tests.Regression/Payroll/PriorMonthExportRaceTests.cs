@@ -115,7 +115,7 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
             Source = "CALCULATE_AND_EXPORT",
             ActorId = "admin-test",
             ActorRole = "GlobalAdmin",
-            ResolvedTargetOrgId = OrgId,
+            ActorOrgId = OrgId,
         };
         var octoberLines = new[]
         {
@@ -217,6 +217,7 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
 
     private async Task<Guid> SeedApprovalAsync(DateOnly start, DateOnly end)
     {
+        await PayrollExportRecordsTestSchema.SeedUserAsync(_harness.ConnectionString, EmployeeId, OrgId);
         var periodId = Guid.NewGuid();
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
         await conn.OpenAsync();

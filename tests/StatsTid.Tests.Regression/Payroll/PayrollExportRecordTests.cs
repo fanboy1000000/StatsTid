@@ -76,7 +76,7 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
         Source = "CALCULATE_AND_EXPORT",
         ActorId = "admin-test",
         ActorRole = "GlobalAdmin",
-        ResolvedTargetOrgId = OrgId,
+        ActorOrgId = OrgId,
     };
 
     private static PayrollExportContext RawExportContext() => new()
@@ -85,7 +85,7 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
         Source = "EXPORT_PERIOD",
         ActorId = "admin-test",
         ActorRole = "GlobalAdmin",
-        ResolvedTargetOrgId = OrgId,
+        ActorOrgId = OrgId,
     };
 
     private static PayrollExportLine Line(
@@ -104,6 +104,7 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
 
     private async Task<Guid> SeedApprovedPeriodAsync(string employeeId, int year, int month, string status = "APPROVED")
     {
+        await PayrollExportRecordsTestSchema.SeedUserAsync(_harness.ConnectionString, employeeId, OrgId);
         var periodId = Guid.NewGuid();
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
         await conn.OpenAsync();
@@ -368,7 +369,7 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
         Source = "CALCULATE_AND_EXPORT",
         ActorId = "admin-test",
         ActorRole = "GlobalAdmin",
-        ResolvedTargetOrgId = OrgId,
+        ActorOrgId = OrgId,
         FlexLedger = LedgerWrite(employeeId, year, month, withOutcome),
         // A calculating context carries the pay-inputs recheck (ExportAsync refuses one without it); this fact is not about it, so it is a no-op (PIL, B-2).
         PayInputsRecheck = _ => Task.CompletedTask,

@@ -453,6 +453,13 @@ builder.Services.AddSingleton<IAuditProjectionMapper<EmployeeHrFactsChanged>, Em
 builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(EmployeeHrFactsChanged), nameof(EmployeeHrFactsChanged)));
 builder.Services.AddSingleton<IAuditProjectionMapper<FlexCapExceptionChanged>, FlexCapExceptionChangedAuditMapper>(); // ADR-043 D6 (HRP-029)
 builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(FlexCapExceptionChanged), nameof(FlexCapExceptionChanged)));
+// Projects: each mapper with its marker (ADR-026 D7).
+builder.Services.AddSingleton<IAuditProjectionMapper<ProjectCreated>, ProjectCreatedAuditMapper>();
+builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(ProjectCreated), nameof(ProjectCreated)));
+builder.Services.AddSingleton<IAuditProjectionMapper<ProjectRenamed>, ProjectRenamedAuditMapper>();
+builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(ProjectRenamed), nameof(ProjectRenamed)));
+builder.Services.AddSingleton<IAuditProjectionMapper<ProjectDeactivated>, ProjectDeactivatedAuditMapper>();
+builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(ProjectDeactivated), nameof(ProjectDeactivated)));
 
 // ── Services ──
 builder.Services.AddSingleton<ConfigResolutionService>();

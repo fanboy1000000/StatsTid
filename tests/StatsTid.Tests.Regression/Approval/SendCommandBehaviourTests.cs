@@ -439,7 +439,7 @@ public sealed class SendCommandBehaviourTests : SendCommandMatrixTestBase
 
         using var client = EmployeeClient(emp);
 
-        // Demanded: the ordinary coverage 422 (no kind), missing EXACTLY the start day.
+        // Demanded: the ordinary coverage 422 (kind "coverage"), missing EXACTLY the start day.
         var refused = await PostSendAsync(client, emp);
         await AssertCoverage422Async(refused);
         var body = JsonDocument.Parse(await refused.Content.ReadAsStringAsync()).RootElement;
