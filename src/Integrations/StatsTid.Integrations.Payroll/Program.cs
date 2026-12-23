@@ -880,14 +880,14 @@ app.MapPost("/api/payroll/recalculate", async (
             body["delivery"] = await deliveries.ReadMonthDeliveryAsync(
                 request.Profile.EmployeeId, request.PeriodStart.Year, request.PeriodStart.Month, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            // The caller gets a server error for a correction that IS recorded; without this line the log looks as if
-            // nothing was.
+            // The correction IS recorded, so the caller gets the token with it: sent again without one, it would be a new
+            // correction that finds nothing changed.
             loggerFactory.CreateLogger(RecalculateLogCategory).LogWarning(
                 ex, "Correction {CorrectionId} is recorded, but where the month's messages stand could not be read. A repeat with the same token answers it.",
                 body["correctionId"]?.ToString());
-            throw;
+            return CorrectionSavedAnswerIncomplete(token, body["correctionId"]?.ToString());
         }
         return Results.Ok(body);
     }
@@ -918,6 +918,17 @@ static IResult CorrectionOutcomeUnknown(Guid token) =>
         error = "It is not known whether the correction was saved. Sending it again with the same token, given here as idempotencyToken, is safe: a saved correction is answered again, not made twice.",
         kind = "payroll-correction-outcome-unknown",
         idempotencyToken = token
+    }, statusCode: 503);
+
+// The ONE response for a correction that is recorded, but whose full answer could not be put together.
+static IResult CorrectionSavedAnswerIncomplete(Guid token, string? correctionId) =>
+    Results.Json(new
+    {
+        success = false,
+        error = "The correction is saved, but its full answer could not be read. Send it again with the same token, given here as idempotencyToken, to get the full answer: the correction is not made twice.",
+        kind = "payroll-correction-saved-answer-incomplete",
+        idempotencyToken = token,
+        correctionId
     }, statusCode: 503);
 
 // The ONE response for a token already used to correct another employee or month. It names nobody.

@@ -201,6 +201,7 @@ public sealed class Slice3bSentinelCoverageTests
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
             new PayrollDeliveryRepository(factory, configuration, TimeProvider.System),
+            TimeProvider.System,
             NullLogger<PayrollExportService>.Instance);
     }
 

@@ -43,6 +43,7 @@ public sealed class PayrollExportService
     private readonly AuditProjectionRepository _auditRepo;
     private readonly IAuditProjectionMapper<PayrollExportGenerated> _auditMapper;
     private readonly PayrollDeliveryRepository _deliveries;
+    private readonly TimeProvider _clock;
     private readonly ILogger<PayrollExportService> _logger;
 
     public PayrollExportService(
@@ -51,6 +52,7 @@ public sealed class PayrollExportService
         AuditProjectionRepository auditRepo,
         IAuditProjectionMapper<PayrollExportGenerated> auditMapper,
         PayrollDeliveryRepository deliveries,
+        TimeProvider clock,
         ILogger<PayrollExportService> logger)
     {
         _connectionFactory = connectionFactory;
@@ -58,6 +60,7 @@ public sealed class PayrollExportService
         _auditRepo = auditRepo;
         _auditMapper = auditMapper;
         _deliveries = deliveries;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -254,7 +257,7 @@ public sealed class PayrollExportService
         var untrackedZeroLine = flex is not null && lines.Count == 0 && flex.IsUntracked;
 
         var monthLines = PayrollExportManifest.OrderLines(lines);
-        var exportedAt = DateTimeOffset.UtcNow;
+        var exportedAt = _clock.GetUtcNow(); // one reading for the record, the event and the message
 
         // ── ATOMIC: one (conn, tx) for the month. The outcome stays null when the record-less UNTRACKED zero-line
         // month writes nothing. ──

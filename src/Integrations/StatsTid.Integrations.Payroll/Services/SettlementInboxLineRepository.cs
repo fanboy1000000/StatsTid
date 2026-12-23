@@ -130,17 +130,29 @@ public sealed class SettlementInboxLineRepository
     /// advisory lock FIRST (held to commit — the SAME key as the Backend close service, the
     /// reversal service and the reconcile retrofit, so consumer-claim, reversal and reconcile are
     /// mutually exclusive; SPRINT-71 R12), and returns the open handles to the caller. The caller
-    /// commits or rolls back.
+    /// commits or rolls back, and disposes both. When this method fails it has disposed them itself: the caller
+    /// has nothing to dispose, and a leaked connection is one fewer for every other payroll job.
     /// </summary>
     public async Task<(NpgsqlConnection Conn, NpgsqlTransaction Tx)> BeginLockedAsync(string employeeId, CancellationToken ct)
     {
         var conn = _connectionFactory.Create();
-        await conn.OpenAsync(ct);
-        // ReadCommitted: the in-lock probes must observe a reversal/reconcile that committed just
-        // before the lock was granted (same reasoning as SettlementCloseService's per-tuple tx).
-        var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
-        await AcquireEmployeeLockAsync(conn, tx, employeeId, ct);
-        return (conn, tx);
+        NpgsqlTransaction? tx = null;
+        try
+        {
+            await conn.OpenAsync(ct);
+            // ReadCommitted: the in-lock probes must observe a reversal/reconcile that committed just
+            // before the lock was granted (same reasoning as SettlementCloseService's per-tuple tx).
+            tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, ct);
+            await AcquireEmployeeLockAsync(conn, tx, employeeId, ct);
+            return (conn, tx);
+        }
+        catch
+        {
+            if (tx is not null)
+                await tx.DisposeAsync();
+            await conn.DisposeAsync();
+            throw;
+        }
     }
 
     /// <summary>
