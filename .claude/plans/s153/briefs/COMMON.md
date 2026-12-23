@@ -19,6 +19,14 @@
 
 **Never run locally** (they hard-code port 5432, the owner's database): `ReportingLineRepositoryTests`, `ManagerVikarEngineTests`, and any other class `git grep -l "Port=5432" -- tests` finds. Take them out of every list made by search.
 
+**S153, in addition:**
+- The plan is `.claude/plans/PLAN-s153.md`, the requirements ("REF") `.claude/plans/s153/refinement/REFINEMENT-s153-r3.md`, both in the main checkout. "Contracts" C1 to C9 are shared by the tests and the code: neither side changes one.
+- **Tests against a database: the Orchestrator runs them** on a private PostgreSQL 16. Commit, and say in your report which classes to run and what colour you expect. You get the output back.
+- **Each `-T` report has a table for CI-1:** test, expected colour today, the reason, and the failure text (you fill in the expected text; the Orchestrator adds the seen one). A RED test asserts the behaviour before it reads a field that does not exist today.
+- A test, or a changed count, that names a new table or type goes in the last commit, alone. A changed count needs a positive case beside it.
+- In a payroll test host an unhandled error reaches the test as an exception, not as a 500. A test that expects "never 500" catches both.
+- One Smoke class may run locally, against a plain process: `PayrollStandInSmokeTests` (the plan, "Where they run").
+
 ---
 
 # docs/CONVENTIONS.md, verbatim
