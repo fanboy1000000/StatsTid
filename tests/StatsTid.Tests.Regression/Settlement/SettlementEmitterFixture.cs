@@ -11,6 +11,9 @@ using StatsTid.Tests.Regression.TestSupport;
 
 namespace StatsTid.Tests.Regression.Settlement;
 
+/// <summary>The three payouts that resolve a pay code.</summary>
+public enum PayoutKind { AutoPayout, Termination, SpecialHoliday }
+
 /// <summary>
 /// S69 / TASK-6907 (ADR-033 slice 1b) — shared Docker-gated harness for the §24 settlement-export
 /// emitter D-tests (<see cref="SettlementExportEmitterTests"/>,
@@ -671,6 +674,132 @@ internal static class SettlementEmitterFixture
             reader.GetString(8), reader.IsDBNull(9) ? null : reader.GetInt64(9),
             reader.GetInt64(10),
             reader.GetFieldValue<DateOnly>(11), reader.GetFieldValue<DateOnly>(12));
+    }
+
+    // ─────────────────────────────── S153 — payouts waiting for a pay code ───────────────────────────────
+
+    /// <summary>An agreement no <c>wage_type_mappings</c> row exists for: a payout keyed to it lacks a pay code.</summary>
+    public const string NoCodeAgreement = "ZZ_S153";
+
+    public static string BucketOf(PayoutKind kind) => kind switch
+    {
+        PayoutKind.AutoPayout => AutoPayoutBucket,
+        PayoutKind.Termination => TerminationBucket,
+        _ => GodtgoerelseBucket,
+    };
+
+    public static string TimeTypeOf(PayoutKind kind) => kind switch
+    {
+        PayoutKind.AutoPayout => SettlementTimeType,
+        PayoutKind.Termination => TerminationTimeType,
+        _ => GodtgoerelseTimeType,
+    };
+
+    public static string EntitlementTypeOf(PayoutKind kind) =>
+        kind == PayoutKind.SpecialHoliday ? SpecialHolidayType : VacationType;
+
+    public static int YearOf(PayoutKind kind) => kind == PayoutKind.SpecialHoliday ? 2022 : 2024;
+
+    public readonly record struct SeededPayout(PayoutKind Kind, string EmployeeId, Guid EventId);
+
+    /// <summary>A fresh employee with a SETTLED settlement row and its payout event (5 days), for the given
+    /// agreement. §26 also gets the OPEN request its consumer requires.</summary>
+    public static async Task<SeededPayout> SeedPayoutAsync(
+        string connectionString, DbConnectionFactory factory, PayoutKind kind,
+        string agreementCode = NoCodeAgreement, string? position = null)
+    {
+        var emp = await SeedEmployeeAsync(connectionString, "emp_s153_");
+        Guid eventId;
+        switch (kind)
+        {
+            case PayoutKind.AutoPayout:
+                await SeedSettledPayoutRowAsync(connectionString, emp, 5m, agreementCode, position: position);
+                eventId = await WriteAutoPaidOutEventAsync(
+                    factory, emp, payoutDays: 5m, agreementCode: agreementCode, position: position);
+                break;
+            case PayoutKind.Termination:
+                await SeedSettlementRowAsync(
+                    connectionString, emp, crystallizedDays: 5m, agreementCode: agreementCode, position: position);
+                await SeedRequestRowAsync(connectionString, emp, state: "OPEN");
+                eventId = await WriteTerminationPayoutRequestedEventAsync(factory, emp, crystallizedDays: 5m);
+                break;
+            default:
+                await SeedSettledSpecialHolidayRowAsync(connectionString, emp, agreementCode, position);
+                eventId = await WriteSaerligeFeriedagePaidOutEventAsync(
+                    factory, emp, payoutDays: 5m, agreementCode: agreementCode, position: position);
+                break;
+        }
+        return new SeededPayout(kind, emp, eventId);
+    }
+
+    private static async Task SeedSettledSpecialHolidayRowAsync(
+        string connectionString, string employeeId, string agreementCode, string? position)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO vacation_settlements
+                (employee_id, entitlement_type, entitlement_year, sequence,
+                 settlement_state, trigger, snapshot, transfer_days, payout_days, forfeit_days, version)
+            VALUES (@e, @t, 2022, 1, 'SETTLED', 'YEAR_END', @snapshot::jsonb, 0, 5, 0, 1)
+            """, conn);
+        cmd.Parameters.AddWithValue("e", employeeId);
+        cmd.Parameters.AddWithValue("t", SpecialHolidayType);
+        cmd.Parameters.AddWithValue("snapshot",
+            BuildSnapshotJson(agreementCode, "OK24", position, BoundaryDate, payoutDays: 5m));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Adds the pay code a payout lacks (an open row from 2020, so it covers the settlement boundary).</summary>
+    public static async Task InsertPayCodeAsync(
+        string connectionString, PayoutKind kind, string wageType,
+        string agreementCode = NoCodeAgreement, string position = "")
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO wage_type_mappings
+                (time_type, wage_type, ok_version, agreement_code, position, description, effective_from)
+            VALUES (@tt, @wt, 'OK24', @ac, @pos, 'S153 test mapping', '2020-01-01')
+            """, conn);
+        cmd.Parameters.AddWithValue("tt", TimeTypeOf(kind));
+        cmd.Parameters.AddWithValue("wt", wageType);
+        cmd.Parameters.AddWithValue("ac", agreementCode);
+        cmd.Parameters.AddWithValue("pos", position);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Makes every RETRY_PENDING row due now, whatever its pause. Written so it also runs on a schema
+    /// without <c>next_attempt_at</c>, where every such row is already due.</summary>
+    public static async Task MakeWaitingDueAsync(string connectionString)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            DO $$ BEGIN
+                IF EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_name = 'settlement_payroll_inbox' AND column_name = 'next_attempt_at') THEN
+                    UPDATE settlement_payroll_inbox SET next_attempt_at = NULL
+                    WHERE processing_status = 'RETRY_PENDING';
+                END IF;
+            END $$
+            """, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>One drain, with proof that it ran: a fresh payout that has its pay code is written LAST, and the
+    /// poll is ordered by <c>global_position</c>, so every earlier due event was handled before it.</summary>
+    public static async Task DrainWithSentinelAsync(
+        string connectionString, DbConnectionFactory factory, SettlementExportEmitter emitter)
+    {
+        var emp = await SeedEmployeeAsync(connectionString, "emp_s153_ok_");
+        var sentinel = await WriteAutoPaidOutEventAsync(factory, emp, payoutDays: 1m);
+        await ProcessOnceAsync(emitter,
+            until: async () => await InboxStatusAsync(connectionString, sentinel) == "PROCESSED");
+        Xunit.Assert.Equal("PROCESSED", await InboxStatusAsync(connectionString, sentinel));
     }
 
     public readonly record struct StagedLine(

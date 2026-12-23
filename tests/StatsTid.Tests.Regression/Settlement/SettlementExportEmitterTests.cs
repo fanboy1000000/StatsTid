@@ -186,17 +186,19 @@ public sealed class SettlementExportEmitterTests : IAsyncLifetime
     // Scenario 6 — retry → DEAD_LETTER on budget (C2-B1 / B5): no line, parked.
     // ════════════════════════════════════════════════════════════════════════
 
-    /// <summary>With the §24 mapping permanently missing, repeated drains keep the row
-    /// <c>RETRY_PENDING</c> (bumping <c>attempts</c>) until the durable retry budget (MaxAttempts=10) is
-    /// reached, then it transitions to terminal <c>DEAD_LETTER</c> with NO line ever staged — no live or
-    /// hard-coded fallback.</summary>
+    /// <summary>A failure that is not a missing pay code (here: a snapshot without an agreement code) keeps the
+    /// durable retry budget: repeated drains keep the row <c>RETRY_PENDING</c>, bumping <c>attempts</c>, and the
+    /// tenth makes it terminal <c>DEAD_LETTER</c> with NO line ever staged (REF P-10).
+    ///
+    /// <para><b>Red conditions</b> (GUARD): passes before TASK-15314. Mutation: treat every fail-closed cause as
+    /// waiting (no try counted) — the row stays <c>RETRY_PENDING</c>.</para></summary>
     [Fact]
+    [Trait("S153", "GUARD")]
     public async Task RetryBudgetExhausted_DeadLetters_NoLine()
     {
         var emp = await SettlementEmitterFixture.SeedEmployeeAsync(Cs);
-        const string unmappedAgreement = "ZZ_NOMAP";
         var eventId = await SettlementEmitterFixture.WriteAutoPaidOutEventAsync(
-            Factory, emp, payoutDays: 5m, agreementCode: unmappedAgreement, okVersion: "OK24");
+            Factory, emp, payoutDays: 5m, agreementCode: null, okVersion: "OK24");
 
         // Drive drains until DEAD_LETTER (each drain = one attempt; budget = 10). A generous cap on
         // iterations guards against an infinite loop if the lifecycle were wrong (the test would FAIL
@@ -217,6 +219,7 @@ public sealed class SettlementExportEmitterTests : IAsyncLifetime
         }
 
         Assert.Equal("DEAD_LETTER", await SettlementEmitterFixture.InboxStatusAsync(Cs, eventId));
+        Assert.Equal(10, await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId));
         Assert.Equal(0L, await SettlementEmitterFixture.LineCountAsync(Cs, emp));
     }
 

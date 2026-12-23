@@ -251,6 +251,7 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
 
         // (2) Seed the missing §26 mapping, re-drain ⇒ line + the R7 valid post-completion shape.
         await InsertS26MappingAsync("ZZ_NOMAP", "OK24");
+        await SettlementEmitterFixture.MakeWaitingDueAsync(Cs); // the row waits out a pause (REF P-10)
         var emitter2 = SettlementEmitterFixture.BuildEmitter(Factory);
         await SettlementEmitterFixture.ProcessOnceAsync(emitter2,
             until: async () => await SettlementEmitterFixture.InboxStatusForBucketAsync(
