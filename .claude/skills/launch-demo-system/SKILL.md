@@ -55,9 +55,9 @@ docker exec -i statstid-postgres psql -U statstid -d statstid -t \
   -c "SELECT count(*) FROM users WHERE user_id LIKE 'demo\_%';"
 # is the volume's schema current? init.sql runs only when the volume is created, so an older volume keeps an old schema
 docker exec -i statstid-postgres psql -U statstid -d statstid -t \
-  -c "SELECT to_regclass('public.flex_cap_exceptions') IS NOT NULL;"
+  -c "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'approval_periods' AND column_name = 'version');"
 ```
-- **The schema check prints `f`** → the volume was created before S150 changed `init.sql` (S150 added `flex_cap_exceptions`, dropped `danish_public_holidays` and altered other tables), and the new services fail against it. Do **Step 2** (wipe and reseed) whatever the user count says ("reseed, don't migrate"). After any later `init.sql` change, swap in a table or column that change adds.
+- **The schema check prints `f`** → the volume was created before S152 changed `init.sql` (S152 added the approval month's `version` and other columns), and the new services fail against it. Do **Step 2** (wipe and reseed) whatever the user count says ("reseed, don't migrate"). After any later `init.sql` change, swap in a table or column that change adds.
 - **> 3000 and the schema check prints `t`** → the demo is already loaded. Skip to **Step 3** (start the frontend). Done.
 - **0** (only the 19-user baseline) → the demo is NOT loaded. Do **Step 2** (fresh reseed).
 

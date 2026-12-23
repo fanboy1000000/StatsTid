@@ -1,0 +1,4 @@
+const fs=require('fs');const S='.claude/skills/launch-demo-system/SKILL.md';let s=fs.readFileSync(S,'utf8');
+const E=[["-c \"SELECT to_regclass('public.flex_cap_exceptions') IS NOT NULL;\"","-c \"SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'approval_periods' AND column_name = 'version');\""],
+["the volume was created before S150 changed `init.sql` (S150 added `flex_cap_exceptions`, dropped `danish_public_holidays` and altered other tables), and the new services fail against it.","the volume was created before S152 changed `init.sql` (S152 added the approval month's `version` and other columns), and the new services fail against it."]];
+for(const [o,n] of E){if(s.split(o).length!==2)throw 'miss '+o.slice(0,50);s=s.replace(o,()=>n)}fs.writeFileSync(S,s);console.log('ok');
