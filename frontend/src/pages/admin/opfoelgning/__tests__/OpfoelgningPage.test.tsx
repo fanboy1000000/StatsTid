@@ -211,7 +211,7 @@ describe('OpfoelgningPage — the eleven tiles', () => {
     expect(screen.getByTestId('opfoelgning-tile-grid').querySelectorAll('[data-testid$="-tile"]')).toHaveLength(11)
   })
 
-  it('colour appears on exactly the four decision-ready tiles, and on none of the other six — despite every tile here having a non-zero count', async () => {
+  it('colour appears on exactly the four decision-ready tiles, and on none of the other six listed here — despite every tile here having a non-zero count', async () => {
     installFetchMock(transferAgreementsOpen)
     renderPage()
     await waitFor(() => expect(screen.getByTestId('tile-worklist-count').textContent).toBe('1'))

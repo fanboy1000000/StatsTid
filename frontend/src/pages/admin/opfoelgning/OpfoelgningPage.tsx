@@ -4,16 +4,16 @@
 // (S139 "Three shapes for Increment 4", shape 3): ONE landing page, ONE tile
 // per process — an open count and the age of the oldest item — with each
 // process's own list behind its tile, on the SAME page (a route param, not a
-// navigation away). This is that page: it owns every fetch and renders ten
-// `ProcessTile`s (`components/ui/ProcessTile.tsx`) plus whichever list the
+// navigation away). This is that page: it owns every fetch and renders one
+// `ProcessTile` per process (`components/ui/ProcessTile.tsx`), plus whichever list the
 // route param selects.
 //
-// COLOUR IS LICENSED, NOT DERIVED (S139 OQ-2 (b)): only four of the ten
+// COLOUR IS LICENSED, NOT DERIVED (S139 OQ-2 (b)): only four of the
 // processes have a ruled "by when" — the §21 transfer agreement, the
-// leaver's final month, past-deadline, and approved-not-exported. The other
-// six get `decisionReady={false}` on every tile below, structurally, so a
-// review can check this file's six `false` / four `true` literals rather
-// than re-derive readiness from a response — the six have no ruled deadline
+// leaver's final month, past-deadline, and approved-not-exported. Every other
+// tile gets `decisionReady={false}`, structurally, so a review can check
+// this file's literals rather than re-derive readiness from a response —
+// those processes have no ruled deadline
 // AT ALL, so no response field could carry that fact for them anyway.
 //
 // TWO READS ARE SUMMARY-FIRST (past-deadline, leaver-final-month): the task
@@ -23,7 +23,7 @@
 // `?summary=true` and the full list is fetched lazily, the first time
 // that tile is opened, and kept (`useLazyFollowUpLoad`): a fetch that landed is not repeated on a
 // leave-and-return, but the cache can be marked stale (`invalidate`, after a leaver-month write) and a
-// fetch cancelled before it landed is retried on the next activation. The other seven reads are not
+// fetch cancelled before it landed is retried on the next activation. The other reads are not
 // enumerations; the task spec does not ask for summary mode on them, so they
 // are fetched once, in full, on the first paint, and reused as both the tile
 // count source and the list content.
@@ -44,6 +44,7 @@ import {
   TerminationPayoutsList,
   TransferAgreementsList,
   PayoutPendingList,
+  PayrollUndeliveredList,
 } from './FollowUpLists'
 import { daysBetween, daysLabel, formatDaDate, formatDaLongDate } from './followUpFormat'
 import styles from './OpfoelgningPage.module.css'
@@ -132,6 +133,7 @@ const TILE_KEYS = [
   'termination-payouts',
   'transfer-agreements',
   'payout-pending',
+  'payroll-undelivered',
 ] as const
 type TileKey = (typeof TILE_KEYS)[number]
 
@@ -162,6 +164,7 @@ export function OpfoelgningPage() {
     fetchTerminationPayoutsUnrequested,
     fetchTransferAgreementsNeeded,
     fetchPayoutPending,
+    fetchPayrollUndelivered,
   } = useHrFollowUp()
 
   const worklist = useFollowUpLoad<BackdateWorklistRow[]>(fetchWorklist)
@@ -211,6 +214,7 @@ export function OpfoelgningPage() {
   const terminationPayouts = useFollowUpLoad(fetchTerminationPayoutsUnrequested)
   const transferAgreements = useFollowUpLoad(fetchTransferAgreementsNeeded)
   const payoutPending = useFollowUpLoad(fetchPayoutPending)
+  const payrollUndelivered = useFollowUpLoad(fetchPayrollUndelivered)
 
   // ── past-deadline tile numbers (from the summary response) ──────────────
   const pdOldestEmployee = useMemo(() => {
@@ -276,6 +280,12 @@ export function OpfoelgningPage() {
     const earliest = items.reduce((min, i) => (i.settledAt < min ? i.settledAt : min), items[0].settledAt)
     return formatDaDate(earliest)
   }, [payoutPending.data])
+
+  const payrollUndeliveredOldest = useMemo(() => {
+    const d = payrollUndelivered.data
+    if (!d?.oldestAnchor) return null
+    return daysBetween(d.oldestAnchor, d.today)
+  }, [payrollUndelivered.data])
 
   const worklistCount = worklist.data?.length ?? 0
 
@@ -406,6 +416,16 @@ export function OpfoelgningPage() {
           countLabel="sager"
           oldestLabel={payoutPendingOldest}
         />
+
+        <ProcessTile
+          title="Ikke modtaget af løn"
+          testId="tile-payroll-undelivered"
+          decisionReady={false}
+          onOpen={() => openTile('payroll-undelivered')}
+          count={payrollUndelivered.data?.count ?? 0}
+          countLabel="sager"
+          oldestLabel={payrollUndeliveredOldest !== null ? daysLabel(payrollUndeliveredOldest) : null}
+        />
       </div>
 
       <p className={styles.overlapCaveat} data-testid="tile-overlap-caveat">
@@ -448,6 +468,9 @@ export function OpfoelgningPage() {
           )}
           {activeTile === 'payout-pending' && (
             <PayoutPendingList data={payoutPending.data} loading={payoutPending.loading} error={payoutPending.error} />
+          )}
+          {activeTile === 'payroll-undelivered' && (
+            <PayrollUndeliveredList data={payrollUndelivered.data} loading={payrollUndelivered.loading} error={payrollUndelivered.error} />
           )}
         </div>
       )}
