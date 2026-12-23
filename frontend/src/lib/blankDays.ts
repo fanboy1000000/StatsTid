@@ -1,0 +1,32 @@
+// The send command's 422 for blank weekdays (plan PLAN-s154 contracts K1 and K6).
+
+const REASONS = ['no-employment-record', 'no-agreement-configuration', 'no-office-hours', 'ahead'] as const
+
+export type BlankDayReason = (typeof REASONS)[number]
+export interface BlankDay { date: string; canAccept: boolean; reason: BlankDayReason | null }
+export interface BlankDaysRefusal { blankDays: BlankDay[]; hoursUnderNorm: number | null }
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+
+// A day that cannot be accepted always says why, with a reason this client has words for.
+function isBlankDay(v: unknown): v is BlankDay {
+  if (!isObject(v) || typeof v.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) return false
+  if (v.canAccept === true) return v.reason === null
+  return v.canAccept === false && (REASONS as readonly unknown[]).includes(v.reason)
+}
+
+/** `rawError` is the client's raw answer text (`result.error`). Null when it is not a blank-day refusal; never throws. */
+export function parseBlankDaysRefusal(status: number, rawError: string): BlankDaysRefusal | null {
+  if (status !== 422) return null
+  let body: unknown
+  try {
+    body = JSON.parse(rawError)
+  } catch {
+    return null
+  }
+  if (!isObject(body) || body.kind !== 'coverage') return null
+  const { blankDays, hoursUnderNorm } = body
+  if (!Array.isArray(blankDays) || blankDays.length === 0 || !blankDays.every(isBlankDay)) return null
+  if (hoursUnderNorm !== null && typeof hoursUnderNorm !== 'number') return null
+  return { blankDays, hoursUnderNorm }
+}
