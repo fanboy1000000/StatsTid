@@ -215,11 +215,15 @@ describe('a save an earlier page left unanswered', () => {
     await approve()
     expect(sends).toBe(0)
 
+    // The day panel is open with the earlier times when the answer comes.
+    fireEvent.click(workDay())
+    const to = () => within(screen.getByRole('dialog')).getByLabelText('Til') as HTMLInputElement
+    expect(to().value).toBe('16:00')
+
     await saves[0].answer()
     expect(screen.queryByText(/kendes ikke/)).toBeNull()
     expect(workDay().textContent).toBe('+2,0') // 8 h allocated, 6 h worked
-    fireEvent.click(workDay())
-    expect((within(await screen.findByRole('dialog')).getByLabelText('Til') as HTMLInputElement).value).toBe('14:00')
+    expect(to().value).toBe('14:00')
   })
 
   it('keeps clock times typed while the day is being read', async () => {
