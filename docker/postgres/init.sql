@@ -3779,6 +3779,13 @@ CREATE INDEX IF NOT EXISTS idx_settlement_payroll_inbox_retry_pending
 CREATE INDEX IF NOT EXISTS idx_settlement_payroll_inbox_settlement
     ON settlement_payroll_inbox (employee_id, entitlement_type, entitlement_year, sequence, bucket);
 
+-- HR's list of what payroll has not received reads the open event rows on every load,
+-- so finished rows must cost it nothing. HrFollowUpPayrollReadRepository repeats this
+-- condition word for word: PostgreSQL uses the index only when the query implies it.
+CREATE INDEX IF NOT EXISTS idx_settlement_payroll_inbox_open
+    ON settlement_payroll_inbox (created_at)
+    WHERE bucket = '_EVENT' AND processing_status IN ('DEAD_LETTER', 'RETRY_PENDING');
+
 -- settlement_export_lines — the durable, IMMUTABLE, money-free staged §24 payout
 -- line (ADR-033 D5/D7; B5). One line per settlement bucket: the UNIQUE business
 -- key (employee_id, entitlement_type, entitlement_year, sequence, bucket) is the

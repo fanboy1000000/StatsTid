@@ -101,6 +101,10 @@ public sealed class OpenApiSpecRuntimeTests : IAsyncLifetime
             "/api/admin/reporting-lines/tree/{organisationId}/medarbejdere",
             $"/api/admin/reporting-lines/tree/{Org}/medarbejdere");
 
+    [Fact]
+    public async Task HrPayrollUndelivered_Envelope_SchemaMatchesRuntime()
+        => await AssertOperationMatchesRuntime("get", "/api/hr/follow-up/payroll-undelivered", "/api/hr/follow-up/payroll-undelivered");
+
     /// <summary>Proves the gate is RED on an INJECTED array-ness lie: the REAL bare-array
     /// <c>/organizations</c> response matched against the OBJECT element schema (the
     /// <c>.Produces&lt;OrgListItem&gt;</c> mistake) MUST throw.</summary>

@@ -5407,6 +5407,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/hr/follow-up/payroll-undelivered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    summary?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vacation-settlements/{employeeId}/{entitlementType}/{entitlementYear}/resolve": {
         parameters: {
             query?: never;
@@ -6603,6 +6640,39 @@ export interface components {
             oldestApproverLateAnchor: string | null;
             employeeLate: components["schemas"]["StatsTid.Backend.Api.Contracts.HrFollowUpMonthItem"][] | null;
             approverLate: components["schemas"]["StatsTid.Backend.Api.Contracts.HrFollowUpMonthItem"][] | null;
+        };
+        "StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredItem": {
+            /** @enum {string} */
+            kind: "EXPORT" | "CORRECTION" | "PAYOUT";
+            employeeId: string | null;
+            displayName: string | null;
+            orgId: string | null;
+            /** Format: int32 */
+            year: number | null;
+            /** Format: int32 */
+            month: number | null;
+            entitlementType: string | null;
+            /** Format: int32 */
+            entitlementYear: number | null;
+            /** Format: date-time */
+            waitingSince: string;
+            /** Format: int32 */
+            daysWaiting: number;
+            /** Format: int32 */
+            attempts: number;
+            /** @enum {string|null} */
+            reason: "REFUSED" | "PAYROLL_FAULT" | "UNREACHABLE" | "WAITING_PAY_CODE" | "GIVEN_UP" | null;
+            missingPayCode: string | null;
+            errorDetail: string | null;
+        };
+        "StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredResponse": {
+            /** Format: date */
+            today: string;
+            /** Format: int32 */
+            count: number;
+            /** Format: date */
+            oldestAnchor: string | null;
+            items: components["schemas"]["StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredItem"][] | null;
         };
         "StatsTid.Backend.Api.Contracts.HrUncoveredApproversResponse": {
             /** Format: date */

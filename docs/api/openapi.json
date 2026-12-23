@@ -5327,6 +5327,34 @@
         }
       }
     },
+    "/api/hr/follow-up/payroll-undelivered": {
+      "get": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "parameters": [
+          {
+            "name": "summary",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/vacation-settlements/{employeeId}/{entitlementType}/{entitlementYear}/resolve": {
       "post": {
         "tags": [
@@ -8841,6 +8869,130 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.HrFollowUpMonthItem"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredItem": {
+        "required": [
+          "attempts",
+          "daysWaiting",
+          "displayName",
+          "employeeId",
+          "entitlementType",
+          "entitlementYear",
+          "errorDetail",
+          "kind",
+          "missingPayCode",
+          "month",
+          "orgId",
+          "reason",
+          "waitingSince",
+          "year"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "EXPORT",
+              "CORRECTION",
+              "PAYOUT"
+            ],
+            "type": "string"
+          },
+          "employeeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "displayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "orgId": {
+            "type": "string",
+            "nullable": true
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "month": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "entitlementType": {
+            "type": "string",
+            "nullable": true
+          },
+          "entitlementYear": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "waitingSince": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "daysWaiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "enum": [
+              "REFUSED",
+              "PAYROLL_FAULT",
+              "UNREACHABLE",
+              "WAITING_PAY_CODE",
+              "GIVEN_UP"
+            ],
+            "type": "string",
+            "nullable": true
+          },
+          "missingPayCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "errorDetail": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredResponse": {
+        "required": [
+          "count",
+          "items",
+          "oldestAnchor",
+          "today"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "oldestAnchor": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredItem"
             },
             "nullable": true
           }
