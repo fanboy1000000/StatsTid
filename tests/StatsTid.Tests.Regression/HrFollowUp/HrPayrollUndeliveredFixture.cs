@@ -129,17 +129,37 @@ public abstract class HrPayrollUndeliveredFixture : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
+    /// <summary>The query plan for a caller with the given organisations, one line per row.</summary>
+    protected async Task<string> ExplainAsync(string sql, string[] orgIds, bool allOrgs)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+#pragma warning disable CA2100 // the text is the repository's own constant; values travel as parameters.
+        await using var cmd = new NpgsqlCommand("EXPLAIN " + sql, conn);
+#pragma warning restore CA2100
+        cmd.Parameters.AddWithValue("allOrgs", allOrgs);
+        cmd.Parameters.AddWithValue("orgIds", orgIds);
+        var lines = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            lines.Add(reader.GetString(0));
+        return string.Join('\n', lines);
+    }
+
     // ── callers ──
 
-    protected HttpClient Client(string token)
+    protected HttpClient Client(string token, WebApplicationFactory<Program>? host = null)
     {
-        var client = Host.CreateClient();
+        var client = (host ?? Host).CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }
 
-    protected HttpClient Hr(string orgId = OrgA) =>
-        Client(Token("hr_s153", StatsTidRoles.LocalHR, new RoleScope(StatsTidRoles.LocalHR, orgId, "ORG_ONLY")));
+    protected HttpClient Hr(string orgId = OrgA, WebApplicationFactory<Program>? host = null) =>
+        Client(Token("hr_s153", StatsTidRoles.LocalHR, new RoleScope(StatsTidRoles.LocalHR, orgId, "ORG_ONLY")), host);
+
+    /// <summary>HR in <see cref="OrgA"/> on a second host whose clock stands at <paramref name="instant"/>.</summary>
+    protected HttpClient HrAt(DateTimeOffset instant) => Hr(host: _factory.WithFixedInstant(instant));
 
     protected HttpClient Admin() =>
         Client(Token("admin_s153", StatsTidRoles.GlobalAdmin, new RoleScope(StatsTidRoles.GlobalAdmin, null, "GLOBAL")));
