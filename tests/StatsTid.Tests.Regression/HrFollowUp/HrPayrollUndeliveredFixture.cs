@@ -121,7 +121,9 @@ public abstract class HrPayrollUndeliveredFixture : IAsyncLifetime
     {
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
         await conn.OpenAsync();
+#pragma warning disable CA2100 // every caller in this class passes a literal; values travel as parameters.
         await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
         for (var i = 0; i < args.Length; i++)
             cmd.Parameters.AddWithValue($"p{i}", args[i] ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync();
