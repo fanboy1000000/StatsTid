@@ -151,8 +151,8 @@ public sealed class RetroactiveCorrectionService
     /// changed (C4). Under <c>UNTRACKED</c> (a month
     /// before the ledger start, whose record holds no balance: a case-3a calculating export since S147 TASK-14715, or
     /// a month the raw export routes recorded before S147 TASK-14716 retired them) <c>FLEX_PAYOUT</c> is excluded from
-    /// both sides of the diff and the flex delta is
-    /// null, so no flex correction line is emitted and a payout already made is never clawed back; the balances stay
+    /// both sides of the diff, so no
+    /// flex correction line is emitted and a payout already made is never clawed back; the balances stay
     /// null. A month that lost every EMPLOYED day (a windows edit) derives no opening (the function's precondition):
     /// its line diff is corrected, its recorded balances stay unchanged, and its event says so (no opening used,
     /// no provenance, the same closing before and after; reviewer c3 N7, decided: leave unchanged, not refuse),
@@ -448,6 +448,7 @@ public sealed class RetroactiveCorrectionService
 
             // Diff the new export lines against the LOCKED baseline, part by part (ADR-034 D5, QUAL-347).
             correctionLines = CorrectionLineBuilder.Build(profile.EmployeeId, diffBaseline, diffNew);
+            var changedHours = CorrectionLineBuilder.NetChangedHours(diffBaseline, diffNew);
 
             // S146 TASK-14605 (C1) — the month's closing before and after this correction. Tracked: the engine's
             // closing. UNTRACKED: none (never stored). No EMPLOYED day: unchanged (nothing was settled).
@@ -487,7 +488,7 @@ public sealed class RetroactiveCorrectionService
                 Reason = reason,
                 CorrectedByActorId = actorId,
                 CorrectionLineCount = correctionLines.Count,
-                TotalDifferenceHours = CorrectionLineBuilder.NetChangedHours(diffBaseline, diffNew),
+                TotalDifferenceHours = changedHours,
                 CorrelationId = correlationId,
                 IdempotencyToken = idempotencyToken,
                 PreviousOkVersion = canonicalPreviousOkVersion,
