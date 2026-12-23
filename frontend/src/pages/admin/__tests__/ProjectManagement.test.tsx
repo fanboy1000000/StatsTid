@@ -5,9 +5,17 @@
 // Tags: [S154 RED] failed before the page task; [S154 GUARD] passed before it, and the comment above
 // it names the mutation that turns it red.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ProjectManagement } from '../ProjectManagement'
+
+// The stylesheet's source, read as SkemaPage.cellClearAnnounced.test.tsx does.
+type NodeFs = { readFileSync(path: string, encoding: 'utf8'): string }
+type NodeUrl = { fileURLToPath(url: string): string }
+const { readFileSync } = (await import(/* @vite-ignore */ 'node:fs' as string)) as unknown as NodeFs
+const { fileURLToPath } = (await import(/* @vite-ignore */ 'node:url' as string)) as unknown as NodeUrl
+const thisDir = fileURLToPath(import.meta.url).replace(/[^/\\]*$/, '')
+const pageCss = readFileSync(thisDir + '../ProjectManagement.module.css', 'utf8')
 
 const toastSpy = vi.fn()
 vi.mock('../../../components/ui/Toast', () => ({
@@ -196,7 +204,7 @@ async function confirmDeactivate(user: User) {
 /** Raw JSON, "null", English and technical error text never reach the user. */
 function expectNothingRaw() {
   // The button "Annuller" holds the letters "null"; everywhere else they are forbidden.
-  const text = (document.body.textContent ?? '').replaceAll('Annuller', '')
+  const text = (document.body.textContent ?? '').split('Annuller').join('')
   for (const raw of ['{', '}', 'null', 'undefined', 'HTTP ', '<html', 'Access denied', 'Failed to fetch',
     'TypeError', 'SyntaxError', 'Error', 'Unauthorized', 'scope', 'Bad Gateway', 'Conflict']) {
     expect(text).not.toContain(raw)
@@ -519,47 +527,6 @@ describe('ProjectManagement: nothing from the old organisation follows to the ne
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  /** Holds the answer to the old organisation's writes until `release` is called. */
-  function holdWrites() {
-    const answer = mockFetch.getMockImplementation()!
-    let release = () => {}
-    const released = new Promise<void>((resolve) => { release = resolve })
-    let answered = 0
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      const response = await answer(url, init)
-      if (init?.method && init.method !== 'GET') {
-        await released
-        answered++
-      }
-      return response
-    })
-    return async () => {
-      release()
-      await waitFor(() => expect(answered).toBe(1))
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    }
-  }
-
-  const late: [string, Parameters<typeof serve>[0]][] = [
-    ['succeeds', {}],
-    ['fails', { write: () => FORBIDDEN_ANSWER }],
-  ]
-
-  // Red conditions: a toast or a message from STYX1's write appears on STYX2's list.
-  it.each(late)('[S154 RED] a slow create that %s after the switch says nothing', async (_n, server) => {
-    const { user } = await openList(server)
-    const release = holdWrites()
-    await submitNew(user)
-    await waitFor(() => expect(writes()).toHaveLength(1))
-    await choose(user, LABEL2)
-    await screen.findByText('Andet arbejde')
-    await release()
-    expect(toastSpy).not.toHaveBeenCalled()
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByText('Andet arbejde')).toBeDefined()
-    expect(screen.queryByText('Systemudvikling')).toBeNull()
-  })
-
   // Red conditions: STYX1's rows replace STYX2's when STYX1's read is answered last.
   it('[S154 RED] a slow read of the old organisation never fills the new one', async () => {
     serve()
@@ -585,5 +552,222 @@ describe('ProjectManagement: nothing from the old organisation follows to the ne
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(screen.getByText('Andet arbejde')).toBeDefined()
     expect(screen.queryByText('Systemudvikling')).toBeNull()
+  })
+})
+
+// ── a write locks the page (Step 5a) ─────────────────────────────────────────
+
+/** Holds the answer to every write until `release` is called; call after the page is open. */
+function holdWrites() {
+  const answer = mockFetch.getMockImplementation()!
+  let release = () => {}
+  const released = new Promise<void>((resolve) => { release = resolve })
+  mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    const response = await answer(url, init)
+    if (init?.method && init.method !== 'GET') await released
+    return response
+  })
+  return () => release()
+}
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const rowButtons = () => screen.getAllByRole('button', { name: /^(Rediger|Deaktiver)$/ })
+
+describe('ProjectManagement: a write locks the page until it is answered', () => {
+  // Red conditions: while the write is out, a control stays enabled or no "Gemmer…" is shown.
+  it.each([['create', 'Oprettet'], ['rename', 'Gemt']] as const)(
+    '[S154 RED] while a %s runs everything is locked; the answer unlocks and is reported', async (kind, title) => {
+      const { user } = await openList()
+      const release = holdWrites()
+      await (kind === 'create' ? submitNew(user) : submitRename(user))
+      const submit = button('Gemmer…')
+      expect(submit).toBeDisabled()
+      expect(submit).toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByRole('combobox')).toBeDisabled()
+      expect(button('Annuller')).toBeDisabled()
+      expect(button('Tilføj projekt')).toBeDisabled()
+      for (const b of rowButtons()) expect(b).toBeDisabled()
+      expect(input('project-name')).toHaveAttribute('readonly')
+      release()
+      await waitFor(() => expect(toastSpy).toHaveBeenCalledTimes(1))
+      expect(toastSpy.mock.calls[0][0].title).toBe(title)
+      expect(toastSpy.mock.calls[0][0].description).toContain('Styrelsen Et')
+      expect(screen.getByRole('combobox')).toBeEnabled()
+      expect(button('Tilføj projekt')).toBeEnabled()
+    })
+
+  it('[S154 RED] while a deactivation runs everything is locked; the answer names the organisation', async () => {
+    const { user } = await openList()
+    const release = holdWrites()
+    await confirmDeactivate(user)
+    const confirm = button('Gemmer…')
+    expect(confirm).toBeDisabled()
+    expect(confirm).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('combobox')).toBeDisabled()
+    expect(button('Annuller')).toBeDisabled()
+    expect(button('Tilføj projekt')).toBeDisabled()
+    for (const b of rowButtons()) expect(b).toBeDisabled()
+    release()
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledTimes(1))
+    expect(toastSpy.mock.calls[0][0].description).toContain('Styrelsen Et')
+    expect(screen.getByRole('combobox')).toBeEnabled()
+  })
+
+  it('[S154 RED] a slow write that fails says so in its own organisation', async () => {
+    const { user } = await openList({ write: () => FORBIDDEN_ANSWER })
+    const release = holdWrites()
+    await submitNew(user)
+    expect(screen.getByRole('combobox')).toBeDisabled()
+    release()
+    expect(await screen.findByText(FORBIDDEN)).toBeDefined()
+    expect(screen.getByRole('heading', { name: /Styrelsen Et/ })).toBeDefined()
+    expect(screen.getByRole('combobox')).toBeEnabled()
+  })
+
+  // Red conditions: the lock never ends, or the late answer closes or overwrites the newer form.
+  it('[S154 RED] after 15 seconds without an answer the lock ends, the list is read again, and a late answer changes nothing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      serve()
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      render(<ProjectManagement />)
+      await screen.findByText('Systemudvikling')
+      const release = holdWrites()
+      await submitNew(user)
+      const reads = projectReads().length
+      await act(() => vi.advanceTimersByTimeAsync(14_000))
+      expect(screen.getByRole('combobox')).toBeDisabled() // control: still waiting
+      await act(() => vi.advanceTimersByTimeAsync(1_500))
+      expect(screen.getByText('Intet svar fra serveren – det er uvist, om projektet blev oprettet.')).toBeDefined()
+      expect(screen.getByRole('combobox')).toBeEnabled()
+      expect(projectReads().length).toBe(reads + 1)
+
+      await user.click(within(rowOf('Drift og support')).getByRole('button', { name: 'Rediger' }))
+      await act(async () => {
+        release()
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      expect(screen.getByText('Rediger projekt')).toBeDefined()
+      expect(input('project-name').value).toBe('Drift og support')
+      expect(toastSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('ProjectManagement: focus, Enter and what is sent', () => {
+  // Red conditions: the focus stays on the opener or falls to the page body.
+  it('[S154 RED] opening a form focuses its first editable field; cancelling returns to the opener', async () => {
+    const { user } = await openList()
+    await user.click(button('Tilføj projekt'))
+    expect(document.activeElement).toBe(input('project-code'))
+    await user.click(button('Annuller'))
+    expect(document.activeElement).toBe(button('Tilføj projekt'))
+    const edit = within(rowOf('Systemudvikling')).getByRole('button', { name: 'Rediger' })
+    await user.click(edit)
+    expect(document.activeElement).toBe(input('project-name'))
+    await user.click(button('Annuller'))
+    expect(document.activeElement).toBe(edit)
+  })
+
+  it('[S154 RED] Enter saves, and the focus returns to the opener', async () => {
+    const { user } = await openList()
+    const edit = within(rowOf('Systemudvikling')).getByRole('button', { name: 'Rediger' })
+    await user.click(edit)
+    await user.type(input('project-name'), ' 2{Enter}')
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0].body).toEqual({ projectName: 'Systemudvikling 2' })
+    await waitFor(() => expect(screen.queryByText('Rediger projekt')).toBeNull())
+    expect(document.activeElement).toBe(edit)
+  })
+
+  // Mutation: remove the useKeepFocus call. jsdom keeps the focus on a disabled button, so drop it by hand.
+  it('[S154 RED] a failed save gives the focus back to the save button', async () => {
+    const { user } = await openList({ write: () => FORBIDDEN_ANSWER })
+    const release = holdWrites()
+    await submitRename(user)
+    input('project-name').focus() // jsdom will not blur a disabled button
+    input('project-name').blur()
+    expect(document.activeElement).toBe(document.body)
+    release()
+    await screen.findByText(FORBIDDEN)
+    expect(document.activeElement).toBe(button('Gem ændringer'))
+  })
+
+  it('[S154 RED] cancelling a confirmation returns the focus to "Deaktiver"', async () => {
+    const { user } = await openList()
+    const row = rowOf('Systemudvikling')
+    await user.click(within(row).getByRole('button', { name: 'Deaktiver' }))
+    await user.click(button('Annuller'))
+    expect(document.activeElement).toBe(within(row).getByRole('button', { name: 'Deaktiver' }))
+  })
+
+  it('[S154 RED] a failed deactivation returns the focus to "Deaktiver"', async () => {
+    const { user } = await openList({ write: () => FORBIDDEN_ANSWER })
+    await confirmDeactivate(user)
+    await screen.findByText(FORBIDDEN)
+    expect(document.activeElement).toBe(
+      within(rowOf('Systemudvikling')).getByRole('button', { name: 'Deaktiver' }))
+  })
+
+  it('[S154 RED] after a deactivation the focus is on the heading', async () => {
+    const { user } = await openList()
+    await confirmDeactivate(user)
+    await waitFor(() => expect(toastSpy).toHaveBeenCalled())
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: /Styrelsen Et/ }))
+  })
+
+  it('[S154 RED] a save whose opener is gone focuses the heading', async () => {
+    let gone = false
+    const { user } = await openList({ list: () => json(gone ? [rows1[0]] : rows1) })
+    await submitRename(user)
+    gone = false
+    await waitFor(() => expect(screen.queryByText('Rediger projekt')).toBeNull())
+    // The next read no longer has the project being renamed.
+    await user.click(within(rowOf('Systemudvikling')).getByRole('button', { name: 'Rediger' }))
+    gone = true
+    await user.click(button('Gem ændringer'))
+    await waitFor(() => expect(screen.queryByText('Rediger projekt')).toBeNull())
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: /Styrelsen Et/ }))
+  })
+
+  it('[S154 RED] deactivating the project being edited closes its form; another form stays', async () => {
+    const { user } = await openList()
+    await user.click(within(rowOf('Drift og support')).getByRole('button', { name: 'Rediger' }))
+    await confirmDeactivate(user)
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledTimes(1))
+    expect(screen.getByText('Rediger projekt')).toBeDefined() // control: another project's form
+    await user.click(within(rowOf('Systemudvikling')).getByRole('button', { name: 'Rediger' }))
+    await confirmDeactivate(user)
+    await waitFor(() => expect(toastSpy).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('Rediger projekt')).toBeNull()
+  })
+
+  it('[S154 RED] code and name are trimmed before they are sent', async () => {
+    const { user } = await openList()
+    await submitNew(user, '  NY-1 ', ' Nyt navn  ')
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0].body).toEqual({ projectCode: 'NY-1', projectName: 'Nyt navn' })
+    await waitFor(() => expect(screen.queryByText('Nyt projekt')).toBeNull())
+    await submitRename(user, '  Omdøbt ')
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1].body).toEqual({ projectName: 'Omdøbt' })
+  })
+
+  // Mutation: compare names with `<` as codes are (Aarhus would come first).
+  it('[S154 GUARD] names sort in Danish order, "Aa" last', async () => {
+    const list = json([project('1', 'D', 'Aarhus'), project('2', 'C', 'Ærø'),
+      project('3', 'B', 'Zebra'), project('4', 'A', 'arkiv')])
+    const { user } = await openPage({ list: () => list })
+    await screen.findByText('Aarhus')
+    await clickHeader(user, 'Projektnavn')
+    const names = Array.from(document.querySelectorAll('tbody tr td:nth-child(2)')).map((td) => td.textContent)
+    expect(names).toEqual(['arkiv', 'Zebra', 'Ærø', 'Aarhus'])
+  })
+
+  // Red conditions: the empty text is gray-400, which FRONTEND.md keeps for UI, not text.
+  it('[S154 RED] the empty row uses the secondary text colour', () => {
+    expect(pageCss.match(/\.emptyRow\s*\{[^}]*\}/)![0]).toContain('color: var(--color-text-secondary);')
   })
 })

@@ -47,6 +47,18 @@ function writeFailureText(
   return (status === 400 || status === 409 ? serverSentence(error) : null) ?? refused
 }
 
+/** How long a write, and the read that follows it, hold the page before they are given up on. */
+const WRITE_DEADLINE_MS = 15_000
+
+/** `work`'s answer, or `late` when none has come within the deadline; a later one is ignored. */
+function withinDeadline<T>(work: Promise<T>, late: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(late), WRITE_DEADLINE_MS)
+  })
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer))
+}
+
 interface UseProjectsResult {
   projects: ProjectItem[]
   loading: boolean
@@ -96,14 +108,14 @@ export function useProjects(orgId: string): UseProjectsResult {
   const write = useCallback(
     async (send: () => Promise<ApiResult<unknown>>, refused: string, what: string) => {
       setWriteError(null)
-      const result = await send()
+      const result = await withinDeadline(send(), { ok: false, status: 0, error: '' })
       if (result.ok) {
-        await fetchProjects()
+        await withinDeadline(fetchProjects(), undefined)
         return true
       }
       setWriteError(writeFailureText(result, refused, what))
       // The change may be stored: read the list again so it shows what is there.
-      if (isUnknownOutcome(result.status)) await fetchProjects()
+      if (isUnknownOutcome(result.status)) void fetchProjects()
       return false
     },
     [fetchProjects]

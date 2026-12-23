@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { useKeepFocus } from '../../hooks/useKeepFocus'
 import { useAuth } from '../../contexts/AuthContext'
 import { useOrganizations } from '../../hooks/useAdmin'
 import { useProjects, type ProjectItem } from '../../hooks/useProjects'
@@ -19,10 +20,14 @@ interface ProjectFormData {
 
 const emptyForm: ProjectFormData = { projectCode: '', projectName: '' }
 
+/** The write that is waiting for its answer; the page is locked while there is one. */
+type Busy = 'save' | 'deactivate' | null
+
 export function ProjectManagement() {
   const { orgId: ownOrgId } = useAuth()
   const { organizations, loading, error, fetchOrganizations } = useOrganizations()
   const [chosenOrgId, setChosenOrgId] = useState<string | null>(null)
+  const [busy, setBusy] = useState<Busy>(null)
 
   if (loading && organizations.length === 0) {
     return (
@@ -60,6 +65,7 @@ export function ProjectManagement() {
         <Select
           id="project-organisation"
           placeholder="Vælg organisation"
+          disabled={busy !== null}
           value={selected?.orgId ?? ''}
           onValueChange={setChosenOrgId}
           options={offered.map((o) => ({ value: o.orgId, label: `${o.orgName} (${o.orgId})` }))}
@@ -67,7 +73,13 @@ export function ProjectManagement() {
       </div>
       {selected ? (
         // Keyed: another organisation starts with no rows, form or message from the last one.
-        <ProjectList key={selected.orgId} orgId={selected.orgId} orgName={selected.orgName} />
+        <ProjectList
+          key={selected.orgId}
+          orgId={selected.orgId}
+          orgName={selected.orgName}
+          busy={busy}
+          setBusy={setBusy}
+        />
       ) : (
         <Card header={<h2 className={styles.title}>Projektstyring</h2>}>
           <p>Vælg en organisation for at se dens projekter.</p>
@@ -91,7 +103,14 @@ const columns: { key: SortKey; title: string }[] = [
   { key: 'projectName', title: 'Projektnavn' },
 ]
 
-function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
+interface ProjectListProps {
+  orgId: string
+  orgName: string
+  busy: Busy
+  setBusy: (busy: Busy) => void
+}
+
+function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
   const {
     projects,
     loading,
@@ -113,17 +132,22 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<Sort>({ key: 'projectCode', ascending: true })
 
-  // The toast outlives this list, so an answer that arrives after it is gone says nothing.
-  const mounted = useRef(true)
+  const locked = busy !== null
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+
+  // Where the focus goes once the page shows the next state; the heading if that element is gone.
+  const [focusRequest, setFocusRequest] = useState<{ target: () => HTMLElement | null } | null>(null)
   useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+    if (!focusRequest) return
+    const element = focusRequest.target()
+    ;(element?.isConnected ? element : headingRef.current)?.focus()
+  }, [focusRequest])
+  const keepFocus = useKeepFocus(locked)
 
   const openForm = useCallback(
-    (project: ProjectItem | null) => {
+    (project: ProjectItem | null, opener: HTMLElement) => {
+      openerRef.current = opener
       setEditingId(project?.projectId ?? null)
       setFormData(
         project
@@ -133,11 +157,13 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
       setFormError(null)
       clearWriteError()
       setShowForm(true)
+      const firstField = project ? 'project-name' : 'project-code'
+      setFocusRequest({ target: () => document.getElementById(firstField) })
     },
     [clearWriteError]
   )
 
-  const handleCancel = useCallback(() => {
+  const closeForm = useCallback(() => {
     setShowForm(false)
     setEditingId(null)
     setFormData(emptyForm)
@@ -145,37 +171,60 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
     clearWriteError()
   }, [clearWriteError])
 
-  const handleSubmit = useCallback(async () => {
-    if (!formData.projectCode.trim() || !formData.projectName.trim()) {
+  const handleCancel = () => {
+    closeForm()
+    setFocusRequest({ target: () => openerRef.current })
+  }
+
+  const focusDeactivate = (projectId: string) =>
+    setFocusRequest({ target: () => document.getElementById(`deactivate-${projectId}`) })
+
+  const handleSubmit = async () => {
+    if (locked) return
+    const projectCode = formData.projectCode.trim()
+    const projectName = formData.projectName.trim()
+    if (!projectCode || !projectName) {
       setFormError('Projektkode og projektnavn er påkrævet')
       return
     }
     setFormError(null)
 
+    keepFocus()
+    setBusy('save')
     const success = editingId
-      ? await updateProject(editingId, { projectName: formData.projectName })
-      : await createProject(formData)
+      ? await updateProject(editingId, { projectName })
+      : await createProject({ projectCode, projectName })
+    setBusy(null)
 
-    if (success && mounted.current) {
+    if (success) {
+      // The organisation is named: the message may still be up after a switch.
       toast({
         title: editingId ? 'Gemt' : 'Oprettet',
-        description: editingId ? 'Projekt opdateret' : 'Projekt oprettet',
+        description: `Projekt ${editingId ? 'opdateret' : 'oprettet'} i ${orgName}`,
         variant: 'success',
       })
       handleCancel()
     }
-  }, [editingId, formData, createProject, updateProject, handleCancel, toast])
+  }
 
-  const handleDelete = useCallback(
-    async (projectId: string) => {
-      const success = await deleteProject(projectId)
-      if (success && mounted.current) {
-        toast({ title: 'Deaktiveret', description: 'Projekt deaktiveret', variant: 'success' })
-      }
-      setConfirmDeleteId(null)
-    },
-    [deleteProject, toast]
-  )
+  const handleDelete = async (projectId: string) => {
+    if (locked) return
+    setBusy('deactivate')
+    const success = await deleteProject(projectId)
+    setBusy(null)
+    setConfirmDeleteId(null)
+    if (!success) {
+      focusDeactivate(projectId)
+      return
+    }
+    toast({
+      title: 'Deaktiveret',
+      description: `Projekt deaktiveret i ${orgName}`,
+      variant: 'success',
+    })
+    if (editingId === projectId) closeForm()
+    setFocusRequest({ target: () => headingRef.current })
+  }
 
   const term = search.trim().toLocaleLowerCase('da')
   const rows = projects
@@ -188,8 +237,15 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
     <Card
       header={
         <div className={styles.cardHeader}>
-          <h2 className={styles.title}>Projektstyring – {orgName}</h2>
-          <Button variant="primary" size="sm" onClick={() => openForm(null)}>
+          <h2 className={styles.title} ref={headingRef} tabIndex={-1}>
+            Projektstyring – {orgName}
+          </h2>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={locked}
+            onClick={(e) => openForm(null, e.currentTarget)}
+          >
             Tilføj projekt
           </Button>
         </div>
@@ -199,7 +255,14 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
 
       {/* Form (inline) */}
       {showForm && (
-        <div className={styles.form}>
+        <form
+          className={styles.form}
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            handleSubmit()
+          }}
+        >
           <h3 className={styles.formTitle}>
             {editingId ? 'Rediger projekt' : 'Nyt projekt'}
           </h3>
@@ -212,6 +275,7 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
                 id="project-code"
                 value={formData.projectCode}
                 disabled={editingId !== null}
+                readOnly={locked}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, projectCode: e.target.value }))
                 }
@@ -223,6 +287,7 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
               <Input
                 id="project-name"
                 value={formData.projectName}
+                readOnly={locked}
                 onChange={(e) =>
                   setFormData((prev) => ({ ...prev, projectName: e.target.value }))
                 }
@@ -231,14 +296,20 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
             </div>
           </div>
           <div className={styles.formActions}>
-            <Button variant="primary" size="sm" onClick={handleSubmit}>
-              {editingId ? 'Gem ændringer' : 'Opret'}
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={locked}
+              aria-busy={busy === 'save' || undefined}
+            >
+              {busy === 'save' ? 'Gemmer…' : editingId ? 'Gem ændringer' : 'Opret'}
             </Button>
-            <Button variant="ghost" size="sm" onClick={handleCancel}>
+            <Button variant="ghost" size="sm" disabled={locked} onClick={handleCancel}>
               Annuller
             </Button>
           </div>
-        </div>
+        </form>
       )}
 
       {error && (
@@ -310,7 +381,12 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
                       <td>{project.projectName}</td>
                       <td>
                         <div className={styles.actions}>
-                          <Button variant="ghost" size="sm" onClick={() => openForm(project)}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={locked}
+                            onClick={(e) => openForm(project, e.currentTarget)}
+                          >
                             Rediger
                           </Button>
                           {confirmDeleteId === project.projectId ? (
@@ -318,23 +394,31 @@ function ProjectList({ orgId, orgName }: { orgId: string; orgName: string }) {
                               <Button
                                 variant="danger"
                                 size="sm"
+                                disabled={locked}
+                                aria-busy={busy === 'deactivate' || undefined}
                                 onClick={() => handleDelete(project.projectId)}
                               >
-                                Bekræft
+                                {busy === 'deactivate' ? 'Gemmer…' : 'Bekræft'}
                               </Button>
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 autoFocus
-                                onClick={() => setConfirmDeleteId(null)}
+                                disabled={locked}
+                                onClick={() => {
+                                  setConfirmDeleteId(null)
+                                  focusDeactivate(project.projectId)
+                                }}
                               >
                                 Annuller
                               </Button>
                             </>
                           ) : (
                             <Button
+                              id={`deactivate-${project.projectId}`}
                               variant="danger"
                               size="sm"
+                              disabled={locked}
                               onClick={() => setConfirmDeleteId(project.projectId)}
                             >
                               Deaktiver

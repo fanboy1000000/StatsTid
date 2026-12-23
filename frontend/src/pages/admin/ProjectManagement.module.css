@@ -123,7 +123,7 @@
 
 .emptyRow {
   text-align: center;
-  color: var(--color-gray-400);
+  color: var(--color-text-secondary);
   padding: var(--space-8) 0;
 }
 
