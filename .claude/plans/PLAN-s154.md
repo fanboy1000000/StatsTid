@@ -79,22 +79,24 @@ JSON is camelCase. **R/** = `tests/StatsTid.Tests.Regression/`, **U/** = `tests/
 - The order is `project_code COLLATE "C"`, in both reads. That is character by character, whatever sorting rule the database was made with.
 - A used code answers 409. The insert uses `ON CONFLICT DO NOTHING`, because a caught error would leave the transaction unusable.
 - `POST` answers 400 for a MAO (a ministry) and for an unknown organisation, after the 403.
+- The 400 and the 409 have the body `{ error }`, a Danish sentence the page shows as it is.
 - An unchanged name answers 200, and a repeated deactivation 204, as today. Neither records anything.
 - `ProjectResponse` keeps `sortOrder`. Only the two request types lose it.
 
 ### K3. Audit page filter
 
-`from` and `to` are `yyyy-MM-dd`. The filter is `occurred_at >= start(from)` and `occurred_at < start(to + 1 day)`. `CopenhagenBusinessDate.StartOfDayUtc(DateOnly)` returns a `DateTimeOffset` in UTC. 400 for a date that cannot be read or a from after the to: `{ error }` in Danish. The 400 comes after the access check.
+`from` and `to` are `yyyy-MM-dd`. The filter is `occurred_at >= start(from)` and `occurred_at < start(to + 1 day)`. `CopenhagenBusinessDate.StartOfDayUtc(DateOnly)` returns a `DateTimeOffset` in UTC. 400 for a date that cannot be read, a date outside 2000-01-01 to 2100-12-31 (`9999-12-31` would otherwise crash the sum), or a from after the to: `{ error }` in Danish. The 400 comes after the access check.
 
 ### K4. Access log
 
 | Case | `result` | `http_status` | `details` |
 |---|---|---|---|
-| Crash, no answer started | `failure` | 500 | `{"error":"<type name>"}` |
+| Crash, no answer started | `failure` | 500 | `{"error":"<type name>"}`, the short name (`InvalidOperationException`), beside `manifest_id` when the request has one |
 | Crash, answer started | `failure` | the status that was sent | the same |
 | The client gave up (`RequestAborted`, and the error is a cancellation) | `cancelled` | null, or the sent status if an answer had started | none |
 | Everything else | as today | as today | as today |
 
+- **A cancellation error while the client is still connected is a crash,** for example a server call that timed out: `failure`, 500. Only `RequestAborted` makes it `cancelled`.
 - The error is thrown on unchanged. The log write never uses the request's own cancellation token, or a cancelled request would leave no line.
 - Orchestrator and External: `CorrelationIdMiddleware`, authentication, `PolicyDenialAuditRowMiddleware`, authorization, `AuditLoggingMiddleware` (the Backend's order, `B/Program.cs:643-655`).
 
@@ -105,7 +107,32 @@ JSON is camelCase. **R/** = `tests/StatsTid.Tests.Regression/`, **U/** = `tests/
 
 ### K6. Shared dialog
 
-`F/components/BlankDaysDialog.tsx` with props `blankDays`, `hoursUnderNorm`, `audience: 'self' | 'other'`, `onSendAnyway`, `onClose`. `F/lib/blankDays.ts` reads the 422 body. If any day has `canAccept: false`, there is no "Send alligevel", and the text says what to do, as in REF A2.
+`F/lib/blankDays.ts`:
+
+```ts
+export type BlankDayReason = 'no-employment-record' | 'no-agreement-configuration' | 'no-office-hours' | 'ahead'
+export interface BlankDay { date: string; canAccept: boolean; reason: BlankDayReason | null }
+export interface BlankDaysRefusal { blankDays: BlankDay[]; hoursUnderNorm: number | null }
+/** `rawError` is the client's raw answer text (`result.error`). Null when it is not a blank-day refusal; never throws. */
+export function parseBlankDaysRefusal(status: number, rawError: string): BlankDaysRefusal | null
+```
+
+`F/components/BlankDaysDialog.tsx`:
+
+```ts
+export interface BlankDaysDialogProps {
+  refusal: BlankDaysRefusal
+  audience: 'self' | 'other'
+  busy: boolean                                    // the page's; disables both buttons
+  onSendAnyway: (acknowledgedDates: string[]) => void // the dates shown, yyyy-MM-dd, in order
+  onClose: () => void
+}
+export function BlankDaysDialog(props: BlankDaysDialogProps): JSX.Element
+```
+
+- The dialog calls no server and holds no state of its own. The page owns busy, errors and whether it is open. A new refusal after "Send alligevel" is passed in as a new `refusal`.
+- If any day has `canAccept: false`, there is no "Send alligevel", and the text says what to do, as in REF A2.
+- `F/test/blankDaysFixtures.ts` (15409-T) holds real 422 bodies: four Fridays, one day of each reason, and a mix. 15410-T and 15411-T use them.
 
 ## Task ledger
 
@@ -123,7 +150,7 @@ TASK-15400, the CI split, is done. Every code task has a `-T` with the same numb
 | **15406** Reporting lines | `backend-infrastructure` | REF C1. `B/Endpoints/ReportingLineEndpoints.cs`, 11 places; `B/Endpoints/AdminEndpoints.cs:1508, :2784, :2808`, and the two comments there that say these events have no audit row | C-1 to C-6 | 15406-T | M | **C** |
 | **15407** Project page | `ux` | REF B, "Page". `F/pages/admin/ProjectManagement.tsx` and its CSS; `F/hooks/useProjects.ts` | B-9, B-10 | 15401, regenerated types | M | |
 | **15408** Audit page error | `ux` | `F/pages/admin/AuditLogView.tsx`: the 400 as a readable sentence | C-9 (page) | 15402 | S | |
-| **15409** Shared dialog | `ux` | K6, two new files | A-15, A-16 | 15409-T | S | |
+| **15409** Shared dialog | `ux` | K6, two new files; the fixtures come with 15409-T | A-15, A-16 | 15409-T | S | |
 | **15410** Month page | `ux` | `F/pages/SkemaPage.tsx`; `F/hooks/useSkema.ts`, `useBalanceSummary.ts`; `F/components/SkemaGrid.tsx`, `SkemaDayPanel.tsx`; `F/pages/approval/ManagerSkemaGrid.tsx` (the leader's grid shows payroll's total under every answer, ruling 24) | A-15 to A-19 | 15405, 15409, regenerated types | M | |
 | **15411** HR's list | `ux` | `F/pages/admin/opfoelgning/FollowUpLists.tsx`; `F/hooks/useHrFollowUp.ts:115` | A-21 | 15405, 15409, regenerated types | S | |
 | **15412** The leader's view, **QUESTION 2** | `backend-infrastructure`, then `ux`, one branch | `ApprovalEndpoints.cs` (team overview); `B/Contracts/ApprovalResponses.cs`; `I/ApprovalPeriodRepository.cs`; then `F/pages/approval/TeamOversigt.tsx` | A-23 | The owner's answer, 15405 | S | |
@@ -152,7 +179,7 @@ Role `test-qa`, except 15407-T to 15412-T, which are `ux`. The server half of 15
 | **15409-T** | `F/components/__tests__/BlankDaysDialog.test.tsx` | None |
 | **15410-T** | `F/pages/__tests__/SkemaPage.blankDays.test.tsx`; `F/hooks/__tests__/useSkema.blankWeekdays.test.ts`; a case in `BalanceSummary.test.tsx` and in `ManagerSkemaGrid.test.tsx` | `SkemaPage.test.tsx:2643` (the coverage answer) |
 | **15411-T** | Cases in `FollowUpLists.leaverActions.test.tsx` | Its case at `:140` uses a body without `message`, which the server never sends |
-| **15412-T** | `TeamOverviewAggregateTests`, `TeamOversigt.test.tsx` | None |
+| **15412-T** | Cases in the existing `TeamOverviewAggregateTests` and `TeamOversigt.test.tsx` | Check `S116ApprovalSpecRuntimeTests:290` (an 18-field row) |
 
 **Existing tests 15405-T must change.** REF says they all stay. Three do not (`SendCommandBehaviourTests:92`, 7.4 hours without a project, stays: `rulings/plan-d1.md`, 2):
 
@@ -186,7 +213,7 @@ Role `test-qa`, except 15407-T to 15412-T, which are `ux`. The server half of 15
 
 | Wave | Side by side, at most four | Ends with |
 |---|---|---|
-| **W0** | 15401-T, 15402-T, 15403-T, 15404-T. As places come free: 15406-T, 15405-T | CI-1 |
+| **W0** | 15405-T (the largest, on the longest chain), 15401-T, 15403-T, 15404-T. As places come free: 15402-T, 15406-T | CI-1 |
 | **W1** | 15401, 15402, 15403, 15404. Each starts as soon as its tests and a place are there, also while CI-1 runs. When a place is free: 15407-T, 15409-T, 15408-T | Merged after CI-1 is read. Types regenerated |
 | **W2** | 15405, 15406, 15407, and one `ux` agent with 15409 and then 15408. When a place is free: 15410-T, 15411-T, 15412-T | CI-2 |
 | **W3** | 15410, 15411, 15412 | K, CI-3 |
@@ -205,7 +232,7 @@ Role `test-qa`, except 15407-T to 15412-T, which are `ux`. The server half of 15
 | **Merge of 15405, same commit** | `docs/generated/db-schema.md`; `openapi.json`, `api-types.ts`; `/employee-approve` leaves `tools/openapi-bodyless-declared.txt:14`; the catalogue's details for `PeriodEmployeeApproved`; ADR-028 lines 71-72 (the coverage check "must pass" no longer holds) |
 | **Merge of 15406, same commit** | Three catalogue rows; the two "not shown" events in the list "Explicitly NOT audit-relevant"; one sentence in ADR-027 at line 70 |
 | **Merge of 15412** | `openapi.json`, `api-types.ts` |
-| **Close** | Register rows QUAL-283, 315, 316, 335, 336, SEC-048, SEC-080, the rest of SEC-038; `docs/FRONTEND.md`; QUALITY; sprint INDEX; the model-routing row; every task's outcome in `SPRINT-154.md` |
+| **Close** | HRP register, the leaver row; register rows QUAL-283, 315, 316, 335, 336, SEC-048, SEC-080, the rest of SEC-038; `docs/FRONTEND.md`; QUALITY; sprint INDEX; the model-routing row; every task's outcome in `SPRINT-154.md` |
 
 **Why "same commit".** `AuditProjectionParityTests` and `AuditProjectionVisibilityTests` read the catalogue. A row without its code is red. **Code without its row is green today,** because they look only that way. 15406-T adds the other direction.
 
@@ -248,6 +275,8 @@ Branch `ci/s154-w0`: today's code with the RED and GUARD regression tests. No GA
 | A-6 | `SendBlankDaysTests` | A stored row of 0 hours covers the day: expected 422, actual 200 |
 | A-7 | `AllocationPredicateCharacterizationTests:391` | Coverage answers instead of allocation |
 | A-9, A-22, A-25 | `SendBlankDaysTests` | No `blankDays` in the answer |
+| A-1 | Every caller of `AssertCoverage422Async` that meets a coverage refusal (`SendCheckCalendarTestBase`'s classes, `SendCommandBehaviourTests`, `SendCommandNoWriteTests`, `SendCommandTerminatedSubjectTests`) | `kind` is missing |
+| A-19 | `S120SkemaSpecRuntimeTests`, the approval's fields | One field missing |
 | A-11 | `SendBlankDaysPayrollParityTests` | No `hoursUnderNorm` in the answer |
 
 - **GUARD in CI-1:** A-8, A-10, B-2, B-7 and the 403 in B-3; C-3; C-8; a crashed log write that does not change the answer; a refused routine read in the two new services, which still leaves no line.
@@ -256,14 +285,18 @@ Branch `ci/s154-w0`: today's code with the RED and GUARD regression tests. No GA
 
 ### Tests that need care
 
-- **A-24, the losing send.** The test holds the month's row locked in its own transaction. The send reads `SUBMITTED`, runs its checks, and waits at its update. The test approves and commits. The send must answer 409 on both routes, with the approval and its stored list kept, and no event and no audit row. This needs no change to product code.
+- **A-24, the losing send.** The test holds the month's row locked in its own transaction. The send reads `SUBMITTED`, runs its checks, and waits at its update. The test waits until `pg_stat_activity` shows the send blocked on a lock in its `UPDATE approval_periods`, then approves and commits. Otherwise the send could lose at its first check, which proves nothing. The send must answer 409 on both routes, with the approval and its stored list kept, and no event and no audit row. This needs no change to product code.
 - **A-13.** The same method with the employee lock, as `SendConcurrencyTests:539` does.
 - **A-11** starts the Backend and Payroll hosts on one database, with the real engine. The same world gives both numbers. The four cases are REF's.
 - **A-18 widened** (c2, ruling 1): −3.70 for a part-paid customary day (norm 7.40, credit 3.70), a change of fraction, and a month partly off the scheme.
 - **A-21 widened** (c2, ruling 3): cancel; send after accepting; a new list if the days have changed; the row's new status and version.
-- **A-22** uses `WithFixedToday`: yesterday and today can be accepted, tomorrow not, also when acknowledged.
-- **C-5** always has a positive control: somebody who should see the row does. Two refusals beside it: HR in another organisation, and a person who is HR in A and leader in B when the row belongs to B. For reporting lines also c2's ruling 4: an actor from A and a line in B, seen by HR in B, with A as the actor's organisation.
-- **B-6** puts a trigger in the test's own database that refuses the audit row.
+- **A-22** uses `WithFixedToday`: yesterday and today can be accepted, tomorrow not, also when acknowledged. One more case on `WithFixedInstant` at 23:30 UTC: the day that has begun in Denmark can be accepted.
+- **A-25** (c2, ruling 5): a blank day with no agreement configuration in force gives `no-agreement-configuration` and is refused also when acknowledged. A configuration read that fails gives 503.
+- **No body.** `/employee-approve` with no body and no content type, and with `{}`, sends a fully covered month as today.
+- **M2's test** holds the project's row locked, starts both renames, sees both waiting, then lets go.
+- **C-12** has a twin: a cancellation error while the client is connected gives `failure`, 500.
+- **C-5** always has a positive control: somebody who should see the row does. Two refusals beside it: HR in another organisation, and a person who is HR in A and leader in B when the row belongs to B. For projects the actor in the positive case belongs to another organisation than the project, as a global administrator does. For reporting lines also c2's ruling 4: an actor from A and a line in B, seen by HR in B, with A as the actor's organisation.
+- **B-6** puts a trigger in the test's own database that refuses the audit row, and then finds the project unchanged and no event queued.
 - **C-11** needs a request that starts its answer and then crashes. Suggestion: a probe placed after the application's own pipeline, on an address no route has. The author checks that it passes through the real log.
 
 ### The CI runs
@@ -285,7 +318,7 @@ One error at a time in the finished code. The named test must fail with a fittin
 
 | # | Task | The error | Caught by | DB |
 |---|---|---|---|---|
-| M1 | 15401 | Order without `COLLATE "C"` | `ProjectOrderTests`: codes `B`, `a`, `Å`, after the test gives the column a Danish sorting rule in its own database. The local and CI databases sort like "C" by default, so a plain test would not see this | DB |
+| M1 | 15401 | Order without `COLLATE "C"` | `ProjectOrderTests`: codes `B`, `a`, `Å`, after the test gives the column the sorting rule `"da-x-icu"` in its own database, and first asserts that this rule sorts the three differently. The local and CI databases sort like "C" by default, so a plain test would not see this | DB |
 | M2 | 15401 | Read the old name on a separate connection, without the lock | `ProjectAuditTests`: two renames at once give one unbroken chain of names | DB |
 | M3 | 15401 | Record a rename to the same name | `ProjectAuditTests`: 0 rows | DB |
 | M4 | 15401 | Put the 400 before the access check | `ProjectWriteTests`: 403 for the local administrator | DB |
@@ -315,6 +348,13 @@ One error at a time in the finished code. The named test must fail with a fittin
 | M28 | 15410 | "Send alligevel" posts straight away | `SkemaPage.blankDays.test.tsx`: another month chosen; a save in flight | |
 | M29 | 15411 | Return `message` before the dates | `FollowUpLists.leaverActions.test.tsx` | |
 | M30 | 15412 | The mark ignores the status | `TeamOverviewAggregateTests` | DB |
+| M31 | 15401 | The project's audit row under the actor's organisation | `ProjectAuditTests`: the actor belongs elsewhere | DB |
+| M32 | 15403 | Every cancellation error is "cancelled" | `AccessLogCrashTests`: a timeout while the client is connected | DB |
+| M33 | 15405 | The send's update without its status condition | `SendBlankDaysRaceTests`: the losing send | DB |
+| M34 | 15405 | The hours include days that cannot be accepted | `SendBlankDaysTests`: a mix of both kinds | DB |
+| M35 | 15405 | The body is required | `SendBlankDaysTests`: no body, no content type | DB |
+| M36 | 15406 | A new plain queue call of a mapped event in another file | `AuditRowBesideEventGuardTests` | |
+| M37 | 15406 | A mapped event's catalogue row removed | The new catalogue direction | |
 
 The database ones run in batches after W1, W2 and W3. A test that does not catch its error is repaired by its `-T` role before CI-3.
 
@@ -334,11 +374,11 @@ The database ones run in batches after W1, W2 and W3. A test that does not catch
 ## Risks when building, dearest first
 
 1. **The send looks right and costs the wrong hours.** The page, the 422 and payroll would then say three different things. A-11 and A-18 use the same examples, and M14 to M16 try the likely mistakes. This is why 15405 is one task with one owner.
-2. **A local test writes to port 5432.** `ExternalHostFactory` gives the host no database address (`ExternalSendAuthorizationAndEnvelopeTests.cs:242-275`), so it uses `localhost:5432` from `External/Program.cs:15-16`. Today only its background work tries. After 15403 every request would write a log line there. 15403 gives that factory an address nobody answers, and the class is not run locally before that.
+2. **A local test writes to port 5432.** `ExternalHostFactory` gives the host no database address (`ExternalSendAuthorizationAndEnvelopeTests.cs:242-275`), so it uses `localhost:5432` from `External/Program.cs:15-16`. Today only its background work tries. After 15403 every request would write a log line there. 15403 gives that factory a closed port on 127.0.0.1 with a one-second timeout, which refuses at once, and the class is not run locally before that.
 3. **15405 is on the critical path** and is the largest. If it is late, the three W3 tasks are late. It therefore starts the moment 15401 has merged.
 4. **A forgotten table copy.** The new column breaks every test that builds `approval_periods` by hand. Three copies are known, and a test guards them.
 5. **Tests that pass and prove nothing.** An audit row "hidden from others" is also hidden when it does not exist. Hence the positive control in every C-5 case.
-6. **The guard test is too clever.** It reads source text. It must accept the events without a mapper by name (`OvertimeCompensationApplied`, `PeriodCalculationCompleted`, `SegmentManifestCreated`, `EntitlementBalanceAdjusted` and the two "not shown" ones), the three start-up seeders, and `PostgresEventStore`'s own implementation. It fails if a listed event gets a mapper.
+6. **The guard test is too clever, or too narrow.** It reads the source text of every file under `src` and finds the queue calls and the registered mappers itself; it holds no list of known places. It must accept the events without a mapper by name (`OvertimeCompensationApplied`, `PeriodCalculationCompleted`, `SegmentManifestCreated`, `EntitlementBalanceAdjusted` and the two "not shown" ones), the three start-up seeders, and `PostgresEventStore`'s own implementation. It fails if a listed event gets a mapper.
 7. **Two agents and one generated file.** Only the Orchestrator regenerates, after each merge. A page task starts from the regenerated types.
 
 ## For the Orchestrator
@@ -356,3 +396,4 @@ No requirement was found that cannot be built. The two points raised in draft 1 
 
 - **Draft 1**, 2026-12-23: for Step 0b. Part A follows the owner's answer A to question 1, so there is no waiting task for it and no payroll safeguard.
 - **Draft 1a**, 2026-12-23: the Orchestrator's two rulings (`rulings/plan-d1.md`).
+- **Draft 2**, 2026-12-23: Step 0b cycle 1 (`rulings/step0b-c1.md`).
