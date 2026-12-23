@@ -240,8 +240,8 @@ describe('S154 RED the page keeps its guards across the dialog (A-17, M28)', () 
   it('another month chosen while the dialog is open: it closes and nothing is sent', async () => {
     await open()
 
-    // The open dialog hides the page from the accessibility tree; the button is still there.
-    fireEvent.click(screen.getByRole('button', { name: /Næste/, hidden: true }))
+    // The open dialog hides the page from the accessibility tree, so the button is found by its text.
+    fireEvent.click(screen.getByText(/Næste/).closest('button')!)
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, hidden: true })).toHaveTextContent('April 2026'))
     await settle()
 
@@ -299,6 +299,38 @@ describe('S154 RED the page keeps its guards across the dialog (A-17, M28)', () 
     fireEvent.click(sendAnyway())
     await settle()
 
+    expect(sends).toHaveLength(1)
+  })
+})
+
+describe('S154 RED the focus comes back to the send button', () => {
+  // A browser takes the focus off a button when it is disabled, as "Godkend måned" is while its request
+  // is out; jsdom leaves it there. So the test blurs it by hand, by focusing and removing another
+  // element (jsdom's blur() does nothing on a disabled button). Without that, a dialog that restores
+  // "whatever had the focus when it opened" would pass here and fail in a browser.
+  it.each(['Tilbage', 'Escape'])('closed with %s: the focus is on "Godkend måned"', async (how) => {
+    const answer = deferred()
+    replies.push(async () => { await answer.wait; return refuse(fourFridays)() })
+    await load()
+    const button = screen.getByRole('button', { name: 'Godkend måned' })
+    button.focus()
+    expect(button).toHaveFocus()
+
+    fireEvent.click(button)
+    await waitFor(() => expect(sends).toHaveLength(1))
+    expect(screen.getByRole('button', { name: 'Godkender...' })).toBeDisabled()
+    const elsewhere = document.body.appendChild(document.createElement('input'))
+    elsewhere.focus()
+    elsewhere.remove()
+    expect(document.body).toHaveFocus()
+
+    await act(async () => { answer.release() })
+    const dialog = await screen.findByRole('dialog')
+    if (how === 'Tilbage') fireEvent.click(within(dialog).getByRole('button', { name: 'Tilbage' }))
+    else fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Godkend måned' })).toHaveFocus())
     expect(sends).toHaveLength(1)
   })
 })
