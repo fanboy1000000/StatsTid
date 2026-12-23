@@ -27,9 +27,9 @@ public sealed class SpecialHolidayOneWayOnlyTests : IAsyncLifetime
     private const int Year = 2022;
     private const int VacationYear = 2024;
 
-    /// <summary>The refusal the hand route already gives for ordinary holiday; C8 asks for the same body.</summary>
-    private const string AlreadyPreparedError =
-        "The §24 payout line was already staged by the settlement-export emitter; " +
+    /// <summary>The refusal the hand route already gives. §24 is ordinary holiday's rule, so særlige feriedage leave it out.</summary>
+    private static string AlreadyPreparedError(string entitlementType) =>
+        (entitlementType == "VACATION" ? "The §24 payout line" : "The payout line") + " was already staged by the settlement-export emitter; " +
         "manual reconciliation is not permitted (reconcile XOR machine-claim).";
 
     private TestFixtures.DockerHarness _harness = null!;
@@ -258,7 +258,7 @@ public sealed class SpecialHolidayOneWayOnlyTests : IAsyncLifetime
         Assert.Equal(
             new[] { "employeeId", "entitlementType", "entitlementYear", "error", "sequence" },
             root.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray());
-        Assert.Equal(AlreadyPreparedError, root.GetProperty("error").GetString());
+        Assert.Equal(AlreadyPreparedError(entitlementType), root.GetProperty("error").GetString());
         Assert.Equal(employeeId, root.GetProperty("employeeId").GetString());
         Assert.Equal(entitlementType, root.GetProperty("entitlementType").GetString());
         Assert.Equal(year, root.GetProperty("entitlementYear").GetInt32());
