@@ -1,0 +1,60 @@
+# CI-1: the first tests on today's code
+
+Run `51322147468` at `de4473d8` (branch `ci/s153-w0`, PR #115, closed, never merged), 2026-12-23.
+
+- Regression: 4031 passed, 43 failed. All 43 are RED rows of the `-T` reports, each with the text expected there; nothing else failed. Unit 2600 and DemoSeed 222 passed.
+- Smoke: the three RED tests of 15311-T failed, nothing else. The other jobs were green.
+
+| Task | Failed as expected |
+|---|---|
+| 15310 | 4 |
+| 15312 | 4 |
+| 15313 | 29 |
+| 15314 | 3 |
+| 15315 | 3 |
+
+```
+Config.EmployeeHrFactsTests.Edit_RegimeOnlySupersede_CreatesNoPayrollBoundary
+Payroll.CorrectionByPartHostTests.HoursMovedBetweenTwoParts_GivesOneLinePerPart_AndTheEventTotalStaysZero
+Payroll.CorrectionByPartHostTests.SickDayBecomesParentalLeave_SamePayCode_GivesTwoLines
+Payroll.CorrectionOwnMonthNothingReadTests.CallerWithoutId_Is403_WithoutReadingTheDatabase(id: "blank")
+Payroll.CorrectionOwnMonthNothingReadTests.CallerWithoutId_Is403_WithoutReadingTheDatabase(id: "empty")
+Payroll.CorrectionOwnMonthNothingReadTests.CallerWithoutId_Is403_WithoutReadingTheDatabase(id: "null")
+Payroll.CorrectionOwnMonthNothingReadTests.OwnMonth_Is403_WithoutReadingTheDatabase
+Payroll.CorrectionOwnMonthTests.CallerWithoutId_Is403_ForAnyMonth_NothingWritten(id: "blank", month: "exported")
+Payroll.CorrectionOwnMonthTests.CallerWithoutId_Is403_ForAnyMonth_NothingWritten(id: "blank", month: "never-exported")
+Payroll.CorrectionOwnMonthTests.CallerWithoutId_Is403_ForAnyMonth_NothingWritten(id: "blank", month: "used-token")
+Payroll.CorrectionOwnMonthTests.CallerWithoutId_Is403_ForAnyMonth_NothingWritten(id: "empty", month: "exported")
+Payroll.CorrectionOwnMonthTests.CallerWithoutId_Is403_ForAnyMonth_NothingWritten(id: "empty", month: "never-exported")
+Payroll.CorrectionOwnMonthTests.CallerWithoutId_Is403_ForAnyMonth_NothingWritten(id: "empty", month: "used-token")
+Payroll.CorrectionOwnMonthTests.CallerWithoutId_Is403_ForAnyMonth_NothingWritten(id: "null", month: "exported")
+Payroll.CorrectionOwnMonthTests.CallerWithoutId_Is403_ForAnyMonth_NothingWritten(id: "null", month: "never-exported")
+Payroll.CorrectionOwnMonthTests.CallerWithoutId_Is403_ForAnyMonth_NothingWritten(id: "null", month: "used-token")
+Payroll.CorrectionOwnMonthTests.OwnMonth_Is403_SameAnswerExportedOrNot_NothingWritten(exported: False)
+Payroll.CorrectionOwnMonthTests.OwnMonth_Is403_SameAnswerExportedOrNot_NothingWritten(exported: True)
+Payroll.CorrectionOwnMonthTests.OwnMonth_UsedToken_Is403_NoStoredAnswer
+Payroll.CorrectionTokenRaceTests.SameTokenTwiceAtOnce_DifferentEmployees_One200One409
+Payroll.CorrectionTokenRaceTests.SameTokenTwiceAtOnce_SameMonth_BothAnswerTheStoredCorrection
+Payroll.CorrectionTokenRaceTests.SecondFailsAfterAnotherEmployeeTookTheToken_Is409
+Payroll.CorrectionTokenRaceTests.SecondFailsAfterFirstCommitted_AnswersTheStoredCorrection
+Payroll.CorrectionTokenTests.ExportCorrectionsRoute_IsGone
+Payroll.CorrectionTokenTests.SameToken_CorrectionWithoutLines_RepeatGivesStoredAnswer
+Payroll.CorrectionTokenTests.SameTokenSameMonth_RepeatGivesSameLinesAndCorrectionId
+Payroll.CorrectionTokenTests.TokenUsedElsewhere_Is409_NamesNobody_NothingCorrected(elsewhere: "other-employee")
+Payroll.CorrectionTokenTests.TokenUsedElsewhere_Is409_NamesNobody_NothingCorrected(elsewhere: "other-month")
+Payroll.FlexLedgerCase3aHostTests.Case3a_MonthWithLines_ReRun_Returns200_SameExportId_RecordUnchanged
+Payroll.PayrollExportRepeatTests.UnchangedRepeat_Answers200_SameExportId_OneRecordOneEvent
+Payroll.PayrollExportRepeatTests.UnchangedRepeatAfterACorrection_Answers200_SameExportId
+Payroll.RecalculateDepartedSelfTests.ActiveGlobalAdmin_NoEndDate_OwnMonth_403_NothingWritten
+Payroll.RecalculateDepartedSelfTests.DeactivatedGlobalAdmin_OwnMonth_Recalculate_403_NothingWritten
+Payroll.RecalculateDepartedSelfTests.DepartedGlobalAdmin_OwnMonth_AlreadyUsedToken_Still403
+Payroll.RecalculateDepartedSelfTests.DepartedGlobalAdmin_OwnMonth_Recalculate_403_NothingWritten
+Payroll.RetroactiveCorrectionWindowTests.EndDateRecordedAfterExport_CorrectionClawsBackOnlyPostEndDays_ManifestCarriesEmploymentEndedSuffix
+Payroll.TransferPayrollNormTests.RecalculateAfterAPureTransfer_ReissuesTheMonthPartByPart
+Settlement.SettlementPayoutWaitingTests.MissingPayCode_StillWaitsAfterMoreThanTenTries(kind: AutoPayout)
+Settlement.SettlementPayoutWaitingTests.MissingPayCode_StillWaitsAfterMoreThanTenTries(kind: SpecialHoliday)
+Settlement.SettlementPayoutWaitingTests.MissingPayCode_StillWaitsAfterMoreThanTenTries(kind: Termination)
+Settlement.SpecialHolidayOneWayOnlyTests.PreparedFirst_ThenByHand_Returns409_SettlementRowUnchanged
+Settlement.SpecialHolidayOneWayOnlyTests.ProcessedRowWithoutLine_ThenByHand_Returns409_SettlementRowUnchanged
+Settlement.SpecialHolidayOneWayOnlyTests.SettledByHandFirst_ThenEmitter_PreparesNoLine_SkippedReconciled
+```
