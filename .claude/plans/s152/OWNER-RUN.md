@@ -23,6 +23,6 @@ Start test mode (`npm --prefix frontend run dev:test`, http://localhost:3002). T
 | 4 | Marianne, in two browser tabs | Open the team overview in both. Reject Klaus's month in the first, then approve it in the second without reloading | The second refuses, says that the month has changed, and shows the new status |
 | 5 | Marianne | Open the panel for one person | Hours, warnings and distribution are there, and the buttons work |
 | 6 | Demo admin | Open the pay codes, change one, and look at "fill a gap" | The texts can be understood, and the conflict and gap forms look right |
-| 7 | Demo admin | Open an agreement, change a rate, and press "Publicer" without saving | It refuses and says why |
+| 7 | Demo admin | Open an agreement, press "Klon som kladde", change a rate in the copy, and press "Publicer" without saving. Do not publish it for real | It refuses and says why |
 
 For number 4, log in as Marianne in the second tab too if it asks. Write down anything that looks wrong or is hard to understand, also when it works.
