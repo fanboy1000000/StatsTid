@@ -235,6 +235,10 @@ public static class EventSerializer
         ["CustomaryDayChanged"] = typeof(CustomaryDayChanged),
         ["EmployeeHrFactsChanged"] = typeof(EmployeeHrFactsChanged),
         ["FlexCapExceptionChanged"] = typeof(FlexCapExceptionChanged), // ADR-043 D6 (HRP-029): a flex-cap exception granted or revoked
+        // Projects: created, renamed or closed, on stream project-{projectId}.
+        ["ProjectCreated"] = typeof(ProjectCreated),
+        ["ProjectRenamed"] = typeof(ProjectRenamed),
+        ["ProjectDeactivated"] = typeof(ProjectDeactivated),
     };
 
     public static string Serialize(IDomainEvent @event)

@@ -681,6 +681,7 @@
 | ok_version | TEXT | No |  |  |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | version | BIGINT | No |  | 1 |
+| blank_weekdays | DATE[] | No |  | '{}' |
 | employee_approved_at | TIMESTAMPTZ | Yes |  |  |
 | employee_approved_by | TEXT | Yes |  |  |
 | employee_deadline | DATE | Yes |  |  |

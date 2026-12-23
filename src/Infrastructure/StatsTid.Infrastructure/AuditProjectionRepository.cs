@@ -271,10 +271,10 @@ public sealed class AuditProjectionRepository
             clauses.Add("occurred_at >= @occurredAtFrom");
             p.Add(("occurredAtFrom", fromTs, null));
         }
-        if (filter.OccurredAtTo is { } toTs)
+        if (filter.OccurredAtToExclusive is { } toTs)
         {
-            clauses.Add("occurred_at <= @occurredAtTo");
-            p.Add(("occurredAtTo", toTs, null));
+            clauses.Add("occurred_at < @occurredAtToExclusive");
+            p.Add(("occurredAtToExclusive", toTs, null));
         }
         if (filter.VisibilityScopes is { Count: > 0 })
         {

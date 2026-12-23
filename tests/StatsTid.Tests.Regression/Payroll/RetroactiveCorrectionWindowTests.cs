@@ -152,7 +152,7 @@ public sealed class RetroactiveCorrectionWindowTests : IAsyncLifetime
             periodStart: Apr01,
             periodEnd: Apr30,
             reason: "S138 window pin — end date recorded after export",
-            actorId: "hr-s138");
+            actorId: "hr-s138", actorOrgId: OrgId);
 
         Assert.True(result.Success, result.ErrorMessage);
 

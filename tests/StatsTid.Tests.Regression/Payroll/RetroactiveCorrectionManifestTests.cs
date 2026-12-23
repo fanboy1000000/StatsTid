@@ -82,6 +82,7 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
     /// </summary>
     private async Task SeedExportRecordAsync(string employeeId, int year, int month, IReadOnlyList<PayrollExportLine> lines)
     {
+        await PayrollExportRecordsTestSchema.SeedUserAsync(_harness.ConnectionString, employeeId, OrgId);
         var ordered = PayrollExportManifest.OrderLines(lines);
         var json = PayrollExportManifest.Serialize(ordered);
         var hash = PayrollExportManifest.ComputeContentHash(ordered);
@@ -221,7 +222,7 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
             periodStart: new DateOnly(year, month, 1),
             periodEnd: new DateOnly(year, month, DateTime.DaysInMonth(year, month)),
             reason: "test",
-            actorId: "admin-test"));
+            actorId: "admin-test", actorOrgId: OrgId));
 
         Assert.Contains("ikke sendt til lønkørsel", ex.Message);
         Assert.Contains("genåbn", ex.Message);
@@ -281,14 +282,15 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
         var (_, currBefore) = await ReadRowAsync(emp, year, month);
 
         // Inject a failure INSIDE the transactional block: the audit row's target_org_id FKs
-        // organizations(org_id). A profile whose OrgId does NOT exist makes _auditRepo.InsertAsync
-        // throw (FK violation 23503) AFTER the FOR UPDATE baseline read but inside the load-bearing
-        // tx — a realistic "transient DB error in the event/audit/baseline write".
+        // organizations(org_id), and payroll takes it from users.primary_org_id. An employee whose organisation
+        // does NOT exist makes _auditRepo.InsertAsync throw (FK violation 23503) AFTER the FOR UPDATE baseline
+        // read but inside the load-bearing tx — a realistic "transient DB error in the event/audit/baseline
+        // write". The users table has the same foreign key, so this database (one per test) drops it first.
+        await PointEmployeeAtMissingOrganisationAsync(emp);
         var service = await BuildWorkingCorrectionServiceAsync(); // calc succeeds (stub rule-engine)
         // AgreementCode/Position match the seeded wage-type mappings (HK / '') so the calc's export-line
-        // mapping succeeds and we DEFINITELY reach the transactional block; OrgId is nonexistent so the
-        // audit-row FK fires INSIDE that block (not before it).
-        var profile = BuildProfile(emp) with { AgreementCode = "HK", Position = "", OrgId = "ORG_DOES_NOT_EXIST" };
+        // mapping succeeds and we DEFINITELY reach the transactional block, where the audit-row FK fires.
+        var profile = BuildProfile(emp) with { AgreementCode = "HK", Position = "" };
 
         // RED-on-old: pre-fix, the generic catch swallowed this into Success=true (only a LogWarning),
         // the tx rolled back (no event/audit/baseline-update), and the caller got correction lines
@@ -301,7 +303,7 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
             periodStart: new DateOnly(year, month, 1),
             periodEnd: new DateOnly(year, month, DateTime.DaysInMonth(year, month)),
             reason: "trigger tx-block failure",
-            actorId: "admin-test"));
+            actorId: "admin-test", actorOrgId: OrgId));
         Assert.Equal("23503", failure.SqlState);
 
         // The baseline is UNCHANGED — the tx rolled back, so a subsequent correction still diffs
@@ -401,7 +403,7 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
             periodStart: new DateOnly(year, month, 1),
             periodEnd: new DateOnly(year, month, DateTime.DaysInMonth(year, month)),
             reason: "atomic idempotency mark",
-            actorId: "admin-mark",
+            actorId: "admin-mark", actorOrgId: OrgId,
             idempotencyToken: token);
 
         Assert.True(result.Success);
@@ -430,7 +432,7 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
         // First correction with token T: succeeds and stores T with its answer, atomically with the event.
         var first = await service.RecalculateAsync(
             profile, periodStart: ps, periodEnd: pe,
-            reason: "first", actorId: actor, idempotencyToken: token);
+            reason: "first", actorId: actor, actorOrgId: OrgId, idempotencyToken: token);
         Assert.True(first.Success);
         Assert.Equal(1, await CountCorrectionEventsAsync(emp));
         Assert.Equal(1, await CountCorrectionAuditRowsAsync(actor));
@@ -441,7 +443,7 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
         // row is written. Red: the call throws (a duplicate token), or answers a different correction.
         var retry = await service.RecalculateAsync(
             profile, periodStart: ps, periodEnd: pe,
-            reason: "retry", actorId: actor, idempotencyToken: token);
+            reason: "retry", actorId: actor, actorOrgId: OrgId, idempotencyToken: token);
         Assert.True(retry.Success);
         Assert.Equal(
             System.Text.Json.JsonSerializer.Serialize(first.CorrectionLines),
@@ -451,6 +453,19 @@ public sealed class RetroactiveCorrectionManifestTests : IAsyncLifetime
         Assert.Equal(1, await CountCorrectionEventsAsync(emp));
         Assert.Equal(1, await CountCorrectionAuditRowsAsync(actor));
         Assert.Equal(1, await CountStoredCorrectionsAsync(token));
+    }
+
+    private async Task PointEmployeeAtMissingOrganisationAsync(string employeeId)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            ALTER TABLE users DROP CONSTRAINT users_primary_org_id_fkey;
+            UPDATE users SET primary_org_id = 'ORG_DOES_NOT_EXIST' WHERE user_id = @e;
+            """, conn);
+        cmd.Parameters.AddWithValue("e", employeeId);
+        await cmd.ExecuteNonQueryAsync();
     }
 
     // ── service / profile builders + counters ─────────────────────────────────

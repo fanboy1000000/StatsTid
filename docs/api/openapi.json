@@ -1288,6 +1288,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatsTid.Backend.Api.Endpoints.ApprovalEndpoints.EmployeeApproveRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -11089,6 +11098,7 @@
       },
       "StatsTid.Backend.Api.Contracts.SkemaApprovalInfo": {
         "required": [
+          "blankWeekdays",
           "employeeApprovedAt",
           "employeeDeadline",
           "managerDeadline",
@@ -11135,6 +11145,13 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "blankWeekdays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
           }
         },
         "additionalProperties": false
@@ -13314,6 +13331,20 @@
         },
         "additionalProperties": false
       },
+      "StatsTid.Backend.Api.Endpoints.ApprovalEndpoints.EmployeeApproveRequest": {
+        "type": "object",
+        "properties": {
+          "acknowledgedBlankDays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "StatsTid.Backend.Api.Endpoints.ApprovalEndpoints.RejectPeriodRequest": {
         "required": [
           "reason"
@@ -13354,6 +13385,14 @@
           "month": {
             "type": "integer",
             "format": "int32"
+          },
+          "acknowledgedBlankDays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -13980,10 +14019,6 @@
           },
           "projectName": {
             "type": "string"
-          },
-          "sortOrder": {
-            "type": "integer",
-            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -13996,10 +14031,6 @@
         "properties": {
           "projectName": {
             "type": "string"
-          },
-          "sortOrder": {
-            "type": "integer",
-            "format": "int32"
           }
         },
         "additionalProperties": false

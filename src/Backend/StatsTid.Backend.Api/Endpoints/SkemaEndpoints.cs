@@ -412,13 +412,10 @@ public static class SkemaEndpoints
                 // field's condition and the selection read's ORDER BY depend on it.
                 var preferencesConfigured = await rowPreferenceRepo.ContainerExistsAsync(employeeId, ct);
 
-                // B2: container present ⇒ the PER-USER order (ups.sort_order, project_code —
-                // the user's chosen order, frozen against later org reorders); container-less ⇒
-                // the LIVE org order (p.sort_order, project_code) — pre-S72-identical even
-                // after an admin reorders org sort_order post-migration (the TASK-7200
-                // backfilled ups.sort_order is a one-shot snapshot, deliberately NOT consulted
-                // for container-less users). The named R4 zero-behavior-change regression class
-                // pins both behaviors.
+                // Container present ⇒ the PER-USER order (ups.sort_order, project_code): the
+                // user's own arrangement. Container-less ⇒ project_code order, as in the org read;
+                // ups.sort_order is then a backfilled number the user never chose, so it is not
+                // consulted.
                 var selectedProjects = await projectRepo.GetSelectedByEmployeeAsync(
                     employeeId, user.PrimaryOrgId, orderByUserPreference: preferencesConfigured, ct);
 
@@ -567,8 +564,8 @@ public static class SkemaEndpoints
                         .ToList());
 
                 var catalogs = new SkemaCatalogs(
-                    // Addable projects in the org read's order; sortOrder here is the ORG-level
-                    // sort (mirrors the existing `projects` field's meaning for this value).
+                    // Addable projects in the org read's order (project_code); sortOrder here is
+                    // the stored number, which orders nothing (as in the `projects` field).
                     Projects: catalogProjects
                         .Select(p => new ProjectResponse(
                             ProjectId: p.ProjectId,
@@ -748,9 +745,7 @@ public static class SkemaEndpoints
                 // payroll freezes). Read after the month gate, so a leader refused there costs none of these reads;
                 // configuration, membership and credit figures of the month only, no employment date (ADR-040 D7).
                 // The person's HR-facts rows overlapping the month are read in one statement, so every day is resolved
-                // from one committed state, never a mix of before and after an HR write (S150 R-5a-142). Each day takes
-                // GetCoveringAsync's row: in force on the day (end-exclusive), the latest start winning; the rows come
-                // ordered by start, so that is the last one in force.
+                // from one committed state, never a mix of before and after an HR write (S150 R-5a-142).
                 // The day's flex daily credit cap (S150 R-5a-144) is the day's own configuration's, from monthConfigs
                 // above: each day's own dated record, the same full-chain key (organisation, agreement, position, the
                 // day's OK version) and the request's stretches the day's norm and planned hours are resolved from, the
@@ -763,15 +758,13 @@ public static class SkemaEndpoints
                 for (var factsDay = monthStart; factsDay <= monthEnd; factsDay = factsDay.AddDays(1))
                 {
                     var dayBasis = basisByDate[factsDay];
-                    var hrFacts = hrFactsRows.LastOrDefault(row =>
-                        row.EffectiveFrom <= factsDay && (row.EffectiveTo is null || row.EffectiveTo > factsDay));
                     days.Add(new SkemaDayRow(
                         Date: factsDay,
                         PlannedHours: RoundBasis(dayBasis.Planned),
                         ClosureDay: dayBasis.Custom.IsClosureDay,
                         CustomaryDay: dayBasis.Custom.IsPaidDayOff,
                         CustomaryDayHours: dayBasis.Custom.IsPaidDayOff ? dayBasis.Custom.Hours : 0m,
-                        OnFlexScheme: hrFacts?.OnFlexScheme ?? true,
+                        OnFlexScheme: StatsTid.Backend.Api.Services.FlexMembership.IsOnScheme(hrFactsRows, factsDay),
                         FlexDailyCreditCapHours: monthConfigs[factsDay.DayNumber - monthStart.DayNumber].Config?.FlexDailyCreditCapHours));
                 }
 
@@ -783,7 +776,10 @@ public static class SkemaEndpoints
                         ManagerDeadline: period.ManagerDeadline,
                         EmployeeApprovedAt: period.EmployeeApprovedAt,
                         RejectionReason: period.RejectionReason,
-                        Version: period.Version)
+                        Version: period.Version,
+                        BlankWeekdays: ApprovalVisibility.IsSubmittedToManager(period.Status)
+                            ? period.BlankWeekdays
+                            : Array.Empty<DateOnly>())
                     : null;
 
                 // Compute deadlines. S140 / TASK-14004: the +2 / +5 offsets are no longer written

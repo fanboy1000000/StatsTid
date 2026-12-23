@@ -89,7 +89,7 @@ public sealed class DemoRoleRow
 /// project set — not a filtered one — and can never allocate. Owner ruling B (REFINEMENT
 /// submit-allocation-gate §7): <i>all organisations should have projects</i>. So the generator
 /// emits a project catalogue for EVERY org it creates, the MAO included (<c>demo_admin</c> homes
-/// there).</para>
+/// there). Only a seed can do that: <c>POST /api/projects/{orgId}</c> answers 400 for a MAO.</para>
 ///
 /// <para><c>project_id</c> is deliberately NOT carried: the column defaults to
 /// <c>gen_random_uuid()</c>, nothing in the seed or the loader references a project by id (the
@@ -105,7 +105,8 @@ public sealed class DemoProject
 
     public required string ProjectName { get; init; }
 
-    /// <summary>1-based display order within the org.</summary>
+    /// <summary>1-based position in the catalogue. It orders nothing on screen: the application
+    /// lists projects by <c>project_code</c>.</summary>
     public required int SortOrder { get; init; }
 }
 

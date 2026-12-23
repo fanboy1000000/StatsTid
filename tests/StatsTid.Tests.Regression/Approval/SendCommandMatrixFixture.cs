@@ -295,8 +295,8 @@ public abstract class SendCommandMatrixTestBase
         return root.Clone();
     }
 
-    /// <summary>The coverage refusal — the SIBLING 422, which carries <c>missingDays</c> and NO
-    /// <c>kind</c>. Asserting the absence of <c>kind</c> is what keeps this from silently passing when
+    /// <summary>The coverage refusal (S154 K1): the SIBLING 422, discriminated by <c>kind:"coverage"</c>,
+    /// carrying <c>missingDays</c>. Asserting the kind is what keeps this from silently passing when
     /// the allocation arm fired instead.</summary>
     protected static async Task AssertCoverage422Async(HttpResponseMessage rsp)
     {
@@ -304,14 +304,14 @@ public abstract class SendCommandMatrixTestBase
         Assert.True(rsp.StatusCode == HttpStatusCode.UnprocessableEntity,
             $"expected 422, got {(int)rsp.StatusCode}: {raw}");
         var root = JsonDocument.Parse(raw).RootElement;
-        Assert.False(root.TryGetProperty("kind", out _),
-            $"coverage 422 must carry NO 'kind' — its presence means the ALLOCATION gate fired instead: {raw}");
+        Assert.True(root.TryGetProperty("kind", out var kind), $"coverage 422 must carry kind \"coverage\": {raw}");
+        Assert.Equal("coverage", kind.GetString());
         Assert.True(root.TryGetProperty("missingDays", out _), $"coverage 422 must carry missingDays: {raw}");
     }
 
     /// <summary>The S136 employment-window refusal (TASK-13606, ADR-040 D6) — the THIRD 422,
     /// discriminated by <c>kind:"employment-window"</c> (the allocation 422 carries
-    /// <c>kind:"allocation"</c>; the coverage 422 carries no <c>kind</c> at all). Also pins the D3
+    /// <c>kind:"allocation"</c>; the coverage 422 carries <c>kind:"coverage"</c>). Also pins the D3
     /// date-free contract: no <c>missingDays</c> and no date literal anywhere in the body, so
     /// HR-scoped employment dates cannot be binary-searched through this shape.</summary>
     protected static async Task AssertEmploymentWindow422Async(HttpResponseMessage rsp)

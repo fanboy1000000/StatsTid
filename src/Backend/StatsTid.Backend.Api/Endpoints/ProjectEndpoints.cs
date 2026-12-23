@@ -1,7 +1,12 @@
+using Npgsql;
 using StatsTid.Auth;
 using StatsTid.Backend.Api.Contracts;
 using StatsTid.Infrastructure;
+using StatsTid.Infrastructure.Outbox;
 using StatsTid.Infrastructure.Security;
+using StatsTid.SharedKernel.Audit;
+using StatsTid.SharedKernel.Events;
+using StatsTid.SharedKernel.Interfaces;
 using StatsTid.SharedKernel.Models;
 using StatsTid.SharedKernel.Security;
 
@@ -42,7 +47,12 @@ public static class ProjectEndpoints
             string orgId,
             CreateProjectRequest request,
             ProjectRepository projectRepo,
+            OrganizationRepository orgRepo,
             OrgScopeValidator scopeValidator,
+            DbConnectionFactory dbFactory,
+            IOutboxEnqueue outbox,
+            IAuditProjectionMapper<ProjectCreated> auditMapper,
+            AuditProjectionRepository auditRepo,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -54,20 +64,42 @@ public static class ProjectEndpoints
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
+            // After the access check, so a caller without access learns nothing about the organisation.
+            var org = await orgRepo.GetByIdAsync(orgId, ct);
+            if (!string.Equals(org?.OrgType, "ORGANISATION", StringComparison.Ordinal))
+                return Results.BadRequest(new { error = "Et projekt kan kun oprettes på en organisation, ikke på et ministerium." });
+
             var project = new Project
             {
                 ProjectId = Guid.NewGuid(),
                 OrgId = orgId,
                 ProjectCode = request.ProjectCode,
                 ProjectName = request.ProjectName,
-                SortOrder = request.SortOrder,
                 CreatedBy = actor.ActorId ?? "system"
             };
 
-            var projectId = await projectRepo.CreateAsync(project, ct);
+            // Leaving without a commit rolls back, here and in the two writes below.
+            await using var conn = dbFactory.Create();
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
 
-            return Results.Created($"/api/projects/{orgId}/{projectId}", new ProjectResponse(
-                ProjectId: projectId,
+            if (!await projectRepo.CreateAsync(conn, tx, project, ct))
+                return Results.Conflict(new { error = "Projektkoden er allerede brugt i organisationen, måske af et deaktiveret projekt." });
+
+            await RecordAsync(conn, tx, project.ProjectId, new ProjectCreated
+            {
+                ProjectId = project.ProjectId,
+                OrgId = orgId,
+                ProjectCode = project.ProjectCode,
+                NameAfter = project.ProjectName,
+                ActorId = actor.ActorId,
+                ActorRole = actor.ActorRole,
+                CorrelationId = actor.CorrelationId
+            }, actor, outbox, auditMapper, auditRepo, ct);
+            await tx.CommitAsync(ct);
+
+            return Results.Created($"/api/projects/{orgId}/{project.ProjectId}", new ProjectResponse(
+                ProjectId: project.ProjectId,
                 ProjectCode: project.ProjectCode,
                 ProjectName: project.ProjectName,
                 SortOrder: project.SortOrder));
@@ -120,6 +152,10 @@ public static class ProjectEndpoints
             UpdateProjectRequest request,
             ProjectRepository projectRepo,
             OrgScopeValidator scopeValidator,
+            DbConnectionFactory dbFactory,
+            IOutboxEnqueue outbox,
+            IAuditProjectionMapper<ProjectRenamed> auditMapper,
+            AuditProjectionRepository auditRepo,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -131,12 +167,35 @@ public static class ProjectEndpoints
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
-            // SEC-070: the write is bound to the URL's organisation, which the gate above checked,
+            await using var conn = dbFactory.Create();
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+
+            // SEC-070: the read is bound to the URL's organisation, which the gate above checked,
             // so an admin of one organisation cannot rename another organisation's project by its
             // id. "No such project" and "another organisation's project" get the same 404, so the
             // answer reveals nothing about another organisation's projects.
-            if (!await projectRepo.UpdateAsync(orgId, projectId, request.ProjectName, request.SortOrder, ct))
+            var project = await projectRepo.LockByIdAsync(conn, tx, orgId, projectId, ct);
+            if (project is null)
                 return Results.NotFound(new { error = "Project not found" });
+
+            // An unchanged name is not a change: it succeeds and records nothing.
+            if (!string.Equals(project.ProjectName, request.ProjectName, StringComparison.Ordinal))
+            {
+                await projectRepo.RenameAsync(conn, tx, orgId, projectId, request.ProjectName, ct);
+                await RecordAsync(conn, tx, projectId, new ProjectRenamed
+                {
+                    ProjectId = projectId,
+                    OrgId = orgId,
+                    ProjectCode = project.ProjectCode,
+                    NameBefore = project.ProjectName,
+                    NameAfter = request.ProjectName,
+                    ActorId = actor.ActorId,
+                    ActorRole = actor.ActorRole,
+                    CorrelationId = actor.CorrelationId
+                }, actor, outbox, auditMapper, auditRepo, ct);
+                await tx.CommitAsync(ct);
+            }
 
             return Results.Ok(new ProjectUpdateResponse(ProjectId: projectId, Updated: true));
         }).RequireAuthorization("LocalAdminOrAbove")
@@ -149,6 +208,10 @@ public static class ProjectEndpoints
             Guid projectId,
             ProjectRepository projectRepo,
             OrgScopeValidator scopeValidator,
+            DbConnectionFactory dbFactory,
+            IOutboxEnqueue outbox,
+            IAuditProjectionMapper<ProjectDeactivated> auditMapper,
+            AuditProjectionRepository auditRepo,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -160,11 +223,33 @@ public static class ProjectEndpoints
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
+            await using var conn = dbFactory.Create();
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+
             // SEC-070: bound to the URL's organisation, as the PUT above; the same 404 for "no such
-            // project" and "another organisation's project". An already-inactive project of this
-            // organisation still matches, so a repeated deactivation answers 204.
-            if (!await projectRepo.DeactivateAsync(orgId, projectId, ct))
+            // project" and "another organisation's project".
+            var project = await projectRepo.LockByIdAsync(conn, tx, orgId, projectId, ct);
+            if (project is null)
                 return Results.NotFound(new { error = "Project not found" });
+
+            // A repeated deactivation is not a change: it answers 204 and records nothing.
+            if (project.IsActive)
+            {
+                await projectRepo.DeactivateAsync(conn, tx, orgId, projectId, ct);
+                await RecordAsync(conn, tx, projectId, new ProjectDeactivated
+                {
+                    ProjectId = projectId,
+                    OrgId = orgId,
+                    ProjectCode = project.ProjectCode,
+                    NameBefore = project.ProjectName,
+                    NameAfter = project.ProjectName,
+                    ActorId = actor.ActorId,
+                    ActorRole = actor.ActorRole,
+                    CorrelationId = actor.CorrelationId
+                }, actor, outbox, auditMapper, auditRepo, ct);
+                await tx.CommitAsync(ct);
+            }
 
             return Results.NoContent();
         }).RequireAuthorization("LocalAdminOrAbove")
@@ -173,18 +258,42 @@ public static class ProjectEndpoints
         return app;
     }
 
+    /// <summary>
+    /// The event on <c>project-{projectId}</c> (ADR-018 D3) and its audit row (ADR-026 D2), in the
+    /// transaction of the change they record.
+    /// </summary>
+    private static async Task RecordAsync<TEvent>(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        Guid projectId,
+        TEvent @event,
+        ActorContext actor,
+        IOutboxEnqueue outbox,
+        IAuditProjectionMapper<TEvent> auditMapper,
+        AuditProjectionRepository auditRepo,
+        CancellationToken ct)
+        where TEvent : DomainEventBase
+    {
+        var outboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, $"project-{projectId}", @event, ct);
+        var auditCtx = new AuditProjectionContext(
+            ActorId: actor.ActorId,
+            ActorPrimaryOrgId: actor.OrgId,
+            CorrelationId: actor.CorrelationId,
+            OccurredAt: new DateTimeOffset(@event.OccurredAt));
+        var auditRow = auditMapper.Map(@event, auditCtx);
+        await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
+    }
+
     // ── Request DTOs ──
 
     private sealed class CreateProjectRequest
     {
         public required string ProjectCode { get; init; }
         public required string ProjectName { get; init; }
-        public int SortOrder { get; init; }
     }
 
     private sealed class UpdateProjectRequest
     {
         public required string ProjectName { get; init; }
-        public int SortOrder { get; init; }
     }
 }

@@ -395,12 +395,13 @@ public sealed class PayrollExportService
                     var streamId = $"employee-{key.EmployeeId}";
                     var outboxId = await _outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
 
+                    var employeeOrgId = await ReadEmployeeOrgAsync(conn, tx, key.EmployeeId, ct);
                     var auditCtx = new AuditProjectionContext(
                         ActorId: context.ActorId,
-                        ActorPrimaryOrgId: context.ResolvedTargetOrgId,
+                        ActorPrimaryOrgId: context.ActorOrgId,
                         CorrelationId: context.CorrelationId,
                         OccurredAt: new DateTimeOffset(@event.OccurredAt),
-                        ResolvedTargetOrgId: context.ResolvedTargetOrgId);
+                        ResolvedTargetOrgId: employeeOrgId);
                     var auditRow = _auditMapper.Map(@event, auditCtx);
                     await _auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
 
@@ -735,6 +736,26 @@ public sealed class PayrollExportService
             && recorded.Flex == RecordedFlexColumns.Of(flex.FlexOutcome);
     }
 
+    /// <summary>
+    /// The employee's current organisation, which decides who may see the payroll audit row (SEC-048). Read from the
+    /// database, never taken from the request, by the export and the correction. Call it on their own transaction after
+    /// <see cref="PayInputsLock.AcquireSharedAsync"/>: a transfer takes that lock exclusive, so the organisation cannot
+    /// change before the commit. No <c>is_active</c> filter, because a leaver's last month is exported and corrected too.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The employee has no <c>users</c> row; the caller's transaction rolls
+    /// back.</exception>
+    internal static async Task<string> ReadEmployeeOrgAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string employeeId, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT primary_org_id FROM users WHERE user_id = @employeeId", conn, tx);
+        cmd.Parameters.AddWithValue("employeeId", employeeId);
+        return await cmd.ExecuteScalarAsync(ct) as string
+            ?? throw new InvalidOperationException(
+                $"Payroll audit row: employee '{employeeId}' has no users row, so the organisation it belongs to is " +
+                "unknown. Nothing was written.");
+    }
+
     private static InvalidOperationException MissingBalance(FlexLedgerWrite flex, string which) =>
         new($"PayrollExportService.ExportAsync: the calculating route's flex-ledger write for employee " +
             $"'{flex.EmployeeId}' {flex.Year}-{flex.Month:D2} is {flex.Provenance} but carries no {which} balance; " +
@@ -857,8 +878,12 @@ public sealed class PayrollExportContext
     /// <summary>The acting role for the event actor field.</summary>
     public string? ActorRole { get; init; }
 
-    /// <summary>The target employee's resolved org (employee → primary_org_id) for the audit row.</summary>
-    public string? ResolvedTargetOrgId { get; init; }
+    /// <summary>
+    /// The acting user's own organisation, from the sign-in, for the audit row. <c>null</c> when the sign-in names none.
+    /// Required, so that a caller cannot forget it. The employee's organisation is not a member: the export reads it
+    /// itself (<see cref="PayrollExportService.ReadEmployeeOrgAsync"/>).
+    /// </summary>
+    public required string? ActorOrgId { get; init; }
 
     public Guid? CorrelationId { get; init; }
 }
