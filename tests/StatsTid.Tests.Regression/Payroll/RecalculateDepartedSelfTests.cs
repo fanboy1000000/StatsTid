@@ -57,9 +57,8 @@ public sealed class DepartedPayrollFixture : IAsyncLifetime
 
 /// <summary>
 /// S147 / TASK-14703-T (AC-230-17, F1 — the Codex cycle-5 BLOCKER; P-4) — <c>POST /api/payroll/recalculate</c>
-/// is <c>GlobalAdminOnly</c> with no organisation-scope check by design, so the validator's departed-self
-/// clause never runs on it; the guard is inline. A GlobalAdmin who is ALSO an employee (their own
-/// <c>users</c> row, an exported month) must not correct their OWN pay once they have departed.
+/// is <c>GlobalAdminOnly</c> with no organisation-scope check by design; the route's own check is inline. Nobody corrects
+/// their own month, employed or departed (S153 P-14, owner ruling OQ-2), with one sentence.
 ///
 /// <para><b>Seeded subject.</b> Still <c>is_active = TRUE</c> with an end date in the past (the real
 /// grace state), plus a deactivated variant. The end date is the fixed 2026-03-04: the host reads the real
@@ -90,13 +89,15 @@ public sealed class RecalculateDepartedSelfTests : IClassFixture<DepartedPayroll
 
     /// <summary>
     /// Kind F. A GlobalAdmin who is also an employee, ACTIVE with an end date in the past, posts
-    /// <c>/recalculate</c> for their OWN exported month -> 403 with <see cref="DepartedSubject.DenyReason"/>,
+    /// <c>/recalculate</c> for their OWN exported month -> 403 "An employee cannot correct their own month",
     /// and nothing is written: no correction event, no audit row, <c>current_effective_lines</c> and the
     /// balance columns unchanged, no idempotency marker (a retry with the same token is not short-circuited).
-    /// Red conditions: <c>Assert.Equal(403, status)</c> — today the route recalculates (200) because no guard
-    /// exists; <c>Assert.Equal(0, correction events)</c> — today one event is written.
+    /// Red conditions: the reason assertion — today the body carries the departed sentence
+    /// (<c>DepartedSubject.DenyReason</c>). Mutation: refuse only the departed: the employed case of
+    /// <see cref="ActiveGlobalAdmin_NoEndDate_OwnMonth_403_NothingWritten"/> answers 200.
     /// </summary>
     [Fact]
+    [Trait("S153", "RED")]
     public async Task DepartedGlobalAdmin_OwnMonth_Recalculate_403_NothingWritten()
     {
         var self = "S147-GA-" + Guid.NewGuid().ToString("N")[..8];
@@ -108,16 +109,17 @@ public sealed class RecalculateDepartedSelfTests : IClassFixture<DepartedPayroll
         var json = await rsp.Content.ReadAsStringAsync();
 
         Assert.True(rsp.StatusCode == HttpStatusCode.Forbidden, $"expected 403, got {(int)rsp.StatusCode}: {json}");
-        Assert.Contains(DepartedSubject.DenyReason, json);
+        Assert.Contains(CorrectionCaller.OwnMonthReason, json);
         await AssertNothingWrittenAsync(self, token, linesBefore);
     }
 
     /// <summary>
     /// Kind F, deactivated variant. Same as above for a DEACTIVATED self (<c>is_active = FALSE</c>): the
-    /// guard's read is terminated-inclusive, so a deactivated GlobalAdmin is refused too. Red conditions:
-    /// the 403 and the zero correction events — today the route recalculates.
+    /// check needs no read of the person, so a deactivated GlobalAdmin is refused too. Red conditions:
+    /// the reason assertion — today the departed sentence.
     /// </summary>
     [Fact]
+    [Trait("S153", "RED")]
     public async Task DeactivatedGlobalAdmin_OwnMonth_Recalculate_403_NothingWritten()
     {
         var self = "S147-GAD-" + Guid.NewGuid().ToString("N")[..8];
@@ -129,31 +131,33 @@ public sealed class RecalculateDepartedSelfTests : IClassFixture<DepartedPayroll
         var json = await rsp.Content.ReadAsStringAsync();
 
         Assert.True(rsp.StatusCode == HttpStatusCode.Forbidden, $"expected 403, got {(int)rsp.StatusCode}: {json}");
-        Assert.Contains(DepartedSubject.DenyReason, json);
+        Assert.Contains(CorrectionCaller.OwnMonthReason, json);
         await AssertNothingWrittenAsync(self, token, linesBefore);
     }
 
     /// <summary>
-    /// Kind F (P-4). With an idempotency token ALREADY marked delivered for the month, the departed self
-    /// still gets 403. Today <c>Payroll/Program.cs</c> answers 200 "Correction already processed" from the
-    /// idempotency lookup BEFORE anything else, so this fact proves the guard sits BEFORE that lookup.
-    /// Red condition: <c>Assert.Equal(403, status)</c> — today the answer is 200 with
-    /// <c>message = "Correction already processed"</c>.
+    /// Kind F (P-14). With a token another administrator already used on this month, the departed self still gets 403 and
+    /// none of the stored answer: the check comes before the token lookup.
+    /// Red conditions: the reason assertion — today the departed sentence. Mutation: put the check after the token lookup:
+    /// 200 with the stored answer.
     /// </summary>
     [Fact]
-    public async Task DepartedGlobalAdmin_OwnMonth_AlreadyDeliveredToken_Still403()
+    [Trait("S153", "RED")]
+    public async Task DepartedGlobalAdmin_OwnMonth_AlreadyUsedToken_Still403()
     {
         var self = "S147-GAT-" + Guid.NewGuid().ToString("N")[..8];
         await SeedExportedMonthAsync(self, active: true, end: LastDay);
         var token = Guid.NewGuid();
-        await MarkTokenDeliveredAsync(token);
+        var other = await PostRecalculateAsync("ROOT-S147", self, token);
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
 
         var rsp = await PostRecalculateAsync(self, self, token);
         var json = await rsp.Content.ReadAsStringAsync();
 
         Assert.True(rsp.StatusCode == HttpStatusCode.Forbidden, $"expected 403, got {(int)rsp.StatusCode}: {json}");
-        Assert.Contains(DepartedSubject.DenyReason, json);
-        Assert.DoesNotContain("Correction already processed", json);
+        Assert.Contains(CorrectionCaller.OwnMonthReason, json);
+        Assert.DoesNotContain("correctionLines", json);
+        Assert.Equal(1, await CountCorrectionEventsAsync(self));
     }
 
     /// <summary>
@@ -179,21 +183,25 @@ public sealed class RecalculateDepartedSelfTests : IClassFixture<DepartedPayroll
     }
 
     /// <summary>
-    /// Kind B — boundary pin, holds today (the last day is employed). A GlobalAdmin whose end date is
-    /// open-ended recalculating their OWN month is not departed: 200. Guards against a guard that refuses
-    /// every self-correction.
+    /// Kind F (P-14). An employed GlobalAdmin (no end date) correcting their OWN month is refused too, and nothing is
+    /// written.
+    /// Red conditions: today 200, so "expected 403" fails. Mutation: refuse only the departed.
     /// </summary>
     [Fact]
-    public async Task ActiveGlobalAdmin_NoEndDate_OwnMonth_AsToday_200()
+    [Trait("S153", "RED")]
+    public async Task ActiveGlobalAdmin_NoEndDate_OwnMonth_403_NothingWritten()
     {
         var self = "S147-GAA-" + Guid.NewGuid().ToString("N")[..8];
         await SeedExportedMonthAsync(self, active: true, end: null);
+        var linesBefore = await ReadLinesAndBalancesAsync(self);
+        var token = Guid.NewGuid();
 
-        var rsp = await PostRecalculateAsync(self, self, Guid.NewGuid());
+        var rsp = await PostRecalculateAsync(self, self, token);
         var json = await rsp.Content.ReadAsStringAsync();
 
-        Assert.True(rsp.StatusCode == HttpStatusCode.OK, $"expected 200, got {(int)rsp.StatusCode}: {json}");
-        Assert.Equal(1, await CountCorrectionEventsAsync(self));
+        Assert.True(rsp.StatusCode == HttpStatusCode.Forbidden, $"expected 403, got {(int)rsp.StatusCode}: {json}");
+        Assert.Contains(CorrectionCaller.OwnMonthReason, json);
+        await AssertNothingWrittenAsync(self, token, linesBefore);
     }
 
     // ═════════════════════════════════ HTTP ═════════════════════════════════
@@ -347,19 +355,6 @@ public sealed class RecalculateDepartedSelfTests : IClassFixture<DepartedPayroll
         cmd.Parameters.AddWithValue("month", Month);
         cmd.Parameters.Add(new NpgsqlParameter("lines", NpgsqlDbType.Jsonb) { Value = json });
         cmd.Parameters.AddWithValue("hash", hash);
-        Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
-    }
-
-    private async Task MarkTokenDeliveredAsync(Guid token)
-    {
-        await using var conn = _fx.Db.Create();
-        await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand(
-            """
-            INSERT INTO outbox_messages (destination, payload, status, idempotency_token, delivered_at)
-            VALUES ('payroll', '{}'::jsonb, 'delivered', @t, NOW())
-            """, conn);
-        cmd.Parameters.AddWithValue("t", token);
         Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
     }
 
