@@ -820,7 +820,7 @@ export function PayrollUndeliveredList({
       loading={loading}
       error={error}
       isEmpty={items.length === 0}
-      emptyText="Alt er modtaget af løn."
+      emptyText="Alle eksporterede måneder og rettelser er modtaget af løn."
     >
       <Table headers={['Medarbejder', 'Type', 'Periode', 'Alder', 'Forsøg', 'Årsag']}>
         {items.map((item, index) => (

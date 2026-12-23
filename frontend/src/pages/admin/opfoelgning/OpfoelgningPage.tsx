@@ -25,9 +25,10 @@
 // leave-and-return, but the cache can be marked stale (`invalidate`, after a leaver-month write) and a
 // fetch cancelled before it landed is retried on the next activation. The other reads are not
 // enumerations; the task spec does not ask for summary mode on them, so they
-// are fetched once, in full, on the first paint, and reused as both the tile
-// count source and the list content.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+// are fetched in full on the first paint and reused as both the tile count
+// source and the list content. The payroll-undelivered list changes while the
+// page is open, so opening it reads it again (S153 Step 7a ruling 4).
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ProcessTile } from './ProcessTile'
 import { useHrBackdateWorklist, type BackdateWorklistRow } from '../../../hooks/useHrBackdateWorklist'
@@ -58,12 +59,16 @@ const IDLE = <T,>(): LoadState<T> => ({ loading: true, error: null, data: null }
     `fetcher` is expected to be a stable callback (every `useHrFollowUp`
     fetcher is a `useCallback` with an empty dep array). `reload` lets the
     tiles refresh their counts after a list's write: `WorklistList`'s Resolve,
-    and (S147 tidy item 23b) the leaver list's send / approve / reject. */
+    and (S147 tidy item 23b) the leaver list's send / approve / reject. Only the
+    latest read's answer is kept: an older one can arrive after it. */
 function useFollowUpLoad<T>(fetcher: () => Promise<ApiResult<T>>): Loaded<T> {
   const [state, setState] = useState<LoadState<T>>(IDLE<T>)
+  const latestRef = useRef(0)
   const load = useCallback(() => {
+    const read = ++latestRef.current
     setState((s) => ({ ...s, loading: true, error: null }))
     void fetcher().then((result) => {
+      if (read !== latestRef.current) return
       if (result.ok) setState({ loading: false, error: null, data: result.data })
       else setState({ loading: false, error: result.error, data: null })
     })
@@ -215,6 +220,16 @@ export function OpfoelgningPage() {
   const transferAgreements = useFollowUpLoad(fetchTransferAgreementsNeeded)
   const payoutPending = useFollowUpLoad(fetchPayoutPending)
   const payrollUndelivered = useFollowUpLoad(fetchPayrollUndelivered)
+  // Read again each time the list is opened. Arriving on its address is not an
+  // opening: the mount read covers it. A layout effect, so the old answer is
+  // never painted under the newly opened list.
+  const payrollOpen = activeTile === 'payroll-undelivered'
+  const payrollWasOpenRef = useRef(payrollOpen)
+  const reloadPayrollUndelivered = payrollUndelivered.reload
+  useLayoutEffect(() => {
+    if (payrollOpen && !payrollWasOpenRef.current) reloadPayrollUndelivered()
+    payrollWasOpenRef.current = payrollOpen
+  }, [payrollOpen, reloadPayrollUndelivered])
 
   // ── past-deadline tile numbers (from the summary response) ──────────────
   const pdOldestEmployee = useMemo(() => {
