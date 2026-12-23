@@ -209,7 +209,7 @@ public sealed record StoredCorrection(
 | Item field | Type | Meaning |
 |---|---|---|
 | `kind` | `EXPORT`, `CORRECTION`, `PAYOUT` | |
-| `employeeId`, `displayName`, `orgId` | string or null | null only for an event that could not be read |
+| `employeeId`, `displayName`, `orgId` | string or null | `employeeId` is null only for an event that could not be read; a message without a user row has no name or organisation, and only global scope sees it |
 | `year`, `month` | int or null | a message's month |
 | `entitlementType`, `entitlementYear` | string, int, or null | a payout |
 | `waitingSince` | timestamp | `created_at` |
@@ -241,7 +241,7 @@ public sealed record StoredCorrection(
 | **15313** | `payroll-integration`, cross-domain authorized | Token, message, own month, removed route. `P/Services/PayrollCorrectionRepository.cs` (new), `RetroactiveCorrectionService.cs`, `P/Program.cs`; deletes `src/Infrastructure/StatsTid.Infrastructure/Resilience/IdempotencyGuard.cs`; the comment in `src/SharedKernel/StatsTid.SharedKernel/Security/DepartedSubject.cs` | P-1 (correction), P-6, P-6b, P-6c, P-6d, P-7, P-13 (turn), P-14, P-14b | 15311, 15312 | **C** |
 | **15314** | `payroll-integration`, cross-domain authorized | Payouts wait for a code. `init.sql` (two columns in the CREATE; **no index on them between either pair of S71 markers**, `:4009-4190` and `:4334-4411`, which migration tests replay on an old table); `P/Services/SettlementExportEmitter.cs`, `SettlementInboxLineRepository.cs` | P-10, P-10b, P-10c (waiting) | 15310, 15315 | **C** |
 | **15315** | `payroll-integration`, cross-domain authorized | Særlige feriedage, both checks. `P/Services/SettlementExportEmitter.cs`, with its comment at `:687-690` that says no manual route exists; `B/Endpoints/VacationSettlementEndpoints.cs` (that check only) | P-10c (without waiting) | 15315-T | **C** |
-| **15316** | `backend-infrastructure` | The list. C9's three new files; `B/Program.cs` (registration) | P-9 (B) | 15314 | **C** |
+| **15316** | `backend-infrastructure` | The list. C9's three new files; `B/Program.cs` (registration), `ApiEndpoints.cs` (the route, one line); one partial index in `init.sql` (ruling 15316-c1) | P-9 (B) | 15314 | **C** |
 | **15317** | `ux` | The tile. `F/OpfoelgningPage.tsx`, `FollowUpLists.tsx`, `followUpFormat.ts` and the folder's CSS modules; `frontend/src/hooks/useHrFollowUp.ts` | P-9 (F) | 15316 | |
 | **15318** | `ux` | The HR text. `F/WorklistList.tsx` | P-5 | 15317-T | |
 | **15319** | `test-qa` | The mutation run on the merged branch (below); PIN-1 and PIN-2 unchanged | P-11, all GUARD and GATE rows | 15313, 15317 | |
