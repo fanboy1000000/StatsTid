@@ -3,10 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace StatsTid.Backend.Api.Contracts;
 
 // S116 / TASK-11600 (Fork B retrofit Pass 3, PAT-010/PAT-012) — named response records for the
-// approval family (ApprovalEndpoints). Each record is an EXACT shape-copy of the anonymous object
-// its handler previously returned: same member NAMES, same ORDER, same nullability — serialized
-// camelCase via the minimal-API JsonSerializerDefaults.Web default, NO [JsonPropertyName].
-// BYTE-IDENTICAL wire JSON.
+// approval family (ApprovalEndpoints). Serialized camelCase via the minimal-API
+// JsonSerializerDefaults.Web default, no [JsonPropertyName].
 //
 // Enum authorities (OQ-3, owner-ruled S116): period status = the approval_periods status CHECK
 // (init.sql:883, superseded by the 5-state re-CHECK at init.sql:1119 — DRAFT / EMPLOYEE_APPROVED /
@@ -50,7 +48,7 @@ public sealed record PeriodRejectResponse(
 /// <summary>One element of the BARE-ARRAY responses of <c>GET /api/approval/pending</c> and
 /// <c>GET /api/approval/by-month</c> (declared
 /// <c>.Produces&lt;IEnumerable&lt;ApprovalPeriodListItem&gt;&gt;</c>). The two ops' elements are
-/// byte-identical (10 fields), and each op has TWO return sites (the my-reports branch and the
+/// the same, and each op has TWO return sites (the my-reports branch and the
 /// scope-aggregate branch) — ALL FOUR sites serialize this ONE record.
 /// <paramref name="SubmittedAt"/> is null for a not-yet-submitted period.</summary>
 public sealed record ApprovalPeriodListItem(
@@ -71,7 +69,7 @@ public sealed record ApprovalPeriodListItem(
     long Version);
 
 /// <summary>One element of the <c>GET /api/approval/{employeeId}</c> BARE ARRAY (declared
-/// <c>.Produces&lt;IEnumerable&lt;EmployeePeriodItem&gt;&gt;</c>) — the WIDER 15-field per-employee
+/// <c>.Produces&lt;IEnumerable&lt;EmployeePeriodItem&gt;&gt;</c>) — the wider per-employee
 /// period row (NOT shared with <see cref="ApprovalPeriodListItem"/>: it adds okVersion /
 /// approvedBy / approvedAt / rejectionReason / createdAt and orders agreementCode differently).
 /// The nullable scalars mirror the <c>ApprovalPeriod</c> model members the handler projects.</summary>

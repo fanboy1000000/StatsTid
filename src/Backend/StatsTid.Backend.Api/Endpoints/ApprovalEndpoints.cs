@@ -994,8 +994,7 @@ public static class ApprovalEndpoints
                 var myReportPeriods = await approvalRepo.GetPendingForDesignatedReportsAsync(
                     actor.ActorId!, actor.Scopes, ct);
 
-                // S116 / TASK-11600 — named record (BYTE-IDENTICAL wire JSON; the shared
-                // pending/by-month element).
+                // S116 / TASK-11600 — named record (the shared pending/by-month element).
                 var myResult = myReportPeriods.Select(p => new ApprovalPeriodListItem(
                     PeriodId: p.PeriodId,
                     EmployeeId: p.EmployeeId,
@@ -1093,8 +1092,7 @@ public static class ApprovalEndpoints
                 var myReportPeriods = await approvalRepo.GetByMonthForDesignatedReportsAsync(
                     actor.ActorId!, actor.Scopes, year, month, ct);
 
-                // S116 / TASK-11600 — named record (BYTE-IDENTICAL wire JSON; the shared
-                // pending/by-month element).
+                // S116 / TASK-11600 — named record (the shared pending/by-month element).
                 var myResult = myReportPeriods.Select(p => new ApprovalPeriodListItem(
                     PeriodId: p.PeriodId,
                     EmployeeId: p.EmployeeId,
@@ -1581,9 +1579,7 @@ public static class ApprovalEndpoints
                     }
                 }
 
-                // S116 / TASK-11600 — named record (the handler-assembled Teamoversigt row; 18 fields
-                // until S146 / TASK-14607 added flexBalanceMonth and flexBalanceState, 21 since S150 /
-                // TASK-15054 added flexOutcome).
+                // S116 / TASK-11600 — named record (the handler-assembled Teamoversigt row).
                 employees.Add(new TeamOverviewEmployeeRow(
                     PeriodId: period?.PeriodId,
                     PeriodVersion: period?.Version,
@@ -1806,7 +1802,7 @@ public static class ApprovalEndpoints
                     hasAllocationImbalance = true;
             }
 
-            // S116 / TASK-11600 — named record (BYTE-IDENTICAL wire JSON).
+            // S116 / TASK-11600 — named record.
             return Results.Ok(new AllocationBreakdownResponse(
                 Allocations: allocations,
                 Worked: worked,
@@ -1844,8 +1840,7 @@ public static class ApprovalEndpoints
 
             var periods = await approvalRepo.GetByEmployeeAsync(employeeId, ct);
 
-            // S116 / TASK-11600 — named record (BYTE-IDENTICAL wire JSON; the WIDER 15-field
-            // per-employee period row — deliberately NOT the shared pending/by-month element).
+            // S116 / TASK-11600 — named record (the wider per-employee period row — deliberately NOT the shared pending/by-month element).
             var result = periods.Select(p => new EmployeePeriodItem(
                 PeriodId: p.PeriodId,
                 EmployeeId: p.EmployeeId,

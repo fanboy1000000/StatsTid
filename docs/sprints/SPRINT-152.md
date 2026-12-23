@@ -2,15 +2,15 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-22, on branch `s152-review-fixes`; S151 is not closed yet.** The refinement is approved on both lenses (r4, Step 4 cycle 3; r5 and r6 are edits from the plan review). The plan is FINAL (Step 0b closed at cycle 3). CI-1 is read; the eight fixes that wait for nothing are merged, and CI-2 runs on them. The approval work is under way on `s152-approval`. |
+| **Status** | **OPEN 2026-12-22, on branch `s152-review-fixes`.** Every task is merged; CI-3 and CI-4 are read; Step 7a cycle 1 is ruled (ruling 101) and its fixes are TASK-15270. The refinement is approved on both lenses (r4, Step 4 cycle 3; r5 and r6 are edits from the plan review). The plan is FINAL (Step 0b closed at cycle 3). |
 | **Plan** | `.claude/plans/PLAN-s152.md`, by the `planner`. Rulings: `.claude/plans/s152/rulings/`. |
 | **Theme** | The most serious findings of the 2026-12-22 whole-project review: places where the system does something other than what the person sees, and says nothing. Findings: QUAL-259, 276, 288, 304, 307, 309, 310, 311, 312, 313, 314 and SEC-077. |
 | **Owner rulings in force** | 2026-12-22: fix the findings in priority order. Role administration gets little work, because Statens Brugeradministration and SSO come before go-live. **OQ-1:** a missing pay code may be added back in time only to fill a gap. **OQ-2:** "7.30" is refused with "Skriv 7,30 eller 7:30". **OQ-3:** two sprints; payroll delivery (QUAL-305, 306, 258) is S153. 2026-11-19, option (a): QUAL-259 is closed by storing each line's pay code in the month's proof. Standing: reseed, never migrate; fix now or later is told, not asked. |
 | **Predecessor** | S151, open: it waits for the owner's run on the other machine, then K, CI, Step 7a and the close. |
-| **Base commit (Step 7a)** | S151's close commit, which does not exist yet. Work starts from `71b3615c`. |
+| **Base commit (Step 7a)** | S151's close commit, `dbd02ed9`. Work started from `71b3615c`. |
 | **Orchestrator model** | Opus 5.6 seat, never switched. Drafting: `planner`. Judgment: `reviewer` on Fable 5.2, the floor. Implementation by role name. External lens: Codex. |
 | **Baseline** | S151's final counts, re-measured at the first gate, never carried forward. |
-| **Test Verified** | Pending: the first CI run on S152's work. |
+| **Test Verified** | CI-4 on `bb02e91e` (below); the closing run comes after Step 7a's fixes. |
 
 ## Told, not asked (decisions recorded for the owner)
 
@@ -98,7 +98,7 @@ In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorde
 - **Evidence:** 142 passed; five of five database mutations caught.
 - **Step 5a:** Fable APPROVED; Codex BLOCKED (an empty code), APPROVED in cycle 2 on condition that 15222 merges with it, as it did. `(unproven)`: 1 + 1.
 
-### TASK-15222: filling a missing pay code (`payroll-integration`, Opus; **MERGED** `be2566e1`)
+### TASK-15222: filling a missing pay code (`backend-infrastructure`, Opus; **MERGED** `be2566e1`)
 
 - **Now true:** a missing code can be added back in time, only for days nothing covers; an empty code is refused. A mapping's version is never used twice, so a stale change cannot overwrite a newer one (QUAL-304, 282).
 - **Evidence:** 126 of 136 passed; the other ten need Docker and first run in CI-2. Both version mutations and Codex's own mutation caught.
@@ -206,3 +206,31 @@ A wide local test run reached the owner's database once, through a class with th
 - **Read by name:** the pay lines of the whole demo year are unchanged (`DemoPayLinesPinTests`, 2); the race classes pass, with no server error (500) in any test's output
   (Fable N4, ruling 75); the month's version (80 tests in five classes); `ComplianceEmploymentWindowTests` (6); the `SUBMITTED` source check (1).
 - **Time:** the Regression tests took 2 h 55 min.
+
+### Database mutations (2026-12-23, `test-qa`)
+
+86 deliberate mistakes in the pay, access, clock-time and quota code were run on a private PostgreSQL at `892e62f8`; 85 were caught. The last (P-S8) changes nothing a caller sees.
+All could run locally, so CI-M was dropped (ruling 100). One limit was found: the demo pay pin guards only the pay codes that approved demo months use. The table:
+`.claude/plans/s152/reports/mutations-db.md`.
+
+### CI-4: everything together (run `51211628255` on `bb02e91e`, 2026-12-23)
+
+Green on all seven jobs, nothing skipped: Unit 2600, DemoSeed 222, Regression 4028, Smoke 10, vitest 2208 in 160 files, browser tests 8 of 8 with no retry. `approval.spec.ts`,
+red in CI-3, passes: the leader rejects, then approves, in a real browser.
+
+## External Review (Step 7a)
+
+**Cycle 1 at `bb02e91e`, base `dbd02ed9`.** Codex in three parts: approval and access APPROVED-WITH-WARNINGS (1), payroll and quotas APPROVED, screens APPROVED-WITH-WARNINGS (3).
+Fable APPROVED-WITH-WARNINGS (1). No BLOCKER. Ruling 101:
+
+- **WARNING, fixed (Fable):** "Mine perioder" sent a month without the month page's stop on unknown hours.
+- **WARNING, fixed (Codex; older than S152):** after a conflict on the pay-code page, an open edit could overwrite a colleague's change that was never shown.
+- **WARNING, fixed (Codex):** a lost answer was called "not saved" on the pay-code page and in the quota section.
+- **WARNING, refuted (Codex):** the balance strip's absence figures come from the server's rows, not from unconfirmed typing.
+- **WARNING, recorded as a limit (Codex):** a month still open can be read in the middle of a save. The reads protect a sent month (QUAL-309).
+- **NOTE, fixed (Fable):** two refusals reached the employee as raw JSON; outdated comments; this log's header and the INDEX row.
+- **NOTE `(unproven)`, refuted (Codex, 4):** impossible stored intervals, save against send, the mapping's other writers, quota parity. The diff did not show those paths. Fable read them in the repository, and
+  the race and parity classes are green.
+- **NOTE `(unproven)`, closed (Fable):** the API description names no `If-Match`; that is the convention for every route.
+
+TASK-15260 to 15264, reserved for fallout, were not used. The fixes are TASK-15270.
