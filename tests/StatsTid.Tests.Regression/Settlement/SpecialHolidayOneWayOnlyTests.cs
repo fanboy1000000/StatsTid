@@ -312,7 +312,9 @@ public sealed class SpecialHolidayOneWayOnlyTests : IAsyncLifetime
     {
         await using var conn = new NpgsqlConnection(Cs);
         await conn.OpenAsync();
+#pragma warning disable CA2100 // every caller in this class passes a literal; values travel as parameters.
         await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
         foreach (var (name, value) in parameters)
             cmd.Parameters.AddWithValue(name, value);
         await cmd.ExecuteNonQueryAsync();
