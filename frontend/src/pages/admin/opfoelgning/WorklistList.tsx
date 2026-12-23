@@ -365,14 +365,16 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
 
                   <div className={styles.movedSince}>
                     {isExportedMonth && (
-                      <div>Lønoplysningerne er ændret siden denne rettelse: {movedSinceLabel(row.recalculatedSince)}</div>
+                      <div>Månedens gemte lønlinjer er skiftet ud siden denne rettelse: {movedSinceLabel(row.recalculatedSince)}</div>
                     )}
                     {isSettledYear && (
                       <div>Afregningen er ændret siden denne rettelse: {movedSinceLabel(row.reversedSince)}</div>
                     )}
                     <div className={styles.caveat}>
-                      Viser om de underliggende data er ændret siden — IKKE hvor længe sagen har ventet (sagen har ingen
-                      alderskolonne).
+                      {/* The month flag compares the stored pay lines, not the pay amount (S153 P-5). */}
+                      {isExportedMonth &&
+                        '"Ja" betyder, at måneden er genberegnet, også hvis lønnen er den samme. "Nej" kan også være en genberegning af en måned uden lønlinjer. '}
+                      Viser ikke, hvor længe sagen har ventet.
                     </div>
                   </div>
 
