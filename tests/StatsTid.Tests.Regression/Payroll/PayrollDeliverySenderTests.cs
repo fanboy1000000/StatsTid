@@ -141,6 +141,37 @@ public sealed class PayrollDeliverySenderTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// C5: each try is logged with the message id, the employee, the month, the try number and the status.
+    /// <b>Mutation:</b> leave the month, the try number or the status out of the line.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task EachTry_IsLoggedWithMessageEmployeeMonthTryNumberAndStatus()
+    {
+        var id = await _world.EnqueueExportAsync("emp_logged");
+        var logger = new World.ListLogger<PayrollDeliverySender>();
+        var sender = _world.Sender(logger: logger);
+        _world.Receiver.Fail(times: 1);
+
+        Assert.Equal(DeliveryTurn.Failed, await World.TurnAsync(sender));
+        _world.Clock.Now = World.Start.AddSeconds(10);
+        Assert.Equal(DeliveryTurn.Delivered, await World.TurnAsync(sender));
+
+        // The id and the month are cut out first, so their digits cannot pass for the try number or the status.
+        var lines = logger.Entries
+            .Where(e => e.Message.Contains(id.ToString()) && e.Message.Contains("emp_logged"))
+            .Select(e => e.Message.Replace(id.ToString(), ""))
+            .ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, l => Assert.Contains("2026-03", l));
+        var rest = lines.Select(l => l.Replace("2026-03", "")).ToList();
+        Assert.Matches(@"\b1\b", rest[0]);
+        Assert.Matches(@"\b500\b", rest[0]);
+        Assert.Matches(@"\b2\b", rest[1]);
+        Assert.Matches(@"\b200\b", rest[1]);
+    }
+
+    /// <summary>
     /// P-2: the database connection is cut after payroll has said yes and before it is saved. The turn answers
     /// <c>ConnectionLost</c>; the next sends the same text and id again, and payroll holds it once.
     /// <b>Mutation:</b> commit the "delivered" mark before sending: the cut loses the message (no second request).

@@ -103,7 +103,24 @@ public sealed class OpenApiSpecRuntimeTests : IAsyncLifetime
 
     [Fact]
     public async Task HrPayrollUndelivered_Envelope_SchemaMatchesRuntime()
-        => await AssertOperationMatchesRuntime("get", "/api/hr/follow-up/payroll-undelivered", "/api/hr/follow-up/payroll-undelivered");
+    {
+        const string route = "/api/hr/follow-up/payroll-undelivered";
+        // One message, so that an item's fields are compared too and not only the envelope's.
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var insert = new NpgsqlCommand(
+                """
+                INSERT INTO payroll_deliveries (message_id, kind, employee_id, year, month, body, created_at, next_attempt_at)
+                VALUES (gen_random_uuid(), 'EXPORT', @member, 2026, 6, '{}', NOW(), NOW())
+                """, conn);
+            insert.Parameters.AddWithValue("member", Member);
+            await insert.ExecuteNonQueryAsync();
+        }
+
+        Assert.Equal(1, (await GetJson(route)).GetProperty("items").GetArrayLength());
+        await AssertOperationMatchesRuntime("get", route, route);
+    }
 
     /// <summary>Proves the gate is RED on an INJECTED array-ness lie: the REAL bare-array
     /// <c>/organizations</c> response matched against the OBJECT element schema (the

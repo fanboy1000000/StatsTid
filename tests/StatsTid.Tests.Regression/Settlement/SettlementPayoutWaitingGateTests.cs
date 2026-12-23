@@ -104,6 +104,26 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The 30 second floor on a row that already exists: a wait written again when the row is 10 seconds old is
+    /// due 30 seconds after that write, not 10. The drain cannot show it, since a waiting row is not due sooner.
+    /// <para><b>Red conditions</b> (GATE): drop the lower bound where the existing row is updated.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task WaitingWrittenAgainOnAYoungRow_PausesThirtySeconds()
+    {
+        var payout = await Fx.SeedPayoutAsync(Cs, Factory, PayoutKind.AutoPayout);
+        var repo = new SettlementInboxLineRepository(Factory);
+        var identity = new SettlementIdentity(payout.EmployeeId, Fx.VacationType, 2024, 1, Fx.AutoPayoutBucket);
+
+        await repo.WriteWaitingAsync(payout.EventId, identity, AddedCode, "no code", Start, CancellationToken.None);
+        await repo.WriteWaitingAsync(
+            payout.EventId, identity, AddedCode, "no code", Start.AddSeconds(10), CancellationToken.None);
+
+        Assert.Equal(Start.AddSeconds(40), (await ReadWaitingRowAsync(payout.EventId)).NextAttemptAt);
+    }
+
+    /// <summary>
     /// REF P-10: after twelve due drains the code is added; the SAME emitter (no restart) prepares the line,
     /// once, and nothing was logged as an Error while it waited.
     /// <para><b>Red conditions</b> (GATE): count waiting as a try (dead-lettered, no line); log each wait as
@@ -430,6 +450,28 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
     }
 
     // ─────────────────────────────── helpers ───────────────────────────────
+
+    /// <summary>
+    /// A drain reads no further than the highest position it saw at its start, so events arriving while it runs
+    /// cannot keep it from ending (ruling 15314-c1). The read is called directly with the first event's position as
+    /// that limit.
+    /// <para><b>Red conditions</b> (GATE): drop <c>global_position &lt;= @upToPosition</c> (both come back).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task Read_StopsAtTheUpperPosition()
+    {
+        var first = await Fx.SeedPayoutAsync(Cs, Factory, PayoutKind.AutoPayout);
+        var second = await Fx.SeedPayoutAsync(Cs, Factory, PayoutKind.AutoPayout);
+        var repo = new SettlementInboxLineRepository(Factory);
+
+        var both = await repo.GetUnconsumedSettlementEventsAsync(100, Start, 0, long.MaxValue, CancellationToken.None);
+        Assert.Equal(new[] { first.EventId, second.EventId }, both.Select(e => e.EventId));
+
+        var upToFirst = await repo.GetUnconsumedSettlementEventsAsync(
+            100, Start, 0, both[0].GlobalPosition, CancellationToken.None);
+        Assert.Equal(new[] { first.EventId }, upToFirst.Select(e => e.EventId));
+    }
 
     private SettlementExportEmitter BuildEmitter() => new(
         new SettlementInboxLineRepository(Factory), new WageTypeMappingRepository(Factory), _clock, _log);
