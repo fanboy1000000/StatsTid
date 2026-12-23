@@ -276,7 +276,7 @@ export function useSkema(
   /** S147 fix-up 3 — resolves when the page's queued saves have settled (bounded). Every month
       load awaits it BEFORE its GET, so a reload can never show values older than a save the
       person has already made (March → April → March). */
-  awaitSavesIdle?: () => Promise<void>,
+  awaitSavesIdle?: (year: number, month: number) => Promise<void>,
 ): UseSkemaResult {
   const [data, setData] = useState<SkemaMonthData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -415,7 +415,8 @@ export function useSkema(
     setError(null)
     setLoadMismatch(false)
     // Saves the person has already made are ordered BEFORE this read.
-    if (awaitSavesIdleRef.current) await awaitSavesIdleRef.current()
+    const asked = identityRef.current
+    if (awaitSavesIdleRef.current) await awaitSavesIdleRef.current(asked.year, asked.month)
     // The identity is read AFTER the wait, so the load targets the month that is current now.
     const { employeeId: emp, year: y, month: m } = identityRef.current
     const result = await apiClient.get('/api/skema/{employeeId}/month', {

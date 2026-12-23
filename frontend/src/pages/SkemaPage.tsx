@@ -67,8 +67,8 @@ import {
 import { Button } from '../components/ui/Button'
 import { hasMinRole } from '../lib/roles'
 import { formatMonthLabel } from '../lib/locale'
-import { CellRecords, type WriteAnswer } from '../lib/cellRecords'
-import { currentLogin, isPageLocked, loginHolds, registerPageSaves, subscribePageSaves, trackSave, worstOutcome, type SaveKind, type SaveOutcome, type SaveReport } from '../lib/pageSaves'
+import { CLOCK_TIMES, CellRecords, type WriteAnswer } from '../lib/cellRecords'
+import { currentLogin, isPageLocked, loginHolds, registerPageSaves, subscribePageSaves, trackSave, unansweredSaves, worstOutcome, type SaveKind, type SaveOutcome, type SaveReport } from '../lib/pageSaves'
 import { entitlementBalanceLabel } from '../lib/entitlementConstants'
 import { Badge } from '../components/ui/Badge'
 import { Alert } from '../components/ui/Alert'
@@ -399,8 +399,10 @@ export function SkemaPage() {
   )
 
   // Every month load awaits the page's save queue first (set below, once the queue exists).
-  const savesIdleRef = useRef<() => Promise<void>>(() => Promise.resolve())
-  const awaitSavesIdle = useCallback(() => savesIdleRef.current(), [])
+  const savesIdleRef = useRef<(year: number, month: number) => Promise<void>>(() => Promise.resolve())
+  const awaitSavesIdle = useCallback((y: number, m: number) => savesIdleRef.current(y, m), [])
+  // Per month ("2026-3"), the saves of earlier pages that outlived the wait before its load.
+  const outlivedRef = useRef(new Map<string, ReturnType<typeof unansweredSaves>>())
   const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
   // S127 / TASK-12707 — the `useAuth()` read here is gone with the send body it
   // fed: `orgId`/`agreementCode` were only ever arguments to the retired
@@ -741,9 +743,17 @@ export function SkemaPage() {
   // A month load is ordered after every queued save (bounded the same way). When that wait gives
   // up because a save never answered, the reloaded month may not show the latest save: say so.
   useLayoutEffect(() => {
-    savesIdleRef.current = async () => {
+    savesIdleRef.current = async (y, m) => {
       const queuedUpTo = saveSerialNoRef.current // the saves this wait covers (not ones queued during it)
-      const answered = await waitBounded(saveTailRef.current, SAVE_QUEUE_WAIT_MS)
+      // An earlier page's saves of the month are waited for too: they are not in this page's queue.
+      const earlier = unansweredSaves(y, m).filter((e) => !unsettledSavesRef.current.has(e.save))
+      const out = new Set(earlier)
+      for (const e of earlier) void e.save.then(() => out.delete(e), () => out.delete(e))
+      const [answered] = await Promise.all([
+        waitBounded(saveTailRef.current, SAVE_QUEUE_WAIT_MS),
+        waitBounded(Promise.allSettled(earlier.map((e) => e.save)), SAVE_QUEUE_WAIT_MS),
+      ])
+      outlivedRef.current.set(`${y}-${m}`, [...out])
       const [hung] = [...hungSavesRef.current.values()]
       hungSavesRef.current.clear() // named once, not at every later load
       records.loadBegins() // the load is asked for when this answers
@@ -896,7 +906,7 @@ export function SkemaPage() {
     })
     workTimeSavesInFlightRef.current.set(save, env)
     unsettledSavesRef.current.set(save, env)
-    trackSave(save, 'save', pageGone)
+    trackSave(save, 'save', pageGone, { login, year: env.year, month: env.month, cells: [], days: dates })
     void save.finally(() => {
       workTimeSavesInFlightRef.current.delete(save)
       unsettledSavesRef.current.delete(save)
@@ -907,7 +917,7 @@ export function SkemaPage() {
       }
     })
     return save
-  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone])
+  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login])
 
   /** Fire a workTime save for the given dirty dates (the month on screen; the payload is built
       from the live refs NOW). A day with intervals is posted; a day whose period rows were all
@@ -1054,6 +1064,19 @@ export function SkemaPage() {
       if (!records.readable(key, marks[i])) return
       if (!answered) { records.lose(key); return }
       if (!onScreen) { records.read(key, null); return }
+      if (c.rowKey === CLOCK_TIMES) {
+        const found = answered.workTime.find((w) => w.date === c.date)?.intervals ?? []
+        const changed = !workTimeDayEquals(found, workIntervalsRef.current.get(c.date) ?? [])
+        if (found.length > 0) serverWorkIntervalsRef.current.set(c.date, found.map((iv) => ({ start: iv.start, end: iv.end, ...(iv.invalid ? { invalid: true } : {}) })))
+        else serverWorkIntervalsRef.current.delete(c.date)
+        // Times typed since and not yet sent stay; else the grid and an open panel show what is stored.
+        if (!workTimeDirtyRef.current.has(c.date)) {
+          restoreWorkTimeDays([c.date])
+          reseedPanelRef.current([c.date])
+        }
+        records.read(key, changed ? 'replaced' : null)
+        return
+      }
       const found = c.isAbsence
         ? answered.absences.find((a) => a.absenceType === c.rowKey && a.date === c.date)?.hours
         : answered.entries.find((e) => (e.projectCode ?? '') === c.rowKey && e.date === c.date)?.hours
@@ -1074,7 +1097,7 @@ export function SkemaPage() {
     })
     // What was asked for is stored after all: its "Ikke gemt" message goes.
     if (confirmed.length > 0) confirmSaved(env.year, env.month, confirmed)
-  }, [readMonth, records, holds, confirmSaved])
+  }, [readMonth, records, holds, confirmSaved, restoreWorkTimeDays])
 
   /** S73 R4 — fire a cell save for the given changes and split the rejected-save
       policy INSIDE the failure handler:
@@ -1204,14 +1227,14 @@ export function SkemaPage() {
     })
     cellSavesInFlightRef.current.set(save, env)
     unsettledSavesRef.current.set(save, env)
-    trackSave(save, 'save', pageGone)
+    trackSave(save, 'save', pageGone, { login, year: env.year, month: env.month, cells: keys, days: [] })
     for (const c of changes) records.send(`${c.rowKey}:${c.date}`, c.seq, save)
     void save.finally(() => {
       cellSavesInFlightRef.current.delete(save)
       unsettledSavesRef.current.delete(save)
     })
     return save
-  }, [saveSerial, announceRemoval, records, readBack, pageGone])
+  }, [saveSerial, announceRemoval, records, readBack, pageGone, login])
 
   const fireCellSave = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const groups = new Map<string, PendingCell[]>()
@@ -1387,6 +1410,33 @@ export function SkemaPage() {
     }
     return report
   }, [fireCellSave, fireWorkTimeSave, reportUnanswered, reportActionError, records])
+
+  // A loaded month with an earlier page's save still out: what it writes is entered in the records
+  // as a write in flight (unknown: "?" in the sums, "Godkend måned" stopped), and the answer reads
+  // it back. Declared after the hydration effect, which must have run for the same data.
+  useLayoutEffect(() => {
+    if (!data) return
+    const env: MonthEnv = { year: data.year, month: data.month }
+    const id = `${env.year}-${env.month}`
+    const outlived = outlivedRef.current.get(id) ?? []
+    outlivedRef.current.delete(id)
+    for (const earlier of outlived) {
+      const writes = [...earlier.cells, ...earlier.days.map((d) => `${CLOCK_TIMES}:${d}`)]
+        .map((key) => ({ key, seq: records.adopt(key, earlier.save) }))
+      const answered = async () => {
+        // A day's own clock times still waiting are sent before the day is read.
+        if (earlier.days.length > 0) await flushWorkTimeSave()
+        const toRead = writes
+          .filter((w) => records.answer(w.key, w.seq, 'stored'))
+          .map((w) => {
+            const rowKey = w.key.slice(0, -11)
+            return { rowKey, date: w.key.slice(-10), hours: null, isAbsence: data.absenceTypes.some((a) => a.type === rowKey) }
+          })
+        if (toRead.length > 0) await readBack(env, toRead, false)
+      }
+      void earlier.save.then(answered, answered)
+    }
+  }, [data, records, readBack, flushWorkTimeSave])
 
   // The page registers its coordinated flush for as long as it is mounted. Through a ref, so a
   // re-created callback never leaves a gap in the registration.
@@ -1777,7 +1827,11 @@ export function SkemaPage() {
   )
   /** "Drift 10. marts": a cell as the person knows it. */
   const cellName = useCallback(
-    (key: string) => `${rows.find((r) => r.key === key.slice(0, -11))?.label ?? key.slice(0, -11)} ${formatShortDate(key.slice(-10))}`,
+    (key: string) => {
+      const rowKey = key.slice(0, -11)
+      const label = rowKey === CLOCK_TIMES ? 'Arbejdstid' : rows.find((r) => r.key === rowKey)?.label ?? rowKey
+      return `${label} ${formatShortDate(key.slice(-10))}`
+    },
     [rows],
   )
   const notices = new Map(records.notices())

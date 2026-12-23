@@ -13,6 +13,10 @@
 
 export type CellValue = number | undefined
 
+/** The row key under which a day's clock times are recorded while an earlier page's save of them is
+    unanswered: they are settled by the same rules as an hours cell. */
+export const CLOCK_TIMES = '@arbejdstid'
+
 /** How a write ended: stored (200), refused (422), failed with an answer that stored nothing, or
     lost (no answer or a server fault: it may or may not be stored, or may still land). */
 export type WriteAnswer = 'stored' | 'refused' | 'failed' | 'lost'
@@ -202,6 +206,19 @@ export class CellRecords {
     if (!w) return
     w.sent = request
     this.duringLoad.add(key)
+  }
+
+  /** A write an earlier page sent and has no answer to: nothing of the cell is known until a read
+      made after that answer. Returns its number. */
+  adopt(key: string, request: Promise<unknown>): number {
+    const r = this.at(key)
+    const seq = ++this.seq
+    r.writes.set(seq, { restore: false, sent: request })
+    r.newest = seq
+    r.changes += 1
+    this.duringLoad.add(key)
+    this.lose(key)
+    return seq
   }
 
   /** The write leaves for the server now (until then it waits in the page's queue). With an older
