@@ -1934,9 +1934,13 @@ export function SkemaPage() {
   // The dialog for blank days: it stays open, with both buttons off, while "Send alligevel" runs.
   const [sendingAnyway, setSendingAnyway] = useState(false)
   const dialogDays = blankDays && blankDays.year === year && blankDays.month === month ? blankDays : null
-  // It belongs to one month: a refusal of another month than the one chosen is forgotten.
+  // It belongs to one month: a refusal of another month than the one chosen (it was left while the
+  // send was out) opens nothing, and the page says that month was not sent.
   useEffect(() => {
-    if (blankDays && (blankDays.year !== year || blankDays.month !== month)) clearBlankDays()
+    if (!blankDays || (blankDays.year === year && blankDays.month === month)) return
+    const name = formatMonthLabel(blankDays.year, blankDays.month).toLowerCase()
+    setApprovalBlocked(`du skiftede måned, før ${name} blev sendt. Gå tilbage til ${name}, og tryk »Godkend måned« igen.`)
+    clearBlankDays()
   }, [blankDays, year, month, clearBlankDays])
   // Where the focus goes when the dialog closes: the send button, or, once the month is sent and
   // that button is gone, the month's status.

@@ -463,3 +463,23 @@ describe('S154 RED the focus after a send that succeeds goes to the month status
     await waitFor(() => expect(status()).toHaveFocus())
   })
 })
+
+// S154 TASK-15410, the implementer's own (not 15410-T's).
+// Red conditions (S154 RED): the refusal of a month the person has left is dropped without a word, and
+// the month looks as if it may have been sent.
+describe('S154 RED a blank-day refusal that arrives after another month was chosen', () => {
+  it('opens no dialog, and says that the month was not sent', async () => {
+    const answer = deferred()
+    replies.push(async () => { await answer.wait; return refuse(fourFridays)() })
+    await load()
+    press()
+    await waitFor(() => expect(sends).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
+
+    await act(async () => { answer.release() })
+
+    expect(await screen.findByText(/marts 2026 blev sendt\. Gå tilbage til marts 2026/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expectDanish()
+  })
+})
