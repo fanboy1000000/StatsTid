@@ -145,9 +145,10 @@ public sealed class PayrollDeliverySender(
 public enum DeliveryTurn { NothingDue, Delivered, Failed, ConnectionLost }
 ```
 
-- One turn: one READ COMMITTED transaction; `SET LOCAL idle_in_transaction_session_timeout`; the lowest `delivery_seq` where **`delivered_at IS NULL`, `next_attempt_at <= now`, and no message of the same employee with a lower number has `delivered_at IS NULL`**, `FOR UPDATE SKIP LOCKED`; POST the stored `body`, unchanged, to `{ServiceUrls:MockPayroll}/api/payroll/receive` as `application/json`; save; commit.
+- One turn: one READ COMMITTED transaction; `SET LOCAL idle_in_transaction_session_timeout`; the first by `next_attempt_at, delivery_seq` (changed at 5a, ruling 15311-c1: whoever has been due longest) where **`delivered_at IS NULL`, `next_attempt_at <= now`, and no message of the same employee with a lower number has `delivered_at IS NULL`**, `FOR UPDATE SKIP LOCKED`; POST the stored `body`, unchanged, to `{ServiceUrls:MockPayroll}/api/payroll/receive` as `application/json`; save; commit.
 - **After the n-th failed try the pause is 10 s × 2^(n−1), at most 1 hour.** `last_status_code` is null when no answer came. `last_error` is at most 500 characters. `attempt_count` rises on success too. Each attempt is logged with message id, employee, month, try number and status.
 - `ConnectionLost`: the database connection ended during the turn. **Whether the last commit succeeded may be unknown.** A warning is logged, the connection is dropped, and the next turn goes by what the database says: a row still undelivered is sent again with the same text and id.
+- The sender's own named client follows no redirect: a 3xx is a failed try (ruling 15311-c1).
 - **Both limits run in real time:** `Send` on the HTTP call, `IdleTransaction` in the database.
 - `ExecuteAsync`: `SendAllDueAsync`, then wait 2 s. An exception is logged and never ends the loop.
 
