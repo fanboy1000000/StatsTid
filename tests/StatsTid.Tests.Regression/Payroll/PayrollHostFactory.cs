@@ -49,9 +49,9 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// never reaches it (the plan is built first); it exists so that when the refusal is MUTATED away
 /// the calculation completes and the endpoint answers 200, making the red a clean status flip
 /// rather than an incidental connection error.</item>
-/// <item><b>The two background pollers</b> (<see cref="OutboxPublisher"/>,
-/// <see cref="SettlementExportEmitter"/>) are removed: neither is on the request path, and a test
-/// should not race a poller over the same database.</item>
+/// <item><b>The three background services</b> (<see cref="OutboxPublisher"/>,
+/// <see cref="SettlementExportEmitter"/>, <see cref="PayrollDeliverySender"/>) are removed: none is on the
+/// request path, and a test should not race one over the same database.</item>
 /// </list>
 /// Everything else — the planner, <see cref="PeriodCalculationService"/>, the repositories, the
 /// endpoint handlers, authorization and the audit middleware — is the production registration.
@@ -66,19 +66,18 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// <c>RuleEngineHostFactory : WebApplicationFactory&lt;RuleRegistry&gt;</c>, JWT settings injected into host
 /// configuration as in <c>ExternalSendAuthorizationAndEnvelopeTests</c>). The Payroll host forwards the
 /// caller's own bearer token to the engine, exactly as production does, so the engine validates it against
-/// the same dev signing key. One path is still answered locally: the post-commit delivery POST to mock payroll
-/// (<c>/api/payroll/receive</c>) gets a 200, as <c>PayrollHostRecalcBlockedTests.DeliveringFactory</c> does —
-/// otherwise a committed export would read as a 422 ExportResult and the fact could not tell "the month
-/// calculated and exported" from "delivery refused". The rule-evaluation path is not stubbed at all.
+/// the same dev signing key. One path would be answered locally: payroll's receive address
+/// (<c>/api/payroll/receive</c>) gets a 200, though no request of this host calls it. An export only queues its
+/// message (QUAL-306), and the sender that posts it is removed, so a 200 from the export route means "calculated,
+/// recorded and queued". The rule-evaluation path is not stubbed at all.
 /// </para>
 /// </summary>
 internal sealed class PayrollHostFactory : WebApplicationFactory<RetroactiveCorrectionService>
 {
     internal const string DevSigningKey = "StatsTid_Sprint3_DevKey_MustBeAtLeast32BytesLong!";
 
-    /// <summary>The post-commit delivery path (<c>PayrollExportService</c> posts to
-    /// <c>{ServiceUrls:MockPayroll}/api/payroll/receive</c>) — answered 200 locally under the real-engine
-    /// option; every other outbound call goes to the in-process Rule Engine.</summary>
+    /// <summary>Payroll's receive address, answered 200 locally under the real-engine option; no request of this
+    /// host calls it. Every other outbound call goes to the in-process Rule Engine.</summary>
     private const string DeliveryPath = "/api/payroll/receive";
 
     private readonly string _connectionString;
@@ -143,7 +142,8 @@ internal sealed class PayrollHostFactory : WebApplicationFactory<RetroactiveCorr
             var pollers = services
                 .Where(d => d.ServiceType == typeof(IHostedService)
                     && (d.ImplementationType == typeof(OutboxPublisher)
-                        || d.ImplementationType == typeof(SettlementExportEmitter)))
+                        || d.ImplementationType == typeof(SettlementExportEmitter)
+                        || d.ImplementationType == typeof(PayrollDeliverySender)))
                 .ToList();
             foreach (var poller in pollers)
                 services.Remove(poller);
