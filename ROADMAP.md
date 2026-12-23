@@ -25,7 +25,7 @@
 
 ## 1. Path to production (the arc)
 
-Loosely sequenced buckets between where we are (S152, the top findings of the whole-project review, closed; S153, payroll delivery, next) and a system we would consider production-ready.
+Loosely sequenced buckets between where we are (S153, nothing is lost on the way to payroll, closed; the next sprint not chosen yet) and a system we would consider production-ready.
 Not commitments or dates — direction.
 
 1. **Docs & governance cleanup** — *in progress.* Tracked in
@@ -153,10 +153,8 @@ kept the important ones here; each row's detail and how far it was checked is in
 minor suggestions stay in `.claude/plans/review-2026-12/out/`. Size: S under a day, M a task, L a sprint.
 
 **First: fix before more is built**
-1. **S153: nothing is lost on the way to payroll** (L). Send again after a failed delivery, QUAL-306 with QUAL-258 (M);
-   then store and queue correction lines, QUAL-305 (M). Also to decide: how settlement lines that gave up for a missing
-   pay code start again (QUAL-066), and a fill form that opens filled in from a refused month (HRP-031). Input:
-   `.claude/plans/s153/INPUT-payroll-delivery.md`.
+1. **Payroll delivery: done in S153** (`docs/sprints/SPRINT-153.md`). What it left: prepared holiday payouts are not sent to payroll until the real pay codes are known (ADR-033; QUAL-350, M);
+   the fill form that opens filled in from a refused month (HRP-031, S). Before a real payroll system: what happens to a refused message (QUAL-354).
 2. **Access:** StatsTid keeps deciding what a role may see, wherever the role comes from. **The role-administration findings SEC-078, SEC-079, SEC-082 and SEC-084 wait for
    Statens Brugeradministration** (owner, 2026-12-22; the E7 row below).
 

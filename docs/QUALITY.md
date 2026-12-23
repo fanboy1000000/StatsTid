@@ -1,12 +1,24 @@
 # StatsTid Quality Grading
 
-<!-- anchor-sprint: 152 -->
+<!-- anchor-sprint: 153 -->
 > **Governance**: Updated by the Orchestrator at sprint end or during entropy scan. See **WORKFLOW.md "Quality Grading"** for grade definitions (the CLAUDE.md section this header used to cite moved there — the stale pointer was itself an S131 finding). Grades below the S131 line are **evidence-cited**: every grade names the QUAL register rows it rests on (`docs/operations/quality-finding-register.md`).
 >
 > **This file is a stack of DATED snapshots, not a living statement.** Each section records the grade *as of that sprint* and
 > is never rewritten — S142's own review proposed editing a line in the S139 section, which would have falsified what was
 > true in September. Supersede by adding a section; leave the old one standing.
 
+
+## S153 re-grade (2026-12-23) — nothing is lost on the way to payroll
+
+No grade changes. What moved inside them:
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Payroll Integration** | A− → **A−** (held, ▲) | The month's lock and its message are one step; a sender delivers in order and tries again; corrections reach payroll part by part. **What holds the grade back:** prepared holiday payouts are not sent (ADR-033, QUAL-350), one refused message holds back that employee (QUAL-354), and the receiver is a stand-in. |
+| **Security & Access Control** | A− → **A−** (held, ▲) | Nobody corrects their own paid month, on either door. |
+| **Frontend** | A → **A** (held) | HR sees what payroll has not received. A failed or pending read never shows as zero. |
+| **Test Suite** | A → **A** (held, ▲) | Regression 4028 → 4206, vitest 2280 → 2340. 216 deliberate errors; three found missing tests, now written. |
+| **Governance / review effectiveness** | — | Step 7a took three cycles with no blocker. Reading the joined sprint found four warnings no single task's review had. |
 
 ## S152 re-grade (2026-12-23) — the top findings of the whole-project review
 

@@ -17,7 +17,7 @@ The table in `.claude/plans/s152/OWNER-RUN.md`, Part 2, as it stands. Start test
 
 ## Part 3: Sprint 153, payroll, about fifteen minutes
 
-Exporting and correcting a month has no screen. **Claude Code on that machine makes those calls and tells the owner each answer in plain words.** The owner watches the page Opfølgning as Emil (HR), and reloads it after each step.
+Exporting and correcting a month has no screen. **Claude Code on that machine makes those calls and tells the owner each answer in plain words.** The owner watches the page Opfølgning as Emil (HR), and reloads it after each step. Where a step names a time (2 and 5), reload again until that time has passed before calling it wrong.
 
 For Claude Code there:
 
