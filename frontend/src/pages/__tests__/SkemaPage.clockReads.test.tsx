@@ -13,7 +13,7 @@ import { MemoryRouter } from 'react-router'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
 import { storeTestLogin } from '../../test/login'
-import { endLogin } from '../../lib/pageSaves'
+import { endLogin, flushAndLock } from '../../lib/pageSaves'
 import type { SkemaMonthData } from '../../types'
 
 vi.mock('../../contexts/AuthContext', () => ({
@@ -35,6 +35,8 @@ const drift = { projectId: 'p-drift', projectCode: 'DRIFT', projectName: 'Drift 
 
 /** When the day's one work period (from 08:00) ends on the server; null when it has none. */
 let stored: string | null
+/** While true, the month holds no hours: with no clock times it shows nothing at all. */
+let bare: boolean
 
 function makeMonth(month: number, end: string | null): SkemaMonthData {
   const mm = String(month).padStart(2, '0')
@@ -42,7 +44,7 @@ function makeMonth(month: number, end: string | null): SkemaMonthData {
   const march = month === 3
   return {
     year: 2026, month, daysInMonth: 30, projects: [drift], absenceTypes: [],
-    entries: march ? [{ date: '2026-03-05', projectCode: 'DRIFT', hours: 8 }] : [],
+    entries: march && !bare ? [{ date: '2026-03-05', projectCode: 'DRIFT', hours: 8 }] : [],
     absences: [],
     approval: march ? { periodId: 'p-1', status: 'REJECTED', version: 2 } as SkemaMonthData['approval'] : null,
     employeeDeadline: '2026-04-05', managerDeadline: '2026-04-10',
@@ -80,14 +82,18 @@ let reads: { release: () => Promise<void>; released: boolean }[]
 /** While true, a month read waits until the test releases it. */
 let holdReads: boolean
 let sends: number
+/** The approval requests made, by the URL they went to. */
+let approvals: string[]
 
 beforeEach(() => {
   storeTestLogin()
   stored = '15:00'
+  bare = false
   saves = []
   reads = []
   holdReads = false
   sends = 0
+  approvals = []
   mockFetch.mockReset()
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     if (url.includes('/api/skema/emp001/month')) {
@@ -127,6 +133,7 @@ beforeEach(() => {
       })
     }
     if (url.includes('/employee-approve')) sends += 1
+    if (url.includes('/employee-approve') || url.includes('/api/approval/send')) approvals.push(url)
     return json({})
   })
   vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -145,7 +152,7 @@ const DAY = { name: 'Registrér arbejdstid 2026-03-05' }
 const workDay = () => screen.getByRole('button', DAY)
 const field = (name: 'Fra' | 'Til') => within(screen.getByRole('dialog')).getByLabelText(name) as HTMLInputElement
 const type = (name: 'Fra' | 'Til', value: string) => { fireEvent.change(field(name), { target: { value } }) }
-const unknown = () => screen.queryByText(/Arbejdstid 5\. marts: Den gemte værdi kendes ikke|Arbejdstid 5\. marts: Dine timer er måske ikke gemt/)
+const unknown = () => screen.queryByText(/Arbejdstid 5\. marts: Den gemte værdi kendes ikke|Arbejdstid 5\. marts: Din arbejdstid er måske ikke gemt/)
 const replaced = () => screen.queryByText(/Der er gemt en anden værdi/)
 
 async function approve() {
@@ -280,7 +287,7 @@ describe('a save of clock times that proves nothing about what is stored', () =>
     type('Til', '14:00')
     await pass(1_100)
     await saves[0].answer(500)
-    expect(unknown()).not.toBeNull()
+    expect(unknown()?.textContent).toContain('Din arbejdstid er måske ikke gemt. Den sendes igen,')
     expect(workDay().textContent).toBe('?')
   })
 
@@ -295,7 +302,423 @@ describe('a save of clock times that proves nothing about what is stored', () =>
     await saves[0].answer() // stored last
     expect(field('Til').value).toBe('14:00')
     expect(workDay().textContent).toBe('+2,0')
-    expect(replaced()).not.toBeNull()
+    expect(replaced()?.textContent).toContain('Der er gemt en anden værdi, end dagen viste. Dagen viser det, der er gemt.')
+  })
+})
+
+// QUAL-346 — a save that waits to be sent again, on a day a later refusal has emptied, has nothing to
+// post: the page withdraws it, reads the day back, and the month can be sent.
+describe('a waiting save of a day that a refusal has emptied', () => {
+  /** The month with no stored clock times, the day's panel open; returns the empty day's grid text. */
+  async function openEmptyDay() {
+    stored = null
+    open()
+    await screen.findByText('Drift & support')
+    const empty = workDay().textContent!
+    fireEvent.click(workDay())
+    return empty
+  }
+
+  /** The day is known and empty on grid, panel and server, and the month is sent. */
+  async function expectEmptyAndSent(empty: string) {
+    expect(unknown()).toBeNull()
+    expect(stored).toBeNull()
+    expect(workDay().textContent).toBe(empty)
+    expect(field('Til').value).toBe('')
+    await approve()
+    expect(sends).toBe(1)
+    expect(screen.queryByText(/Måneden blev ikke sendt/)).toBeNull()
+  }
+
+  it('A out, B out, A answers 500, B answers 422: "Læs igen" settles the day', async () => {
+    const empty = await openEmptyDay()
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    await pass(1_100)
+    expect(saves).toHaveLength(1) // the later save waits its turn
+    await saves[0].answer(500)
+    expect(saves).toHaveLength(2)
+    await saves[1].answer(422)
+    fireEvent.click(screen.getByRole('button', { name: /Læs igen/ }))
+    await pass(100)
+    expect(saves).toHaveLength(2) // nothing is posted for the empty day
+    await expectEmptyAndSent(empty)
+  })
+
+  /** Codex's order up to the point where the waiting save has nothing left to post. */
+  async function refusedBehindAWaitingSave() {
+    const empty = await openEmptyDay()
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    await pass(1_100)
+    await saves[0].answer(500)
+    await saves[1].answer(422)
+    holdReads = true
+    return empty
+  }
+
+  it('"Godkend måned" pressed at once waits for the read after the withdrawal, and sends', async () => {
+    const empty = await refusedBehindAWaitingSave()
+    await approve()
+    expect(reads).toHaveLength(1)
+    expect(sends).toBe(0)
+    expect(screen.queryByText(/Måneden blev ikke sendt/)).toBeNull()
+    holdReads = false
+    await reads[0].release()
+    expect(sends).toBe(1)
+    expect(unknown()).toBeNull()
+    expect(workDay().textContent).toBe(empty)
+  })
+
+  it('"Godkend måned" with that read never answering sends nothing, and the day is unknown', async () => {
+    await refusedBehindAWaitingSave()
+    await approve()
+    await pass(16_000)
+    await pass(16_000)
+    expect(sends).toBe(0)
+    expect(unknown()).not.toBeNull()
+    expect(workDay().textContent).toBe('?')
+  })
+
+  /** A waiting save withdrawn by the edits' timer, on a day in doubt: the read after it is held. */
+  async function withdrawnByTheTimer() {
+    await openEmptyDay()
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    await pass(1_100)
+    await saves[0].answer(500) // the day is in doubt, so the withdrawal is followed by a read
+    type('Til', '13:00')
+    type('Til', '15:00')
+    await saves[1].answer(422)
+    holdReads = true
+    await pass(1_100)
+    expect(reads).toHaveLength(1)
+  }
+
+  it('"Godkend måned" waits for that read when the edits\' timer made the withdrawal', async () => {
+    await withdrawnByTheTimer()
+    await approve()
+    expect(sends).toBe(0)
+    expect(screen.queryByText(/Måneden blev ikke sendt/)).toBeNull()
+    holdReads = false
+    await reads[0].release()
+    expect(sends).toBe(1)
+  })
+
+  it('"Log ud" waits for that read too, and reports everything saved', async () => {
+    await withdrawnByTheTimer()
+    let outcome: string | null = null
+    const held = flushAndLock()
+    void held.answer.then((report) => { outcome = report.outcome })
+    await pass(100)
+    expect(outcome).toBeNull()
+    holdReads = false
+    await reads[0].release()
+    expect(outcome).toBe('saved')
+    act(() => held.release())
+  })
+
+  it('X out, edited to Y and back to X, X answers 422: the day settles by itself', async () => {
+    const empty = await openEmptyDay()
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    type('Til', '14:00')
+    await saves[0].answer(422)
+    await pass(1_100) // the edits' timer finds the day empty
+    expect(saves).toHaveLength(1)
+    await expectEmptyAndSent(empty)
+  })
+})
+
+// S153 — "Godkend måned" sends what was on screen at the press, or nothing, and says why.
+const stopped = () => screen.queryByText(/Måneden blev ikke sendt til godkendelse/)?.parentElement?.textContent ?? ''
+const notStoredInTime = () => screen.queryByText(/inden for 15 sekunder/)
+const approveButton = () => screen.getByRole('button', { name: 'Godkend måned' }) as HTMLButtonElement
+
+async function openMarch() {
+  open()
+  await screen.findByText('Drift & support')
+  fireEvent.click(workDay())
+}
+
+/** Codex's order up to the withdrawal, with every read from here on held. */
+async function readWillHang() {
+  stored = null
+  await openMarch()
+  type('Fra', '08:00')
+  type('Til', '14:00')
+  await pass(1_100)
+  type('Til', '15:00')
+  await pass(1_100)
+  await saves[0].answer(500)
+  await saves[1].answer(422)
+  holdReads = true
+}
+
+describe('a value or a month changed while "Godkend måned" was sending', () => {
+  async function thenTheNextPressSends() {
+    expect(sends).toBe(0)
+    expect(stopped()).toContain('Måneden blev ikke sendt til godkendelse: en værdi blev ændret, efter du trykkede, i: Arbejdstid 5. marts. Se efter, og tryk »Godkend måned« igen.')
+    await approve()
+    expect(sends).toBe(1)
+  }
+
+  it('the clock times are refused during the approval', async () => {
+    await openMarch()
+    type('Til', '14:00')
+    await approve()
+    await saves[0].answer(422)
+    expect(field('Til').value).toBe('15:00')
+    await thenTheNextPressSends()
+  })
+
+  it('a read during the approval shows other clock times', async () => {
+    await openMarch()
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '13:00')
+    await pass(16_000)
+    await approve()
+    await saves[1].answer()
+    await saves[0].answer() // stored last
+    expect(field('Til').value).toBe('14:00')
+    await thenTheNextPressSends()
+  })
+
+  it('a page that was left sends nothing either', async () => {
+    const page = open()
+    await screen.findByText('Drift & support')
+    fireEvent.click(workDay())
+    type('Til', '14:00')
+    await approve()
+    page.unmount()
+    await saves[0].answer(422)
+    expect(approvals).toEqual([])
+  })
+
+  const month = async (label: 'Næste' | 'Forrige') => {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(label) }))
+    await pass(100)
+  }
+
+  it('another month is chosen but still loading: March is not sent', async () => {
+    await readWillHang()
+    await approve()
+    await month('Næste') // April's load is held too
+    await reads[0].release()
+    expect(approvals).toEqual([])
+    expect(stopped()).toContain('du skiftede måned, før marts 2026 blev sendt')
+  })
+
+  it('back on March while April is still the month loaded: not sent', async () => {
+    await readWillHang()
+    await approve()
+    holdReads = false
+    await month('Næste')
+    holdReads = true
+    await month('Forrige') // March's new load is held: April's values are still on screen
+    await reads[0].release()
+    expect(approvals).toEqual([])
+    expect(stopped()).toContain('Måneden blev ikke sendt til godkendelse: marts 2026 var ikke læst færdig. Tryk »Godkend måned« igen.')
+  })
+
+  // In the month with nothing shown, no value can be seen to differ: only the month itself stops it.
+  it.each([[false, false], [true, false], [true, true]])('a page left after changing month sends nothing, and "Log ud" names it (A stored: %s, nothing shown: %s)', async (aStored, nothingShown) => {
+    stored = null
+    bare = nothingShown
+    const page = open()
+    await screen.findByText('Drift & support')
+    fireEvent.click(workDay())
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    await pass(1_100)
+    if (aStored) saves[0].store() // answered 500, though it is stored
+    await saves[0].answer(500)
+    await saves[1].answer(422)
+    holdReads = true
+    await approve()
+    holdReads = false
+    await month('Næste')
+    page.unmount()
+    await reads[0].release()
+    expect(approvals).toEqual([])
+    const held = flushAndLock()
+    try {
+      expect((await held.answer).kinds).toContain('approve')
+      held.shown()
+    } finally {
+      act(() => held.release())
+    }
+  })
+
+  it('a page left before the other month loaded still sends the month it holds', async () => {
+    stored = null
+    const page = open()
+    await screen.findByText('Drift & support')
+    fireEvent.click(workDay())
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    await pass(1_100)
+    await saves[0].answer(500)
+    await saves[1].answer(422)
+    holdReads = true
+    await approve()
+    await month('Næste') // April's load is held
+    page.unmount()
+    await reads[0].release()
+    expect(approvals).toEqual([expect.stringContaining('/api/approval/p-1/employee-approve')])
+  })
+
+  it('another month is on screen: March is not sent, and the page says why', async () => {
+    await readWillHang()
+    await approve()
+    holdReads = false
+    fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
+    await pass(100)
+    expect(screen.getByText('April 2026')).toBeInTheDocument()
+    await reads[0].release()
+    expect(approvals).toEqual([])
+    expect(stopped()).toContain('du skiftede måned, før marts 2026 blev sendt')
+    fireEvent.click(screen.getByRole('button', { name: /Forrige/ }))
+    await pass(100)
+    await approve()
+    expect(approvals).toEqual([expect.stringContaining('/api/approval/p-1/employee-approve')])
+  })
+})
+
+describe('a read that never answers is not an unanswered save', () => {
+  it('"Godkend måned" says the day is not known, unlocks within the limit, and sends once read', async () => {
+    await readWillHang()
+    await approve()
+    expect(screen.queryByText('Gemmer…')).not.toBeNull()
+    await pass(16_000)
+    expect(screen.queryByText('Gemmer…')).toBeNull()
+    expect(approveButton().disabled).toBe(false)
+    expect(stopped()).toContain('det vides endnu ikke, hvad der er gemt i: Arbejdstid 5. marts')
+    expect(notStoredInTime()).toBeNull()
+    expect(sends).toBe(0)
+    expect(workDay().textContent).toBe('?')
+    holdReads = false
+    fireEvent.click(screen.getByRole('button', { name: /Læs igen/ }))
+    await pass(100)
+    await approve()
+    expect(sends).toBe(1)
+  })
+
+  it('"Log ud" answers within the limit and names no unanswered save', async () => {
+    await readWillHang()
+    let outcome: string | null = null
+    const held = flushAndLock()
+    try {
+      void held.answer.then((report) => { outcome = report.outcome })
+      await pass(16_000)
+      expect(outcome).toBe('failed')
+      expect(notStoredInTime()).toBeNull()
+    } finally {
+      act(() => held.release())
+    }
+  })
+
+  it('the read after an answered save: the day is not known, nothing is "not saved"', async () => {
+    await openMarch()
+    type('Til', '14:00')
+    await pass(1_100)
+    await saves[0].answer(500)
+    holdReads = true
+    await approve()
+    await saves[1].answer()
+    await pass(16_000)
+    expect(sends).toBe(0)
+    expect(stopped()).toContain('det vides endnu ikke, hvad der er gemt i: Arbejdstid 5. marts')
+    expect(notStoredInTime()).toBeNull()
+  })
+
+  it('"Log ud" with the read after an answered save out names no unanswered save', async () => {
+    await openMarch()
+    type('Til', '14:00')
+    await pass(1_100)
+    await saves[0].answer(500)
+    holdReads = true
+    const held = flushAndLock()
+    try {
+      await pass(100)
+      await saves[1].answer()
+      await pass(16_000)
+      expect(notStoredInTime()).toBeNull()
+    } finally {
+      act(() => held.release())
+    }
+  })
+
+  it('a read of another month does not hold up this month\'s save', async () => {
+    await readWillHang()
+    fireEvent.click(screen.getByRole('button', { name: /Næste/ })) // March's read is now out
+    await pass(100)
+    await reads[1].release() // April's own load
+    holdReads = false
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-04-06' }))
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    const before = saves.length
+    await approve()
+    expect(saves).toHaveLength(before + 1)
+    await saves[before].answer()
+    expect(approvals).toEqual([expect.stringContaining('/api/approval/send')])
+    expect(reads[0].released).toBe(false)
+  })
+})
+
+// S153 ruling 3 — a row change waits for what is typed; what it says when it gives up tells a read
+// that is out from a save that is out or failed.
+describe('a row change that gives up waiting', () => {
+  const refusedRows = () => screen.queryByText(/Kunne ikke gemme rækkeindstillingerne/)?.parentElement?.textContent ?? ''
+  async function removeARow() {
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Administrer projekter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fjern Drift & support' }))
+    await pass(100)
+  }
+  const unsaved = 'ventende registreringer kunne ikke gemmes, så rækkerne blev ikke ændret. Prøv igen.'
+
+  it('only a read is out: what is stored is not known yet', async () => {
+    await readWillHang()
+    await removeARow()
+    await pass(16_000)
+    expect(refusedRows()).toContain('det vides endnu ikke, hvad der er gemt, så rækkerne blev ikke ændret. Prøv igen.')
+    expect(refusedRows()).not.toContain('kunne ikke gemmes')
+  })
+
+  it('a save is out: the entries could not be saved', async () => {
+    await openMarch()
+    type('Til', '14:00')
+    await removeARow()
+    await pass(16_000)
+    expect(refusedRows()).toContain(unsaved)
+  })
+
+  it('a save failed and only the read after it is left: the entries could not be saved', async () => {
+    await openMarch()
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '13:00')
+    await pass(16_000)
+    await saves[1].answer()
+    holdReads = true
+    await removeARow()
+    await saves[0].answer(403) // superseded: nothing of it is sent again
+    await pass(16_000)
+    expect(refusedRows()).toContain(unsaved)
   })
 })
 
@@ -317,6 +740,9 @@ async function run(seed: number, steps: number) {
   // What the person entered and no save has carried successfully or refused.
   let waits = false
   let carried = 0
+  // Whether anything was changed on the month as now loaded. A save that fails for a page or a month
+  // that has been left is dropped, not queued again, so nothing of it waits.
+  let edited = false
 
   stored = '15:00'
   saves = []
@@ -346,35 +772,44 @@ async function run(seed: number, steps: number) {
     return true
   }
   const open_ = () => saves.filter((s) => !s.answered)
+  const halfTyped = () => !!screen.queryByRole('dialog') && !!field('Fra').value && !field('Til').value
   const answer = async (save: Save, status: number) => {
     const newest = save === saves[saves.length - 1]
+    const sendsNothing = halfTyped() // a half-typed day is not queued again
     await save.answer(status)
     // A failure the person still has on screen is re-queued; a refusal or a success is not.
-    if (newest && status !== 200 && status !== 422) waits = true
+    if (edited && !sendsNothing && newest && status !== 200 && status !== 422) waits = true
   }
 
   const operations: [string, number, () => Promise<unknown> | unknown][] = [
-    ['type', 5, () => { if (panel()) { if (!field('Fra').value) type('Fra', '08:00'); type('Til', pick(['11:00', '12:00', '13:00', '14:00', '15:00'])!) } }],
+    ['type', 5, () => {
+      if (!panel()) return false
+      const before = field('Fra').value + field('Til').value
+      if (!field('Fra').value) type('Fra', '08:00')
+      type('Til', pick(['11:00', '12:00', '13:00', '14:00', '15:00'])!)
+      return field('Fra').value + field('Til').value !== before // typing the same time changes nothing
+    }],
     // A half-typed row withdraws the unsent change, or keeps the value last sent and sends that: once
     // the timer has run, nothing typed waits either way.
     ['halfType', 2, async () => { if (panel() && field('Fra').value) { type('Til', ''); await pass(1_100); waits = false } }],
-    ['remove', 1, () => { if (panel() && field('Fra').value) { type('Fra', ''); type('Til', '') } }],
+    ['remove', 1, () => { if (!panel() || !field('Fra').value) return false; type('Fra', ''); type('Til', ''); return true }],
     ['timer', 6, () => pass(1_100)],
     ['outwait', 2, () => pass(16_000)],
     ['store', 3, () => pick(open_().filter((x) => !x.stored))?.store()],
     ['answer', 7, () => { const s = pick(open_()); if (s) return answer(s, s.stored ? pick([200, 200, 500])! : pick([200, 422, 500, 403])!) }],
     ['holdReads', 4, () => { holdReads = !holdReads }],
     ['release', 4, () => pick(reads.filter((r) => !r.released))?.release()],
-    ['next', 1, () => { if (march()) fireEvent.click(screen.getByRole('button', { name: /Næste/ })) }],
+    ['next', 1, () => { if (march()) { edited = false; fireEvent.click(screen.getByRole('button', { name: /Næste/ })) } }],
     ['back', 2, () => { if (screen.queryByText('April 2026')) fireEvent.click(screen.getByRole('button', { name: /Forrige/ })) }],
     ['readAgain', 1, () => { const b = screen.queryByRole('button', { name: /Læs igen/ }); if (b) fireEvent.click(b) }],
   ]
   const deck = operations.flatMap(([name, weight, op]) => Array.from({ length: weight }, () => ({ name, op })))
 
   const problem = (why: string) => `seed ${seed}: ${why}; stored ${stored}\n  ${log.join(' | ')}`
+  // Each save carries what was entered before it left.
+  const carry = () => { if (saves.length > carried) { carried = saves.length; waits = false } }
   const check = () => {
-    // Each save carries what was entered before it left.
-    if (saves.length > carried) { carried = saves.length; waits = false }
+    carry()
     if (!march() || waits || open_().length > 0 || unknown()) return null
     const grid = workDay().textContent
     const worked = stored ? Number(stored.slice(0, 2)) - 8 : null
@@ -385,10 +820,11 @@ async function run(seed: number, steps: number) {
   for (let i = 0; i < steps; i++) {
     const { name, op } = pick(deck)!
     const before = saves.length
-    await op()
+    const changed = (await op()) === true
+    if (changed) edited = true
     await pass(10)
     log.push(name + '[' + (march() ? workDay().textContent : '-') + ' ' + stored + ' ' + open_().length + (waits ? 'w' : '') + (unknown() ? 'u' : '') + ']')
-    if (name === 'type' || name === 'remove') { if (saves.length === before && march()) waits = true }
+    if (changed && saves.length === before) waits = true
     const failed = check()
     if (failed) { page.unmount(); return failed }
   }
@@ -403,11 +839,27 @@ async function run(seed: number, steps: number) {
     const again = screen.queryByRole('button', { name: /Læs igen/ })
     if (again) fireEvent.click(again)
     await pass(1_100)
+    carry()
     if (march() && !unknown() && open_().length === 0 && !waits && reads.every((r) => r.released)) break
   }
-  const end = !march() ? problem('March is not shown at the end')
+  // `check` compares nothing while something waits, so nothing may wait before it.
+  let end = !march() ? problem('March is not shown at the end')
     : unknown() || open_().length > 0 ? problem('never becomes known')
+    : waits ? problem('typed work still waits at the end')
     : check()
+  if (!end) {
+    // A half-typed period refuses the approval, rightly: finish it, as the person would have to.
+    if (halfTyped()) {
+      type('Til', '12:00')
+      await pass(1_100)
+      for (const s of open_()) await answer(s, 200)
+    }
+    const before = sends
+    const posted = saves.length
+    await approve()
+    if (saves.length !== posted) end = problem('the last approval had typed work to send')
+    else if (sends !== before + 1) end = problem(`the month is not sent: ${screen.queryByText(/Måneden blev ikke sendt/)?.parentElement?.textContent ?? 'no reason shown'}`)
+  }
   page.unmount()
   return end
 }

@@ -455,8 +455,9 @@ describe('"Log ud" waits for the page\'s saves (QUAL-302, AC-3b)', () => {
     expect(calls).toHaveLength(1)
   })
 
-  // Kind R (MF-3). Red conditions: "send month" that stops on a refused save posts no approval.
-  it('"send month" still proceeds after a refused save', async () => {
+  // Kind R (MF-3): a refused save does not wedge "send month". The press during which the typed value
+  // was put back sends nothing and says so (S153 ruling 2); the next press sends.
+  it('"send month" after a refused save: stopped that once, sent on the next press', async () => {
     await renderLoaded()
     vi.useFakeTimers()
     await typeCellAndSend(10, '4') // save 0, held
@@ -466,6 +467,11 @@ describe('"Log ud" waits for the page\'s saves (QUAL-302, AC-3b)', () => {
     expect(sendPosts).toHaveLength(0)
 
     calls[0].settle(422)
+    await advance(0)
+    expect(sendPosts).toHaveLength(0)
+    expect(screen.getByText(/Måneden blev ikke sendt til godkendelse/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Godkend måned' }))
     await advance(0)
     expect(sendPosts).toHaveLength(1)
     expect(storedToken()).toBe(TOKEN)
