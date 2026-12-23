@@ -67,7 +67,7 @@ internal static class CorrectionCaller
         ExpirationMinutes = 60,
     };
 
-    internal static object Body(string employeeId, DateOnly month, Guid token, string reason = "S153 correction pin",
+    internal static object Body(string employeeId, DateOnly month, Guid? token, string reason = "S153 correction pin",
         EmploymentProfile? profile = null) => new
     {
         profile = profile ?? Profile(employeeId),
@@ -78,6 +78,10 @@ internal static class CorrectionCaller
         reason,
         idempotencyToken = token,
     };
+
+    /// <summary>The messages to payroll that corrections of these employees have queued.</summary>
+    internal static Task<int> CountMessagesAsync(FlexLedgerHostFixture fx, params string[] employeeIds) => fx.CountAsync(
+        "SELECT COUNT(*) FROM payroll_deliveries WHERE kind = 'CORRECTION' AND employee_id = ANY(@e)", ("e", employeeIds));
 
     internal static async Task<(HttpStatusCode Status, string Json)> PostAsync(HttpClient client, string bearer, object body)
     {

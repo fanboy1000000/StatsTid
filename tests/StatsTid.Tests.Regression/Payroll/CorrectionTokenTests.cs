@@ -186,6 +186,41 @@ public sealed class CorrectionTokenTests : IClassFixture<FlexLedgerHostFixture>
     }
 
     /// <summary>
+    /// A call without a token gets one back: a new one each time, and one that works, since a repeat with it gives the same
+    /// answer (REF section 5, "No token"; ruling 15313-c1, 4).
+    ///
+    /// <para><b>Kind GUARD.</b> Mutations: leave the token out of the answer; make a fixed one.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GUARD")]
+    public async Task WithoutAToken_EachCallGetsItsOwn_AndItCanBeRepeated()
+    {
+        var employeeId = await SeedCorrectableJuneAsync("NOTOKEN");
+        var client = _fx.StubHost.CreateClient();
+        Task<(HttpStatusCode Status, string Json)> CorrectAsync(Guid? token) => CorrectionCaller.PostAsync(
+            client, MintGlobalAdminToken(), CorrectionCaller.Body(employeeId, Jun, token));
+
+        var first = await CorrectAsync(null);
+        var second = await CorrectAsync(null);
+        Assert.True(first.Status == HttpStatusCode.OK, first.Json);
+        Assert.True(second.Status == HttpStatusCode.OK, second.Json);
+        var made = TokenIn(first.Json);
+
+        Assert.NotEqual(Guid.Empty, made);
+        Assert.NotEqual(Guid.Empty, TokenIn(second.Json));
+        Assert.NotEqual(made, TokenIn(second.Json));
+        Assert.Single(ReadCorrection(first.Json).CorrectionLines);
+        CorrectionCaller.AssertSameAnswer(first.Json, (await CorrectAsync(made)).Json);
+        Assert.Equal(2, await _fx.CountCorrectionEventsAsync(employeeId));
+    }
+
+    private static Guid TokenIn(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.GetProperty("idempotencyToken").GetGuid();
+    }
+
+    /// <summary>
     /// P-7: <c>POST /api/payroll/export-corrections</c>, which formatted whatever lines the caller typed, is removed.
     ///
     /// <para><b>Red conditions</b> (RED): today the route answers 200 with the SLS text, so "expected 404, got 200" fails.</para>

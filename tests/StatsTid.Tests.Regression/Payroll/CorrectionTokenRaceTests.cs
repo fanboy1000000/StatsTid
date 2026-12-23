@@ -1,11 +1,14 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Npgsql;
+using StatsTid.Infrastructure;
 using StatsTid.Integrations.Payroll.Services;
 using static StatsTid.Tests.Regression.Payroll.FlexLedgerHostFixture;
 
@@ -106,6 +109,7 @@ public sealed class CorrectionTokenRaceTests : IClassFixture<FlexLedgerHostFixtu
         Assert.Single(ReadCorrection(answers[1].Json).CorrectionLines);
         Assert.Equal(1, await _fx.CountCorrectionEventsAsync(employeeId));
         Assert.Equal(1, await _fx.CountAuditRowsAsync(employeeId, "RetroactiveCorrectionRequested"));
+        Assert.Equal(1, await CorrectionCaller.CountMessagesAsync(_fx, employeeId));
     }
 
     /// <summary>
@@ -126,6 +130,7 @@ public sealed class CorrectionTokenRaceTests : IClassFixture<FlexLedgerHostFixtu
 
         AssertOneWinnerOne409(answers, a, b);
         Assert.Equal(1, await _fx.CountCorrectionEventsAsync(a) + await _fx.CountCorrectionEventsAsync(b));
+        Assert.Equal(1, await CorrectionCaller.CountMessagesAsync(_fx, a, b));
     }
 
     internal static void AssertOneWinnerOne409((HttpStatusCode Status, string Json)[] answers, params string[] employeeIds)
@@ -153,13 +158,14 @@ public sealed class CorrectionTokenRaceTests : IClassFixture<FlexLedgerHostFixtu
         await using var host = HostWith(engine);
         var client = host.CreateClient();
 
-        var control = await HeldThenFailedAsync(engine, client, employeeId, Guid.NewGuid(), meanwhile: null);
+        var control = await HeldThenFailedAsync(
+            engine.Arm(employeeId), client, employeeId, Guid.NewGuid(), meanwhile: null);
         Assert.True(control.Second.Status != HttpStatusCode.OK,
             $"the control must fail, got {(int)control.Second.Status}: {control.Second.Json}");
 
         var token = Guid.NewGuid();
         var (first, second) = await HeldThenFailedAsync(
-            engine, client, employeeId, token, () => StartAsync(client, employeeId, token));
+            engine.Arm(employeeId), client, employeeId, token, () => StartAsync(client, employeeId, token));
 
         Assert.True(first!.Value.Status == HttpStatusCode.OK, first.Value.Json);
         Assert.True(second.Status == HttpStatusCode.OK, $"expected 200, got {(int)second.Status}: {second.Json}");
@@ -186,27 +192,27 @@ public sealed class CorrectionTokenRaceTests : IClassFixture<FlexLedgerHostFixtu
         var token = Guid.NewGuid();
 
         var (first, second) = await HeldThenFailedAsync(
-            engine, client, other, token, () => StartAsync(client, owner, token));
+            engine.Arm(other), client, other, token, () => StartAsync(client, owner, token));
 
         Assert.True(first!.Value.Status == HttpStatusCode.OK, first.Value.Json);
         CorrectionCaller.AssertTokenUsed(second, owner, other);
         Assert.Equal(0, await _fx.CountCorrectionEventsAsync(other));
     }
 
-    /// <summary>Starts <paramref name="heldEmployee"/>'s correction, waits until its calculation is held, runs
-    /// <paramref name="meanwhile"/> to completion, then fails the held calculation.</summary>
+    /// <summary>Starts <paramref name="heldEmployee"/>'s correction, waits until the armed step is held, runs
+    /// <paramref name="meanwhile"/> to completion, then lets the held step fail.</summary>
     private static async Task<((HttpStatusCode Status, string Json)? First, (HttpStatusCode Status, string Json) Second)>
         HeldThenFailedAsync(
-            HoldingEngine engine, HttpClient client, string heldEmployee, Guid token,
+            (Task Held, TaskCompletionSource Release) hold, HttpClient client, string heldEmployee, Guid token,
             Func<Task<(HttpStatusCode Status, string Json)>>? meanwhile)
     {
-        var (held, release) = engine.Arm(heldEmployee);
+        var (held, release) = hold;
         var second = StartAsync(client, heldEmployee, token);
         try
         {
             var reached = await Task.WhenAny(held, second, Task.Delay(TimeSpan.FromSeconds(30)));
             Assert.True(reached == held,
-                "the second request never reached its calculation. " +
+                "the second request never reached the held step. " +
                 (second.IsCompletedSuccessfully ? $"It answered {(int)second.Result.Status}: {second.Result.Json}" : ""));
             (HttpStatusCode Status, string Json)? first = meanwhile is null ? null : await meanwhile();
             release.SetResult();
@@ -218,12 +224,296 @@ public sealed class CorrectionTokenRaceTests : IClassFixture<FlexLedgerHostFixtu
         }
     }
 
-    private WebApplicationFactory<RetroactiveCorrectionService> HostWith(HoldingEngine engine) =>
-        _fx.StubHost.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+    /// <summary>
+    /// P-6c, "also for an error no branch handles" (C7; ruling 15313-c1, 2): the second request ends in an exception after the
+    /// first has committed. It answers the stored correction, not a server error.
+    ///
+    /// <para>Control: the same exception with an unused token stays a server error.</para>
+    ///
+    /// <para><b>Kind GUARD.</b> Mutation: let the exception leave the route without the last token lookup: "expected 200, got
+    /// 500".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GUARD")]
+    public async Task SecondThrowsAfterFirstCommitted_AnswersTheStoredCorrection()
+    {
+        var employeeId = await SeedCorrectableJuneAsync("THROW");
+        var hours = new ThrowingHours(_fx.StubHost.Services.GetRequiredService<IRecordedHoursReader>());
+        await using var host = HostWith(services => services.Replace(ServiceDescriptor.Singleton<IRecordedHoursReader>(hours)));
+        var client = host.CreateClient();
+
+        var control = await HeldThenFailedAsync(hours.Arm(employeeId), client, employeeId, Guid.NewGuid(), meanwhile: null);
+        Assert.True(control.Second.Status == HttpStatusCode.InternalServerError && control.Second.Json.Contains(ThrowingHours.Text),
+            $"the control must end in the thrown error, got {(int)control.Second.Status}: {control.Second.Json}");
+
+        var token = Guid.NewGuid();
+        var (first, second) = await HeldThenFailedAsync(
+            hours.Arm(employeeId), client, employeeId, token, () => StartAsync(client, employeeId, token));
+
+        Assert.True(first!.Value.Status == HttpStatusCode.OK, first.Value.Json);
+        Assert.True(second.Status == HttpStatusCode.OK, $"expected 200, got {(int)second.Status}: {second.Json}");
+        CorrectionCaller.AssertSameAnswer(first.Value.Json, second.Json);
+        Assert.Equal(1, await _fx.CountCorrectionEventsAsync(employeeId));
+        Assert.Equal(1, await CorrectionCaller.CountMessagesAsync(_fx, employeeId));
+    }
+
+    /// <summary>
+    /// The last token lookup itself fails, after a handled refusal or an unhandled error (C7; ruling 15313-c1, 1). The first
+    /// correction has committed, so the refusal would mislead: the answer is 503
+    /// <c>payroll-correction-outcome-unknown</c>, both failures are logged, and the next repeat gives the stored answer.
+    ///
+    /// <para><b>Red conditions</b> (RED): at c946dd37 a failed lookup counts as "not used", so the first failure is answered:
+    /// "expected 503, got 422" and "expected 503, got 500".</para>
+    /// </summary>
+    [Theory]
+    [Trait("S153", "RED")]
+    [InlineData("refusal")]
+    [InlineData("error")]
+    public async Task LastLookupFails_Is503_BothLogged_AndTheRepeatGivesTheStoredAnswer(string failure)
+    {
+        var employeeId = await SeedCorrectableJuneAsync("UNKNOWN");
+        var engine = new HoldingEngine(_fx.Engine);
+        var hours = new ThrowingHours(_fx.StubHost.Services.GetRequiredService<IRecordedHoursReader>());
+        var logs = new RouteLogs();
+        await using var host = HostWith(services =>
         {
-            services.RemoveAll<IHttpClientFactory>();
-            services.AddSingleton<IHttpClientFactory>(engine);
-        }));
+            services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(engine));
+            services.Replace(ServiceDescriptor.Singleton<IRecordedHoursReader>(hours));
+            services.AddSingleton<ILoggerProvider>(logs);
+        });
+        var client = host.CreateClient();
+        var token = Guid.NewGuid();
+        (HttpStatusCode Status, string Json)? first;
+        (HttpStatusCode Status, string Json) second;
+        try
+        {
+            (first, second) = await HeldThenFailedAsync(
+                failure == "refusal" ? engine.Arm(employeeId) : hours.Arm(employeeId), client, employeeId, token,
+                async () =>
+                {
+                    var committed = await StartAsync(client, employeeId, token);
+                    await ExecuteAsync(new NpgsqlCommand("ALTER TABLE payroll_corrections RENAME TO s153_corrections_away"));
+                    return committed;
+                });
+        }
+        finally
+        {
+            await ExecuteAsync(new NpgsqlCommand("ALTER TABLE IF EXISTS s153_corrections_away RENAME TO payroll_corrections"));
+        }
+
+        Assert.True(first!.Value.Status == HttpStatusCode.OK, first.Value.Json);
+        Assert.True(second.Status == HttpStatusCode.ServiceUnavailable, $"expected 503, got {(int)second.Status}: {second.Json}");
+        using (var doc = JsonDocument.Parse(second.Json))
+        {
+            Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
+            Assert.Equal("payroll-correction-outcome-unknown", doc.RootElement.GetProperty("kind").GetString());
+            var error = doc.RootElement.GetProperty("error").GetString()!;
+            Assert.Contains("not known whether the correction was saved", error);
+            Assert.Contains("same token", error);
+        }
+        var logged = logs.Snapshot().Where(l => l.Message.Contains(token.ToString(), StringComparison.Ordinal)).ToList();
+        Assert.All(logged, l => Assert.True(l.Level >= LogLevel.Warning, l.Message));
+        Assert.Contains(logged, l => l.Exception is PostgresException { SqlState: PostgresErrorCodes.UndefinedTable });
+        Assert.Contains(logged, l => failure == "refusal"
+            ? l.Message.Contains("Recalculation failed", StringComparison.Ordinal)
+            : l.Exception?.Message == ThrowingHours.Text);
+
+        var repeat = await StartAsync(client, employeeId, token);
+        Assert.True(repeat.Status == HttpStatusCode.OK, repeat.Json);
+        CorrectionCaller.AssertSameAnswer(first.Value.Json, repeat.Json);
+        Assert.Equal(1, await _fx.CountCorrectionEventsAsync(employeeId));
+    }
+
+    /// <summary>
+    /// The connection is cut at the commit: the database has saved the correction, but its reply never arrives. The caller
+    /// still gets the stored correction, once, and a repeat gives the same (ruling 15313-c1, 2). The host talks to the
+    /// database through a relay that drops exactly that one reply.
+    ///
+    /// <para><b>Kind GUARD.</b> Mutation: drop the last token lookup after an error: "expected 200, got 500".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GUARD")]
+    public async Task CommitLandsButItsReplyIsLost_AnswersTheStoredCorrection()
+    {
+        var employeeId = await SeedCorrectableJuneAsync("CUT");
+        await using var relay = new LostCommitReplyRelay(_fx.ConnectionString);
+        await using var host = HostWith(services =>
+            services.Replace(ServiceDescriptor.Singleton(new DbConnectionFactory(relay.ConnectionString))));
+        var token = Guid.NewGuid();
+
+        var answer = await StartAsync(host.CreateClient(), employeeId, token);
+
+        Assert.True(relay.HasCut, $"the commit's reply was never dropped. The answer: {(int)answer.Status}: {answer.Json}");
+        Assert.True(answer.Status == HttpStatusCode.OK, $"expected 200, got {(int)answer.Status}: {answer.Json}");
+        Assert.Single(ReadCorrection(answer.Json).CorrectionLines);
+        CorrectionCaller.AssertSameAnswer(answer.Json, (await _fx.RecalculateMonthAsync(employeeId, Jun, token)).Json);
+        Assert.Equal(1, await _fx.CountCorrectionEventsAsync(employeeId));
+        Assert.Equal(1, await CorrectionCaller.CountMessagesAsync(_fx, employeeId));
+    }
+
+    private async Task ExecuteAsync(NpgsqlCommand command)
+    {
+        await using (command)
+        {
+            await using var conn = _fx.Db.Create();
+            await conn.OpenAsync();
+            command.Connection = conn;
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    private WebApplicationFactory<RetroactiveCorrectionService> HostWith(HoldingEngine engine) =>
+        HostWith(services => services.Replace(ServiceDescriptor.Singleton<IHttpClientFactory>(engine)));
+
+    private WebApplicationFactory<RetroactiveCorrectionService> HostWith(Action<IServiceCollection> configure) =>
+        _fx.StubHost.WithWebHostBuilder(builder => builder.ConfigureTestServices(configure));
+
+    /// <summary>The production hours reader, except that the armed employee's next read is held until released and then
+    /// throws. The route reads the hours itself, outside every branch that handles an error.</summary>
+    private sealed class ThrowingHours(IRecordedHoursReader inner) : IRecordedHoursReader
+    {
+        public const string Text = "S153 test: the hours read fails";
+
+        private sealed record Hold(string Employee, TaskCompletionSource Held, TaskCompletionSource Release);
+
+        private Hold? _armed;
+
+        public (Task Held, TaskCompletionSource Release) Arm(string employeeId)
+        {
+            var hold = new Hold(employeeId,
+                new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+                new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+            Volatile.Write(ref _armed, hold);
+            return (hold.Held.Task, hold.Release);
+        }
+
+        public async Task<RecordedHours> ReadCurrentAsync(
+            string employeeId, DateOnly fromInclusive, DateOnly toInclusive, CancellationToken ct)
+        {
+            if (Volatile.Read(ref _armed) is { } hold && hold.Employee == employeeId
+                && Interlocked.CompareExchange(ref _armed, null, hold) == hold)
+            {
+                hold.Held.SetResult();
+                await hold.Release.Task.WaitAsync(ct);
+                throw new InvalidOperationException(Text);
+            }
+            return await inner.ReadCurrentAsync(employeeId, fromInclusive, toInclusive, ct);
+        }
+
+        public Task<RecordedHours> ReadByEventIdsAsync(
+            string employeeId, IReadOnlyList<Guid> entryEventIds, IReadOnlyList<Guid> absenceEventIds, CancellationToken ct) =>
+            inner.ReadByEventIdsAsync(employeeId, entryEventIds, absenceEventIds, ct);
+    }
+
+    /// <summary>What the route itself logged (its category), with the exceptions.</summary>
+    private sealed class RouteLogs : ILoggerProvider, ILogger
+    {
+        private readonly List<(LogLevel Level, string Message, Exception? Exception)> _entries = new();
+
+        public IReadOnlyList<(LogLevel Level, string Message, Exception? Exception)> Snapshot()
+        {
+            lock (_entries) return _entries.ToArray();
+        }
+
+        public ILogger CreateLogger(string categoryName) => categoryName == "StatsTid.Integrations.Payroll.Recalculate"
+            ? this
+            : Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Dispose() { }
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (_entries) _entries.Add((logLevel, formatter(state, exception), exception));
+        }
+    }
+
+    /// <summary>
+    /// Passes a PostgreSQL connection through unchanged, except once: when a connection that has inserted a correction sends
+    /// its COMMIT, the server's reply is awaited (so the commit has landed) and the connection is closed instead.
+    /// </summary>
+    private sealed class LostCommitReplyRelay : IAsyncDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly CancellationTokenSource _stop = new();
+        private readonly NpgsqlConnectionStringBuilder _target;
+        private int _cut;
+
+        public LostCommitReplyRelay(string connectionString)
+        {
+            _target = new NpgsqlConnectionStringBuilder(connectionString);
+            _listener.Start();
+            _ = AcceptAsync();
+        }
+
+        public bool HasCut => Volatile.Read(ref _cut) == 1;
+
+        /// <summary>Unencrypted, so the relay can see the COMMIT.</summary>
+        public string ConnectionString => new NpgsqlConnectionStringBuilder(_target.ConnectionString)
+        {
+            Host = IPAddress.Loopback.ToString(),
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port,
+            SslMode = SslMode.Disable,
+        }.ConnectionString;
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (true)
+                    _ = RelayAsync(await _listener.AcceptTcpClientAsync(_stop.Token));
+            }
+            catch (Exception) when (_stop.IsCancellationRequested)
+            {
+                // The test is over.
+            }
+        }
+
+        private async Task RelayAsync(TcpClient client)
+        {
+            using var _ = client;
+            using var server = new TcpClient();
+            await server.ConnectAsync(_target.Host!, _target.Port, _stop.Token);
+            client.NoDelay = server.NoDelay = true;
+            var dropReply = 0;
+            await Task.WhenAny(ToServerAsync(), ToClientAsync()); // either side closing closes both
+
+            async Task ToServerAsync()
+            {
+                var sent = new StringBuilder();
+                var buffer = new byte[16384];
+                int read;
+                while ((read = await client.GetStream().ReadAsync(buffer, _stop.Token)) > 0)
+                {
+                    sent.Append(Encoding.Latin1.GetString(buffer, 0, read));
+                    var text = sent.ToString();
+                    if (text.EndsWith("COMMIT\0", StringComparison.Ordinal)
+                        && text.Contains("INSERT INTO payroll_corrections", StringComparison.Ordinal)
+                        && Interlocked.Exchange(ref _cut, 1) == 0)
+                        Volatile.Write(ref dropReply, 1);
+                    await server.GetStream().WriteAsync(buffer.AsMemory(0, read), _stop.Token);
+                }
+            }
+
+            async Task ToClientAsync()
+            {
+                var buffer = new byte[16384];
+                int read;
+                while ((read = await server.GetStream().ReadAsync(buffer, _stop.Token)) > 0
+                    && Volatile.Read(ref dropReply) == 0)
+                    await client.GetStream().WriteAsync(buffer.AsMemory(0, read), _stop.Token);
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            _stop.Cancel();
+            _listener.Stop();
+            return ValueTask.CompletedTask;
+        }
+    }
 
     /// <summary>The shared stub engine, except that the armed employee's next timeline call is held until released and then
     /// answered 500 (a failed calculation).</summary>
