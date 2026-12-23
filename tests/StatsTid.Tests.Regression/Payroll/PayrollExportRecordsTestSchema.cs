@@ -143,20 +143,6 @@ internal static class PayrollExportRecordsTestSchema
             answer            TEXT         NOT NULL,
             created_at        TIMESTAMPTZ  NOT NULL
         );
-
-        -- The correction's idempotency marker (RetroactiveCorrectionService). Mirrors init.sql's CREATE.
-        CREATE TABLE IF NOT EXISTS outbox_messages (
-            message_id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-            destination         TEXT        NOT NULL,
-            payload             JSONB       NOT NULL,
-            status              TEXT        NOT NULL DEFAULT 'pending',
-            attempt_count       INT         NOT NULL DEFAULT 0,
-            created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            last_attempt_at     TIMESTAMPTZ,
-            delivered_at        TIMESTAMPTZ,
-            error_message       TEXT,
-            idempotency_token   UUID        UNIQUE
-        );
         """;
 
     public static async Task ApplyAsync(string connectionString, CancellationToken ct = default)

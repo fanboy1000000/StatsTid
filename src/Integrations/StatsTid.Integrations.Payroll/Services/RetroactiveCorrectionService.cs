@@ -135,7 +135,7 @@ public sealed class RetroactiveCorrectionService
     /// split refusal and the ledger's months-in-order refusals (<see cref="FlexLedgerRefusalException"/>) all
     /// propagate from the calculation call below,
     /// BEFORE the correction transaction opens, so a refused correction writes nothing (no baseline change,
-    /// event, audit row or idempotency marker). And Q7 (b), as S146 narrowed it (C4, R-48; R-D88 W3-7): when the
+    /// event, audit row or stored token). And Q7 (b), as S146 narrowed it (C4, R-48; R-D88 W3-7): when the
     /// correction leaves the next month's opening stale and the next month has an export record, the result, the
     /// event and the audit row name the next month's pay period
     /// (<see cref="RetroactiveCorrectionResult.NextPeriodToRecalculateStart"/> / <c>…End</c>); see the flex ledger
@@ -171,8 +171,8 @@ public sealed class RetroactiveCorrectionService
     /// <para>
     /// <strong>Once per token, and on its way to payroll (ADR-034, amendment 2026-12-23; QUAL-305, QUAL-306).</strong>
     /// The correction transaction also stores the answer under <paramref name="idempotencyToken"/> and, when there are
-    /// lines, queues the message to payroll. A call whose token is already stored returns that stored answer and writes
-    /// nothing. Without a token the service makes one, so the call is a correction of its own.
+    /// lines, queues the message to payroll. For a token already stored, that answer is returned and no further
+    /// correction is written; the calculation may have run, and its manifest then stays. Without a token the service makes one, so the call is a correction of its own.
     /// </para>
     /// </summary>
     /// <exception cref="CorrectionTokenUsedException">The token was used for another employee or month; nothing was
@@ -315,7 +315,7 @@ public sealed class RetroactiveCorrectionService
         // ManifestNotPersistedException (the endpoint answers 503 payroll-manifest-not-persisted) when the manifest
         // was not persisted, or when a successful result carries no manifest. It runs BEFORE the correction
         // transaction below opens, so a refusal writes nothing: no correction event, no ADR-026 audit row, no
-        // baseline change and no idempotency marker. A failed recalculation (Success == false) passes and is
+        // baseline change and no stored token. A failed recalculation (Success == false) passes and is
         // answered below as before.
         outcome.ThrowIfNotProvable();
 
@@ -426,7 +426,7 @@ public sealed class RetroactiveCorrectionService
             // too, because an employment-date change can make one employed. The recalculation's derivation runs again and
             // must give the inputs it froze; otherwise PayInputsChangedException payroll-inputs-changed (or, for a failed
             // configuration read, RecordingConfigUnavailableException) and the transaction rolls back: no baseline or
-            // balance change, no correction event, no audit row, no idempotency marker. Its reads run on connections of
+            // balance change, no correction event, no audit row, no stored token. Its reads run on connections of
             // their own and never take the pay-inputs lock (Block C (3)); the shared lock held here keeps them stable.
             await _calculationService.RecheckPayInputsUnderLockAsync(
                 profile, periodStart, periodEnd, frozenInputs,
@@ -626,9 +626,8 @@ public sealed class RetroactiveCorrectionService
 
             if (correctionLines.Count > 0)
             {
-                var exportId = await ReadExportIdAsync(conn, tx, profile.EmployeeId, corrYear, corrMonth, ct);
                 await _deliveries.EnqueueAsync(conn, tx, PayrollMessage.ForCorrection(
-                    correctionId, exportId, manifestId, profile.EmployeeId, corrYear, corrMonth,
+                    correctionId, lockedRecord.ExportId, manifestId, profile.EmployeeId, corrYear, corrMonth,
                     correctionLines, correctedAt), ct);
             }
 
@@ -651,21 +650,6 @@ public sealed class RetroactiveCorrectionService
         stored.IsFor(employeeId, year, month)
             ? RetroactiveCorrectionResult.FromStored(stored.Answer)
             : throw new CorrectionTokenUsedException();
-
-    /// <summary>The id of the month's export record, which the message to payroll names. The caller holds the row's lock.</summary>
-    private static async Task<Guid> ReadExportIdAsync(
-        NpgsqlConnection conn, NpgsqlTransaction tx, string employeeId, int year, int month, CancellationToken ct)
-    {
-        await using var cmd = new NpgsqlCommand(
-            """
-            SELECT export_id FROM payroll_export_records
-            WHERE employee_id = @employeeId AND year = @year AND month = @month
-            """, conn, tx);
-        cmd.Parameters.AddWithValue("employeeId", employeeId);
-        cmd.Parameters.AddWithValue("year", year);
-        cmd.Parameters.AddWithValue("month", month);
-        return (Guid)(await cmd.ExecuteScalarAsync(ct))!;
-    }
 
     /// <summary>
     /// S146 / TASK-14605 (reviewer c3 N7) — the statement a correction of a month with no EMPLOYED day carries: the

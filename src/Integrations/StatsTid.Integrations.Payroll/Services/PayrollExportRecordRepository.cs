@@ -104,7 +104,7 @@ public sealed class PayrollExportRecordRepository
     {
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT current_effective_lines::text, opening_balance, closing_balance, balance_provenance
+            SELECT current_effective_lines::text, opening_balance, closing_balance, balance_provenance, export_id
             FROM payroll_export_records
             WHERE employee_id = @employeeId AND year = @year AND month = @month
             FOR UPDATE
@@ -118,6 +118,7 @@ public sealed class PayrollExportRecordRepository
             return null;
 
         return new LockedExportRecord(
+            reader.GetGuid(4),
             PayrollExportManifest.Deserialize(reader.IsDBNull(0) ? null : reader.GetString(0)),
             reader.IsDBNull(1) ? null : reader.GetDecimal(1),
             reader.IsDBNull(2) ? null : reader.GetDecimal(2),
@@ -328,9 +329,10 @@ public sealed class PayrollExportRecordRepository
 
 /// <summary>
 /// S146 / TASK-14605 — the correction's locked baseline: <c>current_effective_lines</c> and the month's recorded
-/// flex balances (all null on a raw record).
+/// flex balances (all null on a raw record), with the export id its message to payroll names.
 /// </summary>
 public sealed record LockedExportRecord(
+    Guid ExportId,
     IReadOnlyList<PayrollExportLine> Lines,
     decimal? OpeningBalance,
     decimal? ClosingBalance,
