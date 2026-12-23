@@ -563,9 +563,12 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
     /// The two plans' segments are identical, no segment edge falls on 16 March, and no boundary cause names the HR facts.
     /// <para><b>Red conditions (R).</b> The plan equality holds while the resolved membership does not change; it goes red if a
     /// boundary source takes every HR-facts row's start as a boundary (mutation M-38's shape). It is the original fact's
-    /// assertions, kept, with the supersede's membership answer unchanged.</para>
+    /// assertions, kept, with the supersede's membership answer unchanged. The second planning answers 200 (S153 P-4): today it
+    /// answers 409 because the calculation id is part of the content hash, so this fact fails "expected 200 for the unchanged
+    /// repeat, got 409".</para>
     /// </summary>
     [Fact]
+    [Trait("S153", "RED")]
     public async Task Edit_RegimeOnlySupersede_CreatesNoPayrollBoundary()
     {
         // S150 R5 (REF:168): the regime half of the former Edit_CreatesNoPayrollBoundary, its supersede keeping onFlexScheme = true.
@@ -582,7 +585,8 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
 
     /// <summary>
     /// The set-up of both facts above: plan March (200), record HR facts from 2 March (OVERTIME, on the scheme), supersede from
-    /// 16 March (EXEMPT, <paramref name="supersedeOnFlexScheme"/>), plan March again (409), and return the two manifests.
+    /// 16 March (EXEMPT, <paramref name="supersedeOnFlexScheme"/>), plan March again (200 when still on the scheme, else 409),
+    /// and return the two manifests.
     /// </summary>
     private async Task<IReadOnlyList<Manifest>> PlanMarchTwiceAfterTheEditsAsync(bool supersedeOnFlexScheme)
     {
@@ -610,11 +614,21 @@ public sealed class EmployeeHrFactsTests : IClassFixture<DepartedSelfHostFixture
             new { effectiveFrom = "2026-03-16", overtimeRegime = "EXEMPT", onFlexScheme = supersedeOnFlexScheme }, ifMatch: "1");
         Assert.True(supersede.StatusCode == HttpStatusCode.OK, $"supersede: {(int)supersede.StatusCode}: {await supersede.Content.ReadAsStringAsync()}");
 
+        // S153 P-4: a supersede that keeps the flex scheme changes neither the lines nor the flex, so planning March again is an
+        // unchanged repeat (200); one that leaves the scheme changes the recorded flex outcome (409).
         var secondPlan = await CalculateAndExportAsync(payroll, person, mar1, mar31);
         var secondJson = await secondPlan.Content.ReadAsStringAsync();
-        Assert.True(
-            secondPlan.StatusCode == HttpStatusCode.Conflict && secondJson.Contains("\"kind\":\"payroll-export-conflict\"", StringComparison.Ordinal),
-            $"expected the 409 payroll-export-conflict, got {(int)secondPlan.StatusCode}: {secondJson}");
+        if (supersedeOnFlexScheme)
+        {
+            Assert.True(secondPlan.StatusCode == HttpStatusCode.OK,
+                $"expected 200 for the unchanged repeat, got {(int)secondPlan.StatusCode}: {secondJson}");
+        }
+        else
+        {
+            Assert.True(
+                secondPlan.StatusCode == HttpStatusCode.Conflict && secondJson.Contains("\"kind\":\"payroll-export-conflict\"", StringComparison.Ordinal),
+                $"expected the 409 payroll-export-conflict, got {(int)secondPlan.StatusCode}: {secondJson}");
+        }
 
         var manifests = await ReadManifestsAsync(person);
         Assert.Equal(2, manifests.Count);

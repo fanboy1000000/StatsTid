@@ -125,18 +125,16 @@ public sealed class FlexLedgerCase3aHostTests : IClassFixture<FlexLedgerHostFixt
     }
 
     /// <summary>
-    /// AC-054-1 (a), the re-run (kind F, Docker). After the export above, the same request again is a case-3b re-run of a
-    /// recorded month: it is NOT a silent 200 and NOT a second record. Its calculation carries a new manifest id, so the lines
-    /// differ from the recorded ones and the answer is 409 <c>payroll-export-conflict</c> with a sentence telling the operator
-    /// to use a correction (ADR-034 D3: same key and different content means "use a correction"). The record is byte-for-byte
-    /// unchanged and no second event was written.
+    /// AC-054-1 (a), the re-run (kind F, Docker), under S153 P-4 (QUAL-258). After the export above, the same request again is a
+    /// case-3b re-run of a recorded month with the same lines on every field but the calculation id, and an untracked flex: it
+    /// answers 200 with the original export id. No second record and no second event; the record is unchanged.
     ///
-    /// <para><b>Red conditions.</b> On <c>1185624f</c> the first export already 409s out-of-order, so the setup assertion
-    /// (200) fails first. After the fix, a re-run that overwrote the record, or answered 200, trips the 409 and equality
-    /// assertions.</para>
+    /// <para><b>Red conditions.</b> Today the re-run answers 409 (the calculation id is part of the content hash): the status
+    /// assertion fails "expected 200, got 409". A re-run that overwrote the record trips the equality assertion.</para>
     /// </summary>
     [Fact]
-    public async Task Case3a_MonthWithLines_ReRun_Returns409UseACorrection_RecordUnchanged()
+    [Trait("S153", "RED")]
+    public async Task Case3a_MonthWithLines_ReRun_Returns200_SameExportId_RecordUnchanged()
     {
         var employeeId = await SeedCase3aEmployeeAsync("RERUN");
         await _fx.SeedWeekdayHoursAsync(employeeId, Apr, new DateOnly(2026, 4, 30));
@@ -145,13 +143,9 @@ public sealed class FlexLedgerCase3aHostTests : IClassFixture<FlexLedgerHostFixt
 
         var rerun = await _fx.CalculateAndExportMonthAsync(employeeId, Apr);
 
-        AssertStatus(HttpStatusCode.Conflict, rerun);
+        AssertStatus(HttpStatusCode.OK, rerun);
         using (var doc = JsonDocument.Parse(rerun.Json))
-        {
-            Assert.Equal("payroll-export-conflict", Str(doc.RootElement, "kind"));
-            Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
-            Assert.Contains("correction", Str(doc.RootElement, "error")!, StringComparison.OrdinalIgnoreCase);
-        }
+            Assert.Equal(before.ExportId.ToString(), Str(doc.RootElement, "exportId"));
         Assert.Equal(before, await _fx.RequireRecordAsync(employeeId, Apr));
         Assert.Equal(2, await _fx.CountRecordsAsync(employeeId));
         Assert.Equal(1, await _fx.CountExportEventsAsync(employeeId));
