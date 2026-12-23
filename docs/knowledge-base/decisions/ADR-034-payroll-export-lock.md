@@ -20,11 +20,15 @@ Owner rulings (S90): OQ-1 lock at **export committed** (not delivered); OQ-2 **c
 A new `payroll_export_records` table (Payroll context; regular monthly time, NOT settlement): `export_id` PK, nullable `period_id`, `employee_id`, `year`, `month`, `exported_at`, `original_lines JSONB` (immutable manifest as first exported), `current_effective_lines JSONB` (the evolving correction baseline — D5), `content_hash`, `source`; **UNIQUE `(employee_id, year, month)`**. The row's existence = "this month is sent to payroll / locked." The same row serves three jobs: the lock (existence), idempotency (the unique key + content_hash), and the corrections manifest (the lines).
 
 ### D2 — Atomic export; the lock is a "durable handoff record", not "delivered" (OQ-1/OQ-5)
+*(Amended S153: see "Amendment 2026-12-23" below.)*
+
 `PayrollExportService.ExportAsync` is refactored to inject `IOutboxEnqueue` + the audit deps and run ONE `(conn, tx)`: `GuardSettlementLineDelivery` FIRST (fail-closed ordering preserved) → group lines by `(employee_id, year, month)` (D3) → per group, `FOR UPDATE`-re-lock the approval row + re-assert `status='APPROVED'` (D4 race) → INSERT `payroll_export_records` → emit `PayrollExportGenerated` to **`outbox_events`** (the ADR-018 canonical event outbox, NOT the `outbox_messages` delivery envelope) → write the ADR-026 audit row → COMMIT. The lock is set at COMMIT (OQ-1 "export committed"). **There is NO background dispatcher for `outbox_messages WHERE destination='payroll'`** (the only poller is `destination='external'`), so the actual mock-SLS send stays the EXISTING synchronous best-effort HTTP POST + status update, POST-commit; the lock does NOT depend on delivery. The event is REUSED from the vestigial `PayrollExportGenerated` (reshaped payload — replay-safe, it was never emitted; a 2nd live payroll-export event would be rot), now a real audited event (Infrastructure `IAuditProjectionMapper` + Payroll DI + catalog row; the catalog "defined-but-unemitted TBD" resolved).
 
 *(Amended S147, see "Amendment 2026-11-04" below: an export is one (employee, year, month), so there is no grouping step; the approval period is required, so the `FOR UPDATE` re-assert of APPROVED, with the four-eyes checkpoint, runs on every export; and it first checks that the period is the exported employee's whole calendar month.)*
 
 ### D3 — Idempotency by content (OQ-6); multi-period exports
+*(Amended S153: see "Amendment 2026-12-23" below.)*
+
 On the UNIQUE `(employee_id, year, month)` conflict: **same content_hash → no-op** (return the existing export, no duplicate record/event/envelope); **different content_hash → a discriminated 422/409** "already exported for {month}; use a correction." The raw `/export`+`/export-period` (which bypass approval and flatten multiple periods/months into one call) GROUP lines by `(employee_id, year, month)` and write one record per tuple, all-or-nothing; a line spanning calendar months is rejected. A ZERO-line month writes NO record (nothing handed off → stays reopenable). *(Amended S147, see "Amendment 2026-11-04": the raw routes are retired and an export is one (employee, year, month), so nothing is grouped; a month before the ledger start with no lines and no record writes no record, by this rule.)*
 
 **D3 amendment 2026-10-24 (S146 TASK-14605, merged `8f366802`; rulings R-3, R-16, R-47; QUAL-188; the owner informed, OQ-4):** on the two *calculating* routes (`/calculate-and-export`, `/recalculate`) the month's record also carries the flex balance the month opened and closed at, and where the opening came from (`opening_balance`, `closing_balance`, `balance_provenance` ∈ `LEDGER_START | CHAINED | REHIRE`). The next month opens from that closing; nobody sends an opening any more. Three consequences, each following D3's own reason ("nothing handed off → stays reopenable"):
@@ -34,6 +38,8 @@ On the UNIQUE `(employee_id, year, month)` conflict: **same content_hash → no-
    *Note (S146 Step 7a cycle 2, N-6): each export line carries its calculation's manifest id, and the content hash covers it. So a re-run of a month WITH lines always has a different hash and answers the "use a correction" 409; the same-hash no-op fires only for an employed zero-line month. This is safe (corrections-only) and predates S146; recorded, not changed.*
 
 ### D4 — Cross-context READ contract; the export↔reopen race
+*(Amended S153: see "Amendment 2026-12-23" below.)*
+
 The Backend reopen **READS** `payroll_export_records` (never writes it — the Payroll context owns it; this honors the ADR-033 precedent of Backend-owns-`approval_periods` / Payroll-owns-the-export-artifact, with a read-only cross-context contract rather than a cross-context write or an eventual-consistency projection). The export↔reopen race is closed by BOTH sides taking the approval row's `FOR UPDATE` lock: the export re-asserts APPROVED under it before inserting the record; the reopen, INSIDE its advisory-locked transaction (after `AcquireTreeLockForEmployeeAsync`, before the conditional status UPDATE), takes the same row lock then reads the lock — so an export-commit and a reopen cannot interleave on the same period.
 
 **D4 note 2026-10-24 (S146 TASK-14605, merged `8f366802`; rulings R-2, R-15, R-5):** the export transaction (all three export routes [one since S147; see "Amendment 2026-11-04"]) and the correction transaction now take a per-employee advisory lock, `pg_advisory_xact_lock(hashtext('payroll-ledger-' || employee))`, as their **first** statement [the **second** since S148, after the shared pay-inputs lock; see the D4 note of 2026-11-23] (all keys in one statement, ordered), then the approval rows, then the record. The Backend reopen's leader arm takes its org advisory locks, then the approval row; its employee arm takes only the approval row. The keys are distinct by name (`payroll-ledger-` vs the `employee-` and org keys). `hashtext` is 32-bit, so a collision is possible. A single collision is harmless: it only serializes two unrelated transactions, and no wait cycle can form, because every writer takes its advisory keys before any row lock (the reopen's leader arm first does a plain read, then takes its `reporting-org-` and `unit-org-` advisory keys before its approval-row lock; its employee arm takes no advisory key and starts with the approval-row lock). A cycle among advisory locks alone would need two simultaneous collisions in opposite orders; Postgres's deadlock detector would then cancel one transaction, which is safe because both writers are transactional (S146 Step 7a, R-61(a), corrected wording). The ledger lock serializes the export, the correction and the re-derivation of the opening under the lock; a correction of M therefore derives its opening from M−1's recorded closing, and M−1 is exported and cannot be reopened (D5). This closes QUAL-201 by construction. Residual (S146 Step 7a, R-57): the race still exists for the ledger-start month and for any month before it, because a raw-recorded month corrected with its flex untracked (R-14 case 3b) derives nothing from M−1. It is bounded as before: M is exported, so the reopen writes M's `PRIOR_MONTH_REOPENED` worklist row (HRP-001b). *(2026-12-18, S150 W3: the residual is gone. A correction of M no longer reads M−1's days (TASK-15070), and the ledger-start month's opening is never re-derived, so a reopen of M−1 changes nothing the correction computes; the reopen writes no worklist row since TASK-15071, and none is needed (QUAL-201).)*
@@ -140,6 +146,8 @@ The Backend reopen **READS** `payroll_export_records` (never writes it — the P
 **D4 note 2026-12-07 (S150 TASK-15044 + -T, merged `370f1b9a`; C3-R1; rulings R-D52, R-D57, R-D61, R-D62 and R-5a-139's two carries): the walk also compares membership.** Since S150 TASK-15043 every ledger record stores the flex-scheme membership its month was paid on, as maximal ON/OFF stretches over the month's days and the day after (`flex_membership_stretches`). Before any month M is calculated or corrected, at admission and again in the under-lock recheck on both routes, the walk of the D4 note of 2026-10-29 now also cuts today's membership history to each recorded month X's own window, from the ledger start S to P = M−1, **S included**, and compares the text with the stored one, character for character. The earliest X that differs is refused with the same **409** `{kind:"payroll-prior-month-stale", month}`; the body stays fixed and value-free, and the two texts appear only in the logged diagnostic. Inside a month the stretches are compared before the link. A month with no employed day is skipped, as before, so its successor is the month named and no correction is asked that could change nothing; raw and unrecorded months have nothing to compare. The comparison reads membership only, so an employment-date correction, a regime-only edit or a missing value made an explicit "on" refuses nothing. Admission builds the timeline from the HR-facts rows it already holds, the very value the month then freezes, and carries it on the opening into the recheck; a ledger start that appeared before that timeline since admission answers `payroll-ledger-changed`. The walk runs at admission, before D3's same-hash compare, and never judges M's own record, so the two never contradict. A wholly off-scheme month calculated before its stale predecessor is corrected is refused by name, where the links alone reached the CHECK as an unnamed server error. HR's side is HRP-030: the write that changes membership already lists the affected exported months on HR's worklist (`HR_FACTS_CHANGE`). *Pinned by* `StaleMonthComparisonTests` (Unit) and `StaleMonthWalkTests` (Docker, CI-pending until CI-W2); the mutations M-26, M-27, M-28 and M-42 run at CI-M2.
 
 ### D5 — Reopen lock + corrections-only (OQ-2); the manifest evolves
+*(Amended S153: see "Amendment 2026-12-23" below.)*
+
 When `payroll_export_records` has a row for the period's `(employee, year, month)`, the reopen endpoint returns a discriminated **409** `{kind:"payroll-locked", reason:"Måneden er sendt til lønkørsel — brug en korrektion."}` for **ALL roles** (leader, HR, GlobalAdmin — no recall). The only post-lock path is the ADR-013 retroactive correction (`/recalculate`, GlobalAdmin), which reads its diff baseline from `current_effective_lines` (NOT caller-supplied) and **updates** `current_effective_lines` to the corrected state in the same tx — so a 2nd correction diffs against the 1st correction's result, not the original (avoiding double-counting); `original_lines` stays immutable. A `/recalculate` of a never-exported month is cleanly rejected ("ikke sendt til lønkørsel — genåbn i stedet"). The leader Teamoversigt surfaces `payrollExported` per row (a batched read) and hides the Genåbn control for locked rows, showing a "Sendt til lønkørsel" indicator instead.
 
 ## Consequences
@@ -254,3 +262,44 @@ refused by both date clauses; the test file's summary, `PayrollExportPeriodIdent
 `FlexLedgerCase3aHostTests` (seven), and the re-pinned
 `FlexLedgerHostTests.Export_UnrecordedMonthBeforeLedgerStart_Returns200Untracked_NamingTheStart_WritesNothing` and the
 `FlexLedgerRaceTests` fact above.
+
+## Amendment 2026-12-23 — S153: a sender, and corrections that reach payroll (QUAL-305, QUAL-306, QUAL-258, QUAL-347, QUAL-349; owner rulings OQ-1 = B and OQ-2 = b)
+
+*Decided 2026-12-23, before the code. Each part takes effect when its S153 task merges; the list of tests that pin it is added at the sprint's close.*
+
+*In plain words.* Until S153 a month was locked first and sent afterwards, once. If that attempt failed, the month stayed locked and unsent. Now the lock and the message are saved together, and a background sender
+keeps trying until payroll has said yes. Corrections go the same way. The lock keeps its meaning: *recorded*, not *received*. Details: `.claude/plans/s153/refinement/REFINEMENT-s153-r3.md` and the contracts in `.claude/plans/PLAN-s153.md`.
+
+**D2 is replaced where it says there is no dispatcher.**
+- The export's transaction also writes the message, in the payroll-owned table `payroll_deliveries`. So does the correction's. Neither request contacts payroll. Payroll no longer uses `outbox_messages`.
+- Both write through one method, and the refusal of settlement lines sits inside it.
+- **Order.** The message's number is taken while the employee's `payroll-ledger-` lock is held, so it follows the order in which that employee's months and corrections were committed. A message is sent only when no earlier
+  one for the same employee is undelivered. A message payroll keeps refusing therefore holds that employee back. That is chosen: the alternative is wrong order.
+- **At least once.** The stored text is sent unchanged, with one id. Payroll *accepts* an employee's messages in order; a late repeat of an accepted id may arrive and must be ignored. **The receiver must check the id and store
+  the message in one step.** That is a requirement on the real payroll system.
+- **The sender** holds one database transaction during one send, with a limit on the send and a longer one on the idle transaction. The alternative, a "taken by" mark with an expiry, needs more columns and more states.
+- *Rejected:* columns on `outbox_messages` (another service uses it, and it has no employee or order) and ADR-018's `outbox_events` (it carries domain events between our own services, and gives up after ten tries).
+
+**D3: a repeat is compared by what is paid.** The new lines are compared with the record's current lines, each as many times, on every field but the calculation's id; then flex as before. An unchanged repeat answers 200 with the same
+export id. This replaces note N-6. `content_hash` is unchanged and still covers the calculation's id, since HR's worklist reads it.
+
+**D4: the Backend may read three more payroll tables,** for HR's list of what payroll has not received. It writes none of them, and never selects `payroll_deliveries.body` or `payroll_corrections.answer`.
+
+| Table | Fields read | Why |
+|---|---|---|
+| `payroll_deliveries` | kind, employee, month, times, tries, status code, error, delivered | the message and why it waits |
+| `settlement_payroll_inbox` | identity, status, tries, times, error, missing pay code | payouts that wait or were given up |
+| `settlement_export_lines` | whether a line exists | a payout already prepared cannot be settled by hand |
+
+HR sees its own organisations and fixed reasons. The error text is for global scope only.
+
+**The S147 amendment, item 3,** said that a re-run answers 409 because the calculation id is part of the hash. That no longer holds either.
+
+**D5: a correction describes the month part by part.**
+- **Key:** pay code, part start, part end, OK version, pay type. Lines of one key are added together. "Corrected" is the new total for the key; 0 means it is gone. A month's messages, applied in order, give the record's current lines.
+- A pure transfer in a paid month therefore sends lines although the pay is the same.
+- **The answer is stored** in `payroll_corrections`, bound to its token, employee and month. The same token gives the same answer.
+- **Nobody corrects their own month.** Another GlobalAdmin must. One person can still correct other people's months alone (SEC-054's residual, now with this limit).
+- `POST /api/payroll/export-corrections` is retired: it turned lines written by the caller into payroll text.
+
+**Payouts are still only prepared, never sent** (ADR-033): their pay codes are placeholders. One that lacks a pay code now waits for it instead of being given up. For særlige feriedage the machine and the hand route check each other, as for ordinary holiday.

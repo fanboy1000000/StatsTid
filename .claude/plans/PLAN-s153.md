@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Status** | Draft 2 for Step 0b, cycle 2 |
+| **Status** | **Approved** at Step 0b, cycle 2: Fable APPROVED, Codex APPROVED-WITH-WARNINGS (one, corrected) |
 | **Base commit** | `533f2b31`, S152's close. Also the Step 7a base. Work starts from branch `s153-payroll-delivery` |
 | **Orchestrator model** | Opus 5.6 seat, never switched. Drafts: `planner` (Opus). Review and rulings: `reviewer` and `adjudicator` on Fable 5.2, the floor. Implementation by role name: `payroll-integration`, `backend-infrastructure` on Opus; `ux`, `test-qa`, `constraint-validator`, `trace` on Sonnet. External lens: Codex |
 | **Owner rulings** | The tile (OQ-1 = B); nobody corrects their own month (OQ-2 = b). Standing: reseed, never migrate; fix now or later is told, not asked; at most five review cycles |
@@ -238,7 +238,7 @@ public sealed record StoredCorrection(
 | **15311** | `payroll-integration`, cross-domain authorized | Sender and stand-in. `P/Services/PayrollDeliverySender.cs` (new), `P/Program.cs` (registration); `docker/mock-payroll/Program.cs`; `R/Payroll/PayrollHostFactory.cs`, `PayrollHostValidateOnBuildTests.cs` | P-2, P-2b, P-3, P-3b, P-8, P-9b | 15310 | **C** |
 | **15312** | `payroll-integration`, cross-domain authorized | Corrections part by part. `P/Services/CorrectionLineBuilder.cs` (new), `RetroactiveCorrectionService.cs`; the comment in `src/SharedKernel/StatsTid.SharedKernel/Events/RetroactiveCorrectionRequested.cs` | P-13 (U), P-13b, P-13c | 15312-T | **C** |
 | **15313** | `payroll-integration`, cross-domain authorized | Token, message, own month, removed route. `P/Services/PayrollCorrectionRepository.cs` (new), `RetroactiveCorrectionService.cs`, `P/Program.cs`; deletes `src/Infrastructure/StatsTid.Infrastructure/Resilience/IdempotencyGuard.cs`; the comment in `src/SharedKernel/StatsTid.SharedKernel/Security/DepartedSubject.cs` | P-1 (correction), P-6, P-6b, P-6c, P-6d, P-7, P-13 (turn), P-14, P-14b | 15311, 15312 | **C** |
-| **15314** | `payroll-integration`, cross-domain authorized | Payouts wait for a code. `init.sql` (two columns in the CREATE; **no index on them between the `S71-SLICE3B-SEGMENT` markers**, `:4009-4190`, which a migration test replays on an old table); `P/Services/SettlementExportEmitter.cs`, `SettlementInboxLineRepository.cs` | P-10, P-10b, P-10c (waiting) | 15310, 15315 | **C** |
+| **15314** | `payroll-integration`, cross-domain authorized | Payouts wait for a code. `init.sql` (two columns in the CREATE; **no index on them between either pair of S71 markers**, `:4009-4190` and `:4334-4411`, which migration tests replay on an old table); `P/Services/SettlementExportEmitter.cs`, `SettlementInboxLineRepository.cs` | P-10, P-10b, P-10c (waiting) | 15310, 15315 | **C** |
 | **15315** | `payroll-integration`, cross-domain authorized | Særlige feriedage, both checks. `P/Services/SettlementExportEmitter.cs`, with its comment at `:687-690` that says no manual route exists; `B/Endpoints/VacationSettlementEndpoints.cs` (that check only) | P-10c (without waiting) | 15315-T | **C** |
 | **15316** | `backend-infrastructure` | The list. C9's three new files; `B/Program.cs` (registration) | P-9 (B) | 15314 | **C** |
 | **15317** | `ux` | The tile. `F/OpfoelgningPage.tsx`, `FollowUpLists.tsx`, `followUpFormat.ts` and the folder's CSS modules; `frontend/src/hooks/useHrFollowUp.ts` | P-9 (F) | 15316 | |
@@ -377,7 +377,7 @@ Levels as in REF: U, D, H, B, S, F.
 |---|---|
 | Stop the stand-in payroll. Export one approved month | "Ikke modtaget af løn" has one row: "Løn kunne ikke nås" |
 | Export the same month again | The same export id, and still one row |
-| Record a transfer in the middle of that month, then correct the month as another administrator | Two rows. The second says "Venter på at blive sendt" |
+| Record a transfer in the middle of that month, to a place inside the same HR user's organisations, then correct the month as a second GlobalAdmin | Two rows. The second says "Venter på at blive sendt". So does a first row that has not been tried yet: reload after a few seconds |
 | Start the stand-in again, less than two minutes after it was stopped | Both rows are gone within about three minutes. The stand-in's list has the export first, then the correction. After a longer stop the wait can be about as long as the stop |
 | Try to correct one's own month | "An employee cannot correct their own month" |
 | Read the new text on that month in the work list | Can it be understood? |
