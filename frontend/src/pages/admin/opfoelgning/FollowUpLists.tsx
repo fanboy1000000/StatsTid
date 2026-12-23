@@ -14,14 +14,16 @@
 // reject/reopen in Teamoversigt; assign an approver or renew delegation cover
 // on the merged admin page) point there instead of inventing a duplicate
 // control here.
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Alert, Badge, Button, Spinner, Table, Textarea } from '../../../components/ui'
+import { BlankDaysDialog } from '../../../components/BlankDaysDialog'
 import { useLeaverMonthActions } from '../../../hooks/useHrFollowUp'
 import { ManagerSkemaGrid } from '../../approval/ManagerSkemaGrid'
 import { formatMonthLabel } from '../../../lib/locale'
 import { entitlementBalanceLabel } from '../../../lib/entitlementConstants'
 import { MONTH_CHANGED } from '../../../lib/monthVersion'
+import { parseBlankDaysRefusal, type BlankDaysRefusal } from '../../../lib/blankDays'
 import { daysLabel, formatDaDate, formatDaLongDate } from './followUpFormat'
 import type {
   HrPastDeadlineResponse,
@@ -179,10 +181,11 @@ export function PastDeadlineList({
 /** A refusal in Danish. `apiClient` hands a failure back as { status, error } where `error` is
     the RAW response text, so it is parsed here (never rendered raw). The four-eyes 403 carries an
     English `reason` (`ApprovalSenderGuard.DenialReason`); the 422 `month_outside_employment_period`
-    carries a Danish `message`; the send's coverage 422 carries `missingDays`; a 409 names the
-    month's status in its `error` sentence. Anything else gets a plain Danish sentence. */
+    carries a Danish `message`; a 409 names the month's status in its `error` sentence. Anything
+    else gets a plain Danish sentence. The send's blank-day 422 is not worded here: it opens
+    `BlankDaysDialog`. */
 export function leaverRefusalText(status: number, rawError: string | undefined): string {
-  let b: { error?: unknown; reason?: unknown; message?: unknown; missingDays?: unknown } = {}
+  let b: { error?: unknown; reason?: unknown; message?: unknown } = {}
   try {
     const parsed: unknown = JSON.parse(rawError ?? '')
     if (parsed && typeof parsed === 'object') b = parsed as typeof b
@@ -198,14 +201,6 @@ export function leaverRefusalText(status: number, rawError: string | undefined):
   }
   if (status === 422) {
     if (typeof b.message === 'string' && b.message) return b.message
-    if (Array.isArray(b.missingDays) && b.missingDays.length > 0) {
-      // Date-only strings formatted in UTC, as formatDaLongDate does: a viewer west of UTC must not see the day before.
-      const days = (b.missingDays as unknown[])
-        .filter((d): d is string => typeof d === 'string')
-        .map((d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('da-DK', { timeZone: 'UTC' }))
-        .join(', ')
-      return `Måneden kan ikke sendes endnu: der mangler registreringer for ${days}.`
-    }
     return 'Måneden kan ikke sendes endnu: der mangler registreringer eller fordeling. Åbn måneden for at se detaljerne.'
   }
   if (status === 409) {
@@ -245,6 +240,12 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
   const [monthOpen, setMonthOpen] = useState(false)
   const [rejecting, setRejecting] = useState(false)
   const [reason, setReason] = useState('')
+  // A send refused for blank weekdays; the dialog is open while this is set.
+  const [blankDays, setBlankDays] = useState<BlankDaysRefusal | null>(null)
+  // Where the dialog puts the focus when it closes: the send button, and once the month is sent
+  // and that button is gone, the row's first button ("Åbn måned").
+  const focusAfterDialog = useRef<HTMLElement | null>(null)
+  const rowActions = useRef<HTMLDivElement>(null)
 
   const refuse = (r: { status: number; error: string }) =>
     setOutcome({ kind: 'error', text: leaverRefusalText(r.status, r.error) })
@@ -260,19 +261,23 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
     else refuse(r)
   }
 
-  const send = async () => {
+  const send = async (acknowledgedBlankDays?: string[]) => {
     setBusy(true)
     setOutcome(null)
     onActionStart()
-    const r = await actions.sendMonth(item.employeeId, item.year, item.month)
+    const r = await actions.sendMonth(item.employeeId, item.year, item.month, acknowledgedBlankDays)
     setBusy(false)
+    // A new blank-day refusal replaces the one on screen; any other answer closes the dialog.
+    const refusal = r.ok ? null : parseBlankDaysRefusal(r.status, r.error)
+    setBlankDays(refusal)
     if (r.ok) {
+      if (acknowledgedBlankDays) focusAfterDialog.current = rowActions.current?.querySelector('button') ?? null
       setPeriodId(r.data.periodId)
       setStatus(r.data.status)
       setVersion(r.data.version)
       setOutcome({ kind: 'success', text: `${item.displayName}: måneden er sendt.` })
       onResolved()
-    } else refuse(r)
+    } else if (!refusal) refuse(r)
   }
 
   const approve = async () => {
@@ -329,7 +334,7 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
       </td>
       <td data-testid={`${testId}-turn-${key}`}>{turn ?? '—'}</td>
       <td>
-        <div className={styles.rowActions}>
+        <div className={styles.rowActions} ref={rowActions}>
           <Button
             size="sm"
             variant="secondary"
@@ -341,7 +346,12 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
             {monthOpen ? 'Skjul måned' : 'Åbn måned'}
           </Button>
           {canSend && (
-            <Button size="sm" disabled={busy} onClick={send} data-testid={`${testId}-send-${key}`}>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={(e) => { focusAfterDialog.current = e.currentTarget; void send() }}
+              data-testid={`${testId}-send-${key}`}
+            >
               Send måned
             </Button>
           )}
@@ -382,6 +392,16 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
               Bekræft afvisning
             </Button>
           </div>
+        )}
+        {blankDays && (
+          <BlankDaysDialog
+            refusal={blankDays}
+            audience="other"
+            busy={busy}
+            onSendAnyway={(dates) => void send(dates)}
+            onClose={() => setBlankDays(null)}
+            returnFocusTo={focusAfterDialog}
+          />
         )}
         {outcome && (
           <div data-testid={`${testId}-outcome-${key}`}>

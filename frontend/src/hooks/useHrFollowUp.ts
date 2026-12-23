@@ -111,8 +111,11 @@ export function useHrFollowUp() {
 // where `error` is the RAW response text (the client sets no parsed `body` on this path), so the
 // list parses `error` itself to word a refusal.
 export function useLeaverMonthActions() {
-  const sendMonth = useCallback((employeeId: string, year: number, month: number) => {
-    return apiClient.post('/api/approval/send', { body: { employeeId, year, month } })
+  // `acknowledgedBlankDays`: the blank weekdays HR was shown and sends anyway (QUAL-335).
+  const sendMonth = useCallback((employeeId: string, year: number, month: number, acknowledgedBlankDays?: string[]) => {
+    return apiClient.post('/api/approval/send', {
+      body: { employeeId, year, month, ...(acknowledgedBlankDays && { acknowledgedBlankDays }) },
+    })
   }, [])
 
   // `version` is the version of the month the row shows (If-Match; QUAL-309).

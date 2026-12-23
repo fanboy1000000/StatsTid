@@ -450,3 +450,17 @@ describe('S154 GUARD a send that is not refused for blank days', () => {
     expect(sends()).toStrictEqual([MONTH])
   })
 })
+
+// TASK-15411 (the implementer's, not 15411-T's). Red without a named element: the send button is
+// gone after the send, so the focus would fall to the page's body.
+describe('S154 RED after "Send alligevel" the focus stays on the row', () => {
+  it('moves to the row\'s "Åbn måned" when the send button is gone', async () => {
+    await openDialog(fourFridays)
+    api.post.mockResolvedValueOnce(sent)
+
+    fireEvent.click(sendAnyway())
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(screen.getByTestId(id('open'))).toHaveFocus())
+  })
+})
