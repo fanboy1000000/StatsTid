@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.Features;
 using StatsTid.Auth;
 using StatsTid.Infrastructure;
 using StatsTid.Infrastructure.Outbox;
+using StatsTid.Infrastructure.Security;
 using StatsTid.Integrations.External.Services;
 using StatsTid.SharedKernel.Interfaces;
 
@@ -15,6 +16,7 @@ var connectionString = builder.Configuration.GetConnectionString("EventStore")
     ?? "Host=localhost;Port=5432;Database=statstid;Username=statstid;Password=statstid_dev";
 
 builder.Services.AddSingleton(new DbConnectionFactory(connectionString));
+builder.Services.AddSingleton<AuditLogRepository>();
 
 // ── Outbox: dual-binding per ADR-018 D3 + per-service publisher per D2/D6 ──
 // External owns integration-delivery-* streams per ADR-018 D6 stream-ownership
@@ -40,7 +42,11 @@ var app = builder.Build();
 
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseAuthentication();
+// The two parts of the access log (SEC-080, SEC-038). The refusal writer stands before authorization, because a refusal
+// ends the request there; the log stands after it. So a request leaves one line, never two.
+app.UseMiddleware<PolicyDenialAuditRowMiddleware>();
 app.UseAuthorization();
+app.UseMiddleware<AuditLoggingMiddleware>();
 
 app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "external-integration" }));
 

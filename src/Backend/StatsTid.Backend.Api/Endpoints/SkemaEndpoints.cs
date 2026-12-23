@@ -412,13 +412,10 @@ public static class SkemaEndpoints
                 // field's condition and the selection read's ORDER BY depend on it.
                 var preferencesConfigured = await rowPreferenceRepo.ContainerExistsAsync(employeeId, ct);
 
-                // B2: container present ⇒ the PER-USER order (ups.sort_order, project_code —
-                // the user's chosen order, frozen against later org reorders); container-less ⇒
-                // the LIVE org order (p.sort_order, project_code) — pre-S72-identical even
-                // after an admin reorders org sort_order post-migration (the TASK-7200
-                // backfilled ups.sort_order is a one-shot snapshot, deliberately NOT consulted
-                // for container-less users). The named R4 zero-behavior-change regression class
-                // pins both behaviors.
+                // Container present ⇒ the PER-USER order (ups.sort_order, project_code): the
+                // user's own arrangement. Container-less ⇒ project_code order, as in the org read;
+                // ups.sort_order is then a backfilled number the user never chose, so it is not
+                // consulted.
                 var selectedProjects = await projectRepo.GetSelectedByEmployeeAsync(
                     employeeId, user.PrimaryOrgId, orderByUserPreference: preferencesConfigured, ct);
 
@@ -567,8 +564,8 @@ public static class SkemaEndpoints
                         .ToList());
 
                 var catalogs = new SkemaCatalogs(
-                    // Addable projects in the org read's order; sortOrder here is the ORG-level
-                    // sort (mirrors the existing `projects` field's meaning for this value).
+                    // Addable projects in the org read's order (project_code); sortOrder here is
+                    // the stored number, which orders nothing (as in the `projects` field).
                     Projects: catalogProjects
                         .Select(p => new ProjectResponse(
                             ProjectId: p.ProjectId,

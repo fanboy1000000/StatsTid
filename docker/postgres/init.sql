@@ -1352,8 +1352,9 @@ ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO
 -- STY01 is the load-bearing addition: emp001 and mgr03 both live there, and the S127
 -- end-to-end test cannot construct an allocated month until STY01 has a project.
 --
--- The MAO rows (MIN01/MIN02) are included per ruling B even though no baseline user homes
--- there today — a user later homed at a MAO must not silently become unable to send.
+-- The MAO rows (MIN01/MIN02) exist only as seed data: the API homes nobody at a MAO, and
+-- POST /api/projects/{orgId} answers 400 for one.
+-- sort_order orders nothing: projects are listed by project_code (ProjectRepository).
 -- project_id is omitted throughout (the column defaults to gen_random_uuid(); nothing
 -- references a project by id — allocations key on project_code, see SkemaEndpoints.cs:1609).
 INSERT INTO projects (org_id, project_code, project_name, sort_order, created_by) VALUES

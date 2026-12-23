@@ -12,26 +12,21 @@ using StatsTid.Tests.Regression.TestSupport;
 namespace StatsTid.Tests.Regression.Skema;
 
 /// <summary>
-/// S72 / TASK-7201 — THE critical R4 regression class (SPRINT-72 R18): existing
-/// CONTAINER-LESS users see ZERO behavior change on the month GET. Two pre-S72 populations
-/// exist, and each fallback path is pinned EXPLICITLY:
+/// S72 / TASK-7201 — the R4 regression class (SPRINT-72 R18): the month GET of users WITHOUT a
+/// row-preferences container. Their default order is the project code, character by character;
+/// <c>projects.sort_order</c> does not order anything (S154 B-1, K2). Two populations exist, and
+/// each fallback path is pinned EXPLICITLY:
 ///
 /// <list type="number">
-///   <item><b>No selections at all</b> — the `projects` field serves ALL org projects in the
-///     org order (<c>ORDER BY p.sort_order, p.project_code</c>), exactly as pre-S72.</item>
+///   <item><b>No selections at all</b> — the `projects` field serves ALL org projects in code
+///     order.</item>
 ///   <item><b>Legacy selections</b> (post-TASK-7200-backfill state:
-///     <c>ups.sort_order = p.sort_order</c> copied, duplicates included) — the `projects`
-///     field serves the selected set in the IDENTICAL sequence the pre-S72
-///     <c>ORDER BY p.sort_order, p.project_code</c> produced, BECAUSE container-less reads
-///     STAY on the LIVE org ordering (Step-5a B2: the per-user
-///     <c>ups.sort_order</c> ordering applies ONLY when the R4 container exists; the
-///     backfilled values are a one-shot snapshot and are never consulted for this
-///     population — so a post-migration admin reorder of org sort_order is followed
-///     exactly as it was pre-S72, pinned below).</item>
+///     <c>ups.sort_order</c> copied from <c>p.sort_order</c>, duplicates included) — the selected
+///     set in code order. The per-user <c>ups.sort_order</c> applies ONLY when the R4 container
+///     exists.</item>
 /// </list>
 ///
-/// The existing field set (shape + values) is pinned too, so the four ADDITIVE S72 fields
-/// provably did not perturb a container-less user's response.
+/// The existing field set (shape + values, the served <c>sortOrder</c> included) is pinned too.
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class SkemaRowPreferencesFallbackRegressionTests : IAsyncLifetime
@@ -57,59 +52,60 @@ public sealed class SkemaRowPreferencesFallbackRegressionTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Container-less, NO selections: the `projects` field = ALL org active projects in the
-    /// pre-S72 org order — including the (sort_order, project_code) tiebreak across
-    /// duplicate org sort_orders — and the org sortOrder values are served verbatim.
+    /// Container-less, NO selections: the `projects` field = ALL org active projects in code
+    /// order, although the stored numbers say otherwise, and those numbers are served verbatim.
+    /// <para><b>Red conditions (S154 RED).</b> Ordering by the stored number serves B, A2, A.</para>
     /// </summary>
     [Fact]
-    public async Task ContainerLess_NoSelections_ProjectsField_AllOrgProjectsInOrgOrder()
+    [Trait("S154", "RED")]
+    public async Task ContainerLess_NoSelections_ProjectsField_AllOrgProjectsInCodeOrder()
     {
         var orgId = NewOrgId();
         var emp = await SeedEmployeeAsync(orgId);
-        // Deliberate duplicate org sort_order (20) — the code tiebreak decides.
-        var projB = await InsertProjectAsync(orgId, "B-CODE", orgSortOrder: 20);
-        var projA = await InsertProjectAsync(orgId, "A-CODE", orgSortOrder: 10);
+        // The stored numbers run against the codes.
+        var projB = await InsertProjectAsync(orgId, "B-CODE", orgSortOrder: 10);
+        var projA = await InsertProjectAsync(orgId, "A-CODE", orgSortOrder: 30);
         var projC = await InsertProjectAsync(orgId, "A2-CODE", orgSortOrder: 20);
 
         var body = await GetMonthAsync(emp, orgId, 2025, 5);
 
         var served = body.GetProperty("projects").EnumerateArray().ToList();
-        // Pre-S72 order: 10/A-CODE, 20/A2-CODE, 20/B-CODE.
+        // Code order, character by character: A-CODE, A2-CODE, B-CODE.
         Assert.Equal(new[] { projA, projC, projB },
             served.Select(p => p.GetProperty("projectId").GetGuid()).ToArray());
-        Assert.Equal(new[] { 10, 20, 20 },
+        Assert.Equal(new[] { 30, 20, 10 },
             served.Select(p => p.GetProperty("sortOrder").GetInt32()).ToArray());
     }
 
     /// <summary>
     /// Container-less WITH legacy selections (the post-backfill population:
     /// <c>ups.sort_order = p.sort_order</c>, duplicates included): the `projects` field
-    /// serves the SELECTED set in a sequence IDENTICAL to the pre-S72
-    /// <c>ORDER BY p.sort_order, p.project_code</c> — container-less reads stay on the
-    /// LIVE org ordering (Step-5a B2), so this population is order-invariant by
-    /// construction. This is the named zero-behavior-change pin.
+    /// serves the SELECTED set in code order, although the org and the backfilled numbers both
+    /// say otherwise.
+    /// <para><b>Red conditions (S154 RED).</b> Ordering by either stored number serves B, A2, A.</para>
     /// </summary>
     [Fact]
-    public async Task ContainerLess_WithBackfilledSelections_OrderIdenticalToPreS72()
+    [Trait("S154", "RED")]
+    public async Task ContainerLess_WithBackfilledSelections_InCodeOrder()
     {
         var orgId = NewOrgId();
         var emp = await SeedEmployeeAsync(orgId);
-        var projB = await InsertProjectAsync(orgId, "B-CODE", orgSortOrder: 20);
-        var projA = await InsertProjectAsync(orgId, "A-CODE", orgSortOrder: 10);
-        var projC = await InsertProjectAsync(orgId, "A2-CODE", orgSortOrder: 20); // duplicate 20
+        var projB = await InsertProjectAsync(orgId, "B-CODE", orgSortOrder: 10);
+        var projA = await InsertProjectAsync(orgId, "A-CODE", orgSortOrder: 30);
+        var projC = await InsertProjectAsync(orgId, "A2-CODE", orgSortOrder: 20);
         await InsertProjectAsync(orgId, "UNSELECTED", orgSortOrder: 5);
 
         // The exact post-TASK-7200-backfill state of a legacy user's rows: per-user
         // sort_order copied from the matching projects.sort_order (NO container row).
-        await InsertBackfilledSelectionAsync(emp, projB, 20);
-        await InsertBackfilledSelectionAsync(emp, projA, 10);
+        await InsertBackfilledSelectionAsync(emp, projB, 10);
+        await InsertBackfilledSelectionAsync(emp, projA, 30);
         await InsertBackfilledSelectionAsync(emp, projC, 20);
 
         var body = await GetMonthAsync(emp, orgId, 2025, 5);
 
         var served = body.GetProperty("projects").EnumerateArray()
             .Select(p => p.GetProperty("projectId").GetGuid()).ToArray();
-        // Pre-S72 sequence (p.sort_order, p.project_code): A(10), A2(20), B(20).
+        // Code order: A-CODE, A2-CODE, B-CODE.
         Assert.Equal(new[] { projA, projC, projB }, served);
 
         // And the new fields agree without changing the old one: not configured; visible
@@ -121,44 +117,44 @@ public sealed class SkemaRowPreferencesFallbackRegressionTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Step-5a B2, the container-less half: ordering stays LIVE. An admin reorders the org
-    /// <c>projects.sort_order</c> AFTER the TASK-7200 backfill — a container-less user's
-    /// `projects` field must follow the NEW org order exactly as it did pre-S72 (the
-    /// backfilled <c>ups.sort_order</c> snapshot still carries the OLD values and must not
-    /// be consulted; ordering by it would freeze the user on the stale sequence and
-    /// additionally disagree with the served org <c>sortOrder</c> values). The configured
-    /// half (per-user order frozen) is pinned in <c>SkemaRowPreferencesMonthGetTests</c>.
+    /// Step-5a B2, the container-less half: neither a stored org number changed after the
+    /// TASK-7200 backfill nor the backfilled <c>ups.sort_order</c> snapshot orders anything; the
+    /// three would each give a different sequence. The configured half (per-user order frozen) is
+    /// pinned in <c>SkemaRowPreferencesMonthGetTests</c>.
+    /// <para><b>Red conditions (S154 RED).</b> Ordering by the org number serves C, A, B; by the
+    /// snapshot B, C, A.</para>
     /// </summary>
     [Fact]
-    public async Task ContainerLess_AdminReorderAfterMigration_FollowsLiveOrgOrder()
+    [Trait("S154", "RED")]
+    public async Task ContainerLess_NumbersChangedAfterMigration_StillInCodeOrder()
     {
         var orgId = NewOrgId();
         var emp = await SeedEmployeeAsync(orgId);
-        var projA = await InsertProjectAsync(orgId, "A-CODE", orgSortOrder: 10);
-        var projB = await InsertProjectAsync(orgId, "B-CODE", orgSortOrder: 20);
-        var projC = await InsertProjectAsync(orgId, "C-CODE", orgSortOrder: 30);
+        var projA = await InsertProjectAsync(orgId, "A-CODE", orgSortOrder: 30);
+        var projB = await InsertProjectAsync(orgId, "B-CODE", orgSortOrder: 10);
+        var projC = await InsertProjectAsync(orgId, "C-CODE", orgSortOrder: 20);
 
         // The post-backfill legacy rows: ups.sort_order copied from the ORIGINAL org values.
-        await InsertBackfilledSelectionAsync(emp, projA, 10);
-        await InsertBackfilledSelectionAsync(emp, projB, 20);
-        await InsertBackfilledSelectionAsync(emp, projC, 30);
+        await InsertBackfilledSelectionAsync(emp, projA, 30);
+        await InsertBackfilledSelectionAsync(emp, projB, 10);
+        await InsertBackfilledSelectionAsync(emp, projC, 20);
 
-        // Admin reorders the org catalog post-migration: C first, A last.
+        // The stored org numbers change afterwards: C, A, B.
         await UpdateOrgSortOrderAsync(projC, 1);
-        await UpdateOrgSortOrderAsync(projA, 99);
+        await UpdateOrgSortOrderAsync(projA, 2);
+        await UpdateOrgSortOrderAsync(projB, 3);
 
         var body = await GetMonthAsync(emp, orgId, 2025, 5);
 
-        // LIVE org order (1/C, 20/B, 99/A) — NOT the stale backfilled 10/A, 20/B, 30/C.
         var served = body.GetProperty("projects").EnumerateArray().ToList();
-        Assert.Equal(new[] { projC, projB, projA },
+        Assert.Equal(new[] { projA, projB, projC },
             served.Select(p => p.GetProperty("projectId").GetGuid()).ToArray());
-        // Sequence and served org sortOrder values agree (no sequence/value disagreement).
-        Assert.Equal(new[] { 1, 20, 99 },
+        // The served sortOrder is still the stored org number.
+        Assert.Equal(new[] { 2, 3, 1 },
             served.Select(p => p.GetProperty("sortOrder").GetInt32()).ToArray());
 
-        // The fallback-mode rowPreferences view mirrors the same live sequence.
-        Assert.Equal(new[] { projC, projB, projA },
+        // The fallback-mode rowPreferences view mirrors the same sequence.
+        Assert.Equal(new[] { projA, projB, projC },
             body.GetProperty("rowPreferences").GetProperty("projects").EnumerateArray()
                 .Select(p => p.GetProperty("projectId").GetGuid()).ToArray());
     }

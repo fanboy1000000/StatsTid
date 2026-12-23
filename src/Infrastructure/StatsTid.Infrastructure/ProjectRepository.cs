@@ -12,72 +12,94 @@ public sealed class ProjectRepository
         _connectionFactory = connectionFactory;
     }
 
+    /// <summary>
+    /// The organisation's active projects in project_code order, character by character. COLLATE "C"
+    /// fixes that order whatever sorting rule the database was made with; <c>sort_order</c> orders
+    /// nothing here.
+    /// </summary>
     public async Task<IReadOnlyList<Project>> GetByOrgAsync(string orgId, CancellationToken ct = default)
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
         await using var cmd = new NpgsqlCommand(
-            "SELECT * FROM projects WHERE org_id = @orgId AND is_active = TRUE ORDER BY sort_order, project_code", conn);
+            """
+            SELECT * FROM projects WHERE org_id = @orgId AND is_active = TRUE
+            ORDER BY project_code COLLATE "C"
+            """, conn);
         cmd.Parameters.AddWithValue("orgId", orgId);
         return await ReadProjectsAsync(cmd, ct);
     }
 
-    public async Task<Guid> CreateAsync(Project project, CancellationToken ct = default)
+    /// <summary>
+    /// Inserts the project in the caller's transaction. Returns false, and stores nothing, when the
+    /// organisation already has a project with the code, active or not. ON CONFLICT, because a
+    /// unique violation would abort the caller's transaction.
+    /// </summary>
+    public async Task<bool> CreateAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, Project project, CancellationToken ct = default)
     {
-        await using var conn = _connectionFactory.Create();
-        await conn.OpenAsync(ct);
-        var projectId = Guid.NewGuid();
         await using var cmd = new NpgsqlCommand(
             """
             INSERT INTO projects (project_id, org_id, project_code, project_name, is_active, sort_order, created_by)
             VALUES (@projectId, @orgId, @projectCode, @projectName, @isActive, @sortOrder, @createdBy)
-            """, conn);
-        cmd.Parameters.AddWithValue("projectId", projectId);
+            ON CONFLICT (org_id, project_code) DO NOTHING
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("projectId", project.ProjectId);
         cmd.Parameters.AddWithValue("orgId", project.OrgId);
         cmd.Parameters.AddWithValue("projectCode", project.ProjectCode);
         cmd.Parameters.AddWithValue("projectName", project.ProjectName);
         cmd.Parameters.AddWithValue("isActive", project.IsActive);
         cmd.Parameters.AddWithValue("sortOrder", project.SortOrder);
         cmd.Parameters.AddWithValue("createdBy", project.CreatedBy);
-        await cmd.ExecuteNonQueryAsync(ct);
-        return projectId;
+        return await cmd.ExecuteNonQueryAsync(ct) > 0;
     }
 
     /// <summary>
-    /// Renames / reorders one project of <paramref name="orgId"/>. The write is bound to the
-    /// organisation as well as the project id, so a caller scope-checked for one organisation
-    /// cannot change another organisation's project by its id (SEC-070). Returns false when no
-    /// row of that organisation has the id; an inactive project of the organisation still matches.
+    /// Reads one project of <paramref name="orgId"/> and locks its row until the caller's
+    /// transaction ends, so two changes at once each see the name the other left. The read is bound
+    /// to the organisation as well as the project id, so a caller scope-checked for one organisation
+    /// cannot reach another organisation's project by its id (SEC-070). Null when no row of that
+    /// organisation has the id; an inactive project of the organisation still matches.
     /// </summary>
-    public async Task<bool> UpdateAsync(
-        string orgId, Guid projectId, string projectName, int sortOrder, CancellationToken ct = default)
+    public async Task<Project?> LockByIdAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string orgId, Guid projectId, CancellationToken ct = default)
     {
-        await using var conn = _connectionFactory.Create();
-        await conn.OpenAsync(ct);
         await using var cmd = new NpgsqlCommand(
-            "UPDATE projects SET project_name = @projectName, sort_order = @sortOrder WHERE project_id = @projectId AND org_id = @orgId", conn);
+            "SELECT * FROM projects WHERE project_id = @projectId AND org_id = @orgId FOR UPDATE", conn, tx);
+        cmd.Parameters.AddWithValue("projectId", projectId);
+        cmd.Parameters.AddWithValue("orgId", orgId);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? ReadProject(reader) : null;
+    }
+
+    /// <summary>
+    /// Renames one project of <paramref name="orgId"/> in the caller's transaction; the caller holds
+    /// the row through <see cref="LockByIdAsync"/>. Writes only the name.
+    /// </summary>
+    public async Task RenameAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string orgId, Guid projectId, string projectName,
+        CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE projects SET project_name = @projectName WHERE project_id = @projectId AND org_id = @orgId", conn, tx);
         cmd.Parameters.AddWithValue("projectId", projectId);
         cmd.Parameters.AddWithValue("orgId", orgId);
         cmd.Parameters.AddWithValue("projectName", projectName);
-        cmd.Parameters.AddWithValue("sortOrder", sortOrder);
-        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     /// <summary>
-    /// Soft-deactivates one project of <paramref name="orgId"/>, bound to the organisation as
-    /// well as the project id (SEC-070). Returns false when no row of that organisation has the
-    /// id. An already-inactive project of the organisation still matches, so a repeated
-    /// deactivation succeeds (idempotent).
+    /// Soft-deactivates one project of <paramref name="orgId"/> in the caller's transaction; the
+    /// caller holds the row through <see cref="LockByIdAsync"/>.
     /// </summary>
-    public async Task<bool> DeactivateAsync(string orgId, Guid projectId, CancellationToken ct = default)
+    public async Task DeactivateAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, string orgId, Guid projectId, CancellationToken ct = default)
     {
-        await using var conn = _connectionFactory.Create();
-        await conn.OpenAsync(ct);
         await using var cmd = new NpgsqlCommand(
-            "UPDATE projects SET is_active = FALSE WHERE project_id = @projectId AND org_id = @orgId", conn);
+            "UPDATE projects SET is_active = FALSE WHERE project_id = @projectId AND org_id = @orgId", conn, tx);
         cmd.Parameters.AddWithValue("projectId", projectId);
         cmd.Parameters.AddWithValue("orgId", orgId);
-        return await cmd.ExecuteNonQueryAsync(ct) > 0;
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 
     /// <summary>
@@ -85,19 +107,14 @@ public sealed class ProjectRepository
     /// filters to the org's ACTIVE projects, so stale selections for deactivated /
     /// other-org projects never surface).
     ///
-    /// <para>S72 / TASK-7201 (R4) + Step-5a B2: the ordering is CONDITIONAL on the R4
-    /// container state, which the CALLER passes (the endpoint already knows it — this
-    /// repository deliberately does not query <c>user_skema_preferences</c> itself):</para>
+    /// <para>The order depends on whether the employee has a <c>user_skema_preferences</c> row,
+    /// which the CALLER passes (the endpoint already knows it):</para>
     /// <list type="bullet">
-    ///   <item><paramref name="orderByUserPreference"/> = true (container EXISTS): the
-    ///     PER-USER <c>ups.sort_order</c> with the deterministic <c>p.project_code</c>
-    ///     tiebreak — the user's chosen order, frozen against later org reorders.</item>
-    ///   <item><paramref name="orderByUserPreference"/> = false (container-less): the LIVE
-    ///     org order <c>p.sort_order, p.project_code</c> — byte-identical to the pre-S72
-    ///     read EVEN AFTER an admin reorders org sort_order post-migration (the TASK-7200
-    ///     backfilled <c>ups.sort_order</c> is a one-shot SNAPSHOT and is deliberately NOT
-    ///     consulted here; ordering by it would diverge from pre-S72 on the first admin
-    ///     reorder — the Step-5a B2 finding).</item>
+    ///   <item><paramref name="orderByUserPreference"/> = true (the row exists): the employee's own
+    ///     <c>ups.sort_order</c>, with <c>p.project_code</c> as the tiebreak.</item>
+    ///   <item><paramref name="orderByUserPreference"/> = false (no row): project_code order, as in
+    ///     <see cref="GetByOrgAsync"/>. <c>ups.sort_order</c> is not consulted, because without the
+    ///     row it is a backfilled number the employee never chose.</item>
     /// </list>
     /// </summary>
     public async Task<IReadOnlyList<Project>> GetSelectedByEmployeeAsync(
@@ -107,8 +124,8 @@ public sealed class ProjectRepository
         await conn.OpenAsync(ct);
         // The ORDER BY is selected from two fixed literals (never user input).
         var orderBy = orderByUserPreference
-            ? "ORDER BY ups.sort_order, p.project_code"
-            : "ORDER BY p.sort_order, p.project_code";
+            ? "ORDER BY ups.sort_order, p.project_code COLLATE \"C\""
+            : "ORDER BY p.project_code COLLATE \"C\"";
         await using var cmd = new NpgsqlCommand(
             $"""
             SELECT p.project_id, p.org_id, p.project_code, p.project_name, p.is_active, p.sort_order, p.created_by, p.created_at

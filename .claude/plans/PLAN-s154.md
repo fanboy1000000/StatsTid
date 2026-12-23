@@ -78,14 +78,14 @@ JSON is camelCase. **R/** = `tests/StatsTid.Tests.Regression/`, **U/** = `tests/
 - The audit row belongs to the project's organisation. Details: `projectId`, `projectCode`, `nameBefore`, `nameAfter`.
 - The order is `project_code COLLATE "C"`, in both reads. That is character by character, whatever sorting rule the database was made with.
 - A used code answers 409. The insert uses `ON CONFLICT DO NOTHING`, because a caught error would leave the transaction unusable.
-- `POST` answers 400 for a MAO (a ministry) and for an unknown organisation, after the 403.
+- `POST` answers 400 for a MAO (a ministry), after the 403. An unknown or closed organisation answers 403 to everybody, as today (`OrgScopeValidator.cs:509-511`).
 - The 400 and the 409 have the body `{ error }`, a Danish sentence the page shows as it is.
 - An unchanged name answers 200, and a repeated deactivation 204, as today. Neither records anything.
 - `ProjectResponse` keeps `sortOrder`. Only the two request types lose it.
 
 ### K3. Audit page filter
 
-`from` and `to` are `yyyy-MM-dd`. The filter is `occurred_at >= start(from)` and `occurred_at < start(to + 1 day)`. `CopenhagenBusinessDate.StartOfDayUtc(DateOnly)` returns a `DateTimeOffset` in UTC. 400 for a date that cannot be read, a date outside 2000-01-01 to 2100-12-31 (`9999-12-31` would otherwise crash the sum), or a from after the to: `{ error }` in Danish. The 400 comes after the access check.
+`from` and `to` are `yyyy-MM-dd`. The filter is `occurred_at >= start(from)` and `occurred_at < start(to + 1 day)`. `CopenhagenBusinessDate.StartOfDayUtc(DateOnly)` returns a `DateTimeOffset` in UTC. 400 for a date that cannot be read, a `from` or `to` outside 2000-01-01 to 2100-12-31, both ends allowed (`9999-12-31` would otherwise crash the sum), or a from after the to: `{ error }` in Danish. The 400 comes after the access check.
 
 ### K4. Access log
 
@@ -93,10 +93,11 @@ JSON is camelCase. **R/** = `tests/StatsTid.Tests.Regression/`, **U/** = `tests/
 |---|---|---|---|
 | Crash, no answer started | `failure` | 500 | `{"error":"<type name>"}`, the short name (`InvalidOperationException`), beside `manifest_id` when the request has one |
 | Crash, answer started | `failure` | the status that was sent | the same |
+| An unreadable request that escapes as `BadHttpRequestException`, no answer started | `failure` | the error's own status, normally 400, which is what the caller gets | the crash row's |
 | The client gave up (`RequestAborted`, and the error is a cancellation) | `cancelled` | null, or the sent status if an answer had started | none |
 | Everything else | as today | as today | as today |
 
-- **A cancellation error while the client is still connected is a crash,** for example a server call that timed out: `failure`, 500. Only `RequestAborted` makes it `cancelled`.
+- **A cancellation error while the client is still connected is a crash,** for example a server call that timed out. It follows the two crash rows above: 500, or the status already sent. Without `RequestAborted` it is never `cancelled`.
 - The error is thrown on unchanged. The log write never uses the request's own cancellation token, or a cancelled request would leave no line.
 - Orchestrator and External: `CorrelationIdMiddleware`, authentication, `PolicyDenialAuditRowMiddleware`, authorization, `AuditLoggingMiddleware` (the Backend's order, `B/Program.cs:643-655`).
 
@@ -127,7 +128,7 @@ export interface BlankDaysDialogProps {
   onSendAnyway: (acknowledgedDates: string[]) => void // the dates shown, yyyy-MM-dd, in order
   onClose: () => void
 }
-export function BlankDaysDialog(props: BlankDaysDialogProps): JSX.Element
+export function BlankDaysDialog(props: BlankDaysDialogProps)
 ```
 
 - The dialog calls no server and holds no state of its own. The page owns busy, errors and whether it is open. A new refusal after "Send alligevel" is passed in as a new `refusal`.
@@ -294,7 +295,7 @@ Branch `ci/s154-w0`: today's code with the RED and GUARD regression tests. No GA
 - **A-25** (c2, ruling 5): a blank day with no agreement configuration in force gives `no-agreement-configuration` and is refused also when acknowledged. A configuration read that fails gives 503.
 - **No body.** `/employee-approve` with no body and no content type, and with `{}`, sends a fully covered month as today.
 - **M2's test** holds the project's row locked, starts both renames, sees both waiting, then lets go.
-- **C-12** has a twin: a cancellation error while the client is connected gives `failure`, 500.
+- **C-12** has a twin: a cancellation error while the client is connected gives `failure`, with 500 before an answer has started and the sent status after.
 - **C-5** always has a positive control: somebody who should see the row does. Two refusals beside it: HR in another organisation, and a person who is HR in A and leader in B when the row belongs to B. For projects the actor in the positive case belongs to another organisation than the project, as a global administrator does. For reporting lines also c2's ruling 4: an actor from A and a line in B, seen by HR in B, with A as the actor's organisation.
 - **B-6** puts a trigger in the test's own database that refuses the audit row, and then finds the project unchanged and no event queued.
 - **C-11** needs a request that starts its answer and then crashes. Suggestion: a probe placed after the application's own pipeline, on an address no route has. The author checks that it passes through the real log.
@@ -318,7 +319,7 @@ One error at a time in the finished code. The named test must fail with a fittin
 
 | # | Task | The error | Caught by | DB |
 |---|---|---|---|---|
-| M1 | 15401 | Order without `COLLATE "C"` | `ProjectOrderTests`: codes `B`, `a`, `Å`, after the test gives the column the sorting rule `"da-x-icu"` in its own database, and first asserts that this rule sorts the three differently. The local and CI databases sort like "C" by default, so a plain test would not see this | DB |
+| M1 | 15401 | Order without `COLLATE "C"` | `ProjectOrderTests`: codes `B`, `a`, `AA1`, `Z1`, `AE`, after the test gives the column the sorting rule `"da-x-icu"` in its own database, and first asserts that this rule sorts them differently. The local and CI databases sort like "C" by default, so a plain test would not see this | DB |
 | M2 | 15401 | Read the old name on a separate connection, without the lock | `ProjectAuditTests`: two renames at once give one unbroken chain of names | DB |
 | M3 | 15401 | Record a rename to the same name | `ProjectAuditTests`: 0 rows | DB |
 | M4 | 15401 | Put the 400 before the access check | `ProjectWriteTests`: 403 for the local administrator | DB |
@@ -378,7 +379,7 @@ The database ones run in batches after W1, W2 and W3. A test that does not catch
 3. **15405 is on the critical path** and is the largest. If it is late, the three W3 tasks are late. It therefore starts the moment 15401 has merged.
 4. **A forgotten table copy.** The new column breaks every test that builds `approval_periods` by hand. Three copies are known, and a test guards them.
 5. **Tests that pass and prove nothing.** An audit row "hidden from others" is also hidden when it does not exist. Hence the positive control in every C-5 case.
-6. **The guard test is too clever, or too narrow.** It reads the source text of every file under `src` and finds the queue calls and the registered mappers itself; it holds no list of known places. It must accept the events without a mapper by name (`OvertimeCompensationApplied`, `PeriodCalculationCompleted`, `SegmentManifestCreated`, `EntitlementBalanceAdjusted` and the two "not shown" ones), the three start-up seeders, and `PostgresEventStore`'s own implementation. It fails if a listed event gets a mapper.
+6. **The guard test is too clever, or too narrow.** It reads the source text of every file under `src` and finds the queue calls and the registered mappers itself; it holds no list of known places. `_deliveries.EnqueueAsync` in payroll (`PayrollExportService.cs:411`, `RetroactiveCorrectionService.cs:629`) is the message queue to the pay system, not events, and is not counted. It must accept the events without a mapper by name (`OvertimeCompensationApplied`, `PeriodCalculationCompleted`, `SegmentManifestCreated`, `EntitlementBalanceAdjusted` and the two "not shown" ones), the three start-up seeders, and `PostgresEventStore`'s own implementation. It fails if a listed event gets a mapper.
 7. **Two agents and one generated file.** Only the Orchestrator regenerates, after each merge. A page task starts from the regenerated types.
 
 ## For the Orchestrator
@@ -397,3 +398,7 @@ No requirement was found that cannot be built. The two points raised in draft 1 
 - **Draft 1**, 2026-12-23: for Step 0b. Part A follows the owner's answer A to question 1, so there is no waiting task for it and no payroll safeguard.
 - **Draft 1a**, 2026-12-23: the Orchestrator's two rulings (`rulings/plan-d1.md`).
 - **Draft 2**, 2026-12-23: Step 0b cycle 1 (`rulings/step0b-c1.md`).
+- **Draft 2a**, 2026-12-23: K4, a server timeout after the answer has started (Codex, cycle 2).
+- **Draft 2b**, 2026-12-23: Fable's cycle 2 points on K3, K4, K6 and the guard. Step 0b ends here: both lenses approve, no blocker.
+- **Draft 2c**, 2026-12-23: K2, an unknown organisation stays 403 (found by 15401-T); M1's codes.
+- **Draft 2d**, 2026-12-23: K4, an unreadable request keeps its own status (found by 15403-T).
