@@ -2,15 +2,15 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-22, on branch `s152-review-fixes`.** Every task is merged; CI-3 and CI-4 are read; Step 7a cycle 1 is ruled (ruling 101) and its fixes are TASK-15270. The refinement is approved on both lenses (r4, Step 4 cycle 3; r5 and r6 are edits from the plan review). The plan is FINAL (Step 0b closed at cycle 3). |
+| **Status** | **CLOSED 2026-12-23** (opened 2026-12-22). Every planned task is merged. **K is `45640eaf`.** CI-5 on K is green on all seven jobs; Step 7a ended with both lenses APPROVED in cycle 4. **The owner's test run on the other machine was not done:** the owner chose on 2026-12-23 to push without it. It is carried into S153. |
 | **Plan** | `.claude/plans/PLAN-s152.md`, by the `planner`. Rulings: `.claude/plans/s152/rulings/`. |
 | **Theme** | The most serious findings of the 2026-12-22 whole-project review: places where the system does something other than what the person sees, and says nothing. Findings: QUAL-259, 276, 288, 304, 307, 309, 310, 311, 312, 313, 314 and SEC-077. |
 | **Owner rulings in force** | 2026-12-22: fix the findings in priority order. Role administration gets little work, because Statens Brugeradministration and SSO come before go-live. **OQ-1:** a missing pay code may be added back in time only to fill a gap. **OQ-2:** "7.30" is refused with "Skriv 7,30 eller 7:30". **OQ-3:** two sprints; payroll delivery (QUAL-305, 306, 258) is S153. 2026-11-19, option (a): QUAL-259 is closed by storing each line's pay code in the month's proof. Standing: reseed, never migrate; fix now or later is told, not asked. |
-| **Predecessor** | S151, open: it waits for the owner's run on the other machine, then K, CI, Step 7a and the close. |
+| **Predecessor** | S151, closed 2026-12-22 at `dbd02ed9`. |
 | **Base commit (Step 7a)** | S151's close commit, `dbd02ed9`. Work started from `71b3615c`. |
 | **Orchestrator model** | Opus 5.6 seat, never switched. Drafting: `planner`. Judgment: `reviewer` on Fable 5.2, the floor. Implementation by role name. External lens: Codex. |
 | **Baseline** | S151's final counts, re-measured at the first gate, never carried forward. |
-| **Test Verified** | CI-4 on `bb02e91e` (below); the closing run comes after Step 7a's fixes. |
+| **Test Verified** | **CI-5 GREEN,** run `51245957204` on K `45640eaf` (2026-12-23), all seven jobs, read from the job logs: Unit 2600 · DemoSeed 222 · Regression 4028, none skipped · Smoke 10 · vitest 167 files / 2280 · browser tests 8 / 8. **Not run for S152:** the test panel's own tests (38) and the seven hand checks in `.claude/plans/s152/OWNER-RUN.md`. |
 
 ## Told, not asked (decisions recorded for the owner)
 
@@ -53,6 +53,29 @@
 ## Task ledger
 
 In the plan: `.claude/plans/PLAN-s152.md` § "Task ledger". Outcomes are recorded here as tasks are merged.
+
+| Task | Outcome | What |
+|---|---|---|
+| TASK-15200 | DONE, merged `e9d73034` | with 15220 |
+| TASK-15201 | DONE, merged `37eff4c1` | with 15241 |
+| TASK-15210 | DONE, merged `8ba9de09` | clock times |
+| TASK-15211 | DONE, merged `87781a68` | an Employee role gives no authority |
+| TASK-15212 | DONE, merged `88912d2b` | the month's version |
+| TASK-15213 | DONE, merged `9935d80b` | a leader's five reads |
+| TASK-15214 | DONE, merged `fe4b8196` | the demo loader |
+| TASK-15220 | DONE, merged `e9d73034` | missing pay codes |
+| TASK-15221 | DONE, merged `511cf98e` | a month keeps its pay codes |
+| TASK-15222 | DONE, merged `be2566e1` | filling a missing pay code |
+| TASK-15223 | DONE, merged `0fbc4e7f` | the screen for it |
+| TASK-15230 | DONE, merged `0e265ee6` | who may edit an agreement's quotas |
+| TASK-15231 | DONE, merged `f5bed21c` | the agreement editor |
+| TASK-15241 | DONE, merged `37eff4c1` | hours on the month page |
+| TASK-15242 | DONE, merged `80707ecb` | the leader's overview |
+| TASK-15243 | DONE, merged `892e62f8` | every screen approves the month it showed |
+| TASK-15244 | DONE, merged `8fc32099` | the test panel's checks |
+| TASK-15250 | DONE, merged `1a95422b` | frozen worked months |
+| TASK-15260 to 15264 | DROPPED, unused | reserved for fallout |
+| TASK-15270 | DONE, last commit `3325c2f0` | Step 7a's fixes |
 
 **CI-1, the evidence run (`5643c95d`, run `51042188462`, 2026-12-22).** Red on exactly the 101 cases marked `S152=RED`, on today's code; no other of 6558 tests failed. Smoke, E2E, frontend and the CA2100 count green. The documentation check was red on the one temporary marker that branch carried. PR #110 closed unmerged.
 
@@ -218,6 +241,10 @@ All could run locally, so CI-M was dropped (ruling 100). One limit was found: th
 Green on all seven jobs, nothing skipped: Unit 2600, DemoSeed 222, Regression 4028, Smoke 10, vitest 2208 in 160 files, browser tests 8 of 8 with no retry. `approval.spec.ts`,
 red in CI-3, passes: the leader rejects, then approves, in a real browser.
 
+### CI-5: the final version (run `51245957204` on K `45640eaf`, 2026-12-23)
+
+Green on all seven jobs, nothing skipped: Unit 2600, DemoSeed 222, Regression 4028 (1 h 37 min), Smoke 10, vitest 2280 in 167 files, browser tests 8 of 8 with no retry.
+
 ## External Review (Step 7a)
 
 **Cycle 1 at `bb02e91e`, base `dbd02ed9`.** Codex in three parts: approval and access APPROVED-WITH-WARNINGS (1), payroll and quotas APPROVED, screens APPROVED-WITH-WARNINGS (3).
@@ -253,3 +280,16 @@ TASK-15260 to 15264, reserved for fallout, were not used. The fixes are TASK-152
 - **NOTE, fixed (Fable, 3):** two hand steps in `OWNER-RUN.md`; QUAL-338's conditions.
 - **Changed for the employee:** a clock-time save without an answer now stops "Godkend måned" for its month, as for hours.
 - **Evidence:** vitest 2280 in 167 files; 13 mutations, 12 caught. The survivor drops a waiting write in a case the agent could not reach from the screen.
+
+**Cycle 4 at `45640eaf`, the final K.** Both lenses APPROVED. Ruling 104. Five notes, none about what is sent, registered as QUAL-346:
+
+- **NOTE (Codex; Fable `(unproven)`):** the surviving mutation's path can be reached: a failed save's retry waits, and a later refusal empties the day. The code handles it; a test is missing.
+- **NOTE (Codex):** the random test can end without its last comparison of screen and storage. That it hides a fault is `(unproven)`.
+- **NOTE (Fable, 2):** two alert sentences are loose for clock times.
+
+## Close (2026-12-23)
+
+- **Without the owner's test run,** by the owner's decision. CI drives the leader's reject and approve in a real browser, but not the clock-time order of cycle 3 or the test panel's changed helper.
+  Those rest on component tests and the reviews. The steps in `OWNER-RUN.md` stay valid and go with S153's run.
+- **Still open from S152:** QUAL-338 and QUAL-346. The Step 5a `(unproven)` counts are on each task; those of Step 7a are listed above with what became of them.
+- **Next:** S153, payroll delivery (`.claude/plans/s153/INPUT-payroll-delivery.md`).

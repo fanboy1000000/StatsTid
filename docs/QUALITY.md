@@ -1,12 +1,25 @@
 # StatsTid Quality Grading
 
-<!-- anchor-sprint: 151 -->
+<!-- anchor-sprint: 152 -->
 > **Governance**: Updated by the Orchestrator at sprint end or during entropy scan. See **WORKFLOW.md "Quality Grading"** for grade definitions (the CLAUDE.md section this header used to cite moved there — the stale pointer was itself an S131 finding). Grades below the S131 line are **evidence-cited**: every grade names the QUAL register rows it rests on (`docs/operations/quality-finding-register.md`).
 >
 > **This file is a stack of DATED snapshots, not a living statement.** Each section records the grade *as of that sprint* and
 > is never rewritten — S142's own review proposed editing a line in the S139 section, which would have falsified what was
 > true in September. Supersede by adding a section; leave the old one standing.
 
+
+## S152 re-grade (2026-12-23) — the top findings of the whole-project review
+
+No grade changes. What moved inside them:
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Frontend** | A → **A** (held, ▲) | The month page never guesses what is stored: hours and clock times follow one record per cell, and "Godkend måned" stops while a value is unknown. Two generated tests run random orders of typing, answers and reads. **Open:** QUAL-338 (a save that lands after the read-back) and QUAL-346 (two test gaps, two loose sentences). |
+| **Approval** | held, ▲ | A month has a version. Every screen approves, rejects or reopens the version it showed; a changed month is refused and shown again. |
+| **Payroll Integration** | A− → **A−** (held, ▲) | Each paid month keeps its own pay codes, and a missing code can be added back in time only to fill a gap. The demo year's pay lines are unchanged. Delivery to payroll (QUAL-305, 306, 258) is S153. |
+| **Security & Access Control** | A− → **A−** (held, ▲) | An Employee role gives no authority over other people (SEC-077). |
+| **Test Suite** | A → **A** (held) | Regression 3536 → 4028, vitest 1807 → 2280. 86 deliberate mistakes were run against the database code and 85 caught; the last changes nothing a caller sees. |
+| **Governance / review effectiveness** | — | Step 7a took four cycles. Codex's one blocker came with cycle 2's fix, and hand-picked test orders had missed it. |
 
 ## S151 re-grade (2026-12-21, at C-1) — the test panel, Part 1: one-click persons in test mode, a guaranteed demo cast, and "Log ud" that waits for the last save
 

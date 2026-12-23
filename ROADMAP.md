@@ -25,7 +25,7 @@
 
 ## 1. Path to production (the arc)
 
-Loosely sequenced buckets between where we are (S149, the dependency refresh, closed; S150, stage 1, next) and a system we would consider production-ready.
+Loosely sequenced buckets between where we are (S152, the top findings of the whole-project review, closed; S153, payroll delivery, next) and a system we would consider production-ready.
 Not commitments or dates — direction.
 
 1. **Docs & governance cleanup** — *in progress.* Tracked in
@@ -153,22 +153,23 @@ kept the important ones here; each row's detail and how far it was checked is in
 minor suggestions stay in `.claude/plans/review-2026-12/out/`. Size: S under a day, M a task, L a sprint.
 
 **First: fix before more is built**
-1. **No hours lost on the way to payroll** (L): refuse a month with an unmapped pay line, QUAL-304 (M). Store and
-   queue correction lines, QUAL-305 (M). Send again after a failed delivery, QUAL-306 with QUAL-258 (M).
-2. **Access** (M): an employee role must not count as leader, SEC-077. StatsTid keeps deciding what a role may see,
-   wherever the role comes from. **The role-administration findings SEC-078, SEC-079, SEC-082 and SEC-084 wait for
+1. **S153: nothing is lost on the way to payroll** (L). Send again after a failed delivery, QUAL-306 with QUAL-258 (M);
+   then store and queue correction lines, QUAL-305 (M). Also to decide: how settlement lines that gave up for a missing
+   pay code start again (QUAL-066), and a fill form that opens filled in from a refused month (HRP-031). Input:
+   `.claude/plans/s153/INPUT-payroll-delivery.md`.
+2. **Access:** StatsTid keeps deciding what a role may see, wherever the role comes from. **The role-administration findings SEC-078, SEC-079, SEC-082 and SEC-084 wait for
    Statens Brugeradministration** (owner, 2026-12-22; the E7 row below).
-3. **Skema must not lose or change hours** (M): "7:30" becoming 7, QUAL-312 (S). A period deleted while retyped,
-   QUAL-313 (S). Unreadable clock times stored, QUAL-276 with QUAL-288 (S).
-4. **A leader approves only what they saw** (M): bulk approval limited to the screen, QUAL-314 (S). Approval tied to
-   the month's version, QUAL-309 (M).
-5. **Agreements can be maintained safely** (M): "Publicer" refuses unsaved edits, QUAL-311 (S). Quotas editable after
-   a publish, with number checks, QUAL-310 (S to M).
-6. **Worked months frozen as a test, before ADR-043 stage 2** (M): QUAL-307.
+
+Items 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:
+- **A save that arrives out of order** (M): only the server can refuse it, QUAL-338.
+- **The local profile's version must not restart** (S): decided, not built, QUAL-261.
+- **The old quota route** (S): retire it, QUAL-331.
+- **Unsaved text on admin pages** (M): Back in the agreement editor, QUAL-332; switching forms, QUAL-342.
+
 7. **Vacation for part months** (research S, change M): source-check the law, then an owner ruling, QUAL-308.
 
 **Added 2026-12-22, found and ruled by the owner in the demo** (`.claude/plans/owner-findings/`; both start with Step 4 again)
-- **A blank weekday warns instead of blocking the send** (M): QUAL-335. After S152's approval work, which rewrites the same path.
+- **A blank weekday warns instead of blocking the send** (M): QUAL-335. It waited for S152's approval work, which is done.
 - **The project page: choose the organisation, code order, audited changes** (M): QUAL-336 with QUAL-283.
 
 **Next: soon**

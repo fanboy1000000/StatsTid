@@ -53,6 +53,8 @@ Never split 258 from 306: a repeat must not answer before it can tell the true d
 
 ## Left from S152
 
+- **First:** QUAL-346, two clock-time test gaps and two loose sentences.
+- **The owner's test run of S152 was not done** (owner, 2026-12-23). S153's run on the other machine includes `.claude/plans/s152/OWNER-RUN.md`, both parts.
 - When a screen shows a refused month (`payroll-wage-type-unmapped`), let it open the gap-fill screen filled in from the answer: time type, agreement, OK version, position and the two days.
 
 ## Risks and records
