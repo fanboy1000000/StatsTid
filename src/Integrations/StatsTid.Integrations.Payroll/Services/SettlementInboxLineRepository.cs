@@ -148,9 +148,15 @@ public sealed class SettlementInboxLineRepository
         }
         catch
         {
-            if (tx is not null)
-                await tx.DisposeAsync();
-            await conn.DisposeAsync();
+            try
+            {
+                if (tx is not null)
+                    await tx.DisposeAsync();
+            }
+            finally
+            {
+                await conn.DisposeAsync();
+            }
             throw;
         }
     }

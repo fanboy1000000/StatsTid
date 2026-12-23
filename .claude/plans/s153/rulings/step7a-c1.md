@@ -11,3 +11,12 @@ Read at `bb4a9006`, base `533f2b31`. Codex in two parts: payroll APPROVED-WITH-W
 7. **The run sheet's "a few seconds" (Fable, unproven):** now "about half a minute".
 8. **A voided request can stand on the list for up to an hour (Fable, unproven):** said in HRP-033. No change.
 9. **Guard count, sprint log, index, mutation proof (Fable, NOTES):** the count is corrected; the log and index are written at the close; the mutation run is finished before K, the own-month errors against the code after TASK-15321.
+
+# Cycle 2 at `2141782d`
+
+Fable APPROVED (4 notes). Codex APPROVED-WITH-WARNINGS (1 + 1 note), after a wait for its usage limit.
+
+10. **"The run sheet assumes the open list updates itself" (Codex, WARNING): refuted.** The sheet says the owner reloads the page after each step (`OWNER-RUN.md`, Part 3, first paragraph).
+11. **The connection is closed only if closing the transaction succeeds (both, unproven): fixed anyway**, three lines, since the final commit changes for a test too.
+12. **15322's report says its tests were not run (Fable, NOTE):** run by the Orchestrator. At `75b4f8c9` exactly five failed, for the stated reasons; at `f9b4f988` 19 of 19. All payroll and settlement classes there: 903 passed; 55 need Docker and are CI's.
+13. **No test of its own for "token found after a failure, then the delivery read fails" (Fable, NOTE):** accepted; the three paths share one function.
