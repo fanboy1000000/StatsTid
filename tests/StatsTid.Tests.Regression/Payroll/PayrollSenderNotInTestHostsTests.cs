@@ -37,6 +37,31 @@ public sealed class PayrollSenderNotInTestHostsTests
         Assert.Single(factory.Registered, d => d.ImplementationType == typeof(PayrollDeliverySender));
     }
 
+    /// <summary>
+    /// The product's client for the sender follows no redirect, so a page a redirect leads to can never count as payroll's
+    /// yes (ruling 15311-c1). <b>Red conditions:</b> the default client follows redirects: "the sender's client follows
+    /// redirects".
+    /// </summary>
+    [Fact]
+    [Trait("S153", "RED")]
+    public void TheProductsClientForTheSender_FollowsNoRedirect()
+    {
+        using var factory = new ProductHost();
+
+        var handler = factory.Services.GetRequiredService<IHttpMessageHandlerFactory>()
+            .CreateHandler(nameof(PayrollDeliverySender));
+        while (handler is DelegatingHandler { InnerHandler: { } inner })
+            handler = inner;
+
+        var follows = handler switch
+        {
+            SocketsHttpHandler sockets => sockets.AllowAutoRedirect,
+            HttpClientHandler client => client.AllowAutoRedirect,
+            _ => throw new InvalidOperationException($"unexpected primary handler {handler.GetType()}"),
+        };
+        Assert.False(follows, "the sender's client follows redirects");
+    }
+
     [Fact]
     [Trait("S153", "GATE")]
     public void TheRegressionPayrollHost_RunsNoSender()
@@ -81,7 +106,7 @@ public sealed class PayrollSenderNotInTestHostsTests
 
     /// <summary>The product's registrations as they stand, read before the product's background services are taken out so that
     /// nothing runs against the unreachable database.</summary>
-    private sealed class ProductHost : WebApplicationFactory<RetroactiveCorrectionService>
+    internal sealed class ProductHost : WebApplicationFactory<RetroactiveCorrectionService>
     {
         public IReadOnlyList<ServiceDescriptor> Registered { get; private set; } = Array.Empty<ServiceDescriptor>();
 

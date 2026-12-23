@@ -1,3 +1,8 @@
+using System.Net;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using StatsTid.Integrations.Payroll.Services;
@@ -309,6 +314,160 @@ public sealed class PayrollDeliverySenderTests : IAsyncLifetime
         Assert.Equal(400, row.LastStatusCode);
         Assert.InRange(row.LastError!.Length, 1, 500);
         Assert.Equal(new[] { other }, _world.Receiver.AcceptedIds);
+    }
+
+    /// <summary>
+    /// A 302 to a page that answers 200 is a failed try with status 302, not payroll's yes (ruling 15311-c1). Sent over
+    /// real HTTP with the product's own client registration. <b>Red conditions:</b> the redirect is followed and the page's
+    /// 200 counts: "Expected: Failed, Actual: Delivered". <b>Mutation:</b> use another client name in the sender.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "RED")]
+    public async Task ARedirectToAPageThatAnswers200_IsAFailedTry()
+    {
+        var id = await _world.EnqueueExportAsync("emp_redirect");
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        server.MapPost("/api/payroll/receive", () => Results.Redirect("/login"));
+        server.MapGet("/login", () => Results.Ok("please sign in"));
+        await server.StartAsync();
+        await using var product = new PayrollSenderNotInTestHostsTests.ProductHost();
+        var sender = _world.Sender(
+            clients: product.Services.GetRequiredService<IHttpClientFactory>(), payrollUrl: server.Urls.Single());
+
+        Assert.Equal(DeliveryTurn.Failed, await World.TurnAsync(sender));
+
+        var row = await _world.RowAsync(id);
+        Assert.Null(row.DeliveredAt);
+        Assert.Equal(302, row.LastStatusCode);
+    }
+
+    /// <summary>
+    /// A payroll that hangs on five employees' messages, 30 s each by the clock: the healthy sixth is sent within one pass
+    /// (ruling 15311-c1: whoever has been due longest goes first). <b>Red conditions:</b> ordered by number alone, the
+    /// first one, due again after 10 s, is taken ahead of the sixth: "Expected: Delivered, Actual: Failed".
+    /// </summary>
+    [Fact]
+    [Trait("S153", "RED")]
+    public async Task ManyHangingEmployeesAhead_AHealthyOneIsSentWithinOnePass()
+    {
+        const int hanging = 5;
+        var ahead = new List<Guid>();
+        for (var i = 0; i < hanging; i++)
+            ahead.Add(await _world.EnqueueExportAsync($"emp_hang_{i}"));
+        var healthy = await _world.EnqueueExportAsync("emp_healthy");
+        var sender = _world.Sender(clients: new OneHandler(new HangsForSome(_world)));
+
+        var turns = new List<DeliveryTurn>();
+        for (var i = 0; i < hanging + 1; i++)
+            turns.Add(await World.TurnAsync(sender));
+
+        Assert.Equal(DeliveryTurn.Delivered, turns[^1]);
+        Assert.Equal(new[] { healthy }, _world.Receiver.AcceptedIds);
+        foreach (var id in ahead)
+            Assert.Equal(1, (await _world.RowAsync(id)).AttemptCount);
+    }
+
+    /// <summary>
+    /// While copy A holds one employee's message, copy B's single turn delivers another employee's (C5). Passes on the
+    /// sender as first built. <b>Mutation:</b> remove <c>SKIP LOCKED</c>: copy B waits for A, a TimeoutException.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task WhileAnotherCopyHoldsAMessage_TheNextEmployeesIsSent()
+    {
+        var held = await _world.EnqueueExportAsync("emp_held");
+        var other = await _world.EnqueueExportAsync("emp_other");
+        var hold = _world.Receiver.HoldNext();
+        var turnA = _world.Sender().RunOneTurnAsync(CancellationToken.None);
+        await hold.Arrived.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var turnB = _world.Sender().RunOneTurnAsync(CancellationToken.None);
+        try
+        {
+            Assert.Equal(DeliveryTurn.Delivered, await turnB.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.False(turnA.IsCompleted, "copy A no longer held its message");
+            Assert.Equal(new[] { other }, _world.Receiver.AcceptedIds);
+        }
+        finally
+        {
+            hold.Release();
+            await Task.WhenAll(turnA, turnB).WaitAsync(TimeSpan.FromSeconds(20));
+        }
+
+        Assert.Equal(DeliveryTurn.Delivered, await turnA);
+        Assert.Equal(new[] { other, held }, _world.Receiver.AcceptedIds);
+    }
+
+    /// <summary>
+    /// Payroll has refused, and the host stops while the refusal's text is being read: the try is saved with its status, and
+    /// the error does not blame the time limit. <b>Red conditions:</b> it says "No complete answer within 00:00:30".
+    /// </summary>
+    [Fact]
+    [Trait("S153", "RED")]
+    public async Task ShutdownWhileARefusalIsRead_IsNotSavedAsATimeout()
+    {
+        var id = await _world.EnqueueExportAsync("emp_refusal");
+        var content = new NeverEndingContent();
+        using var stop = new CancellationTokenSource();
+        var turn = _world.Sender(clients: new OneHandler(new RefusesWith(content))).RunOneTurnAsync(stop.Token);
+        await content.ReadStarted.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await stop.CancelAsync();
+
+        Assert.Equal(DeliveryTurn.Failed, await turn.WaitAsync(TimeSpan.FromSeconds(20)));
+        var row = await _world.RowAsync(id);
+        Assert.Equal(400, row.LastStatusCode);
+        Assert.False(string.IsNullOrEmpty(row.LastError), "no error was saved");
+        Assert.DoesNotContain("within", row.LastError);
+    }
+
+    private sealed class OneHandler(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    /// <summary>Spends the send limit on the world's clock, then gives up, for the "emp_hang_" employees; the rest reach
+    /// the receiver.</summary>
+    private sealed class HangsForSome(World world) : DelegatingHandler(world.Receiver.Handler)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (!(await request.Content!.ReadAsStringAsync(ct)).Contains("emp_hang_", StringComparison.Ordinal))
+                return await base.SendAsync(request, ct);
+            world.Clock.Now += PayrollSenderLimits.Default.Send;
+            throw new TaskCanceledException("no answer");
+        }
+    }
+
+    private sealed class RefusesWith(HttpContent content) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = content });
+    }
+
+    /// <summary>A body whose text never comes; reading it ends only by cancellation.</summary>
+    private sealed class NeverEndingContent : HttpContent
+    {
+        private readonly TaskCompletionSource _readStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task ReadStarted => _readStarted.Task;
+
+        protected override async Task<Stream> CreateContentReadStreamAsync(CancellationToken cancellationToken)
+        {
+            _readStarted.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return Stream.Null;
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            throw new NotSupportedException();
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
     }
 
     private sealed class FailsOnceClock : TimeProvider

@@ -53,11 +53,16 @@ internal sealed class PayrollDeliveryWorld : IAsyncDisposable
         PayrollSenderLimits? limits = null,
         IHttpClientFactory? clients = null,
         ListLogger<PayrollDeliverySender>? logger = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        string? payrollUrl = null)
         => new(
             _harness.Factory,
             clients ?? Receiver.ClientFactory,
-            _configuration,
+            payrollUrl is null
+                ? _configuration
+                : new ConfigurationBuilder()
+                    .AddInMemoryCollection(new Dictionary<string, string?> { ["ServiceUrls:MockPayroll"] = payrollUrl })
+                    .Build(),
             clock ?? Clock,
             limits ?? PayrollSenderLimits.Default,
             logger ?? new ListLogger<PayrollDeliverySender>());
