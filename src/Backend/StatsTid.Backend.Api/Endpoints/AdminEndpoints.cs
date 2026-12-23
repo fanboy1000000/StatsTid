@@ -871,6 +871,7 @@ public static class AdminEndpoints
             IAuditProjectionMapper<EmployeeProfileCreated> profileCreatedMapper,
             IAuditProjectionMapper<UserAgreementCodeSeeded> uacSeededMapper,
             IAuditProjectionMapper<UserOrganisationSeeded> orgSeededMapper,
+            IAuditProjectionMapper<ReportingLineAssigned> lineAssignedMapper,
             AuditProjectionRepository auditRepo,
             ILoggerFactory loggerFactory,
             // S139 / TASK-13907 — the server-"today" seam (TimeProvider.System in production).
@@ -1505,7 +1506,7 @@ public static class AdminEndpoints
                         await rlAuditCmd.ExecuteNonQueryAsync(ct);
                     }
 
-                    await outbox.EnqueueAsync(conn, tx, $"reporting-line-{request.UserId}", new ReportingLineAssigned
+                    await ReportingLineEndpoints.EmitWithAuditRowAsync(outbox, auditRepo, lineAssignedMapper, conn, tx, actor, $"reporting-line-{request.UserId}", new ReportingLineAssigned
                     {
                         ReportingLineId = persistedLine.ReportingLineId,
                         EmployeeId = persistedLine.EmployeeId,
@@ -1653,6 +1654,8 @@ public static class AdminEndpoints
             IAuditProjectionMapper<UserOrganisationTransferred> orgTransferredMapper,
             IAuditProjectionMapper<UserUnitChanged> userUnitMapper,
             IAuditProjectionMapper<UnitLeaderRemoved> leaderRemovedMapper,
+            IAuditProjectionMapper<ReportingLineSuperseded> lineSupersededMapper,
+            IAuditProjectionMapper<ManagerVikarEnded> vikarEndedMapper,
             AuditProjectionRepository auditRepo,
             ILoggerFactory loggerFactory,
             // S139 / TASK-13907, widened S140 / TASK-14009 — the server-"today" seam
@@ -2753,9 +2756,9 @@ public static class AdminEndpoints
                     // (b) Re-anchor the user's OWN employee-side reporting edges: a cross-Organisation
                     // PRIMARY/ACTING edge is FORBIDDEN (the ADR-027/S95 same-Organisation reporting
                     // invariant), so close each with NO successor (ReportingLineSuperseded, NewManagerId
-                    // null). Plain outbox — reporting lifecycle events carry no audit_projection row
-                    // (the ReportingLineManagerDeactivated precedent). The manager-SIDE fan-out is already
-                    // blocked (422 with-reports above), so only the user's incoming edges remain.
+                    // null) and write its audit row at the closed line's organisation, the OLD one. The
+                    // manager-SIDE fan-out is already blocked (422 with-reports above), so only the user's
+                    // incoming edges remain.
                     var ownEdges = await reportingLineRepo.GetActiveByEmployeeInTxAsync(conn, tx, userId, ct);
                     foreach (var edge in ownEdges)
                     {
@@ -2781,12 +2784,13 @@ public static class AdminEndpoints
                             ActorRole = actor.ActorRole,
                             CorrelationId = actor.CorrelationId,
                         };
-                        await outbox.EnqueueAsync(conn, tx, $"reporting-line-{userId}", superseded, ct);
+                        await ReportingLineEndpoints.EmitWithAuditRowAsync(
+                            outbox, auditRepo, lineSupersededMapper, conn, tx, actor, $"reporting-line-{userId}", superseded, ct);
                     }
 
                     // (b') Re-anchor the user's vikar rows (as absent approver OR as stand-in): vikar is
                     // same-Organisation-bound (D12), so a transfer closes them (ManagerVikarEnded,
-                    // APPROVER_REMOVED). Plain outbox.
+                    // APPROVER_REMOVED), each with its audit row at the vikar row's organisation.
                     var closedVikars = await vikarRepo.CloseAllInvolvingUserAsync(conn, tx, userId, today, ct);
                     foreach (var vikar in closedVikars)
                     {
@@ -2805,7 +2809,8 @@ public static class AdminEndpoints
                             ActorRole = actor.ActorRole,
                             CorrelationId = actor.CorrelationId,
                         };
-                        await outbox.EnqueueAsync(conn, tx, $"manager-vikar-{vikar.VikarId}", vikarEnded, ct);
+                        await ReportingLineEndpoints.EmitWithAuditRowAsync(
+                            outbox, auditRepo, vikarEndedMapper, conn, tx, actor, $"manager-vikar-{vikar.VikarId}", vikarEnded, ct);
                     }
 
                     // (d) Emit UserUnitChanged (the structural membership move) + its audit row. The derived
