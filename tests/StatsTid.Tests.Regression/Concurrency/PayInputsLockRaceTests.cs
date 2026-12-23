@@ -142,6 +142,7 @@ public sealed class PayInputsLockRaceTests : DatedConfigDockerFixture, IDisposab
         using var retry = await s.Payroll.ExportAsync(s.Employee, Org, Mar01, Mar31);
         Assert.True(retry.StatusCode == HttpStatusCode.OK, $"the retry: {await retry.Content.ReadAsStringAsync()}");
         Assert.Equal(1L, await ExportRecordCountAsync(s.Employee));
+        Assert.Equal(1L, await CountAsync("SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e", ("e", s.Employee)));
         var pieces = s.Payroll.Engine.LatestTimelinePieces();
         Assert.NotEmpty(pieces);
         Assert.All(pieces, p => Assert.Equal(32m, p.WeeklyNormHours));
@@ -549,14 +550,14 @@ public sealed class PayInputsLockRaceTests : DatedConfigDockerFixture, IDisposab
         "SELECT COUNT(*) FROM payroll_export_records WHERE employee_id = @e AND year = 2026 AND month = 3", ("e", employee));
 
     /// <summary>A refused export wrote no export record, no <c>PayrollExportGenerated</c>, no audit row and no delivery envelope
-    /// (an <c>outbox_messages</c> row for <c>payroll</c> that names the employee) for the employee and month; the
-    /// calculation's own manifest stays (it was written before the recording began). The envelope is written after the commit
-    /// on its own connection, so only a recording that committed reaches it.</summary>
+    /// (a <c>payroll_deliveries</c> row of the employee) for the employee and month; the
+    /// calculation's own manifest stays (it was written before the recording began). The message is written in the
+    /// recording's transaction, so only a recording that committed leaves one.</summary>
     private async Task AssertExportNothingWrittenAsync(string employee)
     {
         Assert.Equal(0L, await ExportRecordCountAsync(employee));
         Assert.Equal(0L, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE destination = 'payroll' AND payload::text LIKE '%' || @e || '%'",
+            "SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e",
             ("e", employee)));
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'PayrollExportGenerated'",

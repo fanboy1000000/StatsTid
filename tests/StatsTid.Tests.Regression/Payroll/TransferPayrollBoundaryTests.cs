@@ -170,7 +170,7 @@ public sealed class TransferPayrollBoundaryTests : IAsyncLifetime
     /// host over the same container (clock fixed at 10 July 2026, so the date is a past one). Payroll's
     /// <c>calculate-and-export</c> for June is then called AGAIN and must answer the 409 <c>payroll-export-conflict</c>
     /// ("use a correction"): the repeat is refused because the transfer's split changes the lines' periods (1-14 and
-    /// 15-30 June against the exported 1-30 June), and also because each calculation's manifest id enters the content hash.
+    /// 15-30 June against the exported 1-30 June).
     /// Any other answer, 200 included, fails the fact. Asserts: June's
     /// <c>payroll_export_records</c> row keeps its <c>content_hash</c>, <c>original_lines</c>,
     /// <c>current_effective_lines</c> and <c>exported_at</c>, and there is still ONE export row for the person.
@@ -348,8 +348,6 @@ public sealed class TransferPayrollBoundaryTests : IAsyncLifetime
             periodEnd = end,
         };
 
-        // The delivering host: after a committed export, payroll posts to mock payroll; the shared host's stub
-        // answers that post with 404, which the route would report as a 422 although the month was paid.
         var client = DeliveringFactory().CreateClient();
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/payroll/calculate-and-export")
         {
@@ -368,7 +366,7 @@ public sealed class TransferPayrollBoundaryTests : IAsyncLifetime
 
     private sealed class DeliveringClientFactory : IHttpClientFactory
     {
-        // Exactly POST /api/payroll/receive; every other outbound call goes to the shared Rule Engine stub.
+        // POST /api/payroll/receive is payroll's receive address; no request of this host calls it. Every other outbound call goes to the shared Rule Engine stub.
         private readonly HttpMessageHandler _handler = new TestFixtures.StubHandler(request =>
             request.Method == HttpMethod.Post
             && string.Equals(request.RequestUri?.AbsolutePath, "/api/payroll/receive", StringComparison.Ordinal)

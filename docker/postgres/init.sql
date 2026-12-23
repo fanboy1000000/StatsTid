@@ -3720,7 +3720,10 @@ $$;
 -- under-lock active-settlement re-check outcome: the settlement row was REVERSED
 -- (or the §26 request VOIDED) before this consumer staged → no line, terminal.
 -- DEAD_LETTER parks an exhausted-retry/poison/collision row for operator
--- inspection (last_error carries the cause).
+-- inspection (last_error carries the cause). A payout that lacks a pay code is
+-- RETRY_PENDING with missing_pay_code filled: it waits and uses none of its
+-- tries, so it is not given up for lacking a code; other faults still count
+-- (QUAL-066, QUAL-351).
 --
 -- The '_EVENT' sentinel bucket (SPRINT-71 R7): EVENT-level rows that are not
 -- bucket-scoped key at bucket = '_EVENT'. A TERMINAL '_EVENT' row (DEAD_LETTER —
@@ -3755,6 +3758,8 @@ CREATE TABLE IF NOT EXISTS settlement_payroll_inbox (
     processing_status   TEXT          NOT NULL,
     attempts            INT           NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     last_error          TEXT          NULL,
+    next_attempt_at     TIMESTAMPTZ   NULL,          -- not tried again before this; NULL = due
+    missing_pay_code    TEXT          NULL,          -- 'pay type, agreement, OK version[, position]' the payout waits for; NULL = not waiting
     processed_at        TIMESTAMPTZ   NULL,
     created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
@@ -4834,10 +4839,11 @@ $$;
 --     - LOCK: the Backend reopen handler does a read-only cross-context lookup
 --       (OQ-A); present → 409 corrections-only for ALL roles (OQ-2). The Payroll
 --       service is the SOLE writer; the Backend NEVER writes this table.
---     - IDEMPOTENCY: UNIQUE (employee_id, year, month) (OQ-B) + content_hash —
---       same key + same hash → no-op return; same key + DIFFERENT hash → 409
---       "already exported, use a correction". Closes the pre-existing duplicate-
---       export gap on /calculate-and-export AND raw /export + /export-period.
+--     - IDEMPOTENCY: UNIQUE (employee_id, year, month) (OQ-B). A repeat with the
+--       same lines as current_effective_lines (all but the calculation's id)
+--       and the same flex → no-op return; otherwise 409 "already exported, use
+--       a correction". content_hash is not compared here: HR's worklist reads
+--       it to see whether a month's lines were replaced.
 --     - MANIFEST: original_lines is the immutable first-export manifest;
 --       current_effective_lines is updated when a correction export commits (B3)
 --       so a 2nd correction diffs against the CURRENT baseline, not the original
@@ -4922,7 +4928,7 @@ CREATE TABLE IF NOT EXISTS payroll_export_records (
     exported_at              TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     original_lines           JSONB         NOT NULL,     -- the manifest as first exported (immutable)
     current_effective_lines  JSONB         NOT NULL,     -- updated when a correction export commits (B3)
-    content_hash             TEXT          NOT NULL,     -- idempotency content semantics
+    content_hash             TEXT          NOT NULL,     -- hash of current_effective_lines, calculation ids included
     source                   TEXT          NOT NULL DEFAULT 'CALCULATE_AND_EXPORT',
     -- S146 flex ledger (see the comment block above this CREATE): the nine flex_* columns stay NULL on a raw record.
     opening_balance          NUMERIC       NULL,         -- flex balance the month opened at (no scale: exact decimal)
@@ -4993,6 +4999,48 @@ BEGIN
     ON CONFLICT (migration_id) DO NOTHING;
 END
 $$;
+
+-- Messages to payroll (ADR-034, amendment 2026-12-23), written only by the Payroll
+-- service, in the transaction that records the month or its correction. A row is kept
+-- after delivery. delivery_seq is taken under the employee's payroll-ledger- lock, so
+-- it follows commit order per employee. body is the exact text sent: TEXT, because
+-- JSONB would reformat it. The times come from the service's clock and have no default,
+-- so a forgotten clock fails. employee_id has no FK, as on payroll_export_records. The
+-- Backend never selects body.
+CREATE TABLE IF NOT EXISTS payroll_deliveries (
+    delivery_seq     BIGSERIAL    PRIMARY KEY,
+    message_id       UUID         NOT NULL UNIQUE,
+    kind             TEXT         NOT NULL CHECK (kind IN ('EXPORT', 'CORRECTION')),
+    employee_id      TEXT         NOT NULL,
+    year             INT          NOT NULL,
+    month            INT          NOT NULL CHECK (month BETWEEN 1 AND 12),
+    body             TEXT         NOT NULL,
+    created_at       TIMESTAMPTZ  NOT NULL,
+    next_attempt_at  TIMESTAMPTZ  NOT NULL,
+    attempt_count    INT          NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+    last_attempt_at  TIMESTAMPTZ  NULL,
+    last_status_code INT          NULL,
+    last_error       TEXT         NULL,
+    delivered_at     TIMESTAMPTZ  NULL
+);
+CREATE INDEX IF NOT EXISTS idx_payroll_deliveries_pending
+    ON payroll_deliveries (employee_id, delivery_seq) WHERE delivered_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_payroll_deliveries_month
+    ON payroll_deliveries (employee_id, year, month);
+
+-- The stored answer of each correction (ADR-034 D5), bound to the token, employee and
+-- month it was made with: the same token gives the same answer. Needed beside
+-- payroll_deliveries because a correction without lines has an answer but no message.
+-- The Backend never selects answer.
+CREATE TABLE IF NOT EXISTS payroll_corrections (
+    correction_id     UUID         PRIMARY KEY,
+    idempotency_token UUID         NOT NULL UNIQUE,
+    employee_id       TEXT         NOT NULL,
+    year              INT          NOT NULL,
+    month             INT          NOT NULL CHECK (month BETWEEN 1 AND 12),
+    answer            TEXT         NOT NULL,
+    created_at        TIMESTAMPTZ  NOT NULL
+);
 
 -- =========================================================================
 -- S136 / TASK-13601 — users_employment_window_check (ADR-040 D1 data-layer

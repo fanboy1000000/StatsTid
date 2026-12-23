@@ -3,15 +3,16 @@ using Npgsql;
 namespace StatsTid.Tests.Regression.Payroll;
 
 /// <summary>
-/// S90 / TASK-9002 — DDL extending the baseline DockerHarness schema with the two tables the
-/// atomic payroll-export path writes/reads beyond the outbox + audit tables: the new
+/// S90 / TASK-9002 — DDL extending the baseline DockerHarness schema with the tables the
+/// payroll export and correction use beyond the outbox + audit tables:
 /// <c>payroll_export_records</c> (the per-(employee, year, month) lock + manifest + idempotency
-/// row) and <c>approval_periods</c> (for the B2 <c>FOR UPDATE</c> APPROVED re-check).
+/// row), <c>payroll_deliveries</c> (the messages to payroll), <c>payroll_corrections</c> (the stored answers)
+/// and <c>approval_periods</c> (for the B2 <c>FOR UPDATE</c> APPROVED re-check).
 ///
 /// <para>
 /// Copies <c>docker/postgres/init.sql</c>'s CREATE of <c>payroll_export_records</c> text for text (the columns, their
 /// column CHECKs and the paired CHECK <c>payroll_export_records_balances_paired</c>); the harness-drift guard
-/// (<c>HarnessDdlMatchesInitSqlTests</c>) compares both <c>payroll_export_records</c> and <c>approval_periods</c>. <c>approval_periods.org_id</c> FKs <c>organizations</c>, supplied
+/// (<c>HarnessDdlMatchesInitSqlTests</c>) compares all four. <c>approval_periods.org_id</c> FKs <c>organizations</c>, supplied
 /// by <see cref="PhaseE.AuditProjectionTestSchema"/> (applied alongside in the test fixture).
 /// Schema drift between this DDL and production must be mirrored here.
 /// </para>
@@ -112,8 +113,38 @@ internal static class PayrollExportRecordsTestSchema
         CREATE INDEX IF NOT EXISTS idx_approval_period ON approval_periods(period_start, period_end);
         CREATE INDEX IF NOT EXISTS idx_approval_employee_period_end ON approval_periods (employee_id, period_end DESC);
 
-        -- The post-commit best-effort delivery envelope (UNCHANGED delivery path; the lock does
-        -- NOT depend on it). Mirrors init.sql:74-85.
+        CREATE TABLE IF NOT EXISTS payroll_deliveries (
+            delivery_seq     BIGSERIAL    PRIMARY KEY,
+            message_id       UUID         NOT NULL UNIQUE,
+            kind             TEXT         NOT NULL CHECK (kind IN ('EXPORT', 'CORRECTION')),
+            employee_id      TEXT         NOT NULL,
+            year             INT          NOT NULL,
+            month            INT          NOT NULL CHECK (month BETWEEN 1 AND 12),
+            body             TEXT         NOT NULL,
+            created_at       TIMESTAMPTZ  NOT NULL,
+            next_attempt_at  TIMESTAMPTZ  NOT NULL,
+            attempt_count    INT          NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+            last_attempt_at  TIMESTAMPTZ  NULL,
+            last_status_code INT          NULL,
+            last_error       TEXT         NULL,
+            delivered_at     TIMESTAMPTZ  NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_payroll_deliveries_pending
+            ON payroll_deliveries (employee_id, delivery_seq) WHERE delivered_at IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_payroll_deliveries_month
+            ON payroll_deliveries (employee_id, year, month);
+
+        CREATE TABLE IF NOT EXISTS payroll_corrections (
+            correction_id     UUID         PRIMARY KEY,
+            idempotency_token UUID         NOT NULL UNIQUE,
+            employee_id       TEXT         NOT NULL,
+            year              INT          NOT NULL,
+            month             INT          NOT NULL CHECK (month BETWEEN 1 AND 12),
+            answer            TEXT         NOT NULL,
+            created_at        TIMESTAMPTZ  NOT NULL
+        );
+
+        -- The correction's idempotency marker (RetroactiveCorrectionService). Mirrors init.sql's CREATE.
         CREATE TABLE IF NOT EXISTS outbox_messages (
             message_id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
             destination         TEXT        NOT NULL,

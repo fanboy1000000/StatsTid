@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using StatsTid.Infrastructure;
@@ -11,15 +10,14 @@ namespace StatsTid.Tests.Unit;
 
 /// <summary>
 /// S69 / TASK-6907 (ADR-033 slice 1b, Step-0b B3 / TASK-6906) — NON-Docker unit tests for the
-/// fail-closed OUTBOUND delivery guard in
-/// <see cref="StatsTid.Integrations.Payroll.Services.PayrollExportService"/>
-/// (<c>GuardSettlementLineDelivery</c>). The guard runs at the START of <c>ExportAsync</c>, BEFORE the
-/// <c>outbox_messages</c> INSERT (the outbound boundary) and BEFORE any HTTP — so a refusal throws
-/// synchronously with NO database touched, which is what makes these tests DB-free.
+/// fail-closed OUTBOUND delivery guard as <see cref="PayrollExportService"/> runs it
+/// (<see cref="PayrollDeliveryRepository.RefuseSettlementLines"/>): at the START of <c>ExportAsync</c>, before any
+/// connection, so a refusal touches NO database. The same guard where a message is written
+/// (<c>EnqueueAsync</c>) is pinned by <see cref="PayrollDeliverySettlementRefusalTests"/>.
 ///
 /// <para>
 /// Two independent locks (W5): (1) settlement-line external delivery is disabled and FAIL-CLOSED — a
-/// settlement line cannot enter the outbox unless <c>Settlement:LineDeliveryEnabled</c> is exactly
+/// settlement line cannot be queued unless <c>Settlement:LineDeliveryEnabled</c> is exactly
 /// "true" (absent ⇒ disabled); (2) a placeholder sentinel lønart (<c>SLS_TBD_*</c>) is refused
 /// UNCONDITIONALLY, even if delivery were enabled. The settlement-line discriminator is the line's
 /// DATA (a sentinel <c>WageType</c> prefix OR the §24 <c>SourceTimeType</c>), NOT a caller-supplied
@@ -149,7 +147,7 @@ public sealed class SettlementLineDeliveryGuardTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => svc.ExportAsync(new[] { NormalLine(), SentinelLine() }, ExportContext()));
         Assert.Contains(GuardMessageFragment, ex.Message);
-        // (The throw happens before WriteToOutboxAsync, so neither line reaches the outbox — verified
+        // (The throw happens before anything is written, so neither line is queued — verified
         // DB-side in the Docker companion ReconcileEmitterMutualExclusionTests / emitter suite; here we
         // assert the call fails as a unit so the normal line is not separately delivered.)
     }
@@ -195,24 +193,12 @@ public sealed class SettlementLineDeliveryGuardTests
         var factory = new DbConnectionFactory(connectionString);
         var eventStore = new PostgresEventStore(factory, new OutboxServiceContext("payroll"));
         return new PayrollExportService(
-            new NoopHttpClientFactory(),
             factory,
             eventStore,
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
-            configuration,
+            new PayrollDeliveryRepository(factory, configuration, TimeProvider.System),
             NullLogger<PayrollExportService>.Instance);
     }
 
-    /// <summary>An IHttpClientFactory whose client never actually sends (the guard throws before any
-    /// HTTP is attempted in the disabled paths; this is here only to satisfy the constructor).</summary>
-    private sealed class NoopHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new NoopHandler());
-        private sealed class NoopHandler : HttpMessageHandler
-        {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-                => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        }
-    }
 }

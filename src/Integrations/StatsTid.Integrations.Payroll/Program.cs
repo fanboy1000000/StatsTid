@@ -48,7 +48,7 @@ builder.Services.AddSingleton<WageTypeMappingRepository>();
 // — mutual exclusion, R12). Naturally dormant pre-launch (the D13-gated close emits no events
 // yet; §26/reversal events exist only via the HROrAbove operator endpoints). It depends on
 // SettlementInboxLineRepository (the inbox/line/events-poll repository) + WageTypeMappingRepository
-// (the snapshot-keyed dated lønart lookups, registered above) + a logger — all in this container.
+// (the snapshot-keyed dated lønart lookups, registered above) + TimeProvider + a logger — all in this container.
 // S71 adds NO new registration (the three consumers ride this one hosted service).
 builder.Services.AddSingleton<SettlementInboxLineRepository>();
 builder.Services.AddHostedService<SettlementExportEmitter>();
@@ -86,6 +86,8 @@ builder.Services.AddSingleton<IEmploymentWindowResolverInTx>(sp => sp.GetRequire
 // no profile-change boundaries, pre-S137 behavior).
 builder.Services.AddSingleton<EmployeeProfileRepository>();
 builder.Services.AddSingleton<PayrollMappingService>();
+// The one way a message to payroll is written, in the transaction that records the month (ADR-034, amendment 2026-12-23).
+builder.Services.AddSingleton<PayrollDeliveryRepository>();
 builder.Services.AddSingleton<PayrollExportService>();
 // S90 / TASK-9004 (ADR-034): the corrections seam over payroll_export_records — reads
 // current_effective_lines as the /recalculate diff baseline (B3) and rewrites it in the
@@ -250,6 +252,7 @@ app.MapPost("/api/payroll/calculate-and-export", async (
     CalculateAndExportRequest request,
     PeriodCalculationService calculator,
     PayrollExportService export,
+    PayrollDeliveryRepository deliveries,
     ApprovalPeriodRepository approvalRepo,
     OrgScopeValidator scopeValidator,
     // S147 / TASK-14713 (QUAL-230 T5b; R-15) — the employed-month bound for a switched-off subject:
@@ -467,8 +470,6 @@ app.MapPost("/api/payroll/calculate-and-export", async (
     // plan id that resolves in no store, so it is not stamped (S146 TASK-14604).
     PeriodCalculationService.StampAuditContext(httpContext, outcome);
 
-    // Derive the SAME PeriodCalculationResult the endpoint returned before — the response body,
-    // export lines, and every downstream branch are unchanged (outcome.Result IS that result).
     var result = outcome.Result;
 
     if (!result.Success)
@@ -489,12 +490,14 @@ app.MapPost("/api/payroll/calculate-and-export", async (
             "flex balance was never derived (no EMPLOYED day). Nothing was exported.");
     }
 
-    // Send to payroll whenever the month holds an EMPLOYED day (S146: zero lines included).
+    // Record the month whenever it holds an EMPLOYED day (S146: zero lines included). The export's transaction also queues
+    // the message; this request never contacts payroll (ADR-034, amendment 2026-12-23).
+    string? exportId = null;
     if (flexWrite is not null)
     {
         // S90 / TASK-9002 (B2 + OQ-1): thread the approval period id so ExportAsync re-asserts
         // status='APPROVED' under FOR UPDATE before writing the lock record — closing the
-        // export↔reopen race. The lock is set at COMMIT, independent of downstream delivery.
+        // export↔reopen race. The lock is set at COMMIT, together with the queued message.
         var actorId = httpContext.User.FindFirst("sub")?.Value;
         var context = new PayrollExportContext
         {
@@ -552,7 +555,7 @@ app.MapPost("/api/payroll/calculate-and-export", async (
         catch (PayrollExportConflictException ex)
         {
             // Every other export-time conflict PayrollExportService raises answers this one 409: already exported for
-            // this month with different content (idempotency), or with the same lines but a different flex balance
+            // this month with different lines, or with the same lines but a different flex balance
             // or recorded flex outcome (S146 R-16; S150 R-5a-139); a line spanning more than one calendar month; a record that vanished mid-transaction
             // (defensive); and a refusal of the approval re-assert under the row lock (B2): the period not found, no
             // longer APPROVED, or not the exported employee's whole calendar month (R-G2, R-G8). A four-eyes failure
@@ -568,32 +571,33 @@ app.MapPost("/api/payroll/calculate-and-export", async (
                 kind = "payroll-export-conflict"
             }, statusCode: 409);
         }
-        if (!exportResult.Success)
-        {
-            return Results.UnprocessableEntity(new
-            {
-                result.EmployeeId,
-                result.PeriodStart,
-                result.PeriodEnd,
-                result.AgreementCode,
-                result.OkVersion,
-                result.RuleResults,
-                result.ExportLines,
-                Success = false,
-                ErrorMessage = "Calculation succeeded but payroll export failed",
-                ExportId = exportResult.ExportId
-            });
-        }
+        // Null when the month wrote no record (S147 TASK-14715).
+        exportId = exportResult.ExportId.Length == 0 ? null : exportResult.ExportId;
+    }
+
+    string delivery;
+    try
+    {
+        delivery = await deliveries.ReadMonthDeliveryAsync(
+            result.EmployeeId, request.PeriodStart.Year, request.PeriodStart.Month, ct);
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException && exportId is not null)
+    {
+        // The caller gets a server error for a month that IS recorded; without this line the log looks as if nothing was.
+        loggerFactory.CreateLogger("StatsTid.Integrations.Payroll.Export").LogWarning(
+            ex, "Payroll export {ExportId} is recorded, but where its messages stand could not be read. A repeat answers it.",
+            exportId);
+        throw;
     }
 
     // S146 TASK-14605 (R-14 case 3b), and since S147 TASK-14715 (SEC-054 step 1; OQ-3 remedy (i)) case 3a: a month
     // before the ledger start ran UNTRACKED, whether it was already recorded (3b) or this is its first export (3a).
     // Its balances stay null and no FLEX_PAYOUT was paid; with no lines and no record nothing was written. The
     // response says so in plain words beside the result.
-    if (outcome.FlexOpening is { IsUntracked: true } untrackedOpening)
-        return OkWithFlexNote(httpContext, result, FlexLedgerOpening.UntrackedNote(untrackedOpening.LedgerStart));
-
-    return Results.Ok(result);
+    var flexNote = outcome.FlexOpening is { IsUntracked: true } untrackedOpening
+        ? FlexLedgerOpening.UntrackedNote(untrackedOpening.LedgerStart)
+        : null;
+    return ExportRecorded(httpContext, result, exportId, delivery, flexNote);
 // LocalAdmin is acceptable here because the resource-scope guard above (TASK-1902)
 // validates the caller's scope against the target employee's org. The previous
 // comment relied on the approval guard for scoping, which Codex showed to be
@@ -1153,17 +1157,21 @@ static IResult PayInputsChanged(ILoggerFactory loggerFactory, PayInputsChangedEx
     }, statusCode: 409);
 }
 
-// S146 TASK-14605 (R-14 case 3b; case 3a since S147 TASK-14715) — the success body of /calculate-and-export with
-// the "flex not tracked" statement beside the result: the result exactly as Results.Ok(result) would serialize it (the host's own JSON options), plus
-// one member, flexNote. Built from the serialized result rather than a hand-listed copy of its members, so a member
-// added to PeriodCalculationResult later can never be left out of this body.
-static IResult OkWithFlexNote(HttpContext httpContext, PeriodCalculationResult result, string flexNote)
+// The success body of /calculate-and-export: the result exactly as Results.Ok(result) would serialize it (the host's own
+// JSON options), plus exportId (null when no record was written), delivery (where the month's messages to payroll stand)
+// and, only for a month whose flex is not tracked, flexNote (R-14 cases 3a and 3b). Built from the serialized result
+// rather than a hand-listed copy of its members, so a member added to PeriodCalculationResult later can never be left out.
+static IResult ExportRecorded(
+    HttpContext httpContext, PeriodCalculationResult result, string? exportId, string delivery, string? flexNote)
 {
     var jsonOptions = httpContext.RequestServices
         .GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>()
         .Value.SerializerOptions;
     var body = System.Text.Json.JsonSerializer.SerializeToNode(result, jsonOptions)!.AsObject();
-    body["flexNote"] = flexNote;
+    body["exportId"] = exportId;
+    body["delivery"] = delivery;
+    if (flexNote is not null)
+        body["flexNote"] = flexNote;
     return Results.Ok(body);
 }
 
