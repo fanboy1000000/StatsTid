@@ -93,6 +93,7 @@ JSON is camelCase. **R/** = `tests/StatsTid.Tests.Regression/`, **U/** = `tests/
 |---|---|---|---|
 | Crash, no answer started | `failure` | 500 | `{"error":"<type name>"}`, the short name (`InvalidOperationException`), beside `manifest_id` when the request has one |
 | Crash, answer started | `failure` | the status that was sent | the same |
+| An unreadable request that escapes as `BadHttpRequestException`, no answer started | `failure` | the error's own status, normally 400, which is what the caller gets | the crash row's |
 | The client gave up (`RequestAborted`, and the error is a cancellation) | `cancelled` | null, or the sent status if an answer had started | none |
 | Everything else | as today | as today | as today |
 
@@ -400,3 +401,4 @@ No requirement was found that cannot be built. The two points raised in draft 1 
 - **Draft 2a**, 2026-12-23: K4, a server timeout after the answer has started (Codex, cycle 2).
 - **Draft 2b**, 2026-12-23: Fable's cycle 2 points on K3, K4, K6 and the guard. Step 0b ends here: both lenses approve, no blocker.
 - **Draft 2c**, 2026-12-23: K2, an unknown organisation stays 403 (found by 15401-T); M1's codes.
+- **Draft 2d**, 2026-12-23: K4, an unreadable request keeps its own status (found by 15403-T).
