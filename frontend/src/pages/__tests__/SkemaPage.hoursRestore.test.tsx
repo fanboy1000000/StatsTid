@@ -953,6 +953,18 @@ describe('"Godkend måned" and a value changed while it was being sent', () => {
     expect(sends).toBe(1)
   })
 
+  // A page that is gone never renders again: what the refusal puts back is seen only at once.
+  it('a page that was left, its save then refused, sends nothing', async () => {
+    answers = (i) => (i === 0 ? 'hold' : 'ok')
+    const page = await renderLoaded()
+    type(cell(), '6')
+    await approve()
+    page.unmount()
+    await act(async () => { held[0]('refused') })
+    await advance(1000)
+    expect(sends).toBe(0)
+  })
+
   it('a save that failed during the approval stops it, though the value shown is the one stored', async () => {
     answers = (i) => (i === 0 ? 'hold' : 'ok')
     await renderLoaded()

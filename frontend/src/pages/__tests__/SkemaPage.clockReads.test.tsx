@@ -35,6 +35,8 @@ const drift = { projectId: 'p-drift', projectCode: 'DRIFT', projectName: 'Drift 
 
 /** When the day's one work period (from 08:00) ends on the server; null when it has none. */
 let stored: string | null
+/** While true, the month holds no hours: with no clock times it shows nothing at all. */
+let bare: boolean
 
 function makeMonth(month: number, end: string | null): SkemaMonthData {
   const mm = String(month).padStart(2, '0')
@@ -42,7 +44,7 @@ function makeMonth(month: number, end: string | null): SkemaMonthData {
   const march = month === 3
   return {
     year: 2026, month, daysInMonth: 30, projects: [drift], absenceTypes: [],
-    entries: march ? [{ date: '2026-03-05', projectCode: 'DRIFT', hours: 8 }] : [],
+    entries: march && !bare ? [{ date: '2026-03-05', projectCode: 'DRIFT', hours: 8 }] : [],
     absences: [],
     approval: march ? { periodId: 'p-1', status: 'REJECTED', version: 2 } as SkemaMonthData['approval'] : null,
     employeeDeadline: '2026-04-05', managerDeadline: '2026-04-10',
@@ -86,6 +88,7 @@ let approvals: string[]
 beforeEach(() => {
   storeTestLogin()
   stored = '15:00'
+  bare = false
   saves = []
   reads = []
   holdReads = false
@@ -463,7 +466,7 @@ async function readWillHang() {
 describe('a value or a month changed while "Godkend måned" was sending', () => {
   async function thenTheNextPressSends() {
     expect(sends).toBe(0)
-    expect(stopped()).toContain('Arbejdstid 5. marts')
+    expect(stopped()).toContain('Måneden blev ikke sendt til godkendelse: en værdi blev ændret, efter du trykkede, i: Arbejdstid 5. marts. Se efter, og tryk »Godkend måned« igen.')
     await approve()
     expect(sends).toBe(1)
   }
@@ -524,10 +527,41 @@ describe('a value or a month changed while "Godkend måned" was sending', () => 
     await month('Forrige') // March's new load is held: April's values are still on screen
     await reads[0].release()
     expect(approvals).toEqual([])
-    expect(stopped()).toContain('du skiftede måned')
+    expect(stopped()).toContain('Måneden blev ikke sendt til godkendelse: marts 2026 var ikke læst færdig. Tryk »Godkend måned« igen.')
   })
 
-  it('a page left after changing month keeps sending the month it approved', async () => {
+  // In the month with nothing shown, no value can be seen to differ: only the month itself stops it.
+  it.each([[false, false], [true, false], [true, true]])('a page left after changing month sends nothing, and "Log ud" names it (A stored: %s, nothing shown: %s)', async (aStored, nothingShown) => {
+    stored = null
+    bare = nothingShown
+    const page = open()
+    await screen.findByText('Drift & support')
+    fireEvent.click(workDay())
+    type('Fra', '08:00')
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '15:00')
+    await pass(1_100)
+    if (aStored) saves[0].store() // answered 500, though it is stored
+    await saves[0].answer(500)
+    await saves[1].answer(422)
+    holdReads = true
+    await approve()
+    holdReads = false
+    await month('Næste')
+    page.unmount()
+    await reads[0].release()
+    expect(approvals).toEqual([])
+    const held = flushAndLock()
+    try {
+      expect((await held.answer).kinds).toContain('approve')
+      held.shown()
+    } finally {
+      act(() => held.release())
+    }
+  })
+
+  it('a page left before the other month loaded still sends the month it holds', async () => {
     stored = null
     const page = open()
     await screen.findByText('Drift & support')
@@ -541,8 +575,7 @@ describe('a value or a month changed while "Godkend måned" was sending', () => 
     await saves[1].answer(422)
     holdReads = true
     await approve()
-    holdReads = false
-    await month('Næste')
+    await month('Næste') // April's load is held
     page.unmount()
     await reads[0].release()
     expect(approvals).toEqual([expect.stringContaining('/api/approval/p-1/employee-approve')])
@@ -644,6 +677,48 @@ describe('a read that never answers is not an unanswered save', () => {
     await saves[before].answer()
     expect(approvals).toEqual([expect.stringContaining('/api/approval/send')])
     expect(reads[0].released).toBe(false)
+  })
+})
+
+// S153 ruling 3 — a row change waits for what is typed; what it says when it gives up tells a read
+// that is out from a save that is out or failed.
+describe('a row change that gives up waiting', () => {
+  const refusedRows = () => screen.queryByText(/Kunne ikke gemme rækkeindstillingerne/)?.parentElement?.textContent ?? ''
+  async function removeARow() {
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Administrer projekter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fjern Drift & support' }))
+    await pass(100)
+  }
+  const unsaved = 'ventende registreringer kunne ikke gemmes, så rækkerne blev ikke ændret. Prøv igen.'
+
+  it('only a read is out: what is stored is not known yet', async () => {
+    await readWillHang()
+    await removeARow()
+    await pass(16_000)
+    expect(refusedRows()).toContain('det vides endnu ikke, hvad der er gemt, så rækkerne blev ikke ændret. Prøv igen.')
+    expect(refusedRows()).not.toContain('kunne ikke gemmes')
+  })
+
+  it('a save is out: the entries could not be saved', async () => {
+    await openMarch()
+    type('Til', '14:00')
+    await removeARow()
+    await pass(16_000)
+    expect(refusedRows()).toContain(unsaved)
+  })
+
+  it('a save failed and only the read after it is left: the entries could not be saved', async () => {
+    await openMarch()
+    type('Til', '14:00')
+    await pass(1_100)
+    type('Til', '13:00')
+    await pass(16_000)
+    await saves[1].answer()
+    holdReads = true
+    await removeARow()
+    await saves[0].answer(403) // superseded: nothing of it is sent again
+    await pass(16_000)
+    expect(refusedRows()).toContain(unsaved)
   })
 })
 

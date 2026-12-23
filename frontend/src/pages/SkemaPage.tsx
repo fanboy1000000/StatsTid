@@ -704,9 +704,13 @@ export function SkemaPage() {
   // answered: an answered save with only its read out is not an unanswered save.
   const requestsRef = useRef(new WeakMap<Promise<SaveOutcome>, Promise<SaveOutcome>>())
   const answeredRef = useRef(new WeakSet<Promise<SaveOutcome>>())
+  const failedSavesRef = useRef(0) // how many requests have failed
   const noteRequest = useCallback((save: Promise<SaveOutcome>, request: Promise<SaveOutcome>) => {
     requestsRef.current.set(save, request)
-    void request.then(() => { answeredRef.current.add(save) })
+    void request.then((outcome) => {
+      answeredRef.current.add(save)
+      if (outcome === 'failed') failedSavesRef.current += 1
+    })
   }, [])
   /** Saves whose queue bound passed while they were still unanswered (oldest first), keyed by an
       identity token; removed when the save finally settles or once a notice has named it. */
@@ -1746,13 +1750,17 @@ export function SkemaPage() {
       // (2) ONE PUT; (3) refetch the month (the grid updates from server truth).
       // The whole sequence runs under the busy lock (edits locked until the refetched
       // month has hydrated).
+      const failedBefore = failedSavesRef.current
       const cellsFlushed = await flushCellSave()
       const workTimeFlushed = await flushWorkTimeSave()
       if (!cellsFlushed || !workTimeFlushed) {
         setOptimisticPrefs(null) // revert — nothing was persisted
-        setPrefsSaveError(
-          'ventende registreringer kunne ikke gemmes, så rækkerne blev ikke ændret. Prøv igen.',
-        )
+        // With no save failed, waiting or out, only a read is out.
+        const onlyReads = failedSavesRef.current === failedBefore
+          && !records.unsettledKeys().some((key) => records.writing(key))
+        setPrefsSaveError(onlyReads
+          ? 'det vides endnu ikke, hvad der er gemt, så rækkerne blev ikke ændret. Prøv igen.'
+          : 'ventende registreringer kunne ikke gemmes, så rækkerne blev ikke ændret. Prøv igen.')
         return 'failed' as SaveOutcome
       }
       if (!holds()) return 'failed' as SaveOutcome
@@ -1772,7 +1780,7 @@ export function SkemaPage() {
       await refetch()
       return 'saved' as SaveOutcome
     },
-    [employeeId, flushCellSave, flushWorkTimeSave, refetch, holds],
+    [employeeId, flushCellSave, flushWorkTimeSave, refetch, holds, records],
   )
 
   // Preference sequences run ONE AT A TIME (flush → PUT → refetch), in click order, so the final
@@ -1962,18 +1970,21 @@ export function SkemaPage() {
 
         // Flush any pending debounced saves (cells, then work-time) before approving
         flushed = (await flushCellSave()) && (await flushWorkTimeSave())
-        // The one check before the send. A page that was left has no month on screen to differ.
+        // The one check before the send. It needs the month's values still held, on a page that was
+        // left too; which month is chosen only matters while there is a page to choose on.
         const dataMonth = dataMonthRef.current
-        if (mountedRef.current && (chosenMonthRef.current !== shownMonth || dataMonth?.year !== year || dataMonth.month !== month)) {
+        const chosenOther = mountedRef.current && chosenMonthRef.current !== shownMonth
+        if (chosenOther || dataMonth?.year !== year || dataMonth.month !== month) {
           const name = formatMonthLabel(year, month).toLowerCase()
-          return block(`du skiftede måned, før ${name} blev sendt. Gå tilbage til ${name}, og tryk »Godkend måned« igen.`)
+          return block(chosenOther
+            ? `du skiftede måned, før ${name} blev sendt. Gå tilbage til ${name}, og tryk »Godkend måned« igen.`
+            : `${name} var ikke læst færdig. Tryk »Godkend måned« igen.`)
         }
         const unsettled = records.unsettledKeys().filter(ofMonth)
         if (unsettled.length > 0)
           return block(`det vides endnu ikke, hvad der er gemt i: ${unsettled.map(cellName).join(', ')}. ${RELOAD_HINT}`)
         if (!flushed) return 'failed'
-        // Another month's values are on screen only for a left page that had changed month.
-        const now = dataMonth?.year === year && dataMonth.month === month ? shownValues() : pressed
+        const now = shownValues()
         const changed = [
           ...[...new Set([...pressed.cells.keys(), ...now.cells.keys()])]
             .filter((key) => pressed.cells.get(key) !== now.cells.get(key)),
@@ -1982,7 +1993,7 @@ export function SkemaPage() {
             .map((date) => `${CLOCK_TIMES}:${date}`),
         ]
         if (changed.length > 0)
-          return block(`det viste ændrede sig, mens måneden blev sendt, i: ${changed.map(cellName).join(', ')}. Se efter, og tryk »Godkend måned« igen.`)
+          return block(`en værdi blev ændret, efter du trykkede, i: ${changed.map(cellName).join(', ')}. Se efter, og tryk »Godkend måned« igen.`)
         if (!holds()) return 'failed'
 
         setApproving(true)
