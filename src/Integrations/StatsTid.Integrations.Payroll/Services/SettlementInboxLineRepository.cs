@@ -613,6 +613,8 @@ public sealed class SettlementInboxLineRepository
 
             // The status is decided server-side off the POST-increment attempts (UPDATE branch) or the
             // first attempt = 1 (INSERT branch). @forceDeadLetter short-circuits both to DEAD_LETTER.
+            // shortcut(pending): a new row's created_at is the database clock's; upgrade when the two clocks can differ by more than seconds.
+            // shortcut(pending): tries never reset, so ten unrelated faults during a long wait give the payout up; upgrade when payouts wait for months.
             await using var cmd = new NpgsqlCommand(
                 """
                 INSERT INTO settlement_payroll_inbox (
