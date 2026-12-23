@@ -37,23 +37,18 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// </para>
 ///
 /// <para>
-/// <b>Granularity note (load-bearing for reading the assertions).</b> A correction line is the
-/// wire shape of <c>RetroactiveCorrectionService.ProduceCorrectionLines</c>: ONE line per wage
-/// type over the WHOLE period, carrying <c>OriginalHours</c> / <c>CorrectedHours</c> /
-/// <c>DifferenceHours</c> as period sums. "Negative only for post-end days, pre-end days
-/// unchanged" is therefore asserted as sums — <c>CorrectedHours == Σ(pre-end entries)</c> (pre-end
-/// untouched, the 15th included) and <c>DifferenceHours == −Σ(post-end entries)</c> (exactly the
-/// post-end days, nothing else) — plus the per-day shape underneath: every rule-engine call of
-/// the re-run covers [1st .. 15th] and every corrected export line ends on or before the 15th.
+/// <b>Granularity note (load-bearing for reading the assertions).</b> A correction line is one
+/// key: pay code, the part's first and last day, OK version and pay type (plan contract C4,
+/// QUAL-347). The truncated month is a different part from the exported one, so the month reads
+/// as TWO lines: the exported 1-30 April part to 0, and the new 1-15 April part from 0. "Negative
+/// only for post-end days, pre-end days unchanged" is asserted as their sum,
+/// <c>−Σ(post-end entries)</c>, plus the per-day shape underneath: every rule-engine call of the
+/// re-run covers [1st .. 15th] and every corrected export line ends on or before the 15th.
 /// </para>
 ///
 /// <para>
-/// <b>Why this would have been RED before S137.</b> Pre-S137 the shim planned the whole month
-/// EMPLOYED regardless of <c>users.employment_end_date</c>, so the re-run reproduced the original
-/// lines byte-for-byte and the correction produced ZERO lines — <c>Assert.Single</c> below fails
-/// on an empty list. It is GREEN on the current tree by construction (the seam was never given a
-/// separate code path); this pin keeps it that way when the [Obsolete] shim is retired
-/// (TASK-2010) and the correction service constructs its plan explicitly.
+/// <b>Red conditions.</b> A re-run that ignores the recorded end date reproduces the exported
+/// lines, so the correction has no line and the two-line assertion fails on an empty list.
 /// </para>
 ///
 /// <para>
@@ -104,6 +99,7 @@ public sealed class RetroactiveCorrectionWindowTests : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("S153", "RED")]
     public async Task EndDateRecordedAfterExport_CorrectionClawsBackOnlyPostEndDays_ManifestCarriesEmploymentEndedSuffix()
     {
         const string employeeId = "EMP-S138-RETRO-LEAVER";
@@ -180,17 +176,20 @@ public sealed class RetroactiveCorrectionWindowTests : IAsyncLifetime
         Assert.All(correctionTimeline.Pieces, p => Assert.True(p.To <= lastDay, $"a piece ends on {p.To}, after the last employed day"));
         Assert.Equal(Apr01, correctionTimeline.Pieces[0].From); // S150 TASK-15070: was 30 Mar (the context piece)
 
-        // (2) Deltas are NEGATIVE and equal exactly the post-end days; the pre-end days are
-        //     unchanged (CorrectedHours == the pre-end sum, the last employed day INCLUDED).
-        var line = Assert.Single(result.CorrectionLines);
-        Assert.Equal("NORMAL_HOURS", line.SourceTimeType);
-        Assert.Equal(originalNormalHours, line.OriginalHours);
-        Assert.Equal(preEndEntries.Sum(e => e.Hours), line.CorrectedHours);
-        Assert.Equal(-postEndEntries.Sum(e => e.Hours), line.DifferenceHours);
-        Assert.True(line.DifferenceHours < 0m, "the correction must claw back, never add");
-        Assert.True(line.DifferenceAmount <= 0m);
-        Assert.Equal(Apr01, line.PeriodStart);
-        Assert.Equal(Apr30, line.PeriodEnd); // the correction line spans the corrected MONTH (wire shape)
+        // (2) Part by part (C4): the new 1-15 April part comes in (the last employed day INCLUDED), the
+        //     exported 1-30 April part goes to 0; ordered by part end. The net change is exactly the post-end days.
+        Assert.Equal(
+            new[]
+            {
+                (Apr01, lastDay, 0m, preEndEntries.Sum(e => e.Hours), preEndEntries.Sum(e => e.Hours)),
+                (Apr01, Apr30, originalNormalHours, 0m, -originalNormalHours),
+            },
+            result.CorrectionLines
+                .Select(l => (l.PeriodStart, l.PeriodEnd, l.OriginalHours, l.CorrectedHours, l.DifferenceHours))
+                .ToArray());
+        Assert.All(result.CorrectionLines, l => Assert.Equal("NORMAL_HOURS", l.SourceTimeType));
+        Assert.Equal(-postEndEntries.Sum(e => e.Hours), result.CorrectionLines.Sum(l => l.DifferenceHours));
+        Assert.True(result.CorrectionLines.Sum(l => l.DifferenceAmount) <= 0m);
 
         // (3) The diff baseline advanced to the truncated month (S90 / B3): a second correction
         //     would diff against the shortened month — no double claw-back. Every effective line
