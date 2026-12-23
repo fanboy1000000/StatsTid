@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -264,6 +265,40 @@ public sealed class AccessLogNewHostsTests(AccessLogNewHosts hosts) : IClassFixt
         var lines = await Lines(probe, id);
         Assert.True(probe.For(id).AbortedAtThrow, "the server never saw the client give up");
         AccessLog.AssertCancelledLine(lines, null, "client-gone");
+    }
+
+    /// <summary>
+    /// K4 (plan draft 2d): an unreadable request that escapes as <c>BadHttpRequestException</c> before an answer has
+    /// started is a failure with the error's own status, the one the caller got (400), not 500. It escapes only in
+    /// Development, where binding the body throws.
+    /// <para><b>Red conditions</b> (RED): the Orchestrator logs no requests today: "expected 1 line, actual 0". Once the
+    /// log exists, writing every crash as 500 turns it red: expected 400, actual 500.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S154", "RED")]
+    public async Task UnreadableRequest_LeavesAFailureLineWithTheStatusTheCallerGot()
+    {
+        var (client, probe) = hosts.Host("orchestrator");
+        var id = Guid.NewGuid();
+        var request = new HttpRequestMessage(HttpMethod.Post, ExecutePath)
+        {
+            Content = new StringContent("{not json", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer", AccessLog.Token(StatsTidRoles.GlobalAdmin));
+        request.Headers.Add("X-Correlation-Id", id.ToString());
+
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var line = AccessLog.Single(await Lines(probe, id));
+        Assert.Equal(("failure", (int?)response.StatusCode), (line.Result, line.HttpStatus));
+        Assert.Equal((AccessLog.ActorId, "POST", ExecutePath), (line.ActorId, line.HttpMethod, line.HttpPath));
+        Assert.NotNull(line.Details);
+        Assert.Equal(
+            new Dictionary<string, string> { ["error"] = nameof(BadHttpRequestException) },
+            JsonSerializer.Deserialize<Dictionary<string, string>>(line.Details!));
+        Assert.DoesNotContain("not json", line.Json);
     }
 
     private Task<List<AccessLine>> Lines(AccessLogProbe probe, Guid id) =>
