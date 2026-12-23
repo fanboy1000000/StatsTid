@@ -1,0 +1,275 @@
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using StatsTid.Integrations.Payroll.Services;
+using World = StatsTid.Tests.Regression.Payroll.PayrollDeliveryWorld;
+
+namespace StatsTid.Tests.Regression.Payroll;
+
+/// <summary>
+/// S153 / TASK-15311-T (P-2, P-3, the loop; contract C5) — the background sender, against a fake payroll, turn by turn.
+///
+/// <para><b>In plain language.</b> A message queued for payroll must arrive, however often payroll fails, after a
+/// growing pause (10 s, then twice as long each time, never more than an hour), and one person's messages arrive in
+/// the order they were written. The sender must survive its own errors.</para>
+///
+/// <para><b>Level D, GATE.</b> Needs the sender, the queue table and the way in, which the sprint creates. Every
+/// fact's mutation is in its docstring. Stored times come from the settable clock; no sleep decides "due".</para>
+///
+/// <para>Docker-gated (Testcontainers Postgres + full <c>init.sql</c>): CI-verified, never locally green.</para>
+/// </summary>
+[Trait("Category", "Docker")]
+public sealed class PayrollDeliverySenderTests : IAsyncLifetime
+{
+    private World _world = null!;
+
+    public async Task InitializeAsync() => _world = await World.StartAsync();
+
+    public async Task DisposeAsync() => await _world.DisposeAsync();
+
+    /// <summary>
+    /// P-2: payroll fails twice, then recovers; a new sender object between attempts stands for a restart.
+    /// <b>Mutations:</b> ignore <c>next_attempt_at</c> (sent before its pause: a third request at +9 s); keep the
+    /// pause at 10 s (the second <c>next_attempt_at</c>); not adding to <c>attempt_count</c> on success.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task PayrollFailsTwiceThenRecovers_SentAfterEachPause_HeldOnce_AcrossARestart()
+    {
+        var id = await _world.EnqueueExportAsync("emp_retry");
+        var body = (await _world.RowAsync(id)).Body;
+        _world.Receiver.Fail(times: 2);
+        var logger = new World.ListLogger<PayrollDeliverySender>();
+        var sender = _world.Sender(logger: logger);
+
+        Assert.Equal(DeliveryTurn.Failed, await World.TurnAsync(sender));
+        var afterFirst = await _world.RowAsync(id);
+        Assert.Equal(1, afterFirst.AttemptCount);
+        Assert.Equal(500, afterFirst.LastStatusCode);
+        Assert.Equal(World.Start, afterFirst.LastAttemptAt);
+        Assert.Equal(World.Start.AddSeconds(10), afterFirst.NextAttemptAt);
+        Assert.Null(afterFirst.DeliveredAt);
+
+        _world.Clock.Now = World.Start.AddSeconds(9);
+        Assert.Equal(DeliveryTurn.NothingDue, await World.TurnAsync(sender));
+        Assert.Single(_world.Receiver.Requests);
+
+        _world.Clock.Now = World.Start.AddSeconds(10);
+        Assert.Equal(DeliveryTurn.Failed, await World.TurnAsync(sender));
+        var afterSecond = await _world.RowAsync(id);
+        Assert.Equal(2, afterSecond.AttemptCount);
+        Assert.Equal(World.Start.AddSeconds(30), afterSecond.NextAttemptAt);
+
+        // A restart: a new sender, nothing kept in memory.
+        var restarted = _world.Sender(logger: logger);
+        _world.Clock.Now = World.Start.AddSeconds(29);
+        Assert.Equal(DeliveryTurn.NothingDue, await World.TurnAsync(restarted));
+        Assert.Equal(2, _world.Receiver.Requests.Count);
+
+        _world.Clock.Now = World.Start.AddSeconds(30);
+        Assert.Equal(DeliveryTurn.Delivered, await World.TurnAsync(restarted));
+        var delivered = await _world.RowAsync(id);
+        Assert.Equal(World.Start.AddSeconds(30), delivered.DeliveredAt);
+        Assert.Equal(3, delivered.AttemptCount);
+        Assert.Equal(body, delivered.Body);
+        Assert.Equal(new[] { id }, _world.Receiver.AcceptedIds);
+        Assert.All(_world.Receiver.Requests, r => Assert.Equal(body, r.Body));
+
+        // Each attempt is logged, naming the message and the employee (C5).
+        Assert.True(
+            logger.Entries.Count(e => e.Message.Contains(id.ToString()) && e.Message.Contains("emp_retry")) >= 3,
+            "fewer than three log entries name the message and the employee");
+
+        _world.Clock.Now = World.Start.AddHours(5);
+        Assert.Equal(DeliveryTurn.NothingDue, await World.TurnAsync(restarted));
+        Assert.Equal(3, _world.Receiver.Requests.Count);
+    }
+
+    /// <summary>
+    /// P-2: after the n-th failed try the pause is 10 s x 2^(n-1), at most 1 hour; a try count of 40 that fails
+    /// again still pauses 1 hour. <b>Mutations:</b> drop the cap, or let the doubling overflow: not 1 hour.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 10)]
+    [InlineData(1, 20)]
+    [InlineData(8, 2560)]
+    [InlineData(9, 3600)]
+    [InlineData(40, 3600)]
+    [Trait("S153", "GATE")]
+    public async Task AFailedTry_PausesDoubleEachTime_AtMostOneHour(int triesBefore, int pauseSeconds)
+    {
+        var id = await _world.EnqueueExportAsync("emp_pause");
+        await _world.SetAttemptCountAsync(id, triesBefore);
+        _world.Receiver.Fail();
+
+        Assert.Equal(DeliveryTurn.Failed, await World.TurnAsync(_world.Sender()));
+
+        var row = await _world.RowAsync(id);
+        Assert.Equal(triesBefore + 1, row.AttemptCount);
+        Assert.Equal(World.Start.AddSeconds(pauseSeconds), row.NextAttemptAt);
+    }
+
+    /// <summary>
+    /// C5: what a failed try saves. No answer leaves no status code; the error is cut to 500 characters.
+    /// <b>Mutations:</b> store the status of an earlier try; store the whole answer or exception text.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task AFailedTry_SavesTheStatusOrNone_AndAShortError()
+    {
+        var id = await _world.EnqueueExportAsync("emp_error");
+        var sender = _world.Sender();
+
+        _world.Receiver.Refuse(422, new string('x', 5000));
+        Assert.Equal(DeliveryTurn.Failed, await World.TurnAsync(sender));
+        var refused = await _world.RowAsync(id);
+        Assert.Equal(422, refused.LastStatusCode);
+        Assert.True(refused.LastError is null || refused.LastError.Length <= 500, "last_error is longer than 500 characters");
+
+        _world.Receiver.Unreachable(new string('y', 5000));
+        _world.Clock.Now = World.Start.AddSeconds(10);
+        Assert.Equal(DeliveryTurn.Failed, await World.TurnAsync(sender));
+        var unreachable = await _world.RowAsync(id);
+        Assert.Null(unreachable.LastStatusCode);
+        Assert.NotNull(unreachable.LastError);
+        Assert.InRange(unreachable.LastError.Length, 1, 500);
+        Assert.Null(unreachable.DeliveredAt);
+    }
+
+    /// <summary>
+    /// P-2: the database connection is cut after payroll has said yes and before it is saved. The turn answers
+    /// <c>ConnectionLost</c>; the next sends the same text and id again, and payroll holds it once.
+    /// <b>Mutation:</b> commit the "delivered" mark before sending: the cut loses the message (no second request).
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task TheConnectionCutAfterSending_SendsTheSameTextAndIdAgain_HeldOnce()
+    {
+        var id = await _world.EnqueueExportAsync("emp_cut");
+        var body = (await _world.RowAsync(id)).Body;
+        var cut = 0;
+        _world.Receiver.OnAccepted = async _ => cut += await _world.CutIdleTransactionsAsync();
+        var logger = new World.ListLogger<PayrollDeliverySender>();
+        var sender = _world.Sender(logger: logger);
+
+        Assert.Equal(DeliveryTurn.ConnectionLost, await World.TurnAsync(sender));
+
+        Assert.Equal(1, cut);
+        Assert.Null((await _world.RowAsync(id)).DeliveredAt);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning);
+
+        Assert.Equal(DeliveryTurn.Delivered, await World.TurnAsync(sender));
+
+        Assert.Equal(2, _world.Receiver.Requests.Count);
+        Assert.All(_world.Receiver.Requests, r =>
+        {
+            Assert.Equal(body, r.Body);
+            Assert.Equal(id, r.MessageId);
+        });
+        Assert.Equal(new[] { id }, _world.Receiver.AcceptedIds);
+        Assert.NotNull((await _world.RowAsync(id)).DeliveredAt);
+    }
+
+    /// <summary>
+    /// P-3: while A's export is refused, A's corrections are not sent, B's message is; then one call empties the
+    /// queue of everything due, in order. <b>Mutations:</b> drop "no earlier undelivered": A's correction arrives
+    /// first or while the export is refused; stop after one turn: the queue is not empty.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task WhileTheFirstIsRefused_ThatEmployeesLaterOnesWait_AnotherEmployeesIsSent_ThenOneCallEmptiesTheQueue()
+    {
+        var export = await _world.EnqueueExportAsync("emp_a");
+        var first = await _world.EnqueueCorrectionAsync("emp_a", export, 74.00m, 72.00m);
+        var second = await _world.EnqueueCorrectionAsync("emp_a", export, 72.00m, 70.00m);
+        var other = await _world.EnqueueExportAsync("emp_b");
+        _world.Receiver.Refuse();
+        var sender = _world.Sender();
+
+        await World.SendAllAsync(sender);
+
+        Assert.Equal(new[] { export, other }, _world.Receiver.Requests.Select(r => r.MessageId!.Value));
+        Assert.Equal(new[] { other }, _world.Receiver.AcceptedIds);
+        Assert.Null((await _world.RowAsync(export)).DeliveredAt);
+        Assert.Equal(0, (await _world.RowAsync(first)).AttemptCount);
+        Assert.Equal(0, (await _world.RowAsync(second)).AttemptCount);
+
+        // Within the export's pause its corrections still wait, although they are due themselves.
+        _world.Clock.Now = World.Start.AddSeconds(5);
+        Assert.Equal(DeliveryTurn.NothingDue, await World.TurnAsync(sender));
+
+        _world.Clock.Now = World.Start.AddSeconds(10);
+        await World.SendAllAsync(sender);
+
+        Assert.Equal(new[] { other, export, first, second }, _world.Receiver.AcceptedIds);
+        foreach (var message in new[] { export, first, second, other })
+            Assert.NotNull((await _world.RowAsync(message)).DeliveredAt);
+    }
+
+    /// <summary>
+    /// P-3: a delivered first message is not sent again, and the due second one goes. The text is the stored one,
+    /// unchanged, posted as JSON to the payroll address. <b>Mutation:</b> drop <c>delivered_at IS NULL</c>: the
+    /// first is sent again and the second never.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task ADeliveredFirstMessage_IsNotSentAgain_AndTheSecondIsSentAsStored()
+    {
+        var export = await _world.EnqueueExportAsync("emp_order");
+        var correction = await _world.EnqueueCorrectionAsync("emp_order", export, 74.00m, 72.00m);
+        var sender = _world.Sender();
+
+        Assert.Equal(DeliveryTurn.Delivered, await World.TurnAsync(sender));
+        Assert.Equal(DeliveryTurn.Delivered, await World.TurnAsync(sender));
+        Assert.Equal(DeliveryTurn.NothingDue, await World.TurnAsync(sender));
+
+        Assert.Equal(new[] { export, correction }, _world.Receiver.Requests.Select(r => r.MessageId!.Value));
+        var sent = _world.Receiver.Requests[1];
+        Assert.Equal(HttpMethod.Post, sent.Method);
+        Assert.Equal(new Uri(World.PayrollBaseUrl + "/api/payroll/receive"), sent.Uri);
+        Assert.Equal("application/json", sent.ContentType);
+        Assert.Equal((await _world.RowAsync(correction)).Body, sent.Body);
+        Assert.Equal(1, (await _world.RowAsync(export)).AttemptCount);
+    }
+
+    /// <summary>
+    /// The loop: the first turn throws (the clock fails once), a later one delivers, and the error is logged.
+    /// <b>Mutation:</b> let the exception leave <c>ExecuteAsync</c>: nothing is ever delivered.
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task TheFirstTurnThrows_TheLoopGoesOn_AndALaterTurnDelivers()
+    {
+        var id = await _world.EnqueueExportAsync("emp_loop");
+        var clock = new FailsOnceClock(World.Start.AddSeconds(1));
+        var logger = new World.ListLogger<PayrollDeliverySender>();
+        using var sender = _world.Sender(logger: logger, clock: clock);
+
+        await sender.StartAsync(CancellationToken.None);
+        try
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (_world.Receiver.AcceptedIds.Count == 0 && DateTime.UtcNow < deadline)
+                await Task.Delay(100);
+        }
+        finally
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await sender.StopAsync(stop.Token);
+        }
+
+        Assert.True(clock.Threw, "the clock was never read, so no turn was made to fail");
+        Assert.Equal(new[] { id }, _world.Receiver.AcceptedIds);
+        Assert.Contains(logger.Entries, e => e.Exception?.Message == FailsOnceClock.Message);
+    }
+
+    private sealed class FailsOnceClock : TimeProvider
+    {
+        public const string Message = "S153: the clock fails once";
+        private readonly DateTimeOffset _now;
+        private int _calls;
+        public FailsOnceClock(DateTimeOffset now) => _now = now;
+        public bool Threw => Volatile.Read(ref _calls) > 0;
+        public override DateTimeOffset GetUtcNow() =>
+            Interlocked.Increment(ref _calls) == 1 ? throw new InvalidOperationException(Message) : _now;
+    }
+}
