@@ -383,8 +383,7 @@ public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
         using (response)
         {
             Assert.Equal(400, (int)response.StatusCode);
-            await AssertErrorBodyAsync(response);
-            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()!;
+            return await AssertErrorBodyAsync(response);
         }
     }
 
@@ -458,12 +457,13 @@ public sealed class ProjectWriteTests : IClassFixture<ProjectHostFixture>
         => (long)(await _fx.ScalarAsync("SELECT COUNT(*) FROM audit_projection WHERE target_org_id = @p0", org))!;
 
     /// <summary>K2: the body of a 400 or 409 is <c>{ error }</c>, a sentence the page shows as it is.</summary>
-    private static async Task AssertErrorBodyAsync(HttpResponseMessage response, string expectedText = "")
+    private static async Task<string> AssertErrorBodyAsync(HttpResponseMessage response, string expectedText = "")
     {
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         var member = Assert.Single(body.EnumerateObject().ToList());
         Assert.Equal("error", member.Name);
         Assert.False(string.IsNullOrWhiteSpace(member.Value.GetString()));
         Assert.Contains(expectedText, member.Value.GetString());
+        return member.Value.GetString()!;
     }
 }
