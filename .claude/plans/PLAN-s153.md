@@ -195,8 +195,8 @@ public sealed record StoredCorrection(
 ### C8. Payouts (`SettlementExportEmitter`, `SettlementInboxLineRepository`)
 
 - The emitter's constructor gains `TimeProvider`, before the logger.
-- `GetUnconsumedSettlementEventsAsync(int batchSize, DateTimeOffset now, CancellationToken ct)` also leaves out events whose row has `next_attempt_at > now`.
-- **Missing pay code:** `WriteWaitingAsync(Guid eventId, SettlementIdentity identity, string missingPayCode, string error, DateTimeOffset now, CancellationToken ct)`. Row at `_EVENT`, `RETRY_PENDING`, `attempts` unchanged (0 on a new row), `created_at` = now on a new row, `next_attempt_at` = now + the row's age, held between 30 s and 1 hour. It writes nothing if the event is already finished, as `WriteDiagnosticsAsync` does.
+- `GetUnconsumedSettlementEventsAsync(int batchSize, DateTimeOffset now, long afterPosition, long upToPosition, CancellationToken ct)` also leaves out events whose row has `next_attempt_at > now`. A drain notes the highest position when it starts and reads batch after batch up to it, so each event is tried at most once per drain (ruling 15314-c1).
+- **Missing pay code:** `WriteWaitingAsync(Guid eventId, SettlementIdentity identity, string missingPayCode, string error, DateTimeOffset now, CancellationToken ct)`. Row at `_EVENT`, `RETRY_PENDING`, `attempts` unchanged (0 on a new row), `created_at` = now on a new row, `next_attempt_at` = now + the row's age, held between 30 s and 1 hour. It answers whether this was the first wait: Warning, then Information. It writes nothing if the event is already finished, as `WriteDiagnosticsAsync` does.
 - **Other failures:** `WriteDiagnosticsAsync` clears both new columns and answers `Skipped`, `Retrying` or `GivenUp` instead of a bool. `GivenUp` is logged as an Error, once.
 - **Særlige feriedage:** the emitter skips a payout settled by hand (`SKIPPED_RECONCILED`). The manual route answers 409 when a line or a `PROCESSED` row exists at `AUTO_PAYOUT_24` **or** `GODTGOERELSE_S15S17`, with today's body.
 

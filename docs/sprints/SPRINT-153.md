@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-23, on branch `s153-payroll-delivery`.** Plan approved; the first test tasks (W0) are running. |
+| **Status** | **OPEN 2026-12-23, on branch `s153-payroll-delivery`.** Every test is written; the code tasks are being built and reviewed. Nothing merges before CI-1 has confirmed the red tests. |
 | **Theme** | Payroll delivery: a month can be locked with nothing sent, a repeated export is refused, and a correction's lines exist only in the HTTP answer. Findings: QUAL-305, QUAL-306, QUAL-258. |
 | **Input** | `.claude/plans/s153/INPUT-payroll-delivery.md`: the approach and criteria moved out of S152, with the rulings from its first review. |
 | **Owner rulings in force** | 2026-12-22 (S152, OQ-3): two sprints, payroll delivery is S153. 2026-12-23: S152 closed without the owner's test run. 2026-12-23, S153: **OQ-1 = B**, HR sees what payroll has not received in a tile, own organisations only; **OQ-2 = b**, nobody corrects their own month, another GlobalAdmin must. Standing: reseed, never migrate; fix now or later is told, not asked. |
@@ -38,9 +38,20 @@ Requirements: `.claude/plans/s153/refinement/REFINEMENT-s153-r3.md`. Plan: `.cla
 
 ADR-034's amendment of 2026-12-23 was written before TASK-15310, as the plan requires.
 
+**Codex's usage limit** stopped Step 5a for a few hours on 2026-12-23. No task was approved on one lens; the owner signed in again and the reviews were run the same day.
+
 ## Task ledger
 
 | Task | Outcome | What |
 |---|---|---|
 | TASK-15300 | DONE (`ux`): merged `79d63c45` (branch head `d8eab272`). Step 5a: Codex two cycles, Fable three, the last APPROVED. Codex did not see the last small round, which closed its only warning. 2310 frontend tests green locally, CI-pending | QUAL-346 |
-| TASK-15310-T, 15311-T, 15312-T, 15313-T | in progress (`test-qa`) | The tests first: the message, the sender, corrections part by part, token and own month |
+| TASK-15310-T to 15317-T | written, each before its code (`test-qa`; 15317-T for the tile) | CI-1 is the evidence run: `ci/s153-w0`, PR #115, run `51322147468` |
+| TASK-15310 | built (`payroll-integration`), head `685c4cdc`; not merged. Step 5a: Codex and Fable APPROVED in cycle 1. Database: 23 of 23 on the head, 157 more on `0b85330b`; 7 need Docker | The message is saved with the lock |
+| TASK-15311 | built (`payroll-integration`), head `2660ea17`; not merged. Step 5a: Codex BLOCKED (a redirect counted as a receipt), both APPROVED in cycle 2. Three new tests red before the fix; the one mutation caught | The sender and the stand-in |
+| TASK-15312 | built (`payroll-integration`), head `da37dbde`; not merged. Step 5a: both APPROVED-WITH-WARNINGS, rulings carried out. Database: 105 of 105 | Corrections part by part |
+| TASK-15313 | in progress (`payroll-integration`) | Token, message, own month |
+| TASK-15314 | built (`payroll-integration`), head `3da0800a`; not merged. Step 5a: Codex BLOCKED (waiting payouts could still block a ready one), both APPROVED in cycle 2 | A payout waits for its pay code; QUAL-351 |
+| TASK-15315 | built (`payroll-integration`), head `a6955f05`; not merged. Step 5a: Codex APPROVED, Fable APPROVED-WITH-WARNINGS, rulings carried out. Database: 72 of 72; the one mutation caught | Særlige feriedage go one way only; QUAL-350 |
+| TASK-15316 | in progress (`backend-infrastructure`) | HR's list |
+| TASK-15317, TASK-15319 | not started | The tile; the mutation run |
+| TASK-15318 | built (`ux`), head `813a5470`; not merged. Step 5a: Fable APPROVED | HR's text |
