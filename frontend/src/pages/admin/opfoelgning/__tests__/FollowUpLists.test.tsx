@@ -117,9 +117,8 @@ describe('CannotRegisterList', () => {
 // `list-payroll-undelivered` / `tile-payroll-undelivered` are not found
 // ("Unable to find an element by: [data-testid=...]").
 // Mutations: swap two reasons (the reason table); show a fixed "10" for a payout given up after one try.
-const pageAuth = vi.hoisted(() => ({ role: 'LocalHR' }))
 vi.mock('../../../../contexts/AuthContext', () => ({
-  useAuth: () => ({ role: pageAuth.role }),
+  useAuth: () => ({ role: 'LocalHR' }),
 }))
 vi.mock('../../../../components/ui/Toast', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../components/ui/Toast')>()
@@ -238,7 +237,6 @@ describe('Opfølgning — S153: the tile "Ikke modtaget af løn" (P-9)', () => {
   })
 
   it('shows the raw error only on the row whose answer has it, also for an event that could not be read', async () => {
-    pageAuth.role = 'GlobalAdmin'
     installPage([
       undeliveredItem({}),
       undeliveredItem({
@@ -253,7 +251,79 @@ describe('Opfølgning — S153: the tile "Ikke modtaget af løn" (P-9)', () => {
     const other = await rowWith('Anna And')
     expect(other).not.toHaveTextContent('Event payload could not be deserialised')
     expect(other).not.toHaveTextContent(/\bnull\b|undefined/)
-    pageAuth.role = 'LocalHR'
+  })
+
+  it('heads the column "Periode" and names the kind of each row', async () => {
+    installPage(messages)
+    renderOpfoelgning()
+    expect(wholeTexts(await rowWith('Anna And'), 'Måned').length).toBeGreaterThan(0)
+    expect(wholeTexts(await rowWith('Bo Berg'), 'Rettelse').length).toBeGreaterThan(0)
+    expect(wholeTexts(await rowWith('Erik Elm'), 'Udbetaling').length).toBeGreaterThan(0)
+    expect(screen.getByRole('columnheader', { name: 'Periode' })).toBeInTheDocument()
+  })
+
+  it('names the holiday of a payout, særlige feriedage in the plural', async () => {
+    installPage([
+      undeliveredItem({ ...payout }),
+      undeliveredItem({ ...payout, employeeId: 'e2', displayName: 'Bo Berg', entitlementType: 'SPECIAL_HOLIDAY' }),
+    ])
+    renderOpfoelgning()
+    expect(wholeTexts(await rowWith('Anna And'), 'Ferie 2024').length).toBeGreaterThan(0)
+    expect(wholeTexts(await rowWith('Bo Berg'), 'Særlige feriedage 2024').length).toBeGreaterThan(0)
+  })
+
+  it('says an unreadable row cannot be read, and shows the id where only the name is missing', async () => {
+    installPage([
+      undeliveredItem({
+        ...payout, employeeId: null, displayName: null, orgId: null, entitlementType: null, entitlementYear: null,
+        reason: 'GIVEN_UP', attempts: 1,
+      }),
+      undeliveredItem({ employeeId: 'e9', displayName: null }),
+    ])
+    renderOpfoelgning()
+    const unreadable = await rowWith('Kan ikke læses')
+    expect(wholeTexts(unreadable, '—').length).toBeGreaterThan(0)
+    expect(await rowWith('e9')).toHaveTextContent('Afvist af løn')
+  })
+
+  it('says the tile is loading, not zero, while the read is out', async () => {
+    installPage(messages)
+    const answer = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) =>
+      url.includes('payroll-undelivered') ? new Promise<Response>(() => {}) : answer(url, init)))
+    renderOpfoelgning('/admin/opfoelgning')
+    expect((await screen.findByTestId('tile-payroll-undelivered-state')).textContent).toBe('Henter…')
+    expect(screen.queryByTestId('tile-payroll-undelivered-count')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('tile-payroll-undelivered-oldest')).not.toBeInTheDocument()
+  })
+
+  it.each([403, 500])('says the tile could not be read, not zero, on a %i', async (status) => {
+    installPage(messages)
+    const answer = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) =>
+      url.includes('payroll-undelivered')
+        ? ({ ok: false, status, headers: new Headers(), json: async () => ({}), text: async () => '' } as Response)
+        : answer(url, init)))
+    renderOpfoelgning('/admin/opfoelgning')
+    await waitFor(() =>
+      expect(screen.getByTestId('tile-payroll-undelivered-state').textContent).toBe('Kunne ikke hentes'))
+    expect(screen.queryByTestId('tile-payroll-undelivered-count')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('tile-payroll-undelivered-oldest')).not.toBeInTheDocument()
+  })
+
+  it('never shows a negative age on the tile', async () => {
+    installPage(messages)
+    const answer = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) =>
+      url.includes('payroll-undelivered')
+        ? ({
+            ok: true, status: 200, headers: new Headers(),
+            json: async () => ({ today: TODAY, count: 1, oldestAnchor: '2025-09-10', items: messages.slice(0, 1) }),
+            text: async () => JSON.stringify({ today: TODAY, count: 1, oldestAnchor: '2025-09-10', items: messages.slice(0, 1) }),
+          } as Response)
+        : answer(url, init)))
+    renderOpfoelgning('/admin/opfoelgning')
+    expect((await screen.findByTestId('tile-payroll-undelivered-oldest')).textContent).toBe('Ældste: 0 dage')
   })
 
   it('says everything has been received when the list is empty', async () => {

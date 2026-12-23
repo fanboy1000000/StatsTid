@@ -128,6 +128,11 @@ const payoutPendingResponse = {
   count: 1,
 }
 
+const payrollUndeliveredResponse = {
+  today: TODAY, count: 1, oldestAnchor: '2025-09-03',
+  items: [{ kind: 'EXPORT', employeeId: 'e1', displayName: 'Anna And', orgId: 'org1', year: 2025, month: 8, entitlementType: null, entitlementYear: null, waitingSince: '2025-09-03T10:00:00Z', daysWaiting: 6, attempts: 3, reason: 'REFUSED', missingPayCode: null, errorDetail: null }],
+}
+
 const transferAgreementsOpen = {
   items: [{ employeeId: 'e10', primaryOrgId: 'org1', entitlementYear: 2024, underCapDays: 3, carryoverMax: 5, deadline: '2025-12-31', daysToDeadline: 20, ageAnchorDate: '2025-11-01' }],
   count: 1, entitlementYear: 2024, windowOpen: true, windowOpensOn: '2025-11-01', deadline: '2025-12-31', daysToDeadline: 20,
@@ -171,7 +176,7 @@ function installFetchMock(
     if (url.includes('/api/hr/follow-up/transfer-agreements-needed')) return jsonResponse(transferAgreements)
     if (url.includes('/api/vacation-settlements/payout-pending')) return jsonResponse(payoutPendingResponse)
     if (url.includes('/api/hr/follow-up/payroll-undelivered')) {
-      return jsonResponse({ today: TODAY, count: 0, oldestAnchor: null, items: url.includes('summary=true') ? null : [] })
+      return jsonResponse(payrollUndeliveredResponse)
     }
     throw new Error(`Unmocked fetch in OpfoelgningPage test: ${url}`)
   })
@@ -191,7 +196,7 @@ function renderPage(initialTile?: string, strict = false) {
 }
 
 const READY_TILE_TESTIDS = ['tile-past-deadline', 'tile-leaver-final-month', 'tile-approved-not-exported', 'tile-transfer-agreements']
-const NOT_READY_TILE_TESTIDS = ['tile-worklist', 'tile-uncovered-approvers', 'tile-cannot-register', 'tile-settlement-reviews', 'tile-termination-payouts', 'tile-payout-pending']
+const NOT_READY_TILE_TESTIDS = ['tile-worklist', 'tile-uncovered-approvers', 'tile-cannot-register', 'tile-settlement-reviews', 'tile-termination-payouts', 'tile-payout-pending', 'tile-payroll-undelivered']
 
 beforeEach(() => {
   mockFetch.mockReset()
@@ -204,14 +209,26 @@ describe('OpfoelgningPage — the eleven tiles', () => {
     installFetchMock(transferAgreementsOpen)
     renderPage()
     await waitFor(() => expect(screen.getByTestId('tile-worklist-count')).toBeInTheDocument())
-    for (const id of [...READY_TILE_TESTIDS, ...NOT_READY_TILE_TESTIDS, 'tile-payroll-undelivered']) {
+    for (const id of [...READY_TILE_TESTIDS, ...NOT_READY_TILE_TESTIDS]) {
       expect(screen.getByTestId(id)).toBeInTheDocument()
     }
     // Each ProcessTile's wrapper ends in "-tile".
     expect(screen.getByTestId('opfoelgning-tile-grid').querySelectorAll('[data-testid$="-tile"]')).toHaveLength(11)
   })
 
-  it('colour appears on exactly the four decision-ready tiles, and on none of the other six listed here — despite every tile here having a non-zero count', async () => {
+  it.each([
+    { tile: 'settlement-reviews', row: 'e7' },
+    { tile: 'termination-payouts', row: 'e8' },
+    { tile: 'payout-pending', row: 'e9' },
+  ])('the $tile list names the holiday, not its code', async ({ tile, row }) => {
+    installFetchMock(transferAgreementsOpen)
+    renderPage(tile)
+    const line = await screen.findByTestId(`list-${tile}-row-${row}-2024`)
+    expect(line).toHaveTextContent('Ferie 2024')
+    expect(line).not.toHaveTextContent('VACATION')
+  })
+
+  it('colour appears on exactly the four decision-ready tiles, and on none of the other seven — despite every tile here having a non-zero count', async () => {
     installFetchMock(transferAgreementsOpen)
     renderPage()
     await waitFor(() => expect(screen.getByTestId('tile-worklist-count').textContent).toBe('1'))
