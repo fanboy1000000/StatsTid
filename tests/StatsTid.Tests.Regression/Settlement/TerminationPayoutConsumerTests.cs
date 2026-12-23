@@ -195,11 +195,13 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>A settlement-row snapshot whose agreement has NO §26 <c>wage_type_mappings</c> row
-    /// fails CLOSED: no line, no fallback — a non-terminal RETRY_PENDING diagnostics row at the
-    /// event-level <c>'_EVENT'</c> sentinel (R7: transient/deterministic diagnostics key at
-    /// '_EVENT') with <c>attempts ≥ 1</c>. The request stays OPEN (nothing staged ⇒ nothing
-    /// promoted).</summary>
+    /// fails CLOSED: no line, no fallback — a non-terminal RETRY_PENDING row at the event-level
+    /// <c>'_EVENT'</c> sentinel (R7) that waits for the pay code: no try used, the missing code named
+    /// (REF P-10). The request stays OPEN (nothing staged ⇒ nothing promoted).
+    ///
+    /// <para><b>Red conditions</b> (GATE): count the wait as a try (attempts 1).</para></summary>
     [Fact]
+    [Trait("S153", "GATE")]
     public async Task MissingS26Mapping_FailsClosed_RetryPendingAtEventBucket_NoLine()
     {
         var emp = await SettlementEmitterFixture.SeedEmployeeAsync(Cs, "emp_s71_26_");
@@ -217,7 +219,9 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
 
         Assert.Equal("RETRY_PENDING", await SettlementEmitterFixture.InboxStatusForBucketAsync(
             Cs, eventId, SettlementEmitterFixture.EventLevelBucket));
-        Assert.True((await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId) ?? 0) >= 1);
+        Assert.Equal(0, await SettlementEmitterFixture.InboxAttemptsAsync(Cs, eventId));
+        Assert.Equal("VACATION_TERMINATION_PAYOUT, ZZ_NOMAP, OK24",
+            await SettlementEmitterFixture.MissingPayCodeAsync(Cs, eventId));
         Assert.Equal(0L, await SettlementEmitterFixture.TotalLineCountAsync(Cs, emp));
         Assert.Equal("OPEN", await SettlementEmitterFixture.RequestStateAsync(Cs, emp));
     }

@@ -610,6 +610,16 @@ internal static class SettlementEmitterFixture
         return v is int i ? i : (v is null ? (int?)null : Convert.ToInt32(v));
     }
 
+    public static async Task<string?> MissingPayCodeAsync(string connectionString, Guid eventId)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT missing_pay_code FROM settlement_payroll_inbox WHERE source_event_id = @id", conn);
+        cmd.Parameters.AddWithValue("id", eventId);
+        return await cmd.ExecuteScalarAsync() as string;
+    }
+
     /// <summary>Counts the staged lines for the employee's settlement bucket (default the §24
     /// bucket at sequence 1 — the S69 call shape; S71/S80 callers pass other buckets/sequences/types).</summary>
     public static async Task<long> LineCountAsync(
