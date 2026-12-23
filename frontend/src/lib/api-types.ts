@@ -1439,7 +1439,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["StatsTid.Backend.Api.Endpoints.ApprovalEndpoints.EmployeeApproveRequest"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -7281,6 +7285,7 @@ export interface components {
             rejectionReason: string | null;
             /** Format: int64 */
             version: number;
+            blankWeekdays: string[];
         };
         "StatsTid.Backend.Api.Contracts.SkemaCatalogs": {
             projects: components["schemas"]["StatsTid.Backend.Api.Contracts.ProjectResponse"][];
@@ -7896,6 +7901,9 @@ export interface components {
             /** Format: date */
             effectiveFrom?: string | null;
         };
+        "StatsTid.Backend.Api.Endpoints.ApprovalEndpoints.EmployeeApproveRequest": {
+            acknowledgedBlankDays?: string[] | null;
+        };
         "StatsTid.Backend.Api.Endpoints.ApprovalEndpoints.RejectPeriodRequest": {
             reason: string;
         };
@@ -7908,6 +7916,7 @@ export interface components {
             year: number;
             /** Format: int32 */
             month: number;
+            acknowledgedBlankDays?: string[] | null;
         };
         "StatsTid.Backend.Api.Endpoints.AssignUserUnitRequest": {
             /** Format: uuid */
@@ -8118,13 +8127,9 @@ export interface components {
         "StatsTid.Backend.Api.Endpoints.ProjectEndpoints.CreateProjectRequest": {
             projectCode: string;
             projectName: string;
-            /** Format: int32 */
-            sortOrder?: number;
         };
         "StatsTid.Backend.Api.Endpoints.ProjectEndpoints.UpdateProjectRequest": {
             projectName: string;
-            /** Format: int32 */
-            sortOrder?: number;
         };
         "StatsTid.Backend.Api.Endpoints.RenameUnitRequest": {
             name?: string;

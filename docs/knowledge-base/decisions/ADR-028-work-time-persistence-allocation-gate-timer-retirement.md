@@ -69,7 +69,8 @@ entirely. Round both to 2 decimals; balanced iff `|worked−allocated| < 0.005` 
 mirrored on the frontend so the "Ikke fordelt" green state equals the gate-accept set). Blocks in BOTH
 directions with a **discriminated 422** `{kind:"allocation", unbalancedDays:[{date,worked,allocated,
 direction}]}` — distinguishable from the existing coverage 422 (`missingDays`). Coexists with the
-coverage check (both must pass). Surfaced in the UI by an "Ikke fordelt" row + a "Fordeling af
+coverage check (allocation must always pass; since S154 the coverage check also passes when the sender
+accepts every blank weekday up to and including today, and the accepted days are recorded). Surfaced in the UI by an "Ikke fordelt" row + a "Fordeling af
 arbejdstid" summary card.
 
 **S88 amendment — the read-side surfaces of this gate must mirror the SAME per-day predicate.**
