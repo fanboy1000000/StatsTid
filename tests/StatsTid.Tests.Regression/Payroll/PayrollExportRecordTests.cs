@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -20,9 +19,8 @@ namespace StatsTid.Tests.Regression.Payroll;
 /// zero-line no-lock rule.
 ///
 /// <para>
-/// The idempotency tests are RED on the pre-refactor <c>ExportAsync(lines, ct)</c> (which wrote a
-/// fresh <c>outbox_messages</c> row on every call and NO <c>payroll_export_records</c> row, so a
-/// 2nd call duplicated rather than no-op'd and there was no lock to read).
+/// The idempotency tests fail if a second call writes a record or an event of its own, or answers another export id.
+/// The message to payroll is pinned by <see cref="PayrollDeliveryQueueTests"/>.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -62,15 +60,12 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
     {
         var factory = _harness.Factory;
         var eventStore = new PostgresEventStore(factory, new OutboxServiceContext("payroll"));
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ServiceUrls:MockPayroll"] = "http://mock-payroll-test" }).Build();
         return new PayrollExportService(
-            new OkHttpClientFactory(),
             factory,
             eventStore,
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
-            configuration,
+            new PayrollDeliveryRepository(factory, new ConfigurationBuilder().Build(), TimeProvider.System),
             NullLogger<PayrollExportService>.Instance);
     }
 
@@ -173,8 +168,7 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
         var first = await _service.ExportAsync(lines, CalcAndExportContext(periodId));
         Assert.True(first.Success);
 
-        // RED-on-old: pre-refactor, a 2nd call wrote ANOTHER outbox_messages row (no record table at
-        // all); now it is an idempotent no-op returning the SAME export id.
+        // The repeat is a no-op returning the SAME export id.
         var second = await _service.ExportAsync(lines, CalcAndExportContext(periodId));
         Assert.True(second.Success);
         Assert.Equal(first.ExportId, second.ExportId);
@@ -539,14 +533,4 @@ public sealed class PayrollExportRecordTests : IAsyncLifetime
         await AssertNothingWrittenAsync(emp, 2026, 8);
     }
 
-    // ── A stub IHttpClientFactory whose client always returns 200 OK (mock-payroll delivery). ──
-    private sealed class OkHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new OkHandler());
-        private sealed class OkHandler : HttpMessageHandler
-        {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-                => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        }
-    }
 }

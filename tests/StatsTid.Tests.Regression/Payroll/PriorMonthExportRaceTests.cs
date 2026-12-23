@@ -90,15 +90,12 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
 
         var factory = _harness.Factory;
         var eventStore = new PostgresEventStore(factory, new OutboxServiceContext("payroll"));
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
-            new Dictionary<string, string?> { ["ServiceUrls:MockPayroll"] = "http://mock-payroll-test" }).Build();
         _service = new PayrollExportService(
-            new OkHttpClientFactory(),
             factory,
             eventStore,
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
-            configuration,
+            new PayrollDeliveryRepository(factory, new ConfigurationBuilder().Build(), TimeProvider.System),
             NullLogger<PayrollExportService>.Instance);
     }
 
@@ -262,16 +259,6 @@ public sealed class PriorMonthExportRaceTests : IAsyncLifetime
     }
 #pragma warning restore CA2100
 
-    private sealed class OkHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new OkHandler());
-
-        private sealed class OkHandler : HttpMessageHandler
-        {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-                => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        }
-    }
 }
 
 /// <summary>
