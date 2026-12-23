@@ -293,15 +293,8 @@ public sealed class SettlementExportEmitter : BackgroundService
 
             // (1) Reconciled-skip (S69 B2): an operator already reconciled the §24 bucket ⇒ stage NO
             //     line, write a terminal SKIPPED_RECONCILED checkpoint, commit.
-            if (await _repo.IsPayoutReconciledAsync(conn, tx, identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear, identity.Sequence, ct))
-            {
-                await _repo.PromoteToTerminalAsync(conn, tx, pending.EventId, identity, "SKIPPED_RECONCILED", ct);
-                await tx.CommitAsync(ct);
-                _logger.LogInformation(
-                    "SettlementExportEmitter: §24 bucket already reconciled for {EmployeeId}/{Type}/{Year} — SKIPPED_RECONCILED (no line).",
-                    identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear);
+            if (await SkipIfReconciledAsync(conn, tx, pending.EventId, identity, ct))
                 return;
-            }
 
             // (2) Fail-closed validation (S69 B5) — a missing snapshot / agreement code / boundary date
             //     is a DETERMINISTIC failure (never a live/empty/hard-coded fallback).
@@ -392,6 +385,26 @@ public sealed class SettlementExportEmitter : BackgroundService
             await tx.DisposeAsync();
             await conn.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    /// A payout an operator settled by hand gets no line: checkpoint SKIPPED_RECONCILED, commit, answer
+    /// <c>true</c>. The reconcile-payout route holds the same employee lock and refuses the other order
+    /// (ADR-033 D4).
+    /// </summary>
+    private async Task<bool> SkipIfReconciledAsync(
+        Npgsql.NpgsqlConnection conn, Npgsql.NpgsqlTransaction tx, Guid eventId, SettlementIdentity identity, CancellationToken ct)
+    {
+        if (!await _repo.IsPayoutReconciledAsync(
+                conn, tx, identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear, identity.Sequence, ct))
+            return false;
+
+        await _repo.PromoteToTerminalAsync(conn, tx, eventId, identity, "SKIPPED_RECONCILED", ct);
+        await tx.CommitAsync(ct);
+        _logger.LogInformation(
+            "SettlementExportEmitter: {Bucket} bucket already reconciled for {EmployeeId}/{Type}/{Year} — SKIPPED_RECONCILED (no line).",
+            identity.Bucket, identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear);
+        return true;
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -684,9 +697,8 @@ public sealed class SettlementExportEmitter : BackgroundService
             //     later-staged line). Dormant today (the SPECIAL_HOLIDAY close is R5-gated, so no
             //     SaerligeFeriedagePaidOut is emitted pre-launch, and the SLS_TBD_* line is never
             //     delivered), but a NAMED §15-stk.1 go-live precondition — now satisfied.
-            //   • The §24 step (1) `IsPayoutReconciledAsync` SKIPPED_RECONCILED branch REMAINS OMITTED —
-            //     there is NO §15/§17 operator-reconciliation surface, so adding it would be wrong
-            //     (correct omission, not a gap).
+            //   • The §24 step (1) reconciled-skip applies here too: the reconcile-payout route accepts
+            //     særlige feriedage (QUAL-349).
 
             // (0b) S132 TASK-132-2a / QUAL-133 — the under-lock REVERSED-row probe (mirrors the §24
             //      ProcessAutoPaidOutAsync step (0b), R9/R12): re-read the settlement row at the EVENT's
@@ -709,6 +721,10 @@ public sealed class SettlementExportEmitter : BackgroundService
                     identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear, identity.Sequence, pending.EventId);
                 return;
             }
+
+            // (0c) Settled by hand ⇒ no line.
+            if (await SkipIfReconciledAsync(conn, tx, pending.EventId, identity, ct))
+                return;
 
             // (1) Fail-closed validation (B5) — a missing snapshot / agreement code / OK-version /
             //     boundary date is a DETERMINISTIC failure (never a live/empty/hard-coded fallback).

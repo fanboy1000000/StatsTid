@@ -1340,8 +1340,9 @@ public static class VacationSettlementEndpoints
                 }
 
                 // S69 TASK-6905 — line/checkpoint-absence pre-check (the other half of the XOR). Under
-                // the held lock, refuse (409) if the Payroll emitter has ALREADY staged the §24 bucket:
-                // a settlement_export_lines row for this active sequence's AUTO_PAYOUT_24 bucket, OR a
+                // the held lock, refuse (409) if the Payroll emitter has ALREADY staged the payout:
+                // a settlement_export_lines row for this active sequence's AUTO_PAYOUT_24 (§24) or
+                // GODTGOERELSE_S15S17 (særlige feriedage, QUAL-349) bucket, OR a
                 // settlement_payroll_inbox row PROCESSED for the same identity/bucket. The machine
                 // claimed it; the operator must NOT also reconcile it (that is the double-pay the lock
                 // prevents from racing and this check prevents from completing).
@@ -1352,12 +1353,12 @@ public static class VacationSettlementEndpoints
                             SELECT 1 FROM settlement_export_lines
                             WHERE employee_id = @employeeId AND entitlement_type = @entitlementType
                               AND entitlement_year = @entitlementYear AND sequence = @sequence
-                              AND bucket = 'AUTO_PAYOUT_24')
+                              AND bucket IN ('AUTO_PAYOUT_24', 'GODTGOERELSE_S15S17'))
                         OR EXISTS (
                             SELECT 1 FROM settlement_payroll_inbox
                             WHERE employee_id = @employeeId AND entitlement_type = @entitlementType
                               AND entitlement_year = @entitlementYear AND sequence = @sequence
-                              AND bucket = 'AUTO_PAYOUT_24' AND processing_status = 'PROCESSED')
+                              AND bucket IN ('AUTO_PAYOUT_24', 'GODTGOERELSE_S15S17') AND processing_status = 'PROCESSED')
                     """, conn, tx))
                 {
                     stagedCmd.Parameters.AddWithValue("employeeId", employeeId);
@@ -1368,9 +1369,11 @@ public static class VacationSettlementEndpoints
                     if (alreadyStaged)
                     {
                         await tx.RollbackAsync(ct);
+                        // §24 is ordinary holiday's rule only.
+                        var payoutLine = entitlementType == EntitlementPeriodResolver.SpecialHolidayType ? "The payout line" : "The §24 payout line";
                         return Results.Json(new
                         {
-                            error = "The §24 payout line was already staged by the settlement-export emitter; " +
+                            error = payoutLine + " was already staged by the settlement-export emitter; " +
                                     "manual reconciliation is not permitted (reconcile XOR machine-claim).",
                             employeeId,
                             entitlementType,
