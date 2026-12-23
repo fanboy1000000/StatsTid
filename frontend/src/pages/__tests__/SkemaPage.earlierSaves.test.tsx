@@ -248,6 +248,7 @@ describe('a save an earlier page left unanswered', () => {
     fireEvent.change(to(), { target: { value: '15:00' } })
     await act(async () => { release(); await vi.advanceTimersByTimeAsync(100) })
     expect(to().value).toBe('15:00')
+    expect(screen.queryByText(/Der er gemt en anden værdi/)).toBeNull()
   })
 
   it('also holds a month reached later, from another month', async () => {

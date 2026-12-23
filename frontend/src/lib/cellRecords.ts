@@ -13,8 +13,7 @@
 
 export type CellValue = number | undefined
 
-/** The row key under which a day's clock times are recorded while an earlier page's save of them is
-    unanswered: they are settled by the same rules as an hours cell. */
+/** The row key of a day's clock times: they are written and settled by the same rules as an hours cell. */
 export const CLOCK_TIMES = '@arbejdstid'
 
 /** How a write ended: stored (200), refused (422), failed with an answer that stored nothing, or

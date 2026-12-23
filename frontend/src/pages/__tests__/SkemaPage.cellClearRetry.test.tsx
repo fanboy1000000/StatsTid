@@ -176,7 +176,7 @@ describe('SkemaPage — a failed clear keeps the cell empty and retries (AC-CL-2
     vi.useRealTimers()
     await waitFor(() => expect(saveBodies).toHaveLength(1))
     expect(saveBodies[0].cleared?.workTime).toEqual([{ date: '2026-03-02' }])
-    await screen.findByRole('alert')
+    await screen.findByText(/Kunne ikke gemme/) // beside the day's own "kendes ikke" (QUAL-312)
 
     fireEvent.click(screen.getByRole('button', { name: /Næste/ }))
     await waitFor(() => expect(saveBodies).toHaveLength(2))
