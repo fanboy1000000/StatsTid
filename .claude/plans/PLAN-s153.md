@@ -246,7 +246,9 @@ public sealed record StoredCorrection(
 | **15317** | `ux` | The tile. `F/OpfoelgningPage.tsx`, `FollowUpLists.tsx`, `followUpFormat.ts` and the folder's CSS modules; `frontend/src/hooks/useHrFollowUp.ts` | P-9 (F) | 15316 | |
 | **15318** | `ux` | The HR text. `F/WorklistList.tsx` | P-5 | 15317-T | |
 | **15319** | `test-qa` | The mutation run on the merged branch (below); PIN-1 and PIN-2 unchanged | P-11, all GUARD and GATE rows | 15313, 15317 | |
-| **15320 to 15324** | | Reserved for fallout | | | |
+| **15320** | `backend-infrastructure` | Fallout of 15313's Step 5a (QUAL-352): nobody closes their own exported month on the work list as recalculated or handled by hand | Own tests | 15318 | C |
+| **15321** | `backend-infrastructure` | Fallout of 15320's Step 5a: the refusal's sentences and clause in one place | Existing tests | 15313, 15320 | |
+| **15322 to 15324** | | Reserved for fallout | | | |
 
 ### Tests first (`test-qa`)
 
