@@ -230,6 +230,9 @@ export function EntitlementSection({ configId, entitlements, readOnly, onRefresh
 
   // No answer or a server fault: the write may be stored. The dialog and what was typed stay, and
   // the quotas are read again. `what` completes "det er uvist, om …".
+  // shortcut(pending): the edit dialog keeps the version it was opened on, so when an unknown change
+  // was in fact stored, the next "Gem" answers as another person's conflict and drops the typed text;
+  // upgrade when the dialog shows the stored quota beside the typed one (as the pay-code page does).
   // 404, 409 and 412 mean the row on screen is out of date: close the dialog and read the quotas
   // again. Only the quotas, so the agreement's unsaved edits stay.
   const showRefusal = async (status: number, body: unknown, what: string) => {
