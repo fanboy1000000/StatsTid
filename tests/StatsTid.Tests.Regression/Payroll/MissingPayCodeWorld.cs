@@ -126,8 +126,8 @@ internal sealed class MissingPayCodeWorld : IAsyncDisposable
 
     /// <summary>
     /// Everything a payroll calculation or correction could record about one person, as counts plus the export
-    /// record's full row. A refusal must leave it byte-equal. <c>outbox_messages</c> is counted whole (its rows
-    /// carry no employee id); each test owns its database.
+    /// record's full row. A refusal must leave it byte-equal. <c>messages</c> counts the person's rows in
+    /// <c>payroll_deliveries</c>.
     /// </summary>
     internal async Task<string> RecordedAsync(string employeeId)
     {
@@ -141,7 +141,7 @@ internal sealed class MissingPayCodeWorld : IAsyncDisposable
                 'manifests=' || (SELECT count(*) FROM segment_manifests WHERE employee_id = @e),
                 'events=' || (SELECT count(*) FROM outbox_events WHERE stream_id LIKE '%' || @e || '%' OR event_payload::text LIKE '%' || @e || '%'),
                 'audit_rows=' || (SELECT count(*) FROM audit_projection WHERE coalesce(target_resource_id, '') LIKE '%' || @e || '%' OR details::text LIKE '%' || @e || '%'),
-                'messages=' || (SELECT count(*) FROM outbox_messages))
+                'messages=' || (SELECT count(*) FROM payroll_deliveries WHERE employee_id = @e))
             """, conn);
         cmd.Parameters.AddWithValue("e", employeeId);
         return (string)(await cmd.ExecuteScalarAsync())!;

@@ -6,23 +6,11 @@ using StatsTid.SharedKernel.Audit;
 using StatsTid.SharedKernel.Events;
 using StatsTid.SharedKernel.Models;
 using System.Globalization;
-using System.Text.Json;
 
 namespace StatsTid.Integrations.Payroll.Services;
 
 public sealed class PayrollExportService
 {
-    // ADR-033 slice 1b — fail-closed settlement-line delivery guard.
-    // A settlement line is identified by its DATA (not a caller-supplied flag, which would be
-    // bypassable): a placeholder sentinel wage_type prefix, or the §24 settlement time_type.
-    // The placeholder lønart (SLS_TBD_*) is unverified against SLS and must NEVER leave the
-    // system, even once non-sentinel settlement delivery is later enabled via config.
-    private const string SettlementSentinelWageTypePrefix = "SLS_TBD_";
-    private const string SettlementPayoutTimeType = "VACATION_SETTLEMENT_PAYOUT";
-
-    // Fail-closed config gate for NON-sentinel settlement lines. Absent/not-exactly-"true" ⇒ disabled.
-    private const string SettlementLineDeliveryEnabledKey = "Settlement:LineDeliveryEnabled";
-
     /// <summary>
     /// S147 / TASK-14716 (SEC-054 step 2; AC-054-5) — the message of the <see cref="InvalidOperationException"/>
     /// <see cref="ExportAsync"/> throws for a context that names no approval period (null or <see cref="Guid.Empty"/>).
@@ -50,32 +38,27 @@ public sealed class PayrollExportService
     // PayrollExportManifest so the corrections path (RetroactiveCorrectionService) — which rewrites
     // current_effective_lines (B3) — hashes/serializes IDENTICALLY to this first-export write.
 
-    private readonly IHttpClientFactory _httpClientFactory;
     private readonly DbConnectionFactory _connectionFactory;
     private readonly IOutboxEnqueue _outbox;
     private readonly AuditProjectionRepository _auditRepo;
     private readonly IAuditProjectionMapper<PayrollExportGenerated> _auditMapper;
-    private readonly IConfiguration _configuration;
+    private readonly PayrollDeliveryRepository _deliveries;
     private readonly ILogger<PayrollExportService> _logger;
-    private readonly string _mockPayrollUrl;
 
     public PayrollExportService(
-        IHttpClientFactory httpClientFactory,
         DbConnectionFactory connectionFactory,
         IOutboxEnqueue outbox,
         AuditProjectionRepository auditRepo,
         IAuditProjectionMapper<PayrollExportGenerated> auditMapper,
-        IConfiguration configuration,
+        PayrollDeliveryRepository deliveries,
         ILogger<PayrollExportService> logger)
     {
-        _httpClientFactory = httpClientFactory;
         _connectionFactory = connectionFactory;
         _outbox = outbox;
         _auditRepo = auditRepo;
         _auditMapper = auditMapper;
-        _configuration = configuration;
+        _deliveries = deliveries;
         _logger = logger;
-        _mockPayrollUrl = configuration["ServiceUrls:MockPayroll"] ?? "http://mock-payroll:8080";
     }
 
     /// <summary>
@@ -94,8 +77,8 @@ public sealed class PayrollExportService
     /// <para>
     /// <b>Before the transaction</b>, in order, reading and writing nothing:
     /// <list type="number">
-    /// <item><description>the fail-closed <c>GuardSettlementLineDelivery</c> FIRST (ADR-034 D2; settlement lines must
-    /// throw before any write);</description></item>
+    /// <item><description>the fail-closed <see cref="PayrollDeliveryRepository.RefuseSettlementLines"/> FIRST (ADR-034
+    /// D2; settlement lines must throw before any write);</description></item>
     /// <item><description>the line-shape rules: a line spanning two calendar months is the existing
     /// <see cref="PayrollExportConflictException"/>; lines, or a flex-ledger write, of more than one
     /// <c>(employee, year, month)</c> throw <see cref="InvalidOperationException"/>
@@ -127,22 +110,17 @@ public sealed class PayrollExportService
     /// (S147 TASK-14704); otherwise the tx aborts;</description></item>
     /// <item><description>the record-less <c>UNTRACKED</c> zero-line month writes nothing from here on (below);</description></item>
     /// <item><description>a deterministic <c>content_hash</c> over the month's lines, then the INSERT into
-    /// <c>payroll_export_records</c>, idempotent on <c>UNIQUE(employee_id, year, month)</c>: same hash → NO-OP
-    /// (the existing export id, no duplicate, no re-emit; R-16 also compares the balance triple and the flex outcome,
-    /// below); DIFFERENT
-    /// hash → aborts with an "already exported, use a correction" error;</description></item>
+    /// <c>payroll_export_records</c>, idempotent on <c>UNIQUE(employee_id, year, month)</c>: the same lines as the
+    /// record's current ones (<see cref="PayrollExportManifest.SameLines"/>) and the same flex (R-16, below) → NO-OP
+    /// (the existing export id, no duplicate, no re-emit); anything else aborts with an "already exported, use a
+    /// correction" error;</description></item>
     /// <item><description>on a new record, <see cref="PayrollExportGenerated"/> to <c>outbox_events</c> on
-    /// <c>employee-{id}</c> plus the ADR-026 audit row, in the same tx.</description></item>
+    /// <c>employee-{id}</c> plus the ADR-026 audit row, in the same tx;</description></item>
+    /// <item><description>on a new record with lines, the message to payroll, in the same tx
+    /// (<see cref="PayrollDeliveryRepository.EnqueueAsync"/>; ADR-034, amendment 2026-12-23).</description></item>
     /// </list>
-    /// COMMIT sets the lock (OQ-1 "export committed"), independent of delivery.
-    /// </para>
-    ///
-    /// <para>
-    /// AFTER commit (best-effort, unchanged delivery), and only for a NEW record with lines: the
-    /// <c>outbox_messages</c> 'pending' envelope + the synchronous HTTP POST to mock-payroll + the status update.
-    /// There is NO background payroll dispatcher (B1), so this stays the delivery path; the lock does NOT depend on
-    /// it. A same-hash no-op (already delivered), a newly recorded zero-line month and a month that wrote no record
-    /// deliver nothing: <c>Success = true</c>, no envelope.
+    /// COMMIT sets the lock (OQ-1 "export committed"): the month is recorded and its message queued, both or neither.
+    /// This method never contacts payroll, so <c>Success</c> means recorded, not received.
     /// </para>
     ///
     /// <para>
@@ -171,14 +149,14 @@ public sealed class PayrollExportService
     /// <see cref="FlexLedgerWrite"/>, so a month with an EMPLOYED day but no lines still writes its record (lines
     /// empty, balances set, corrections-only from then on). The empty line set hashes like any other line set through
     /// <see cref="PayrollExportManifest.ComputeContentHash"/> (the canonical JSON <c>[]</c>), defined once there. Nothing
-    /// is delivered for it (no lines). The exception (S147 TASK-14715, R-17): an <c>UNTRACKED</c> month with no lines
+    /// is queued for it (no lines). The exception (S147 TASK-14715, R-17): an <c>UNTRACKED</c> month with no lines
     /// and no record hands off neither lines nor a closing, so no record is written (ADR-034 D3). It still runs every
     /// check above in the same transaction (the shared pay-inputs lock, the ledger lock, the flex-opening recheck, the
     /// pay-inputs recheck, the APPROVED <c>FOR UPDATE</c> re-assert with the
     /// four-eyes checkpoint), and only then, finding no record under the
-    /// lock, skips the insert, the event, the audit row and the delivery; the transaction commits having written
+    /// lock, skips the insert, the event, the audit row and the message; the transaction commits having written
     /// nothing, and the result is <c>Success = true</c> with no export id.</description></item>
-    /// <item><description><b>The same-hash no-op</b> (R-16, widened by R-5a-139) additionally compares the derived
+    /// <item><description><b>The same-lines no-op</b> (R-16, widened by R-5a-139) additionally compares the derived
     /// (opening, provenance) and the computed closing with the recorded triple, and the month's flex outcome with the
     /// record's nine <c>flex_*</c> columns (<see cref="RecordedFlexMatches"/>); any difference is the existing
     /// <see cref="PayrollExportConflictException"/> ("the month's flex changed; use a correction"). <c>UNTRACKED</c>
@@ -191,10 +169,9 @@ public sealed class PayrollExportService
         PayrollExportContext context,
         CancellationToken ct = default)
     {
-        // ADR-033 slice 1b: fail-closed outbound delivery guard. This runs BEFORE any write
-        // so a misconfigured settlement delivery attempt fails loudly and NOTHING is written.
-        // Non-settlement lines (NORMAL_HOURS, OVERTIME, FLEX_PAYOUT, …) are unaffected.
-        GuardSettlementLineDelivery(lines);
+        // ADR-033 slice 1b: settlement lines are refused before anything is read or written. EnqueueAsync refuses them
+        // again, as the one way a message is written.
+        _deliveries.RefuseSettlementLines(lines.Select(l => ((string?)l.WageType, l.SourceTimeType)));
 
         // A line whose PeriodStart/PeriodEnd do NOT normalise to a single calendar month spans months and is
         // rejected: a record is one (employee, year, month) and cannot represent a month-spanning line.
@@ -281,7 +258,7 @@ public sealed class PayrollExportService
 
         // ── ATOMIC: one (conn, tx) for the month. The outcome stays null when the record-less UNTRACKED zero-line
         // month writes nothing. ──
-        (Guid ExportId, bool IsNew)? outcome = null;
+        (Guid ExportId, bool Queued)? outcome = null;
         await using (var conn = _connectionFactory.Create())
         {
             await conn.OpenAsync(ct);
@@ -338,7 +315,7 @@ public sealed class PayrollExportService
             // check above that any calculating export runs, in the same order and with the same refusals: the
             // pay-inputs and ledger locks, the two under-lock rechecks, and
             // this month's APPROVED FOR UPDATE re-assert with the four-eyes checkpoint. Only the write is skipped: when
-            // the month has no record, nothing is handed off (ADR-034 D3), so no record, event, audit row or envelope.
+            // the month has no record, nothing is handed off (ADR-034 D3), so no record, event, audit row or message.
             // The month stays reopenable, a re-export writes nothing again and /recalculate refuses it as never
             // exported. The read runs under the ledger lock that every writer of payroll_export_records takes before
             // it touches a record, so it sees every record committed before the lock was granted and none can appear
@@ -369,7 +346,7 @@ public sealed class PayrollExportService
 
                 // INSERT with idempotency. ON CONFLICT (employee_id, year, month) DO NOTHING +
                 // RETURNING distinguishes the first write (a row comes back) from a conflict
-                // (no row → read the existing row and compare hashes).
+                // (no row → read the existing row and compare the lines and the flex).
                 var insertedExportId = await TryInsertRecordAsync(
                     conn, tx, key, periodId, context, exportedAt, contentHash, manifestJson, balances, ct);
 
@@ -424,14 +401,23 @@ public sealed class PayrollExportService
                     var auditRow = _auditMapper.Map(@event, auditCtx);
                     await _auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
 
-                    outcome = (exportId, IsNew: true);
+                    // The message, in the SAME tx: a locked month always has its message (QUAL-306). A zero-line month
+                    // (S146 R-3) hands payroll nothing; its record exists for the ledger and the lock.
+                    if (monthLines.Count > 0)
+                    {
+                        await _deliveries.EnqueueAsync(conn, tx, PayrollMessage.ForExport(
+                            exportId, key.EmployeeId, key.Year, key.Month, monthLines, exportedAt), ct);
+                    }
+
+                    outcome = (exportId, Queued: monthLines.Count > 0);
                 }
                 else
                 {
-                    // Conflict: a record already exists for this (employee, year, month). Read it
-                    // and compare the content hash for idempotency.
+                    // Conflict: a record already exists for this (employee, year, month). A repeat is recognised by
+                    // what is paid, against the record's CURRENT lines, so also after a correction (QUAL-258). The
+                    // content hash cannot tell: it covers the calculation's id, new for each calculation.
                     var existingRecord = await ReadExistingRecordAsync(conn, tx, key, ct);
-                    if (!string.Equals(existingRecord.ContentHash, contentHash, StringComparison.Ordinal))
+                    if (!PayrollExportManifest.SameLines(existingRecord.CurrentLines, monthLines))
                     {
                         throw new PayrollExportConflictException(
                             $"Employee '{key.EmployeeId}' already has a payroll export for {key.Year}-{key.Month:D2} " +
@@ -446,7 +432,7 @@ public sealed class PayrollExportService
                     // UNTRACKED (a month before the ledger start, whose record holds no balance and no flex outcome: a
                     // case-3a calculating export since S147 TASK-14715, or a month the retired raw routes recorded) is equal
                     // to an all-null record whatever the computed closing; a context with no flex-ledger write keeps the
-                    // content-hash compare alone.
+                    // line compare alone.
                     if (flex is not null && !RecordedFlexMatches(flex, existingRecord))
                     {
                         throw new PayrollExportConflictException(
@@ -455,56 +441,28 @@ public sealed class PayrollExportService
                             "changed; use a correction (/api/payroll/recalculate) to amend an exported month.");
                     }
 
-                    // Same hash → idempotent no-op: the existing export id, emit NOTHING.
-                    outcome = (existingRecord.ExportId, IsNew: false);
+                    // Unchanged → idempotent no-op: the existing export id; emit and queue NOTHING.
+                    outcome = (existingRecord.ExportId, Queued: false);
                 }
             }
 
             await tx.CommitAsync(ct);
         }
 
-        // The lock is now committed (OQ-1). A month that wrote no record (S147 TASK-14715's record-less UNTRACKED
-        // zero-line month) names no export id and has nothing to deliver.
+        // A month that wrote no record (S147 TASK-14715's record-less UNTRACKED zero-line month) names no export id.
         if (outcome is not { } written)
         {
             return new ExportResult { ExportId = string.Empty, Success = true, MessageId = Guid.Empty };
         }
 
-        var exportIdText = written.ExportId.ToString();
-
-        // ── POST-COMMIT delivery (best-effort, UNCHANGED): the lock does NOT depend on this. ──
-        // A same-hash no-op (no new record) was delivered already and must not be re-delivered; a newly recorded
-        // zero-line month (S146 R-3: the calculating route's employed month with no lines) hands payroll nothing, its
-        // record existing for the ledger and the lock. Neither writes an envelope or POSTs: Success = true.
-        if (!written.IsNew || monthLines.Count == 0)
+        _logger.LogInformation(
+            "Payroll export {ExportId}: {Outcome}", written.ExportId, written.Queued ? "recorded and queued" : "nothing queued");
+        return new ExportResult
         {
-            return new ExportResult { ExportId = exportIdText, Success = true, MessageId = Guid.Empty };
-        }
-
-        // A new record with lines: deliver this month's lines.
-        var payload = new { exportId = exportIdText, lines = (IReadOnlyList<PayrollExportLine>)monthLines, exportedAt = exportedAt.UtcDateTime };
-        var messageId = await WriteToOutboxAsync("payroll", payload, ct);
-
-        var client = _httpClientFactory.CreateClient();
-        try
-        {
-            var response = await client.PostAsJsonAsync($"{_mockPayrollUrl}/api/payroll/receive", payload, ct);
-            var success = response.IsSuccessStatusCode;
-
-            await UpdateOutboxStatusAsync(messageId, success ? "delivered" : "failed", ct);
-            _logger.LogInformation("Payroll export {ExportId}: {Status}", exportIdText, success ? "delivered" : "failed");
-
-            // The export RECORD (the lock) is committed regardless of delivery success: a failed
-            // downstream POST leaves a 'failed' outbox_messages envelope for ops, NOT an unlocked
-            // month. Success here reflects the (best-effort) delivery, not the lock.
-            return new ExportResult { ExportId = exportIdText, Success = success, MessageId = messageId };
-        }
-        catch (Exception ex)
-        {
-            await UpdateOutboxStatusAsync(messageId, "failed", ct, ex.Message);
-            _logger.LogError(ex, "Payroll export {ExportId} delivery failed (record committed)", exportIdText);
-            return new ExportResult { ExportId = exportIdText, Success = false, MessageId = messageId };
-        }
+            ExportId = written.ExportId.ToString(),
+            Success = true,
+            MessageId = written.Queued ? written.ExportId : Guid.Empty, // an export's message id is its export id
+        };
     }
 
     // -------------------------------------------------------------------
@@ -629,7 +587,7 @@ public sealed class PayrollExportService
     /// <summary>
     /// Inserts the lock/manifest record with <c>ON CONFLICT (employee_id, year, month) DO NOTHING
     /// RETURNING export_id</c>. Returns the new export id on a first write, or <c>null</c> when the
-    /// UNIQUE key already exists (the caller then reads + hash-compares for idempotency).
+    /// UNIQUE key already exists (the caller then reads the record and compares).
     /// <para>S147 / TASK-14716: <paramref name="periodId"/> is the export's required approval period, so every record
     /// written from now on carries one. The column stays nullable for the records the retired raw routes wrote.</para>
     /// </summary>
@@ -686,7 +644,7 @@ public sealed class PayrollExportService
     {
         await using var cmd = new NpgsqlCommand(
             """
-            SELECT export_id, content_hash, opening_balance, closing_balance, balance_provenance,
+            SELECT export_id, current_effective_lines::text, opening_balance, closing_balance, balance_provenance,
                    flex_cap_state, flex_cap_removed_hours, flex_exit_kind, flex_exit_date,
                    flex_exit_forfeited_hours, flex_exit_deficit_hours, flex_minus_cap_breach_hours,
                    flex_daily_cap_excess_hours, flex_membership_stretches
@@ -705,7 +663,7 @@ public sealed class PayrollExportService
         }
         return new ExistingRecord(
             reader.GetGuid(0),
-            reader.GetString(1),
+            PayrollExportManifest.Deserialize(reader.GetString(1)),
             reader.IsDBNull(2) ? null : reader.GetDecimal(2),
             reader.IsDBNull(3) ? null : reader.GetDecimal(3),
             reader.IsDBNull(4) ? null : reader.GetString(4),
@@ -744,7 +702,7 @@ public sealed class PayrollExportService
     }
 
     /// <summary>
-    /// S146 / TASK-14605 (R-16; contract 8), widened by R-5a-139 — the same-hash re-run's flex compare: what this export
+    /// S146 / TASK-14605 (R-16; contract 8), widened by R-5a-139 — the same-lines re-run's flex compare: what this export
     /// would write beside its lines must equal what the record holds. A tracked month matches only when the recorded
     /// opening, provenance and closing equal the derived opening, its provenance and the computed closing, AND the nine
     /// recorded <c>flex_*</c> columns equal the month's flex outcome (<see cref="FlexLedgerWrite.FlexOutcome"/>, the
@@ -793,8 +751,8 @@ public sealed class PayrollExportService
     private sealed record RecordedBalances(decimal Opening, decimal Closing, string Provenance, RecordedFlexOutcome Outcome);
 
     private sealed record ExistingRecord(
-        Guid ExportId, string ContentHash, decimal? OpeningBalance, decimal? ClosingBalance, string? Provenance,
-        RecordedFlexColumns Flex);
+        Guid ExportId, IReadOnlyList<PayrollExportLine> CurrentLines, decimal? OpeningBalance, decimal? ClosingBalance,
+        string? Provenance, RecordedFlexColumns Flex);
 
     /// <summary>
     /// The nine <c>flex_*</c> columns of one record, each nullable as the column is: what a record holds, or what an export
@@ -827,93 +785,6 @@ public sealed class PayrollExportService
             outcome?.MinusCapBreachHours,
             outcome?.DailyCapExcessHours,
             outcome?.FlexMembershipStretches);
-    }
-
-    // ADR-033 slice 1b — one of three independent locks (the others: the D13 go-live gate keeps
-    // the emitter dormant pre-launch; no delivery path is wired to settlement lines this sprint).
-    // This is the OUTBOUND guard: settlement export lines must not enter outbox_messages this
-    // sprint, and a placeholder sentinel lønart must NEVER be deliverable even once delivery is
-    // later enabled. Refuse LOUDLY (throw) rather than silently drop — a silent drop would hide a
-    // real misconfigured delivery attempt.
-    private void GuardSettlementLineDelivery(IReadOnlyList<PayrollExportLine> lines)
-    {
-        foreach (var line in lines)
-        {
-            // Discriminator strength (Step-7a FIX 4 — future-hardening). The `SLS_TBD_` sentinel-wage_type
-            // prefix is the NON-bypassable guard for slice 1b: the emitter ALWAYS stamps the sentinel
-            // lønart on a §24 line, so an `isSentinel` match below cannot be omitted by a caller. The
-            // SourceTimeType == VACATION_SETTLEMENT_PAYOUT check is only a SECONDARY discriminator that IS
-            // caller-omissible (a caller could construct a settlement line without setting SourceTimeType).
-            // ⇒ When a FUTURE slice wires real delivery and replaces the sentinel with a real §24 SLS code,
-            // the sentinel match disappears and this guard would rest on the omissible SourceTimeType
-            // alone — at that point the discriminator MUST be strengthened to a non-omissible typed
-            // line-kind (or settlement lines must move to a dedicated settlement delivery path). No
-            // behavior change this sprint (the sentinel is still the load-bearing, unconditional refusal).
-            var isSentinel = line.WageType is not null
-                && line.WageType.StartsWith(SettlementSentinelWageTypePrefix, StringComparison.Ordinal);
-            var isSettlementLine = isSentinel
-                || string.Equals(line.SourceTimeType, SettlementPayoutTimeType, StringComparison.Ordinal);
-
-            if (!isSettlementLine)
-                continue;
-
-            // The placeholder sentinel lønart is unverified against SLS — refuse unconditionally,
-            // regardless of the delivery flag.
-            if (isSentinel)
-            {
-                throw new InvalidOperationException(
-                    $"Settlement export line delivery is disabled (ADR-033 slice 1b): placeholder sentinel " +
-                    $"lønart wage_type='{line.WageType}' can never enter the outbox.");
-            }
-
-            // Non-sentinel settlement line: gated by config, fail-closed (absent/not-"true" ⇒ disabled).
-            if (!SettlementLineDeliveryEnabled())
-            {
-                throw new InvalidOperationException(
-                    $"Settlement export line delivery is disabled (ADR-033 slice 1b); line " +
-                    $"wage_type='{line.WageType}' cannot enter the outbox. Set '{SettlementLineDeliveryEnabledKey}'=true to enable.");
-            }
-        }
-    }
-
-    private bool SettlementLineDeliveryEnabled() =>
-        string.Equals(_configuration[SettlementLineDeliveryEnabledKey], "true", StringComparison.Ordinal);
-
-    private async Task<Guid> WriteToOutboxAsync(string destination, object payload, CancellationToken ct)
-    {
-        await using var conn = _connectionFactory.Create();
-        await conn.OpenAsync(ct);
-
-        var messageId = Guid.NewGuid();
-        await using var cmd = new NpgsqlCommand(
-            """
-            INSERT INTO outbox_messages (message_id, destination, payload, status)
-            VALUES (@messageId, @destination, @payload::jsonb, 'pending')
-            """, conn);
-        cmd.Parameters.AddWithValue("messageId", messageId);
-        cmd.Parameters.AddWithValue("destination", destination);
-        cmd.Parameters.AddWithValue("payload", JsonSerializer.Serialize(payload));
-
-        await cmd.ExecuteNonQueryAsync(ct);
-        return messageId;
-    }
-
-    private async Task UpdateOutboxStatusAsync(Guid messageId, string status, CancellationToken ct, string? error = null)
-    {
-        await using var conn = _connectionFactory.Create();
-        await conn.OpenAsync(ct);
-
-        var sql = status == "delivered"
-            ? "UPDATE outbox_messages SET status = @status, delivered_at = NOW(), attempt_count = attempt_count + 1 WHERE message_id = @messageId"
-            : "UPDATE outbox_messages SET status = @status, last_attempt_at = NOW(), attempt_count = attempt_count + 1, error_message = @error WHERE message_id = @messageId";
-
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("messageId", messageId);
-        cmd.Parameters.AddWithValue("status", status);
-        if (status != "delivered")
-            cmd.Parameters.AddWithValue("error", (object?)error ?? DBNull.Value);
-
-        await cmd.ExecuteNonQueryAsync(ct);
     }
 }
 
@@ -1220,7 +1091,12 @@ public sealed class PayrollFourEyesException : Exception
 
 public sealed class ExportResult
 {
+    /// <summary>The month's export record, new or existing; empty when no record was written.</summary>
     public required string ExportId { get; init; }
+
+    /// <summary>Always true: a refusal throws. It means recorded, not received by payroll.</summary>
     public required bool Success { get; init; }
+
+    /// <summary>The message this call queued; <see cref="Guid.Empty"/> when it queued none.</summary>
     public Guid MessageId { get; init; }
 }

@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using StatsTid.Infrastructure;
@@ -114,22 +113,12 @@ public sealed class PayrollExportMoreThanOneMonthTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
         var factory = new DbConnectionFactory("Host=127.0.0.1;Port=1;Database=none;Username=x;Password=y;Timeout=1;Command Timeout=1");
         return new PayrollExportService(
-            new NoopHttpClientFactory(),
             factory,
             new PostgresEventStore(factory, new OutboxServiceContext("payroll")),
             new AuditProjectionRepository(factory),
             new PayrollExportGeneratedAuditMapper(),
-            configuration,
+            new PayrollDeliveryRepository(factory, configuration, TimeProvider.System),
             NullLogger<PayrollExportService>.Instance);
     }
 
-    private sealed class NoopHttpClientFactory : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new NoopHandler());
-        private sealed class NoopHandler : HttpMessageHandler
-        {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-                => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-        }
-    }
 }

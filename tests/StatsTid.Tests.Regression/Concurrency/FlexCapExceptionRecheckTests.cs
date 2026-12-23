@@ -216,6 +216,7 @@ public sealed class FlexCapExceptionRecheckTests : DatedConfigDockerFixture, IDi
 
         Assert.True(export.StatusCode == HttpStatusCode.OK, await export.Content.ReadAsStringAsync());
         Assert.Equal(1L, await ExportRecordCountAsync(employee));
+        Assert.Equal(1L, await CountAsync("SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e", ("e", employee)));
         var raw = payroll.Engine.LatestTimelineBody();
         Assert.DoesNotContain("flexCapException", raw);
         using var body = JsonDocument.Parse(raw);
@@ -257,7 +258,7 @@ public sealed class FlexCapExceptionRecheckTests : DatedConfigDockerFixture, IDi
     {
         Assert.Equal(0L, await ExportRecordCountAsync(employee));
         Assert.Equal(0L, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE destination = 'payroll' AND payload::text LIKE '%' || @e || '%'", ("e", employee)));
+            "SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e", ("e", employee)));
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND event_type = 'PayrollExportGenerated'", ("s", $"employee-{employee}")));
         Assert.Equal(1L, await CountAsync(

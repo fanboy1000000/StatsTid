@@ -117,7 +117,7 @@ public sealed class PayrollRecordCoverageTests : DatedConfigDockerFixture, IDisp
         Assert.Equal(0L, await CountAsync(
             "SELECT COUNT(*) FROM audit_projection WHERE event_type = 'PayrollExportGenerated' AND target_resource_id = @e", ("e", s.Employee)));
         Assert.Equal(0L, await CountAsync(
-            "SELECT COUNT(*) FROM outbox_messages WHERE destination = 'payroll' AND payload::text LIKE '%' || @e || '%'", ("e", s.Employee)));
+            "SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e", ("e", s.Employee)));
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM segment_manifests WHERE employee_id = @e", ("e", s.Employee)));
         Assert.Equal(0L, await CountAsync("SELECT COUNT(*) FROM hr_backdate_worklist WHERE employee_id = @e", ("e", s.Employee)));
     }
@@ -184,6 +184,7 @@ public sealed class PayrollRecordCoverageTests : DatedConfigDockerFixture, IDisp
 
         Assert.True(response.StatusCode == HttpStatusCode.OK, $"the export: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
         Assert.Equal(1L, await ExportRecordCountAsync(s.Employee));
+        Assert.Equal(1L, await CountAsync("SELECT COUNT(*) FROM payroll_deliveries WHERE employee_id = @e", ("e", s.Employee)));
         Assert.Contains(s.Payroll.Engine.LatestTimelinePieces(), p => p.From == Mar16);
     }
 
