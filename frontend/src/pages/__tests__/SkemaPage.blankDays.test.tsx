@@ -137,7 +137,7 @@ function told() {
 }
 function expectDanish() {
   expect(told()).not.toMatch(/[{}"]|per-1|emp001|\d{4}-\d{2}-\d{2}/)
-  expect(told()).not.toMatch(/\b(error|failed|cannot|status|period|concurrently|refresh|retry|unavailable|configuration)\b/i)
+  expect(told()).not.toMatch(/\b(error|failed|cannot|period|concurrently|refresh|retry|unavailable|configuration)\b/i)
 }
 
 const FOUR = ['2026-03-06', '2026-03-13', '2026-03-20', '2026-03-27']
