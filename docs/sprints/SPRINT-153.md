@@ -27,4 +27,4 @@ At `533f2b31`, 2026-12-23:
 
 | Task | Outcome | What |
 |---|---|---|
-| TASK-15300 | in progress (`ux`) | QUAL-346 |
+| TASK-15300 | DONE (`ux`): merged `79d63c45` (branch head `d8eab272`). Step 5a: Codex two cycles, Fable three, the last APPROVED. Codex did not see the last small round, which closed its only warning. 2310 frontend tests green locally, CI-pending | QUAL-346 |
