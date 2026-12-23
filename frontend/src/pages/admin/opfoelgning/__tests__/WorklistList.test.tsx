@@ -23,9 +23,9 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import WorklistList from '../WorklistList'
 
-const auth = vi.hoisted(() => ({ role: 'LocalHR' as string | null }))
+const auth = vi.hoisted(() => ({ role: 'LocalHR' as string | null, employeeId: 'ADMIN01' }))
 vi.mock('../../../../contexts/AuthContext', () => ({
-  useAuth: () => ({ role: auth.role }),
+  useAuth: () => ({ role: auth.role, user: { employeeId: auth.employeeId, role: auth.role } }),
 }))
 
 const toastSpy = vi.fn()
@@ -132,6 +132,7 @@ function settledYearRow(over: Partial<Record<string, unknown>> = {}) {
 
 beforeEach(() => {
   auth.role = 'LocalHR'
+  auth.employeeId = 'ADMIN01'
   mockFetch.mockReset()
   toastSpy.mockReset()
 })
@@ -383,6 +384,38 @@ describe('WorklistList — "Håndteret manuelt" button visibility (role x kind)'
 
     expect(screen.getByTestId('worklist-dismiss-wl-x')).toBeDefined()
     expect(!!screen.queryByTestId('worklist-handled-manually-wl-x')).toBe(visible)
+  })
+})
+
+// S153 / TASK-15320 (QUAL-352; owner ruling OQ-2): nobody corrects their own month. The server refuses it; the
+// screen does not offer it.
+describe('WorklistList — a Global Admin and their own rows', () => {
+  async function openOwn(row: ReturnType<typeof exportedMonthRow> | ReturnType<typeof settledYearRow>) {
+    const user = userEvent.setup()
+    auth.role = 'GlobalAdmin'
+    auth.employeeId = row.employeeId
+    mockFetch.mockImplementationOnce(async () => jsonResponse([row]))
+    render(<WorklistList onResolved={vi.fn()} />)
+    await waitFor(() => expect(screen.getByTestId(`worklist-resolve-open-${row.worklistId}`)).toBeDefined())
+    await user.click(screen.getByTestId(`worklist-resolve-open-${row.worklistId}`))
+  }
+
+  it('own EXPORTED_MONTH: only Dismiss, and a hint that another Global Admin must correct it instead of the card', async () => {
+    await openOwn(exportedMonthRow())
+    expect(screen.queryByTestId('worklist-mark-recalculated-wl-1')).toBeNull()
+    expect(screen.queryByTestId('worklist-handled-manually-wl-1')).toBeNull()
+    expect(screen.getByTestId('worklist-dismiss-wl-1')).toBeDefined()
+    expect(screen.queryByTestId('worklist-recalc-card-wl-1')).toBeNull()
+    expect(screen.getByTestId('worklist-recalc-hint-wl-1').textContent).toBe(
+      'Din egen måned skal rettes af en anden Global Administrator.',
+    )
+  })
+
+  it('own SETTLED_YEAR: all three, as before', async () => {
+    await openOwn(settledYearRow())
+    expect(screen.getByTestId('worklist-mark-recalculated-wl-3')).toBeDefined()
+    expect(screen.getByTestId('worklist-handled-manually-wl-3')).toBeDefined()
+    expect(screen.getByTestId('worklist-dismiss-wl-3')).toBeDefined()
   })
 })
 
