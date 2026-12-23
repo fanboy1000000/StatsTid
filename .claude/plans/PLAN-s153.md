@@ -174,6 +174,7 @@ A body with a known `messageId` is not stored again. Check and store happen unde
 - 2 and 3 read nothing from the database. (The access log still writes its line after the answer, as for every request, and ignores a failure: `AuditLoggingMiddleware.cs:40-65`.) Both are logged as a warning with the clause `own-month-correction`.
 - **The id is the one `GetActorContext()` gives** (`src/Auth/StatsTid.Auth/ActorContext.cs:19-21`), and the same value is recorded as the corrector. "unknown" (`Program.cs:685`) goes.
 - **Before any refusal or failure after row 5 is answered, the token is looked up once more,** also for an error no branch handles (today a 500). If it is now known, rows 4 and 5 answer instead.
+- **If that lookup itself fails** (ruling 15313-c1): 503 `{ success: false, error, kind: "payroll-correction-outcome-unknown" }`; sending again with the same token is safe. An all-zero token is a 400.
 - The 200 body is today's `RetroactiveCorrectionResult` plus `correctionId`, `idempotencyToken` and `delivery`.
 - **`answer` is that result as JSON without `delivery`.** The first answer and every repeat are built from that stored text by one function, so they differ at most in `delivery`.
 
