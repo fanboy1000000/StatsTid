@@ -1,8 +1,8 @@
-// SPRINT-140 / TASK-14006 (refinement B4) — the nine READ-ONLY process lists
-// behind the HR follow-up landing page's tiles (the tenth, the backdate
-// worklist, is `WorklistList.tsx` from TASK-14007 and is not touched here).
+// SPRINT-140 / TASK-14006 (refinement B4) — the process lists behind the HR
+// follow-up landing page's tiles (the backdate worklist is `WorklistList.tsx`).
 //
-// EVERY LIST HERE IS READ-ONLY (owner ruling OQ-4, 2026-09-08): none of the
+// EVERY LIST HERE IS READ-ONLY except the leaver's final month, which sends,
+// approves and rejects. Owner ruling OQ-4 (2026-09-08): none of the
 // process actions these lists point at — reconcile a payout, resolve a
 // flagged settlement, record a §21 transfer agreement, the settlement
 // reversal a SETTLED_YEAR worklist row names, or record a §26 payout
@@ -20,6 +20,7 @@ import { Alert, Badge, Button, Spinner, Table, Textarea } from '../../../compone
 import { useLeaverMonthActions } from '../../../hooks/useHrFollowUp'
 import { ManagerSkemaGrid } from '../../approval/ManagerSkemaGrid'
 import { formatMonthLabel } from '../../../lib/locale'
+import { entitlementBalanceLabel } from '../../../lib/entitlementConstants'
 import { MONTH_CHANGED } from '../../../lib/monthVersion'
 import { daysLabel, formatDaDate, formatDaLongDate } from './followUpFormat'
 import type {
@@ -33,6 +34,8 @@ import type {
   VacationTransferAgreementNeededListResponse,
   PayoutPendingListResponse,
   HrFollowUpMonthItem,
+  HrPayrollUndeliveredResponse,
+  HrPayrollUndeliveredItem,
 } from '../../../hooks/useHrFollowUp'
 import styles from './FollowUpLists.module.css'
 
@@ -628,7 +631,7 @@ export function SettlementReviewsList({
             data-testid={`list-settlement-reviews-row-${item.employeeId}-${item.entitlementYear}`}
           >
             <td>{item.employeeId}</td>
-            <td>{item.entitlementType} {item.entitlementYear}</td>
+            <td>{entitlementBalanceLabel(item.entitlementType)} {item.entitlementYear}</td>
             <td>
               <Badge variant={item.source === 'event' ? 'warning' : 'default'}>
                 {item.source === 'event' ? 'Konflikt (event)' : 'Ventende gennemgang'}
@@ -668,7 +671,7 @@ export function TerminationPayoutsList({
             data-testid={`list-termination-payouts-row-${item.employeeId}-${item.entitlementYear}`}
           >
             <td>{item.employeeId}</td>
-            <td>{item.entitlementType} {item.entitlementYear}</td>
+            <td>{entitlementBalanceLabel(item.entitlementType)} {item.entitlementYear}</td>
             <td>{item.crystallizedDays}</td>
             <td>{daysLabel(item.ageDays)}</td>
           </tr>
@@ -763,7 +766,7 @@ export function PayoutPendingList({
             data-testid={`list-payout-pending-row-${item.employeeId}-${item.entitlementYear}`}
           >
             <td>{item.employeeId}</td>
-            <td>{item.entitlementType} {item.entitlementYear}</td>
+            <td>{entitlementBalanceLabel(item.entitlementType)} {item.entitlementYear}</td>
             <td>{item.payoutDays}</td>
             <td>{formatDaDate(item.settledAt)}</td>
           </tr>
@@ -773,3 +776,69 @@ export function PayoutPendingList({
   )
 }
 
+// ── payroll-undelivered ─────────────────────────────────────────────────────
+// Read-only by ruling (S153 OQ-1 = B): no "send now", nothing to click on a row.
+
+const UNDELIVERED_KIND_LABEL: Record<HrPayrollUndeliveredItem['kind'], string> = {
+  EXPORT: 'Måned',
+  CORRECTION: 'Rettelse',
+  PAYOUT: 'Udbetaling',
+}
+
+function undeliveredReason(item: HrPayrollUndeliveredItem): string {
+  switch (item.reason) {
+    case 'REFUSED':
+      return 'Afvist af løn'
+    case 'PAYROLL_FAULT':
+      return 'Fejl hos løn'
+    case 'UNREACHABLE':
+      return 'Løn kunne ikke nås'
+    case 'WAITING_PAY_CODE':
+      return `Venter på lønkode: ${item.missingPayCode}`
+    case 'GIVEN_UP':
+      return 'Opgivet'
+    case null:
+      return 'Venter på at blive sendt'
+  }
+}
+
+/** A message names its month; a payout its entitlement type and year. */
+function undeliveredPeriod(item: HrPayrollUndeliveredItem): string {
+  if (item.year !== null && item.month !== null) return formatMonthLabel(item.year, item.month)
+  if (item.entitlementType === null) return '—'
+  return `${entitlementBalanceLabel(item.entitlementType)} ${item.entitlementYear ?? ''}`.trim()
+}
+
+export function PayrollUndeliveredList({
+  data, loading, error,
+}: { data: HrPayrollUndeliveredResponse | null; loading: boolean; error: string | null }) {
+  const items = data?.items ?? []
+  return (
+    <ListShell
+      testId="list-payroll-undelivered"
+      heading="Ikke modtaget af løn"
+      loading={loading}
+      error={error}
+      isEmpty={items.length === 0}
+      emptyText="Alt er modtaget af løn."
+    >
+      <Table headers={['Medarbejder', 'Type', 'Periode', 'Alder', 'Forsøg', 'Årsag']}>
+        {items.map((item, index) => (
+          // The answer carries no row id, and the list is only ever replaced whole.
+          <tr key={index}>
+            <td>{item.displayName ?? item.employeeId ?? 'Kan ikke læses'}</td>
+            <td>{UNDELIVERED_KIND_LABEL[item.kind]}</td>
+            <td>{undeliveredPeriod(item)}</td>
+            <td>{daysLabel(item.daysWaiting)}</td>
+            <td>{item.attempts}</td>
+            <td>
+              <div>{undeliveredReason(item)}</div>
+              {/* The server sends the raw error to global scope only. */}
+              {item.errorDetail && <div className={styles.errorDetail}>{item.errorDetail}</div>}
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </ListShell>
+  )
+}

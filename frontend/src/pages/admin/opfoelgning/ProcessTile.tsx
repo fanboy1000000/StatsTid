@@ -6,20 +6,21 @@
 // convention).
 //
 // COLOUR IS GATED BY `decisionReady`, NOT BY THE DATA. S139's HR follow-up
-// register (owner ruling OQ-2 (b)) only lets four of the ten processes carry
+// register (owner ruling OQ-2 (b)) only lets four processes carry
 // an aging colour — the §21 transfer agreement, the leaver's final month,
 // past-deadline, and approved-not-exported — because those four are the only
-// ones with a RULED "by when". Colouring any of the other six would invent an
+// ones with a RULED "by when". Colouring any other would invent an
 // urgency the organisation has never agreed to, so `decisionReady` (a static
 // per-tile fact the caller passes, never derived from the response) is the
 // single gate every colour cue in this file checks. Passing `decisionReady`
 // for a non-ready process is a caller bug this component cannot catch —
-// callers are the six/four split in the landing page, reviewed once.
+// the split is the literals in the landing page, reviewed there.
 //
-// `stateMessage` exists for exactly one caller: the §21 tile outside its
-// 1 Nov-31 Dec window. An empty list out of season ("nothing to transfer")
+// `stateMessage` replaces the count where a number would mislead: the
+// payroll tile while its read is pending or has failed, and the §21 tile
+// outside its 1 Nov-31 Dec window. An empty list out of season ("nothing to transfer")
 // and an empty list in season ("nobody needs to yet") mean different things,
-// so the window-closed state REPLACES the count row with prose ("Åbner 1.
+// so there the window-closed state REPLACES the count row with prose ("Åbner 1.
 // november …") rather than rendering a misleading "0".
 import { type ReactNode } from 'react'
 import { Card } from '../../../components/ui'
@@ -32,9 +33,9 @@ export interface ProcessTileProps {
   /** S139 OQ-2 (b) — whether this process may show an aging colour at all. */
   decisionReady: boolean
   onOpen: () => void
-  /** Replaces the count/oldest display entirely (the §21 window-closed state). */
+  /** Replaces the count/oldest display entirely. */
   stateMessage?: string
-  /** The open-item count. Omit together with `oldestLabel`/`secondary` when `stateMessage` is set. */
+  /** The open-item count. Ignored, with `oldestLabel`/`secondary`, when `stateMessage` is set. */
   count?: number
   countLabel?: string
   /** Pre-formatted "oldest" text ("8 dage", "afregnet 12.05.2025", …).

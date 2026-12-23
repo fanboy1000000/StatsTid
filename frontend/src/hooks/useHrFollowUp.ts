@@ -1,15 +1,15 @@
-// SPRINT-140 / TASK-14006 (refinement B4) — the nine HR follow-up reads the
+// SPRINT-140 / TASK-14006 (refinement B4) — the HR follow-up reads the
 // landing page (`/admin/opfoelgning`) renders behind ProcessTile, plus the
 // pre-existing payout-pending read (HRP-006). All are HROrAbove, org-scoped
 // server-side (`GetAccessibleOrgsAsync(actor, LocalHR)`, empty scope -> 403 —
 // this hook does not paper over that; it surfaces the fetch error like every
-// other read here). The backdate worklist (the tenth tile) rides its own
+// other read here). The backdate worklist rides its own
 // existing `useHrBackdateWorklist` (S140/TASK-14007) — not duplicated here.
 //
 // `?summary=true` is used ONLY for the two (employee x month) ENUMERATION
 // reads (past-deadline, leaver-final-month) on the landing page's first
 // paint, per the task spec: those two are the reads whose full item list is
-// expensive to compute purely to render a tile count. The other seven reads
+// expensive to compute purely to render a tile count. The other reads
 // are fetched in full on first paint — none of them is an enumeration, and
 // the task spec does not ask for summary mode on them.
 //
@@ -46,6 +46,9 @@ export type VacationTransferAgreementCannotComputeItem =
   Schemas['StatsTid.Backend.Api.Contracts.VacationTransferAgreementCannotComputeItem']
 export type PayoutPendingListResponse = Schemas['StatsTid.Backend.Api.Contracts.PayoutPendingListResponse']
 export type PayoutPendingItem = Schemas['StatsTid.Backend.Api.Contracts.PayoutPendingItem']
+export type HrPayrollUndeliveredResponse =
+  Schemas['StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredResponse']
+export type HrPayrollUndeliveredItem = Schemas['StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredItem']
 
 export function useHrFollowUp() {
   const fetchPastDeadline = useCallback((summary: boolean) => {
@@ -84,6 +87,10 @@ export function useHrFollowUp() {
     return apiClient.get('/api/vacation-settlements/payout-pending')
   }, [])
 
+  const fetchPayrollUndelivered = useCallback(() => {
+    return apiClient.get('/api/hr/follow-up/payroll-undelivered')
+  }, [])
+
   return {
     fetchPastDeadline,
     fetchLeaverFinalMonth,
@@ -94,6 +101,7 @@ export function useHrFollowUp() {
     fetchTerminationPayoutsUnrequested,
     fetchTransferAgreementsNeeded,
     fetchPayoutPending,
+    fetchPayrollUndelivered,
   }
 }
 
