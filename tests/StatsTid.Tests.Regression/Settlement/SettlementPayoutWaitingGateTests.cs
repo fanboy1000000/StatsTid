@@ -245,6 +245,37 @@ public sealed class SettlementPayoutWaitingGateTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// 100 payouts that lack a pay code and ARE due (a year-end close, first drain) stand in front of a ready one.
+    /// The same drain still reaches it, and each of the 100 now waits.
+    /// <para><b>Red conditions</b> (GATE): read one batch per drain — the ready payout is not reached
+    /// (<c>Expected: "PROCESSED", Actual: null</c>).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S153", "GATE")]
+    public async Task HundredDuePayoutsWithoutACode_DoNotHoldBackAReadyOne()
+    {
+        var waitingEmployee = await Fx.SeedEmployeeAsync(Cs, "emp_s153_");
+        for (var sequence = 1; sequence <= 100; sequence++)
+            await Fx.WriteAutoPaidOutEventAsync(
+                Factory, waitingEmployee, payoutDays: 5m, agreementCode: Fx.NoCodeAgreement, sequence: sequence);
+        var readyEmployee = await Fx.SeedEmployeeAsync(Cs, "emp_s153_ok_");
+        var ready = await Fx.WriteAutoPaidOutEventAsync(Factory, readyEmployee, payoutDays: 5m);
+
+        await Fx.ProcessOnceAsync(BuildEmitter(),
+            until: async () => await Fx.InboxStatusAsync(Cs, ready) == "PROCESSED");
+
+        Assert.Equal("PROCESSED", await Fx.InboxStatusAsync(Cs, ready));
+        Assert.Equal(1L, await Fx.TotalLineCountAsync(Cs, readyEmployee));
+        Assert.Equal(100L, await ScalarAsync(
+            """
+            SELECT COUNT(*) FROM settlement_payroll_inbox
+            WHERE employee_id = @e AND processing_status = 'RETRY_PENDING' AND attempts = 0
+              AND next_attempt_at = @next
+            """,
+            ("e", waitingEmployee), ("next", Start.AddSeconds(30))));
+    }
+
+    /// <summary>
     /// REF P-10c: a payout reversed, or settled by hand, while it waits is skipped once the code exists. A second
     /// waiting payout of the same kind, left alone, is prepared: the code did arrive. §26 has no settled-by-hand
     /// route, so reversal only.

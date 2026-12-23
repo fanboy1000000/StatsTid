@@ -3720,7 +3720,9 @@ $$;
 -- under-lock active-settlement re-check outcome: the settlement row was REVERSED
 -- (or the §26 request VOIDED) before this consumer staged → no line, terminal.
 -- DEAD_LETTER parks an exhausted-retry/poison/collision row for operator
--- inspection (last_error carries the cause).
+-- inspection (last_error carries the cause). A payout that lacks a pay code is
+-- RETRY_PENDING with missing_pay_code filled: it waits, uses none of its tries and
+-- is never given up (QUAL-066).
 --
 -- The '_EVENT' sentinel bucket (SPRINT-71 R7): EVENT-level rows that are not
 -- bucket-scoped key at bucket = '_EVENT'. A TERMINAL '_EVENT' row (DEAD_LETTER —
@@ -3755,6 +3757,8 @@ CREATE TABLE IF NOT EXISTS settlement_payroll_inbox (
     processing_status   TEXT          NOT NULL,
     attempts            INT           NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     last_error          TEXT          NULL,
+    next_attempt_at     TIMESTAMPTZ   NULL,          -- not tried again before this; NULL = due
+    missing_pay_code    TEXT          NULL,          -- 'pay type, agreement, OK version[, position]' the payout waits for; NULL = not waiting
     processed_at        TIMESTAMPTZ   NULL,
     created_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ   NOT NULL DEFAULT NOW(),

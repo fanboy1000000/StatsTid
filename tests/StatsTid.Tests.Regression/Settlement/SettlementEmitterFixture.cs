@@ -223,7 +223,7 @@ internal static class SettlementEmitterFixture
     {
         var repo = new SettlementInboxLineRepository(factory);
         var wtm = new WageTypeMappingRepository(factory);
-        return new SettlementExportEmitter(repo, wtm, NullLogger<SettlementExportEmitter>.Instance);
+        return new SettlementExportEmitter(repo, wtm, TimeProvider.System, NullLogger<SettlementExportEmitter>.Instance);
     }
 
     /// <summary>

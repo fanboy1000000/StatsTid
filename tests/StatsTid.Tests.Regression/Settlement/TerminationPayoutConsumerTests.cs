@@ -323,7 +323,7 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
             if (diagnosticsTask.IsCompleted)
             {
                 var early = await diagnosticsTask;
-                Assert.Fail($"the late diagnostics write completed early (written={early}) without " +
+                Assert.Fail($"the late diagnostics write completed early (outcome={early}) without " +
                             "parking on the employee advisory lock — the in-lock B1 contract was not exercised.");
             }
             parked = await HasUngrantedAdvisoryWaitAsync();
@@ -338,8 +338,7 @@ public sealed class TerminationPayoutConsumerTests : IAsyncLifetime
         await foreignTx.CommitAsync();
 
         // The late diagnostics write resumed, saw the terminal row under the lock, and NO-OP'd.
-        var written = await diagnosticsTask;
-        Assert.False(written);
+        Assert.Equal(DiagnosticsOutcome.Skipped, await diagnosticsTask);
 
         // THE VALID SHAPE (Step-5a cycle-1 B1): exactly the real-bucket terminal checkpoint;
         // NO '_EVENT' row at all — and therefore no stranded non-terminal row the poll would

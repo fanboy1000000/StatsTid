@@ -56,8 +56,10 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <c>asOf = Snapshot.SettlementBoundaryDate</c> from the event payload, §26 at
 /// <c>asOf = TerminationPayoutRequested.SettlementBoundaryDate</c> (R11 — the employment end
 /// date) with the key components read from the settlement ROW's immutable snapshot under the
-/// lock. A missing snapshot / key datum / mapping produces NO line and fails closed
-/// (RETRY_PENDING → DEAD_LETTER on budget), never a live, empty-key, or hard-coded fallback.
+/// lock. A missing snapshot / key datum produces NO line and fails closed (RETRY_PENDING →
+/// DEAD_LETTER on budget), never a live, empty-key, or hard-coded fallback. A missing MAPPING also
+/// produces no line, but the payout waits for the pay code: it costs no try and is never given up
+/// (QUAL-066).
 /// Lines are money-free: <c>hours</c> = a day-count, <c>amount = 0</c> (pinned in SQL), no rate
 /// read (SLS owns the kroner). Compensating lines COPY the compensated line's
 /// mapping/period/quantity (R8) — direction is <c>line_kind</c>, never a negative quantity.
@@ -67,7 +69,7 @@ namespace StatsTid.Integrations.Payroll.Services;
 /// <b>DI (registered in the Payroll <c>Program.cs</c>):</b>
 /// <code>builder.Services.AddHostedService&lt;SettlementExportEmitter&gt;();</code>
 /// Dependencies — <see cref="SettlementInboxLineRepository"/>,
-/// <see cref="WageTypeMappingRepository"/>, and the logger — are registered alongside it.
+/// <see cref="WageTypeMappingRepository"/>, <see cref="TimeProvider"/> and the logger — are registered there.
 /// (S71 adds NO new registration: the three consumers ride this one hosted service + the one
 /// repository, keeping the poll globally ordered across types.)
 /// </para>
@@ -112,6 +114,7 @@ public sealed class SettlementExportEmitter : BackgroundService
     /// <summary>
     /// The durable retry budget: a RETRY_PENDING event transitions to terminal DEAD_LETTER once its
     /// persisted <c>attempts</c> reaches this (mirrors the External consumer's <c>MaxRetries = 10</c>).
+    /// Waiting for a pay code uses none of it.
     /// </summary>
     private const int MaxAttempts = 10;
 
@@ -120,15 +123,18 @@ public sealed class SettlementExportEmitter : BackgroundService
 
     private readonly SettlementInboxLineRepository _repo;
     private readonly WageTypeMappingRepository _wageTypeMappings;
+    private readonly TimeProvider _clock;
     private readonly ILogger<SettlementExportEmitter> _logger;
 
     public SettlementExportEmitter(
         SettlementInboxLineRepository repo,
         WageTypeMappingRepository wageTypeMappings,
+        TimeProvider clock,
         ILogger<SettlementExportEmitter> logger)
     {
         _repo = repo;
         _wageTypeMappings = wageTypeMappings;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -175,13 +181,30 @@ public sealed class SettlementExportEmitter : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Reads batches until one holds nothing new, so a full batch of due waiting payouts never stands in front
+    /// of a ready one (QUAL-066). Each event is tried at most once per drain.
+    /// </summary>
     private async Task DrainOnceAsync(CancellationToken ct)
     {
-        var events = await _repo.GetUnconsumedSettlementEventsAsync(BatchSize, ct);
-        if (events.Count == 0) return;
+        // One "now" for the whole drain: a payout that starts waiting during it is not due again before the next.
+        var now = _clock.GetUtcNow();
+        var tried = new HashSet<Guid>();
+        while (true)
+        {
+            var batch = await _repo.GetUnconsumedSettlementEventsAsync(BatchSize, now, ct);
+            var events = batch.Where(e => tried.Add(e.EventId)).ToList();
+            if (events.Count == 0) return;
 
-        _logger.LogInformation("SettlementExportEmitter: {Count} unconsumed settlement event(s) to stage", events.Count);
+            _logger.LogInformation("SettlementExportEmitter: {Count} unconsumed settlement event(s) to stage", events.Count);
+            await ProcessBatchAsync(events, ct);
+            if (batch.Count < BatchSize) return;
+        }
+    }
 
+    private async Task ProcessBatchAsync(
+        IReadOnlyList<SettlementInboxLineRepository.PendingEvent> events, CancellationToken ct)
+    {
         foreach (var pending in events)
         {
             try
@@ -229,7 +252,8 @@ public sealed class SettlementExportEmitter : BackgroundService
     /// <summary>
     /// Process ONE §24 event end-to-end. Deserializes, then runs the success/skip path under the
     /// employee advisory lock in ONE transaction; a deterministic validation failure (missing
-    /// snapshot/key/mapping) or a line collision routes to the terminal-aware diagnostics write.
+    /// snapshot/key) or a line collision routes to the terminal-aware diagnostics write, a missing pay
+    /// code to the waiting write.
     /// Throws on a transient/unexpected fault so the caller records RETRY_PENDING diagnostics.
     /// </summary>
     private async Task ProcessAutoPaidOutAsync(SettlementInboxLineRepository.PendingEvent pending, CancellationToken ct)
@@ -320,7 +344,8 @@ public sealed class SettlementExportEmitter : BackgroundService
             if (mapping is null)
             {
                 await SafeRollbackAsync(tx, ct);
-                await HandleDeterministicFailureAsync(pending, identity,
+                await WaitForPayCodeAsync(pending, identity,
+                    MissingPayCode(SettlementTimeType, snapshot.AgreementCode!, snapshot.OkVersion!, position),
                     $"No §24 wage_type_mapping for (time_type={SettlementTimeType}, ok_version={snapshot.OkVersion}, " +
                     $"agreement_code={snapshot.AgreementCode}, position='{position}') as-of {snapshot.SettlementBoundaryDate:yyyy-MM-dd}; " +
                     "cannot stage a §24 line (fail-closed, no fallback).",
@@ -418,7 +443,7 @@ public sealed class SettlementExportEmitter : BackgroundService
     /// (<c>hours = CrystallizedDays</c>, export sequence = the odd settlement-row sequence per
     /// R1/R2) + checkpoint + promote the request <c>OPEN → LINE_STAGED</c> (consumer promotion is
     /// authoritative); request VOIDED or settlement REVERSED ⇒ NO line + a terminal
-    /// <c>SKIPPED_VOIDED</c> checkpoint. The lønart resolves fail-closed off the settlement ROW's
+    /// <c>SKIPPED_VOIDED</c> checkpoint. The lønart resolves, without fallback, off the settlement ROW's
     /// immutable snapshot key at <c>asOf = the event's SettlementBoundaryDate</c> (R11).
     /// </summary>
     private async Task ProcessTerminationPayoutRequestedAsync(
@@ -566,7 +591,8 @@ public sealed class SettlementExportEmitter : BackgroundService
             if (mapping is null)
             {
                 await SafeRollbackAsync(tx, ct);
-                await HandleDeterministicFailureAsync(pending, identity,
+                await WaitForPayCodeAsync(pending, identity,
+                    MissingPayCode(TerminationTimeType, snapshot.AgreementCode!, snapshot.OkVersion!, position),
                     $"No §26 wage_type_mapping for (time_type={TerminationTimeType}, ok_version={snapshot.OkVersion}, " +
                     $"agreement_code={snapshot.AgreementCode}, position='{position}') as-of {@event.SettlementBoundaryDate:yyyy-MM-dd}; " +
                     "cannot stage a §26 line (fail-closed, no fallback).",
@@ -649,9 +675,9 @@ public sealed class SettlementExportEmitter : BackgroundService
     /// dated ADR-020 lønart lookup at <c>asOf = Snapshot.SettlementBoundaryDate</c> (the 30 Apr Y+2
     /// afholdelsesperiode end the close captured); stage ONE money-free <c>ORIGINAL</c> line
     /// (<c>hours = PayoutDays</c>, <c>amount = 0</c>); promote the inbox to terminal PROCESSED. A
-    /// missing snapshot/key/mapping fails closed (RETRY_PENDING → DEAD_LETTER on budget), never a
-    /// fallback. The <c>SLS_TBD_*</c> sentinel is refused by the outbound delivery guard — staged,
-    /// never delivered (R11/R12 money-free; SLS owns the 2½%, §17 ≠ §10's 2,02%, D12).
+    /// missing snapshot/key fails closed (RETRY_PENDING → DEAD_LETTER on budget) and a missing mapping
+    /// waits for the pay code, never a fallback. The <c>SLS_TBD_*</c> sentinel is refused by the
+    /// outbound delivery guard — staged, never delivered (R11/R12 money-free; SLS owns the 2½%, §17 ≠ §10's 2,02%, D12).
     /// </summary>
     private async Task ProcessSaerligeFeriedagePaidOutAsync(
         SettlementInboxLineRepository.PendingEvent pending, CancellationToken ct)
@@ -754,7 +780,8 @@ public sealed class SettlementExportEmitter : BackgroundService
             if (mapping is null)
             {
                 await SafeRollbackAsync(tx, ct);
-                await HandleDeterministicFailureAsync(pending, identity,
+                await WaitForPayCodeAsync(pending, identity,
+                    MissingPayCode(SpecialHolidaySettlementTimeType, snapshot.AgreementCode!, snapshot.OkVersion!, position),
                     $"No §15 stk.2/§17 wage_type_mapping for (time_type={SpecialHolidaySettlementTimeType}, " +
                     $"ok_version={snapshot.OkVersion}, agreement_code={snapshot.AgreementCode}, position='{position}') " +
                     $"as-of {snapshot.SettlementBoundaryDate:yyyy-MM-dd}; cannot stage a godtgørelse line (fail-closed, no fallback).",
@@ -964,7 +991,7 @@ public sealed class SettlementExportEmitter : BackgroundService
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// A DETERMINISTIC validation failure (missing snapshot/key/mapping/contract row). The identity
+    /// A DETERMINISTIC validation failure (missing snapshot/key/contract row). The identity
     /// is known, so the diagnostics write is terminal-aware (RETRY_PENDING at '_EVENT', or
     /// DEAD_LETTER on budget). Logged at Warning.
     /// </summary>
@@ -975,6 +1002,33 @@ public sealed class SettlementExportEmitter : BackgroundService
             "SettlementExportEmitter: deterministic failure staging event {EventId} ({EventType}) for {EmployeeId}/{Type}/{Year}: {Error}",
             pending.EventId, pending.EventType, identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear, error);
         await RecordDiagnosticsAsync(pending, identity, error, isCollision: false, ct);
+    }
+
+    /// <summary>What the payout lacks, as HR reads it: pay type, agreement, OK version and any position.</summary>
+    private static string MissingPayCode(string payType, string agreementCode, string okVersion, string position) =>
+        $"{payType}, {agreementCode}, {okVersion}" + (position.Length == 0 ? "" : $", {position}");
+
+    /// <summary>
+    /// Leaves the payout waiting for its pay code (QUAL-066). A failed write is swallowed here: rethrown, the
+    /// caller would count it as a try. The event is still due, so the next poll repeats it.
+    /// </summary>
+    private async Task WaitForPayCodeAsync(
+        SettlementInboxLineRepository.PendingEvent pending, SettlementIdentity identity,
+        string missingPayCode, string error, CancellationToken ct)
+    {
+        _logger.LogWarning(
+            "SettlementExportEmitter: event {EventId} ({EventType}) for {EmployeeId}/{Type}/{Year} waits for a pay code: {Error}",
+            pending.EventId, pending.EventType, identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear, error);
+        try
+        {
+            await _repo.WriteWaitingAsync(pending.EventId, identity, missingPayCode, error, _clock.GetUtcNow(), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex,
+                "SettlementExportEmitter: failed to record that event {EventId} waits for a pay code; will retry on next poll.",
+                pending.EventId);
+        }
     }
 
     /// <summary>
@@ -1013,8 +1067,9 @@ public sealed class SettlementExportEmitter : BackgroundService
             return;
         }
 
+        // Giving up is logged as the one Error, where it is written.
         if (isCollision)
-            _logger.LogError(ex, "SettlementExportEmitter: settlement-line COLLISION for event {EventId} — DEAD_LETTER", pending.EventId);
+            _logger.LogWarning(ex, "SettlementExportEmitter: settlement-line COLLISION for event {EventId}", pending.EventId);
         else
             _logger.LogWarning(ex, "SettlementExportEmitter: transient failure staging event {EventId} — recording diagnostics", pending.EventId);
 
@@ -1034,8 +1089,14 @@ public sealed class SettlementExportEmitter : BackgroundService
     {
         try
         {
-            var written = await _repo.WriteDiagnosticsAsync(pending.EventId, identity, isCollision, MaxAttempts, error, ct);
-            if (!written)
+            var outcome = await _repo.WriteDiagnosticsAsync(pending.EventId, identity, isCollision, MaxAttempts, error, ct);
+            if (outcome == DiagnosticsOutcome.GivenUp)
+            {
+                _logger.LogError(
+                    "SettlementExportEmitter: GIVEN UP on event {EventId} ({EventType}) for {EmployeeId}/{Type}/{Year} — DEAD_LETTER: {Error}",
+                    pending.EventId, pending.EventType, identity.EmployeeId, identity.EntitlementType, identity.EntitlementYear, error);
+            }
+            else if (outcome == DiagnosticsOutcome.Skipped)
             {
                 // SPRINT-71 Step-5a cycle-1 B1: a competing worker COMPLETED the event between this
                 // worker's rollback and the re-locked diagnostics write — the terminal row already
