@@ -167,10 +167,12 @@ public sealed class SendBlankDaysTests : SendBlankDaysTestBase
     }
 
     /// <summary>
-    /// A-9 and M19/M34. The profile and agreement start 10 June. 5 June (no record) cannot be accepted, 11 June can,
+    /// A-9 and M19. The profile and agreement start 10 June. 5 June (no record) cannot be accepted, 11 June can,
     /// and only 11 June's hours count (7.40). Acknowledging both is still refused and stores nothing.
     /// <para><b>Red conditions.</b> Today's 422 has no <c>kind</c>. Mutation M19 (accept a reasoned day when
-    /// acknowledged) answers 200; M34 (count unacceptable days) gives 14.80.</para>
+    /// acknowledged) answers 200. M34 (count unacceptable days) passes here, as a day with no record has no norm;
+    /// <see cref="PaidFromTimeDayWithoutOfficeHours_CannotBeAccepted_AndIsNamedBeforeAhead"/> and
+    /// <see cref="BlankDaysAhead_CannotBeAccepted_TodayAndEarlierCan"/> catch it.</para>
     /// </summary>
     [Fact]
     [Trait("S154", "RED")]
@@ -233,6 +235,56 @@ public sealed class SendBlankDaysTests : SendBlankDaysTestBase
             AssertHoursUnderNorm(root, 7.40m);
         }
         await AssertNothingStoredAsync(emp, 2026, 6);
+    }
+
+    /// <summary>
+    /// K1, the order of the reasons. Today is 4 June: 5 June is still ahead and has no record, so it is named for
+    /// HR (<c>no-employment-record</c>), not <c>ahead</c>; 11 June has a record and is only <c>ahead</c>.
+    /// <para><b>Red conditions.</b> Before the reasons exist the 422 has no <c>kind</c>. Mutation: putting
+    /// <c>ahead</c> first gives 5 June the reason <c>ahead</c>.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S154", "RED")]
+    public async Task DayWithNoEmploymentRecordStillAhead_IsNamedBeforeAhead()
+    {
+        const string emp = "t154_order_norecord";
+        var org = await SeedOrgAndEmployeeAsync(emp, profileFrom: Jun10);
+        var jun11 = new DateOnly(2026, 6, 11);
+        await CoverMonthExceptAsync(emp, 2026, 6, Jun5, jun11);
+        using var host = Fx.Factory.WithFixedToday(new DateOnly(2026, 6, 4));
+        using var client = EmployeeClientOn(host, emp, org);
+
+        var root = await ReadRefusalAsync(await PostSendWithAckAsync(client, emp, 2026, 6, Jun5, jun11));
+
+        AssertBlankDays(root, No(Jun5, "no-employment-record"), No(jun11, "ahead"));
+        AssertHoursUnderNorm(root, null);
+        await AssertNothingStoredAsync(emp, 2026, 6);
+    }
+
+    /// <summary>
+    /// K1, the order of the reasons. Today is 5 March: 6 March is still ahead and has no configuration in force, so
+    /// it is named for HR (<c>no-agreement-configuration</c>), not <c>ahead</c>; 20 March is only <c>ahead</c>.
+    /// <para><b>Red conditions.</b> Before the reasons exist the 422 has no <c>kind</c>. Mutation: putting
+    /// <c>ahead</c> first gives 6 March the reason <c>ahead</c>.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S154", "RED")]
+    public async Task DayWithNoConfigurationStillAhead_IsNamedBeforeAhead()
+    {
+        const string emp = "t154_order_noconf", code = "T154NOCONF2";
+        var org = "o_" + emp;
+        await SeedOrgAsync(org);
+        await RegressionSeed.SeedEmployeeAsync(Fx.ConnectionString, emp, org, code, "OK24", ensureOrg: false);
+        await CopyHkConfigAsync(code, Mar(16));
+        await CoverMonthExceptAsync(emp, 2026, 3, Mar(6), Mar(20));
+        using var host = Fx.Factory.WithFixedToday(Mar(5));
+        using var client = EmployeeClientOn(host, emp, org);
+
+        var root = await ReadRefusalAsync(await PostSendWithAckAsync(client, emp, 2026, 3, Mar(6), Mar(20)));
+
+        AssertBlankDays(root, No(Mar(6), "no-agreement-configuration"), No(Mar(20), "ahead"));
+        AssertHoursUnderNorm(root, null);
+        await AssertNothingStoredAsync(emp, 2026, 3);
     }
 
     /// <summary>
