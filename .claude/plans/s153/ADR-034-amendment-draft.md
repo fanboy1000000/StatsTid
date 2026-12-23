@@ -26,6 +26,8 @@ export id. This replaces note N-6. `content_hash` is unchanged and still covers 
 
 HR sees its own organisations and fixed reasons. The error text is for global scope only.
 
+**The S147 amendment, item 3,** said that a re-run answers 409 because the calculation id is part of the hash. That no longer holds either.
+
 **D5: a correction describes the month part by part.**
 - **Key:** pay code, part start, part end, OK version, pay type. Lines of one key are added together. "Corrected" is the new total for the key; 0 means it is gone. A month's messages, applied in order, give the record's current lines.
 - A pure transfer in a paid month therefore sends lines although the pay is the same.
