@@ -503,3 +503,86 @@ describe('ProjectManagement: the code is fixed once the project exists', () => {
     expect(input('project-code').disabled).toBe(false)
   })
 })
+
+// ── switching organisation ───────────────────────────────────────────────────
+
+describe('ProjectManagement: nothing from the old organisation follows to the new one', () => {
+  // Red conditions: the message is still on the page after the switch.
+  it.each(writeActions)('[S154 RED] a failed %s leaves no message after switching', async (_n, act) => {
+    const { user } = await openList({ write: () => FORBIDDEN_ANSWER })
+    await act(user)
+    expect((await screen.findAllByText(FORBIDDEN)).length).toBeGreaterThan(0) // control
+    await choose(user, LABEL2)
+    await screen.findByText('Andet arbejde')
+    expect(screen.queryByText(FORBIDDEN)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  /** Holds the answer to the old organisation's writes until `release` is called. */
+  function holdWrites() {
+    const answer = mockFetch.getMockImplementation()!
+    let release = () => {}
+    const released = new Promise<void>((resolve) => { release = resolve })
+    let answered = 0
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      const response = await answer(url, init)
+      if (init?.method && init.method !== 'GET') {
+        await released
+        answered++
+      }
+      return response
+    })
+    return async () => {
+      release()
+      await waitFor(() => expect(answered).toBe(1))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+  }
+
+  const late: [string, Parameters<typeof serve>[0]][] = [
+    ['succeeds', {}],
+    ['fails', { write: () => FORBIDDEN_ANSWER }],
+  ]
+
+  // Red conditions: a toast or a message from STYX1's write appears on STYX2's list.
+  it.each(late)('[S154 RED] a slow create that %s after the switch says nothing', async (_n, server) => {
+    const { user } = await openList(server)
+    const release = holdWrites()
+    await submitNew(user)
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    await choose(user, LABEL2)
+    await screen.findByText('Andet arbejde')
+    await release()
+    expect(toastSpy).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Andet arbejde')).toBeDefined()
+    expect(screen.queryByText('Systemudvikling')).toBeNull()
+  })
+
+  // Red conditions: STYX1's rows replace STYX2's when STYX1's read is answered last.
+  it('[S154 RED] a slow read of the old organisation never fills the new one', async () => {
+    serve()
+    const answer = mockFetch.getMockImplementation()!
+    let release = () => {}
+    const released = new Promise<void>((resolve) => { release = resolve })
+    let answered = false
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      const response = await answer(url, init)
+      if (url === '/api/projects/STYX1') {
+        await released
+        answered = true
+      }
+      return response
+    })
+    const user = userEvent.setup()
+    render(<ProjectManagement />)
+    await waitFor(() => expect(projectReads()).toContain('/api/projects/STYX1'))
+    await choose(user, LABEL2)
+    await screen.findByText('Andet arbejde')
+    release()
+    await waitFor(() => expect(answered).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.getByText('Andet arbejde')).toBeDefined()
+    expect(screen.queryByText('Systemudvikling')).toBeNull()
+  })
+})

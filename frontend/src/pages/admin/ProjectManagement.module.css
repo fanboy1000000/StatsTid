@@ -12,8 +12,26 @@
 
 .cardHeader {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: var(--space-2);
+}
+
+.picker,
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 400px;
+}
+
+.search {
+  margin-bottom: var(--space-3);
+}
+
+.retry {
+  margin-top: var(--space-2);
 }
 
 .title {
@@ -52,15 +70,14 @@
   flex: 1;
 }
 
-.label {
-  font-size: 13px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-gray-600);
-}
-
 .formActions {
   display: flex;
   gap: var(--space-2);
+}
+
+/* Narrow screens scroll the table, not the page. */
+.tableScroll {
+  overflow-x: auto;
 }
 
 .table {
@@ -83,6 +100,27 @@
   font-size: 13px;
 }
 
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.sortButton:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.table td {
+  overflow-wrap: break-word;
+}
+
 .emptyRow {
   text-align: center;
   color: var(--color-gray-400);
@@ -91,5 +129,6 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
 }
