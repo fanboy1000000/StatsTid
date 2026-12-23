@@ -131,6 +131,8 @@ public sealed class AuditDateFilterTests : IClassFixture<AuditDateFilterTests.Fi
     [InlineData("to=2026-02-30")]
     [InlineData("from=2026-3-9")]
     [InlineData("to=2026-03-09T12:00:00Z")]
+    [InlineData("from=")]
+    [InlineData("to=")]
     public async Task UnreadableDate_Is400(string query) => await AssertRefusedAsync(query);
 
     /// <summary>

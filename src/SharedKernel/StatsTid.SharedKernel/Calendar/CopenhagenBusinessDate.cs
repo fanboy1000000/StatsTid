@@ -128,12 +128,12 @@ public static class CopenhagenBusinessDate
     /// same business date means "compute once and pass", not "convert each". This overload is what
     /// makes passing possible.</para>
     ///
-    /// <para><b>This conversion is ONE-WAY (ADR-041).</b> An instant becomes a business date here;
-    /// a business date must never be converted back into an instant. Instants are UTC and carry
-    /// ordering — audit chains, outbox sequencing, <c>created_at</c> — and a round trip through a
-    /// calendar day discards the time of day, so the ordering and the audit chain that depends on
-    /// it are corrupted. Keep the instant you captured; derive the day from it; never re-derive the
-    /// instant from the day.</para>
+    /// <para><b>Never re-derive a stored instant from its day (ADR-041).</b> Instants are UTC and
+    /// carry ordering — audit chains, outbox sequencing, <c>created_at</c> — and a round trip
+    /// through a calendar day discards the time of day, so the ordering and the audit chain that
+    /// depends on it are corrupted. Keep the instant you captured and derive the day from it. A
+    /// BOUND for a query is allowed: <see cref="StartOfDayUtc(DateOnly)"/> says where a day begins,
+    /// not when something happened.</para>
     ///
     /// <para><b>Offset-independent.</b> The answer keys on the absolute moment, not on the offset
     /// the caller's <see cref="DateTimeOffset"/> happens to carry, so a caller holding the same
@@ -148,6 +148,29 @@ public static class CopenhagenBusinessDate
         // non-UTC input offset is handled correctly rather than being read as wall-clock text.
         var copenhagenLocal = TimeZoneInfo.ConvertTime(instant, Zone);
         return DateOnly.FromDateTime(copenhagenLocal.DateTime);
+    }
+
+    /// <summary>
+    /// The UTC instant at which the Danish calendar day <paramref name="day"/> begins, at offset
+    /// zero. It is a BOUND, for filtering stored instants by Danish days or for measuring the time
+    /// to a day's start; never store it as the time something happened (ADR-041).
+    ///
+    /// <para><b>The end of a day is the start of the next one:</b>
+    /// <c>StartOfDayUtc(day.AddDays(1))</c>, excluded (ADR-018 D8). Never start + 24 hours: a Danish
+    /// day has 23 hours on the last Sunday of March and 25 on the last Sunday of October.</para>
+    ///
+    /// <para>Denmark changes its clocks at 02:00 and 03:00 local time, so midnight is neither
+    /// skipped nor repeated. That does not hold for every historical date (summer time began at
+    /// 00:00 on 15 May 1940); a caller that takes such dates needs
+    /// <see cref="TimeZoneInfo.IsInvalidTime"/> first.</para>
+    /// </summary>
+    /// <exception cref="InvalidTimeZoneException">The host has no usable Europe/Copenhagen zone.</exception>
+    public static DateTimeOffset StartOfDayUtc(DateOnly day)
+    {
+        // Kind = Unspecified: the value is a wall-clock reading in Zone, and ConvertTimeToUtc
+        // rejects any other kind against a named zone.
+        var localMidnight = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localMidnight, Zone), TimeSpan.Zero);
     }
 
     /// <summary>
