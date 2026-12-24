@@ -118,7 +118,7 @@ export function forestOf(): ForestMaoNode[] {
     level: 1, version: 1, directMemberCount: 0, memberCount: 0, children: [],
   })
   const org = (orgId: string, orgName: string, agreementCode: string, units: ReturnType<typeof unit>[]) => ({
-    orgId, orgName, orgType: 'ORGANISATION', parentOrgId: 'MIN01', materializedPath: `/MIN01/${orgId}/`,
+    orgId, orgName, orgType: 'ORGANISATION' as const, parentOrgId: 'MIN01', materializedPath: `/MIN01/${orgId}/`,
     agreementCode, okVersion: 'OK24', memberCount: 0, directMemberCount: 0, units,
   })
   return [
@@ -157,7 +157,7 @@ export function createPersonServer(...initial: Person[]) {
     } as unknown as Response
   }
 
-  const etagged = (status: number, body: { version: number } & object) => response(status, body, `"${body.version}"`)
+  const etagged = <T extends { version: number }>(status: number, body: T) => response(status, body, `"${body.version}"`)
 
   const versionOf = (header: string | null) => (header === null ? null : Number(header.replace(/"/g, '')))
 
