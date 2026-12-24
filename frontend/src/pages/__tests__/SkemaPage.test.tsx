@@ -935,7 +935,7 @@ describe('SkemaPage — R3 visibility-independence end-to-end', () => {
     ).toBeInTheDocument()
   })
 
-  it('R3/B1: a DEACTIVATED project with historical hours (in entries, absent from catalogs AND the visible selection) still feeds Diff / I alt / the work row, and counts as a hidden row', async () => {
+  it('R3/B1: a DEACTIVATED project with historical hours (in entries, absent from catalogs AND the visible selection) still feeds Diff / I alt / the work row, and has a row of its own', async () => {
     const base = makeMonthData()
     monthData = makeMonthData({
       // GAMMEL: 4 h on Mar 5 — served history for a project no catalog knows
@@ -943,10 +943,9 @@ describe('SkemaPage — R3 visibility-independence end-to-end', () => {
     })
     const { container } = await renderLoaded()
 
-    // Not rendered (not in the visible selection)…
-    expect(gridRowOrNull(container, 'GAMMEL')).toBeNull()
-    // …but the hidden-rows affordance counts it (it carries hours this month)
-    expect(screen.getByText('1 skjulte rækker har timer i denne måned')).toBeInTheDocument()
+    // Named as no longer offered (K1), not counted among the hidden rows
+    expect(gridRowOrNull(container, 'GAMMEL (ikke et aktivt projekt)')).not.toBeNull()
+    expect(screen.queryByText(/skjulte rækker har timer/)).not.toBeInTheDocument()
     // I alt spans it: 20,6 + 4 = 24,6
     expect(lastCell(gridRow(container, 'I alt')).textContent).toBe('24,6')
     // The work row sees its allocation on Mar 5 (worked 0, allocated 4 → over)
