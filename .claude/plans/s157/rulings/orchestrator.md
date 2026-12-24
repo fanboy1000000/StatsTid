@@ -47,3 +47,9 @@
 33. **Ruling 24 corrected:** numbers are compared as the server stores them, which is four decimals, not two.
 34. **A save's answer returns the touched days as stored,** so that the page's "last known month" follows its own saves. The re-read of the vacation cards does not update it. An entry's activity type and start and end time are not in the token, because the month never shows them.
 35. **One extra stop is accepted:** when the answer to a working-time save was lost on a day with vacation, the page may name that day's vacation days once. Told, not asked.
+
+## Step 4, cycle 3 (Codex BLOCKED 1/0/1; Fable not asked again, APPROVED-WITH-WARNINGS on draft 2)
+
+36. **A save's answer never moves the "last known month" in silence.** For each touched day the page compares the answer with what it knew. An absence whose hours this save did not change, but whose vacation days are different, is named at once ("Feriedage for 14-10-2025 er ændret fra 1 til 2"), whoever or whatever changed it; only then does the last known month take the new value. The line stays until the person sends, changes month or closes it. A row in the answer that differs from the screen in hours or clock times does not move the last known month at all: the read before the send names it. New criterion 17d: an administrator changes 1 to 2, the person saves working time on that day, then sends: the change was named before anything was sent. This replaces ruling 35's special case.
+37. **Criterion 28 also runs −0.005** through HR's list and the balance answers, if 15706 is built; until then criterion 27 claims only the function.
+38. The verification of ruling 36 is part of the plan's review (Step 0b), on the contract as written there.
