@@ -1697,7 +1697,7 @@ describe('SkemaPage — QUAL-241 fix-up 3: envelopes, ordering, locks', () => {
     // Two notices: "uvist" (the hung retry) and S1's own "serveren svarede med en fejl", which the "uvist" report
     // moved out of the single slot instead of overwriting it.
     const texts = screen.getAllByText(/Kunne ikke gemme \(marts 2026\):/).map((el) => el.textContent ?? '')
-    expect(texts.some((t) => t.includes('Det er uvist, om ændringerne blev gemt'))).toBe(true)
+    expect(texts.some((t) => t.includes('Serveren svarede ikke inden for 15 sekunder'))).toBe(true)
     expect(texts.some((t) => t.includes('serveren svarede med en fejl'))).toBe(true)
     expect(fetchLog.some((e) => e.startsWith('POST') && e.includes('/api/approval/send'))).toBe(false)
   })
