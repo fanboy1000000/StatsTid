@@ -39,7 +39,7 @@ import { useSearchParams } from 'react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useCalendarToday } from '../contexts/CalendarContext'
 import { useSkema, buildWorkTimePayload, deriveSkemaRowBasis, periodHours, creditedRowMarks, dayCellsOf, overlappingPeriodIndices, readableIntervals } from '../hooks/useSkema'
-import type { QuotaError, AbsenceRuleError, AbsenceCapError, ApprovalValidationError, ApprovalAnswer, SkemaRowBasis, SaveBatch, SkemaActionError } from '../hooks/useSkema'
+import type { QuotaError, AbsenceRuleError, AbsenceCapError, ApprovalValidationError, ApprovalAnswer, SkemaRowBasis, SaveBatch, SkemaActionError, SaveCell } from '../hooks/useSkema'
 import {
   SkemaGrid,
   type WorkInterval,
@@ -277,15 +277,37 @@ function workTimeDayEquals(
   return true
 }
 
+/** At most five cells, then how many more. */
+function listCells(label: string, items: string[]): string {
+  if (items.length === 0) return ''
+  const more = items.length > 5 ? ` og ${items.length - 5} mere` : ''
+  return ` ${label}: ${items.slice(0, 5).join('; ')}${more}.`
+}
+
+/** The cells of a failed save: which were not saved and which show the stored value again, or, when
+    it is unknown whether they were saved, which it is about. */
+function formatSaveCells(e: SkemaActionError): string {
+  const cells = e.cells ?? []
+  if (e.uncertain) return listCells('Det drejer sig om', cells.map((c) => c.name))
+  const restored = new Set(e.restored)
+  return listCells('Ikke gemt', cells.map((c) => `${c.name}, ${c.value}`))
+    + listCells('Sat tilbage', cells.filter((c) => restored.has(c.key)).map((c) => c.name))
+}
+
+/** A day's sent clock times: "08:00-16:00", or "fjernet". */
+function formatSentTimes(intervals: WorkTimeDay['intervals']): string {
+  const clock = (t: string) => (t.length === 8 && t.endsWith(':00') ? t.slice(0, 5) : t)
+  return intervals.length === 0 ? 'fjernet' : intervals.map((iv) => `${clock(iv.start)}-${clock(iv.end)}`).join(', ')
+}
+
 /** Danish framing for a failed action: names the month it belongs to (the person may have moved
     on since), then the server's message. */
 function formatActionError(e: SkemaActionError): string {
   const monthText = formatMonthLabel(e.year, e.month).toLowerCase()
   switch (e.kind) {
     case 'save': {
-      const days = e.dates && e.dates.length > 0 ? ` Dage: ${e.dates.slice(0, 5).map(formatShortDate).join(', ')}${e.dates.length > 5 ? ' m.fl.' : ''}.` : ''
       const outcome = e.uncertain ? ' Det er uvist, om ændringerne blev gemt.' : ' Ændringerne er ikke gemt.'
-      return `Kunne ikke gemme (${monthText}): ${e.message.replace(/\.\s*$/, '')}.${outcome}${days}`
+      return `Kunne ikke gemme (${monthText}): ${e.message.replace(/\.\s*$/, '')}.${outcome}${formatSaveCells(e)}`
     }
     case 'approve':
       if (e.uncertain) return `Det er uvist, om måneden blev sendt til godkendelse (${monthText}): ${e.message}.`
@@ -417,7 +439,7 @@ export function SkemaPage() {
   const awaitSavesIdle = useCallback((y: number, m: number) => savesIdleRef.current(y, m), [])
   // Per month ("2026-3"), the saves of earlier pages that outlived the wait before its load.
   const outlivedRef = useRef(new Map<string, ReturnType<typeof unansweredSaves>>())
-  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
+  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
   // S127 / TASK-12707 — the `useAuth()` read here is gone with the send body it
   // fed: `orgId`/`agreementCode` were only ever arguments to the retired
   // `/api/approval/submit` payload. (`ApprovalFooter` keeps its own `useAuth()`
@@ -1011,7 +1033,13 @@ export function SkemaPage() {
         if (outstanding?.size === 0) workTimeInFlightRef.current.delete(d)
       }
     }
+    const cells: SaveCell[] = [...sentByDate].map(([d, sent]) => ({
+      key: `${CLOCK_TIMES}:${d}`,
+      name: `Arbejdstid, ${formatShortDate(d)}`,
+      value: formatSentTimes(sent.intervals),
+    }))
     const request = saveSerial({
+      cells,
       year: env.year,
       month: env.month,
       entries: null,
@@ -1054,6 +1082,8 @@ export function SkemaPage() {
         if (revertDates.length > 0) {
           restoreWorkTimeDays(revertDates, seq)
           reseedPanelRef.current(revertDates, seq)
+          // A day with another save still out shows that save's times, not the stored ones.
+          noteRestored(cells, revertDates.filter((d) => !workTimeInFlightRef.current.has(d)).map((d) => `${CLOCK_TIMES}:${d}`))
         }
         return settle() // resolved: reverted to the newest outstanding save, else server truth.
       }
@@ -1110,7 +1140,7 @@ export function SkemaPage() {
       startRoundWhenSaved()
     })
     return save
-  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites, noteRequest, startRoundWhenSaved])
+  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites, noteRequest, startRoundWhenSaved, noteRestored])
 
   /** Fire a workTime save for the given dirty dates (the month on screen; the payload is built
       from the live refs NOW). A day with intervals is posted; a day whose period rows were all
@@ -1296,7 +1326,12 @@ export function SkemaPage() {
       else entries.push({ date: c.date, projectCode: c.rowKey, hours: c.hours })
     }
     const cleared = { entries: clearedEntries, absences: clearedAbsences, workTime: null }
-    const request = saveSerial({ year: env.year, month: env.month, entries, absences, workTime: null, cleared, isDropped: () => epoch !== hydrationEpochRef.current }, after,
+    const cells: SaveCell[] = changes.map((c) => ({
+      key: `${c.rowKey}:${c.date}`,
+      name: `${rows.find((r) => r.key === c.rowKey)?.label ?? c.rowKey}, ${formatShortDate(c.date)}`,
+      value: c.hours == null || c.hours === 0 ? 'fjernet' : c.hours.toFixed(2).replace('.', ','),
+    }))
+    const request = saveSerial({ cells, year: env.year, month: env.month, entries, absences, workTime: null, cleared, isDropped: () => epoch !== hydrationEpochRef.current }, after,
       () => { for (const c of changes) records.departed(`${c.rowKey}:${c.date}`, c.seq) })
     const save = request.then((result) => {
       const current = dataMonthRef.current
@@ -1356,7 +1391,10 @@ export function SkemaPage() {
           const truth = serverCellsRef.current.get(cellKey)
           reverts.push({ rowKey: c.rowKey, date: c.date, hours: truth ?? null })
         }
-        if (reverts.length > 0) showCells(reverts.map((r) => [`${r.rowKey}:${r.date}`, r.hours ?? undefined]))
+        if (reverts.length > 0) {
+          showCells(reverts.map((r) => [`${r.rowKey}:${r.date}`, r.hours ?? undefined]))
+          noteRestored(cells, reverts.map((r) => `${r.rowKey}:${r.date}`))
+        }
         // Resolved: the rejected deltas dropped + reverted → nothing stale.
         return settle()
       }
@@ -1383,7 +1421,7 @@ export function SkemaPage() {
       startRoundWhenSaved()
     })
     return save
-  }, [saveSerial, announceRemoval, records, readBack, pageGone, login, noteRequest, showCells, startRoundWhenSaved])
+  }, [saveSerial, announceRemoval, records, readBack, pageGone, login, noteRequest, showCells, startRoundWhenSaved, noteRestored, rows])
 
   const fireCellSave = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const groups = new Map<string, PendingCell[]>()
@@ -2182,7 +2220,7 @@ export function SkemaPage() {
           later successful save of that month covering every listed day (in the hook). */}
       {droppedSaves.map((n) => (
         <Alert key={`${n.year}-${n.month}`} variant="error" onDismiss={() => dismissDroppedSave(n.year, n.month)}>
-          {formatActionError({ kind: 'save', message: n.message, year: n.year, month: n.month, dates: n.dates, uncertain: n.uncertain })}
+          {formatActionError({ ...n, kind: 'save' })}
         </Alert>
       ))}
       {/* S147 fix-up 3 — the load came back with the wrong month even after the one automatic

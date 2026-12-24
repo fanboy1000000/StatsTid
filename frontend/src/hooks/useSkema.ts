@@ -22,14 +22,25 @@ export type SkemaActionErrorKind = 'save' | 'approve' | 'reopen'
     answer (422), or failed. */
 export type ApprovalAnswer = 'ok' | 'blankDays' | 'rejected' | 'failed'
 
+/** One cell of a save, as the person knows it: `name` is the row and date, `value` what was sent. */
+export interface SaveCell {
+  key: string
+  name: string
+  value: string
+}
+
 export interface SkemaActionError {
   kind: SkemaActionErrorKind
   message: string
   /** The month the failed action belonged to (so the page can say which month it is about). */
   year: number
   month: number
-  /** For a failed save: the days it carried (YYYY-MM-DD), so the alert can name them. */
+  /** For a failed save: the days it carried (YYYY-MM-DD), which a later success must cover. */
   dates?: string[]
+  /** For a failed save: the cells it carried, and the keys of those shown with the stored value
+      again. */
+  cells?: SaveCell[]
+  restored?: string[]
   /** True when it is unknown whether the action took effect (a request that never answered). */
   uncertain?: boolean
 }
@@ -45,6 +56,8 @@ export interface DroppedSaveNotice {
   month: number
   /** Every day (YYYY-MM-DD) whose changes were dropped, merged and sorted. */
   dates: string[]
+  cells?: SaveCell[]
+  restored?: string[]
   /** What the latest dropped failure was told as. */
   message: string
   /** True when a save of one of the days may have been stored. */
@@ -67,6 +80,8 @@ export interface SaveBatch {
   /** The removals of the save (an emptied cell or day), each kind null when it has none. Absent =
       no removal. A cell or day is never both posted and cleared in one batch. */
   cleared?: SaveBatchCleared | null
+  /** The cells, for the message of a failed save. */
+  cells?: SaveCell[]
   /** Asked when the save FAILS: true when the page has meanwhile dropped this save's edits (the
       data it was sent under has been replaced), so the failure gets a persistent notice instead of
       the clearable slot. Absent = not dropped. */
@@ -204,6 +219,8 @@ interface UseSkemaResult {
   /** These days of the month are known to be stored after all (a read showed it): a save-failure
       message that names no other day goes. */
   confirmSaved: (year: number, month: number, dates: string[]) => void
+  /** These cells of a refused save show the stored value again (`cells` is the batch's own list). */
+  noteRestored: (cells: SaveCell[], keys: string[]) => void
   /** A load answered with the wrong month even after the one automatic retry (recoverable via refetch). */
   loadMismatch: boolean
   clearActionError: () => void
@@ -245,6 +262,18 @@ interface UseSkemaResult {
       resolved by the server (S127). */
   submitAndApprove: (acknowledgedBlankDays?: string[]) => Promise<ApprovalAnswer>
   reopenPeriod: (periodId: string, version: number, reason?: string) => Promise<void>
+}
+
+/** Two saves' cells for one notice: the later word on a cell wins, also on whether it was put back. */
+function mergeCells(
+  a: { cells?: SaveCell[]; restored?: string[] },
+  b: { cells?: SaveCell[]; restored?: string[] },
+) {
+  const cells = new Map((a.cells ?? []).map((c) => [c.key, c]))
+  for (const c of b.cells ?? []) cells.set(c.key, c)
+  const later = new Set((b.cells ?? []).map((c) => c.key))
+  const restored = [...(a.restored ?? []).filter((k) => !later.has(k)), ...(b.restored ?? [])]
+  return { cells: [...cells.values()], restored }
 }
 
 /** 400 names that refuse what was typed: sending the same again can only be refused again. */
@@ -388,13 +417,20 @@ export function useSkema(
   }, [employeeId, year, month])
 
   /** Merge a dropped save into its month's notice (one per month, days unioned). */
-  const addDroppedSave = useCallback((y: number, m: number, dates: string[], message: string, uncertain?: boolean) => {
+  const addDroppedSave = useCallback((from: SkemaActionError) => {
+    const { year: y, month: m, message, uncertain } = from
+    const dates = from.dates ?? []
     setDroppedSaves((prev) => {
       const existing = prev.find((n) => n.year === y && n.month === m)
-      if (!existing) return [...prev, { year: y, month: m, dates: [...new Set(dates)].sort(), message, ...(uncertain && { uncertain }) }]
-      return prev.map((n) =>
-        n === existing ? { ...n, dates: [...new Set([...n.dates, ...dates])].sort(), message, ...(uncertain && { uncertain }) } : n,
-      )
+      const notice = {
+        year: y,
+        month: m,
+        dates: [...new Set([...(existing?.dates ?? []), ...dates])].sort(),
+        ...mergeCells(existing ?? {}, from),
+        message,
+        ...(uncertain && { uncertain }),
+      }
+      return existing ? prev.map((n) => (n === existing ? notice : n)) : [...prev, notice]
     })
   }, [])
   const dismissDroppedSave = useCallback(
@@ -403,16 +439,16 @@ export function useSkema(
   )
 
   const failAction = useCallback(
-    (kind: SkemaActionErrorKind, message: string, y: number, m: number, dates?: string[], dropped?: boolean, uncertain?: boolean) => {
+    (kind: SkemaActionErrorKind, message: string, y: number, m: number, dates?: string[], dropped?: boolean, uncertain?: boolean, cells?: SaveCell[]) => {
       const here = identityRef.current
       // A save the page has DROPPED (the data it was sent under has since been replaced, or its
       // month has left the screen) is never resent: it gets a persistent notice of its own
       // instead of the one clearable slot.
       if (kind === 'save' && dates && dates.length > 0 && (dropped || here.year !== y || here.month !== m)) {
-        addDroppedSave(y, m, dates, message, uncertain)
+        addDroppedSave({ kind, message, year: y, month: m, dates, cells, uncertain })
         return
       }
-      setActionError({ kind, message, year: y, month: m, dates, ...(uncertain && { uncertain }) })
+      setActionError({ kind, message, year: y, month: m, dates, cells, ...(uncertain && { uncertain }) })
     },
     [addDroppedSave],
   )
@@ -428,7 +464,7 @@ export function useSkema(
     (e: SkemaActionError) => {
       const prev = actionErrorRef.current
       if (e.uncertain && prev?.kind === 'save' && prev.dates && prev.dates.length > 0) {
-        addDroppedSave(prev.year, prev.month, prev.dates, prev.message, prev.uncertain)
+        addDroppedSave(prev)
       }
       setActionError(e)
     },
@@ -461,6 +497,9 @@ export function useSkema(
         : prev,
     )
   }, [])
+  const noteRestored = useCallback((cells: SaveCell[], keys: string[]) => {
+    setActionError((prev) => (prev?.cells === cells ? { ...prev, restored: keys } : prev))
+  }, [])
   // A retryable save failure whose month the person has since left is DROPPED by the page (its
   // pending edits are cleared when the other month hydrates): move it to the persistent notices
   // instead of leaving it in the one slot any later failure would overwrite.
@@ -469,7 +508,7 @@ export function useSkema(
       actionError?.kind === 'save' && actionError.dates && actionError.dates.length > 0 &&
       (actionError.year !== year || actionError.month !== month)
     ) {
-      addDroppedSave(actionError.year, actionError.month, actionError.dates, actionError.message, actionError.uncertain)
+      addDroppedSave(actionError)
       const moved = actionError
       setActionError((p) => (p === moved ? null : p)) // clear only the error acted on
     }
@@ -481,7 +520,7 @@ export function useSkema(
   useEffect(() => {
     const e = actionErrorRef.current
     if (data && e?.kind === 'save' && e.dates && e.dates.length > 0) {
-      addDroppedSave(e.year, e.month, e.dates, e.message, e.uncertain)
+      addDroppedSave(e)
       setActionError((p) => (p === e ? null : p)) // clear only the error acted on
     }
   }, [data, addDroppedSave])
@@ -658,21 +697,21 @@ export function useSkema(
               customaryDayCredit: body.customaryDayCredit,
             })
           } else {
-            failAction('save', saveRefusal(422, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.())
+            failAction('save', saveRefusal(422, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.(), false, batch.cells)
           }
         } catch {
           // Non-JSON 422 — still a rejection.
-          failAction('save', saveRefusal(422, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.())
+          failAction('save', saveRefusal(422, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.(), false, batch.cells)
         }
         return { status: 'rejected', httpStatus: 422 }
       }
       const refused = result.status === 400 ? namedMessage(result.error, REFUSED_FOR_GOOD) : null
       if (refused !== null) {
-        failAction('save', refused, batch.year, batch.month, batchDates(batch), batch.isDropped?.())
+        failAction('save', refused, batch.year, batch.month, batchDates(batch), batch.isDropped?.(), false, batch.cells)
         return { status: 'rejected', httpStatus: 400 }
       }
       // Everything else (400/401/403/404/409/5xx/network) — keep local edits, retry.
-      failAction('save', saveRefusal(result.status, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.(), mayBeStored(result.status))
+      failAction('save', saveRefusal(result.status, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.(), mayBeStored(result.status), batch.cells)
       return { status: 'failed', httpStatus: result.status, error: result.error }
     },
     [employeeId, failAction, succeedAction]
@@ -882,7 +921,7 @@ export function useSkema(
     [fetchData, failAction, succeedAction, reportActionError]
   )
 
-  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
+  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
 }
 
 // ════════════════════════════════════════════════════════════════════════════

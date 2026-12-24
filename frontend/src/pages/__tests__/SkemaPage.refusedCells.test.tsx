@@ -27,7 +27,8 @@ const refusal = () => failed(422, { error: 'nope' })
 const notSaved = () => alerts().find((a) => a.includes('Kunne ikke gemme')) ?? ''
 /** The cells listed after `label`, up to the end of that list. */
 function listed(label: 'Ikke gemt' | 'Sat tilbage' | 'Det drejer sig om') {
-  const match = notSaved().match(new RegExp(`${label}: (.*?)(?: og (\\d+) mere)?\\.(?: |$)`))
+  // A list ends at a full stop before the next sentence; the one in "3. marts" does not end it.
+  const match = notSaved().match(new RegExp(`${label}: (.*?)(?: og (\\d+) mere)?\\.(?: (?=[A-ZÆØÅ])|$)`))
   return { cells: match ? match[1].split('; ') : [], more: match?.[2] ? Number(match[2]) : 0 }
 }
 
