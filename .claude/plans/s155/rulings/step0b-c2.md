@@ -72,3 +72,5 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
 29. **28a is narrowed** (and with it 25j and 26d): when "Godkend måned" waits for the read of a cell as the page is left, that read goes on, within its own limit of 15 seconds, and the month is sent if the answer allows it
     (the older test in `SkemaPage.clockReads.test.tsx` stands). With no sending waiting, leaving ends the read at once. In both cases the save counts as answered in the end, so no later round is held.
     The sentence "Det er uvist, om nogle af ændringerne blev gemt" is accepted.
+30. **15509 after cycle 4 (both lenses, the same warning).** When a value may have been stored and the same value is sent again and refused or fails, the cell stays "uvist", with the newest reason. Only a stored save of the cell
+    or a read of it settles that. Another value for the cell is a new word: "Ikke gemt" is true of it. Live message and month notice alike. The leave listener is removed when its read ends.
