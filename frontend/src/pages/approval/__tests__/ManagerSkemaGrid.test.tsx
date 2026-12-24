@@ -178,6 +178,7 @@ describe('ManagerSkemaGrid — the line naming the blank weekdays (S156)', () =>
     [[3], 'Tom dag: 3. marts'],
     [[3, 4], 'Tomme dage: 3. og 4. marts'],
     [[3, 4, 5, 6], 'Tomme dage: 3., 4., 5. og 6. marts'],
+    [[5, 3], 'Tomme dage: 3. og 5. marts'],
   ])('%j reads "%s"', (days, line) => {
     try {
       renderWith(days)

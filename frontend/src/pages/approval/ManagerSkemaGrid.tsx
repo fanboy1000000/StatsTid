@@ -25,6 +25,8 @@ import { SkemaGrid } from '../../components/SkemaGrid'
 import { Button } from '../../components/ui/Button'
 import { useSkema, deriveSkemaRowBasis, creditedRowMarks } from '../../hooks/useSkema'
 import { monthChangingMessage } from '../../lib/monthVersion'
+import { listed } from '../../lib/blankDays'
+import { DANISH_MONTHS } from '../../lib/locale'
 import type { SkemaMonthData } from '../../types'
 import styles from './ManagerSkemaGrid.module.css'
 
@@ -102,8 +104,10 @@ export function ManagerSkemaView({ employeeId, year, month, data, loading, error
   // same inputs the employee's own grid reads, so the leader sees the same differences.
   const servedDays = useMemo(() => new Map((data?.days ?? []).map((d) => [d.date, d])), [data])
 
-  // The blank weekdays the month was sent with: the grid's total is then what payroll counts.
-  const blankDays = useMemo(() => new Set(data?.approval?.blankWeekdays), [data])
+  // The blank weekdays the month was sent with: the grid's total is then what payroll counts. The
+  // line above the grid names them in date order.
+  const blankDates = useMemo(() => [...(data?.approval?.blankWeekdays ?? [])].sort(), [data])
+  const blankDays = useMemo(() => new Set(blankDates), [blankDates])
 
   // DV-9 — the saved absence rows whose credited hours differ from their stored hours. This surface
   // shows the served month only, so every day equals the served day and each such row is shown.
@@ -121,6 +125,9 @@ export function ManagerSkemaView({ employeeId, year, month, data, loading, error
     // S125 / TASK-12500 — no heading or top border here: the panel renders the collapsible
     // "Skema" section header around this component, so owning one too would double the chrome.
     <div className={styles.wrap} data-testid={`manager-skema-${employeeId}`}>
+      {!loading && !error && blankDates.length > 0 && (
+        <div className={styles.blankLine}>{blankDaysLine(blankDates, month)}</div>
+      )}
       {loading && <div className={styles.status} data-testid="manager-skema-loading">Henter skema…</div>}
       {error && (
         <div className={styles.statusError} role="alert" data-testid="manager-skema-error">
@@ -155,6 +162,12 @@ export function ManagerSkemaView({ employeeId, year, month, data, loading, error
       )}
     </div>
   )
+}
+
+/** "Tomme dage: 3., 4. og 5. marts"; the dates are yyyy-MM-dd within `month`, at least one. */
+function blankDaysLine(dates: string[], month: number): string {
+  const days = listed(dates.map((date) => `${Number(date.slice(8, 10))}.`))
+  return `${dates.length === 1 ? 'Tom dag' : 'Tomme dage'}: ${days} ${DANISH_MONTHS[month - 1].toLowerCase()}`
 }
 
 /** A leader cannot edit an employee's registrations from this surface. Required by the grid's prop
