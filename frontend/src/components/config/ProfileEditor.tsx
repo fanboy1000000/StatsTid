@@ -22,7 +22,8 @@
 //     the editor PUTs its full state (22 keys); the server clears anything it omits.
 //   - A value switched on and left blank counts as a change, and the press refuses the whole
 //     save under that field (S156 K7, ruling 74 b).
-//   - 412 stale-state banner + 400 per-field error rendering.
+//   - 412 stale-state banner, whose "Genindlæs" reads the profile again, + 400 per-field
+//     error rendering.
 //
 // SCOPE: basic functional only. No visual polish — Phase 5 owns that. The
 // component intentionally uses `useState` only; no global state, no form
@@ -166,7 +167,7 @@ interface ProfileEditorProps {
   versionInForce: boolean  // whether okVersion applies today
   loading: boolean
   loadError: string | null
-  onSaved: () => void  // called after a successful save so the parent can refetch
+  onSaved: () => void  // the parent reads the profile again: after a save, and on "Genindlæs"
   /** True when a save goes out, false when it is answered, also after the editor has left. */
   onSavingChange?: (saving: boolean) => void
 }
@@ -375,6 +376,9 @@ export function ProfileEditor({
               (Forventet version {staleConflict.expected}, aktuel version {staleConflict.actual}.)
             </>
           )}
+          <div style={{ marginTop: '0.5rem' }}>
+            <Button variant="secondary" size="sm" onClick={onSaved}>Genindlæs</Button>
+          </div>
         </Alert>
       )}
       {saveError && <Alert variant="error">{saveError}</Alert>}
