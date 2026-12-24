@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider } from '../../../components/ui/Toast'
-import { renderWithCalendar } from '../../../test/renderWithCalendar'
+import { CalendarTestProvider, renderWithCalendar } from '../../../test/renderWithCalendar'
 import { ApproverSection } from '../editPerson/ApproverSection'
 
 const messageFor = (day: string) =>
@@ -42,10 +42,10 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-function section(currentApproverId: string | null = 'OLD1') {
+function section(currentApproverId: string | null = 'OLD1', open = true) {
   return (
     <ToastProvider>
-      <ApproverSection
+      {open && <ApproverSection
         organisationId="STY02"
         mode="edit"
         personName="Test Bruger"
@@ -53,7 +53,7 @@ function section(currentApproverId: string | null = 'OLD1') {
         currentApproverId={currentApproverId}
         currentApproverName={currentApproverId ? 'Gammel Leder' : null}
         currentReportingLineEtag={currentApproverId ? '"2"' : null}
-      />
+      />}
     </ToastProvider>
   )
 }
@@ -184,7 +184,7 @@ describe('ApproverSection: the new approver would start too early (TASK-15710)',
     answers.push(new Promise<Response>((r) => { answer = r }))
     await pick()
     await waitFor(() => expect(posts).toHaveLength(1))
-    view.rerender(<ToastProvider>{null}</ToastProvider>)
+    view.rerender(<CalendarTestProvider today="2026-03-20">{section('OLD1', false)}</CalendarTestProvider>)
     answer(tooEarly('2026-04-01', '01-04-2026'))
     expect((await screen.findAllByText(messageFor('01-04-2026'))).length).toBeGreaterThan(0)
     expect((await screen.findAllByText('Test Bruger: Tildeling mislykkedes')).length).toBeGreaterThan(0)

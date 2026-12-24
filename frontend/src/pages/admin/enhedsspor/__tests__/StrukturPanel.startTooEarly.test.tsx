@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ComponentProps } from 'react'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
-import { renderWithCalendar } from '../../../../test/renderWithCalendar'
+import { CalendarTestProvider, renderWithCalendar } from '../../../../test/renderWithCalendar'
 
 vi.mock('../../../../contexts/AuthContext', () => ({ useAuth: () => ({ role: 'LocalHR' }) }))
 const toasts = vi.hoisted(() => ({ toast: vi.fn() }))
@@ -92,7 +92,11 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
     expect(toasts.toast).not.toHaveBeenCalled()
 
     // The roster is read again before the press: Carl's line now has version 4.
-    view.rerender(<StrukturPanel {...props(roster(['jens'], 4))} />)
+    view.rerender(
+      <CalendarTestProvider today="2026-03-20">
+        <StrukturPanel {...props(roster(['jens'], 4))} />
+      </CalendarTestProvider>,
+    )
     fireEvent.click(await button('01-04-2026'))
     await waitFor(() => expect(lines.assignManager).toHaveBeenCalledTimes(2))
     expect(lines.assignManager).toHaveBeenLastCalledWith(
@@ -126,18 +130,24 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
   // of the chosen one; a picker left open after success.
   it('picker: the offer is in the dialog and sends the chosen leader', async () => {
     lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026')).mockResolvedValueOnce(ok)
-    render(roster(['jens', 'trine']))
+    const view = render(roster(['jens', 'trine']))
     fireEvent.click(screen.getByTestId('ret-carl'))
     fireEvent.change(screen.getByTestId('ret-leader-select'), { target: { value: 'trine' } })
     fireEvent.click(screen.getByTestId('ret-leader-submit'))
     const btn = await button('01-04-2026')
     expect(screen.getByRole('dialog')).toContainElement(btn)
     expect(screen.queryByTestId('ret-picker-error')).toBeNull()
+    // The picker holds the row as it was opened; the press uses the version the roster has now.
+    view.rerender(
+      <CalendarTestProvider today="2026-03-20">
+        <StrukturPanel {...props(roster(['jens', 'trine'], 4))} />
+      </CalendarTestProvider>,
+    )
     fireEvent.click(btn)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(lines.assignManager).toHaveBeenLastCalledWith(
       { employeeId: 'carl', managerId: 'trine', effectiveFrom: '2026-04-01' },
-      '"3"',
+      '"4"',
     )
     expect(anyButton()).toBeNull()
   })

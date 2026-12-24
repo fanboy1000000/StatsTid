@@ -28,7 +28,7 @@
 // --unit-accent-<type> / --unit-tint-<type> page-root vars; the design's amber /
 // vikar status colours are declared as scoped CSS vars on .panel.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, useToast } from '../../../components/ui'
 import { useAuth } from '../../../contexts/AuthContext'
 import { hasMinRole } from '../../../lib/roles'
@@ -59,6 +59,8 @@ import { formatVersionAsIfMatch } from '../../../lib/etag'
 import { useCalendarToday } from '../../../contexts/CalendarContext'
 import type { LifecycleContext } from '../editPerson/LifecycleSections'
 import { InlineApproverControl } from '../editPerson/InlineApproverControl'
+import { StartTooEarlyNotice } from '../editPerson/StartTooEarlyNotice'
+import { readStartTooEarly, type StartTooEarly } from '../../../lib/approverStart'
 import { CHILD, LABEL, ORD, type UnitType } from './typeMaps'
 import styles from './StrukturPanel.module.css'
 
@@ -355,6 +357,13 @@ export function StrukturPanel({
   >(null)
   const [retBusy, setRetBusy] = useState(false)
   const [retError, setRetError] = useState<string | null>(null)
+  // Ruling 74: per person, the leader refused as too early, with the server's answer. The offer
+  // stands in the picker while that is open for the person, else under the person's row.
+  const [tooEarlyByPerson, setTooEarlyByPerson] = useState<
+    Record<string, StartTooEarly & { managerId: string }>
+  >({})
+  // One send per person at a time: the offer's button stays focusable while its send is out.
+  const retSending = useRef(new Set<string>())
   // S143 / TASK-14313 (Step-7a review) — was `copenhagenToday()`, called INSIDE `submitRet` below
   // (right zone, wrong authority per ADR-042: the device's clock, not the server's). A hook must be
   // called during render, never inside an event-handler function invoked later on a click, so
@@ -967,12 +976,13 @@ export function StrukturPanel({
   // called from inside this handler at all, so the read moves back OUT to render time (the
   // `today`/`zoneError` declared near this component's other state, above), and this handler now
   // just checks the already-resolved flag instead of attempting a fresh read.
-  const submitRet = async (row: RosterRow, managerId: string) => {
+  const submitRet = async (row: RosterRow, managerId: string, from: string | null = today) => {
+    if (retSending.current.has(row.employeeId)) return
     setRetBusy(true)
     setRetError(null)
     // OQ-12: confined to this action — reuses the SAME "Handlingen mislykkedes" surface this
     // handler already has for a rejected reassignment, rather than a page-blanking throw.
-    if (today === null) {
+    if (from === null) {
       setRetBusy(false)
       const msg =
         zoneError ??
@@ -986,11 +996,20 @@ export function StrukturPanel({
       row.primaryReportingLineVersion != null
         ? formatVersionAsIfMatch(row.primaryReportingLineVersion)
         : undefined
+    retSending.current.add(row.employeeId)
     const result = await assignManager(
-      { employeeId: row.employeeId, managerId, effectiveFrom: today },
+      { employeeId: row.employeeId, managerId, effectiveFrom: from },
       ifMatch,
     )
+    retSending.current.delete(row.employeeId)
     setRetBusy(false)
+    const tooEarly = result.ok ? null : readStartTooEarly(result.status, result.body)
+    setTooEarlyByPerson((all) => {
+      const next = { ...all }
+      if (tooEarly) next[row.employeeId] = { ...tooEarly, managerId }
+      else delete next[row.employeeId]
+      return next
+    })
     if (result.ok) {
       setRetPicker(null)
       setRetError(null)
@@ -1000,13 +1019,30 @@ export function StrukturPanel({
         variant: 'success',
       })
       await onMutated?.(organisationId)
-    } else {
+    } else if (!tooEarly) {
       const msg = retMessageFor(result.status)
       setRetError(msg)
       // The one-click path has no inline surface → surface via toast; the picker
       // shows the message inline (and stays open for a retry).
       if (!retPicker) toast({ title: 'Handlingen mislykkedes', description: msg, variant: 'error' })
     }
+  }
+
+  // shortcut(pending): no toast, so an answer for a row that is off screen shows only when the row is
+  // back, and a success from the button leaves the focus on the page, as "Ret" does; upgrade when
+  // either is met in use.
+  const tooEarlyNotice = (row: RosterRow) => {
+    const refused = tooEarlyByPerson[row.employeeId] ?? null
+    return (
+      <StartTooEarlyNotice
+        refusal={refused}
+        busy={retBusy}
+        // The row as the roster has it now, for the line's current version.
+        onChoose={(from) =>
+          refused && void submitRet(rosterIndex.rowById.get(row.employeeId) ?? row, refused.managerId, from)
+        }
+      />
+    )
   }
 
   const onRetClick = (row: RosterRow) => {
@@ -1671,8 +1707,8 @@ export function StrukturPanel({
 
             if (n.t === 'employee') {
               return (
+                <Fragment key={n.key}>
                 <div
-                  key={n.key}
                   className={n.variant === 'external' ? `${styles.employeeRow} ${styles.employeeExternal}` : styles.employeeRow}
                   style={{ paddingLeft: `${indent(n.depth, n.variant === 'report' ? 34 : 6)}px` }}
                   data-testid={`employee-${n.row.employeeId}`}
@@ -1714,6 +1750,10 @@ export function StrukturPanel({
                     </span>
                   )}
                 </div>
+                {n.variant === 'external' && canEditUnits && retPicker?.row.employeeId !== n.row.employeeId && (
+                  <div style={{ paddingLeft: `${indent(n.depth, 6)}px` }}>{tooEarlyNotice(n.row)}</div>
+                )}
+                </Fragment>
               )
             }
 
@@ -1881,6 +1921,7 @@ export function StrukturPanel({
           leaders={retPicker.leaders}
           busy={retBusy}
           error={retError}
+          notice={tooEarlyNotice(retPicker.row)}
           onClose={closeRetPicker}
           onSubmit={(managerId) => submitRet(retPicker.row, managerId)}
         />

@@ -10,9 +10,9 @@
 //
 // Presentational: the host (StrukturPanel) owns the action state, fires the
 // reporting-line POST, and surfaces the real errors (412 stale / 409 / 422) inline
-// via the `error` prop. Square corners, hairline borders, IBM Plex Sans — tokens.
+// via the `error` prop, and the too-early offer via `notice`. Square corners, hairline borders, IBM Plex Sans — tokens.
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '../../../components/ui'
 import styles from './RetLeaderPicker.module.css'
 
@@ -30,6 +30,7 @@ interface RetLeaderPickerProps {
   leaders: RetLeaderOption[]
   busy: boolean
   error: string | null
+  notice: ReactNode
   onClose: () => void
   onSubmit: (managerId: string) => void
 }
@@ -40,6 +41,7 @@ export function RetLeaderPicker({
   leaders,
   busy,
   error,
+  notice,
   onClose,
   onSubmit,
 }: RetLeaderPickerProps) {
@@ -81,6 +83,7 @@ export function RetLeaderPicker({
               {error}
             </div>
           )}
+          {notice}
           <div className={styles.dialogFooter}>
             <Button type="button" variant="ghost" size="md" onClick={onClose}>
               Annuller
