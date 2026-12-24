@@ -37,3 +37,10 @@ Codex APPROVED-WITH-WARNINGS (0/6/1). Fable APPROVED-WITH-WARNINGS (0/5/6). File
 
 **Part-month vacation (QUAL-308)** is not in S155. It is pay law, changes ratified rulings and gets its own refinement
 (`part-month-vacation-research.md`, verified in `part-month-vacation-verification.md`).
+
+## After draft 2
+
+- **Ruling 4, amended.** The planner's objection is accepted: the employed-month bound answers only for a person who is switched off, and their own
+  month is refused earlier (403). The bound is not added on the own-month path; B-2 pins 403, never 422.
+- **Ruling 1, extended.** The default asks whether one of *our* routes was found, so that 405 and 415 stay as today.
+- **A-2's third leg** uses `evaluate-timeline`, which can price a month with a change in the middle.
