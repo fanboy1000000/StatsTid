@@ -322,9 +322,8 @@ public sealed class TerminationPayoutRequestEndpointTests : IAsyncLifetime
 
     // ════════════════════════════════════════════════════════════════════════
     // Denial matrix (the R9e family, extended to this 3b surface): non-HR 403,
-    // out-of-subtree HR 403. (Terminated-target reachability = the happy path above;
-    // DECLARED: no self-target exclusion on this endpoint — R4's exclusion is
-    // end-date-mutation-specific and R6/D-B pin none here.)
+    // out-of-subtree HR 403. (Terminated-target reachability = the happy path above.)
+    // A request on one's own record is refused too (SEC-065): OwnSettlementRefusalTests.
     // ════════════════════════════════════════════════════════════════════════
 
     [Fact]

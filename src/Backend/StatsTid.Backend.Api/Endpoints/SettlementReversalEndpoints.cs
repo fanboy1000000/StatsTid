@@ -37,11 +37,10 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// </list>
 ///
 /// <para>
-/// <b>Self-target exclusion (R4, inherited from S70 Step-7a W1):</b> ANY mode carrying an
-/// end-date correction 403s <c>actor == employee</c> BEFORE any DB work — exactly like the
-/// end-date PUT (the self-reinstatement hole must not reopen through this second lifecycle
-/// writer; the service re-checks as defense-in-depth). A bare reversal carries no end-date
-/// mutation and is NOT excluded.
+/// <b>Self-target exclusion:</b> nobody reverses their own settlement, in either mode
+/// (<see cref="OwnSettlementRefusal"/>, 403 right after the access check, before body and headers).
+/// For a reversal that corrects the end date this also keeps a person from reinstating themselves
+/// through this second lifecycle writer. The service re-checks both modes as defense-in-depth.
 /// </para>
 ///
 /// <para>
@@ -72,7 +71,7 @@ namespace StatsTid.Backend.Api.Endpoints;
 ///   <c>actualVersion</c>) / <c>UserVersionConflict</c> (stale <c>expectedUserVersion</c>, with
 ///   <c>actualUserVersion</c>);</description></item>
 ///   <item><description>403 — <c>SelfTarget</c> (service defense-in-depth; normally caught at
-///   the endpoint) / validator denial;</description></item>
+///   the endpoint) / own settlement / validator denial;</description></item>
 ///   <item><description>422 — body-shape violations (unknown mode, bare+correction,
 ///   correctedEndDate without the flag, missing sequence/year);</description></item>
 ///   <item><description>428 — missing/malformed If-Match; missing expectedUserVersion on an
@@ -98,10 +97,27 @@ public static class SettlementReversalEndpoints
             SettlementReversalService reversalService,
             OrgScopeValidator scopeValidator,
             IConfiguration configuration,
+            ILoggerFactory loggerFactory,
             HttpContext context,
             CancellationToken ct) =>
         {
             var actor = context.GetActorContext();
+
+            // Terminated-INCLUSIVE validator (owner D-B: HROrAbove for ALL four 3b verbs, each
+            // with the terminated-inclusive path — the reversal target is typically a leaver).
+            // S76 B1 fix-forward (cycle 2): LocalHR per-scope floor — closes the active-target
+            // mixed-role leak (HR@A + Leader@B can no longer reverse an ACTIVE B settlement via
+            // the Leader scope). HROrAbove endpoint policy + LocalHR floor are now aligned.
+            // SEC-062: the sibling also returns the organisation it authorised; the service compares
+            // it with the users row it locks (ExpectedSubjectOrgId below).
+            var (allowed, reason, authorisedOrgId) = await scopeValidator.ValidateEmployeeAccessIncludingTerminatedWithOrgAsync(
+                actor, employeeId, StatsTidRoles.LocalHR, ct);
+            if (!allowed)
+                return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+
+            if (OwnSettlementRefusal.RefuseIfOwn(
+                    loggerFactory, actor, employeeId, "POST /api/admin/employees/{employeeId}/settlement-reversal") is { } ownRefusal)
+                return ownRefusal;
 
             // Mode — operator-explicit, never inferred (422 on anything unknown).
             var modeRaw = (body.Mode ?? string.Empty).Trim().ToUpperInvariant();
@@ -122,32 +138,6 @@ public static class SettlementReversalEndpoints
                         mode = body.Mode,
                     });
             }
-
-            // R4 self-target exclusion — ANY mode carrying an end-date correction, BEFORE any
-            // DB work and for ALL actors (mirrors the end-date PUT's S70 Step-7a W1 guard
-            // verbatim: a lifecycle-deactivated HR actor's still-valid JWT must not self-
-            // reinstate through this second lifecycle writer).
-            if (body.HasEndDateCorrection
-                && string.Equals(actor.ActorId, employeeId, StringComparison.Ordinal))
-            {
-                return Results.Json(new
-                {
-                    error = "Access denied",
-                    reason = "Own employment end date cannot be modified; a second administrator must perform this change",
-                }, statusCode: 403);
-            }
-
-            // Terminated-INCLUSIVE validator (owner D-B: HROrAbove for ALL four 3b verbs, each
-            // with the terminated-inclusive path — the reversal target is typically a leaver).
-            // S76 B1 fix-forward (cycle 2): LocalHR per-scope floor — closes the active-target
-            // mixed-role leak (HR@A + Leader@B can no longer reverse an ACTIVE B settlement via
-            // the Leader scope). HROrAbove endpoint policy + LocalHR floor are now aligned.
-            // SEC-062: the sibling also returns the organisation it authorised; the service compares
-            // it with the users row it locks (ExpectedSubjectOrgId below).
-            var (allowed, reason, authorisedOrgId) = await scopeValidator.ValidateEmployeeAccessIncludingTerminatedWithOrgAsync(
-                actor, employeeId, StatsTidRoles.LocalHR, ct);
-            if (!allowed)
-                return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
             // Admin-strict If-Match — the SETTLEMENT row version (ADR-019).
             if (!EtagHeaderHelper.TryParseIfMatch(context.Request, out var expectedSettlementVersion, out var headerError))

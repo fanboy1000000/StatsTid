@@ -159,17 +159,15 @@ public sealed class SettlementReversalService
     {
         ValidateCommand(command);
 
-        // R4 self-target exclusion (cycle-2 Reviewer B1, defense-in-depth behind the 7102
-        // endpoint guard): every reversal mode that applies an end-date mutation refuses
-        // actor == employee exactly like the PUT — the S70 W1 self-reinstatement hole must not
-        // reopen through this second lifecycle writer. Checked BEFORE any DB work.
-        if (command.HasEndDateCorrection
-            && string.Equals(command.ActorId, command.EmployeeId, StringComparison.Ordinal))
+        // SEC-065: nobody reverses their own settlement, in any mode; with an end-date correction it
+        // would also let a person reinstate themselves. The route refuses first; this holds the rule
+        // for any other caller. Before any DB work.
+        if (string.Equals(command.ActorId, command.EmployeeId, StringComparison.Ordinal))
         {
             return SettlementReversalResult.Fail(
                 SettlementReversalFailure.SelfTarget,
-                "Own employment end date cannot be modified through a reversal; a second " +
-                "administrator must perform this change (SPRINT-71 R4 self-target exclusion).");
+                "Own vacation settlement cannot be reversed by the person it concerns; a second " +
+                "administrator must do it.");
         }
 
         await using var conn = _connectionFactory.Create();
@@ -848,7 +846,7 @@ public enum SettlementReversalFailure
     /// <summary>The settlement-row CAS lost (stale If-Match or a concurrent transition) (409/412).</summary>
     CasConflict,
 
-    /// <summary>R4 self-target exclusion: an end-date-mutating reversal with actor == employee (403).</summary>
+    /// <summary>Self-target exclusion: any reversal with actor == employee (403).</summary>
     SelfTarget,
 
     /// <summary>The users.version precondition failed (the R4 two-aggregate second half) (412).</summary>

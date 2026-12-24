@@ -57,6 +57,7 @@ public sealed class SkemaFullDayOnlyGuardTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
+        await ProjectSeed.EnsureAsync(_harness.ConnectionString, OrgId, "S73P");
         _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
         // Boot ONCE so the S31 profile seeder runs now; tests create their users AFTER this
         // boot and own their profile rows (the S63 boot-order lesson).

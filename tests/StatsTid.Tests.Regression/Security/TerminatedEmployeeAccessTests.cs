@@ -81,6 +81,7 @@ public sealed class TerminatedEmployeeAccessTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
+        await ProjectSeed.EnsureAsync(_harness.ConnectionString, OrgId, "PROJ-S136");
         _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
         _ = _factory.CreateClient(); // boot seeders (org tree MIN01/STY01/STY05 + configs)
     }

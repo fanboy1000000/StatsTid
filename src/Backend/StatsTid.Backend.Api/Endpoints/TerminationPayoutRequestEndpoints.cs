@@ -75,8 +75,8 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// <para>
 /// <b>Declared shape decisions:</b> <c>entitlementType</c> is optional in the body and defaults
 /// to VACATION (the only type the 3b TERMINATION close produces); <c>requestDate</c> is
-/// REQUIRED (the §26 anmodning evidence date); there is NO self-target exclusion on this
-/// endpoint (R4's exclusion is end-date-mutation-specific; R6/D-B pin none here). The 201
+/// REQUIRED (the §26 anmodning evidence date); nobody requests a payout for themselves
+/// (<see cref="OwnSettlementRefusal"/>, 403 right after the access check). The 201
 /// response carries the request row + the snapshot-copied quantities and an ETag of the request
 /// row's version.
 /// </para>
@@ -119,6 +119,10 @@ public static class TerminationPayoutRequestEndpoints
                 actor, employeeId, StatsTidRoles.LocalHR, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+
+            if (OwnSettlementRefusal.RefuseIfOwn(
+                    loggerFactory, actor, employeeId, "POST /api/admin/employees/{employeeId}/termination-payout-request") is { } ownRefusal)
+                return ownRefusal;
 
             // Body shape (422 before any DB work).
             if (body.EntitlementYear is null)

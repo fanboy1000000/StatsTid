@@ -10,8 +10,13 @@ public static class AuthorizationPolicies
     public static IServiceCollection AddStatsTidPolicies(this IServiceCollection services)
     {
         services.AddSingleton<IAuthorizationHandler, ScopeAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationHandler, LoginDefaultHandler>();
 
         services.AddAuthorizationBuilder()
+            // A route that names no rule needs a login, in every service that calls this (SEC-081)
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder()
+                .AddRequirements(new LoginDefaultRequirement())
+                .Build())
             // Global admin only — no org scope needed
             .AddPolicy("GlobalAdminOnly", policy =>
                 policy.Requirements.Add(new ScopeRequirement(

@@ -152,6 +152,7 @@ internal sealed class ChildSickHost : IAsyncDisposable
     {
         var harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(harness.ConnectionString);
+        await ProjectSeed.EnsureAsync(harness.ConnectionString, OrgId, "S148P");
         var factory = new StatsTidWebApplicationFactory(harness.ConnectionString);
         // Boot once so the startup seeders run before the facts create their employees.
         _ = factory.CreateClient();

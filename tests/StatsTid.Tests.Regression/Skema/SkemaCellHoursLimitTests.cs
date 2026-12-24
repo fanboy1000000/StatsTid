@@ -7,6 +7,10 @@ namespace StatsTid.Tests.Regression.Skema;
 /// S152 / TASK-15210 (w0.md ruling 26): one Skema cell holds at most 24 hours. "730" typed for 7:30 is refused with
 /// 400 <c>skema_cell_hours_over_24</c> naming the cell, and the whole save stores nothing. Exactly 24 is allowed.
 ///
+/// <para>S155 / 15506 (ruling 18): the lower end. A cell is judged as it is stored, rounded to four decimals with a
+/// half rounded up; what would be stored as 0 is refused with <c>skema_cell_hours_not_positive</c>, because payroll
+/// counts a stored 0 as a full absence day while Skema shows none.</para>
+///
 /// <para><b>CI-pending</b> (Docker).</para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -73,6 +77,56 @@ public sealed class SkemaCellHoursLimitTests : SkemaCellClearTestBase, IClassFix
 
         Assert.Equal("Total absence hours exceed norm day", body.GetProperty("error").GetString());
     }
+
+    /// <summary><b>Red conditions</b>: hours judged as posted pass and are stored as 0.0000; "expected 400, got 200".
+    /// The same under deliberate error M3 (judged before rounding).</summary>
+    [Theory]
+    [Trait("S155", "RED")]
+    [InlineData("entry")]
+    [InlineData("absence")]
+    public async Task CellThatWouldBeStoredAsZero_Is400NamingTheCell_AndStoresNothing(string cell)
+    {
+        var emp = await SeedEmployeeAsync();
+        var before = await StoredStateAsync(emp);
+
+        var body = await RefusalAsync(
+            await PostSaveAsync(EmployeeClient(emp), emp, TinyCell(cell, 0.000049m)), HttpStatusCode.BadRequest);
+
+        Assert.Equal("skema_cell_hours_not_positive", body.GetProperty("error").GetString());
+        Assert.Equal(D(Mon8), body.GetProperty("date").GetString());
+        if (cell == "entry")
+            Assert.Equal("PRJ-1", body.GetProperty("projectCode").GetString());
+        else
+            Assert.Equal("SICK_DAY", body.GetProperty("absenceType").GetString());
+        Assert.Equal("Timer for 08-06-2026 skal være større end 0.", body.GetProperty("message").GetString());
+        Assert.Equal(before, await StoredStateAsync(emp));
+    }
+
+    /// <summary>
+    /// The smallest value that survives the column's rounding is kept, as 0.0001.
+    ///
+    /// <para><b>Red conditions</b> (mutation): judge with <c>Math.Round</c>'s default, which rounds 0.00005 to 0;
+    /// 400 where 200 is expected.</para>
+    /// </summary>
+    [Theory]
+    [Trait("S155", "GUARD")]
+    [InlineData("entry")]
+    [InlineData("absence")]
+    public async Task CellOfHalfTheSmallestStep_IsStoredAsOneStep(string cell)
+    {
+        var emp = await SeedEmployeeAsync();
+
+        await SaveOkAsync(emp, TinyCell(cell, 0.00005m), "0.00005 hours");
+
+        var stored = cell == "entry"
+            ? Assert.Single(await EntriesAsync(emp)).Hours
+            : Assert.Single(await AbsencesAsync(emp)).Hours;
+        Assert.Equal(0.0001m, stored);
+    }
+
+    private static Dictionary<string, object> TinyCell(string cell, decimal hours) => cell == "entry"
+        ? Save(entries: new[] { (Mon8, "PRJ-1", hours) })
+        : Save(absences: new[] { (Mon8, "SICK_DAY", hours) });
 
     private async Task<JsonElement> AssertRefusedAsync(object save, decimal hours, bool profileCoversTheDay = true)
     {

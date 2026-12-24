@@ -840,6 +840,7 @@ public static class SkemaEndpoints
             IEmploymentWindowResolverInTx employmentWindowResolver,
             EntitlementConfigRepository entitlementConfigRepo,
             EntitlementBalanceRepository entitlementBalanceRepo,
+            ProjectRepository projectRepo,
             // S59 / TASK-5907 — per-employee CHILD_SICK eligibility (dated read) for the
             // pre-transaction absence eligibility gate.
             EmployeeEntitlementEligibilityRepository eligibilityRepo,
@@ -1053,6 +1054,7 @@ public static class SkemaEndpoints
             //       NORMAL_HOURS line, so a cell never stores 0: emptying it is a clear (the
             //       Cleared member), which inserts no row at all. 0 never means "remove" here, so a
             //       hand-built or stale request carrying 0 cannot delete silently.
+            //       Judged as the hours are stored (CellHoursAsStored): 0.00001 would be a 0 row.
             //       Nor more than 24: "730" typed for 7:30 is not 730 hours. An absence has the limit
             //       too, because the day's planned hours cap it only where a dated profile covers the
             //       day.
@@ -1074,7 +1076,7 @@ public static class SkemaEndpoints
                         date = entry.Date,
                         message = $"Registreringen for {entry.Date:dd-MM-yyyy} mangler en projektkode."
                     });
-                if (entry.Hours <= 0m)
+                if (CellHoursAsStored(entry.Hours) <= 0m)
                     return Results.BadRequest(new
                     {
                         error = "skema_cell_hours_not_positive",
@@ -1095,7 +1097,7 @@ public static class SkemaEndpoints
             }
             foreach (var absence in request.Absences ?? Array.Empty<SkemaAbsence>())
             {
-                if (absence.Hours <= 0m)
+                if (CellHoursAsStored(absence.Hours) <= 0m)
                     return Results.BadRequest(new
                     {
                         error = "skema_cell_hours_not_positive",
@@ -1313,6 +1315,31 @@ public static class SkemaEndpoints
                         absenceType,
                         message = $"Fraværstypen '{absenceType}' findes ikke."
                     }, statusCode: 422);
+            }
+
+            // ── Hours only on a real project (QUAL-318) ──
+            // A posted entry's code must be an active project of the employee's current organisation,
+            // the list Skema offers; hours on any other code would count without a row to show them.
+            // Cleared entries are not checked, so hours on a project since closed, or left behind in a
+            // former organisation, can always be removed. The check holds when it is made and takes no
+            // lock: hours saved while the project is being closed equal hours saved just before.
+            // On a save for somebody else it is the organisation the access check admitted: after a move
+            // in between, the answer must not tell about the new organisation's projects.
+            if (request.Entries is { Length: > 0 } postedEntries)
+            {
+                var activeProjectCodes = (await projectRepo.GetByOrgAsync(saveAuthorisedOrgId ?? user.PrimaryOrgId, ct))
+                    .Select(p => p.ProjectCode).ToHashSet(StringComparer.Ordinal);
+                foreach (var entry in postedEntries)
+                {
+                    if (!activeProjectCodes.Contains(entry.ProjectCode))
+                        return Results.Json(new
+                        {
+                            error = "skema_project_unknown",
+                            date = entry.Date,
+                            projectCode = entry.ProjectCode,
+                            message = $"Timerne den {entry.Date:dd-MM-yyyy} kan ikke gemmes: {entry.ProjectCode} er ikke et aktivt projekt i medarbejderens organisation."
+                        }, statusCode: 422);
+                }
             }
 
             // ── The child's-sick per-code check (QUAL-236) ──
@@ -3980,6 +4007,13 @@ public static class SkemaEndpoints
     // A stored period as the month read serves it: its text untouched, marked when it cannot be read.
     private static SkemaWorkIntervalRow ToIntervalRow(WorkInterval i) =>
         new(i.Start, i.End, Invalid: !WorkClock.TryReadInterval(i.Start, i.End, out _));
+
+    /// <summary>
+    /// A cell's hours as the projection tables keep them (NUMERIC(8,4)). PostgreSQL rounds a half away
+    /// from zero; <see cref="Math.Round(decimal, int)"/>'s default would round 0.00005 to 0.
+    /// </summary>
+    private static decimal CellHoursAsStored(decimal hours)
+        => Math.Round(hours, 4, MidpointRounding.AwayFromZero);
 
     // Danish "Xt Ym" formatting for validation messages (e.g. 25.5 -> "25t 30m").
     private static string FormatHoursMinutes(decimal hours)

@@ -68,6 +68,7 @@ function row(over: Partial<TeamOverviewRow> = {}): TeamOverviewRow {
     flexBalance: 3.5,
     flexBalanceMonth: '2026-02',
     flexBalanceState: 'recorded',
+    managerDeadline: '2026-04-05',
     flexOutcome: null,
     overtime: 2,
     ferieUsed: 5,

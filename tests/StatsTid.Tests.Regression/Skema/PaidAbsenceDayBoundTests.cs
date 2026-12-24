@@ -49,6 +49,7 @@ public sealed class PaidAbsenceDayBoundTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
+        await ProjectSeed.EnsureAsync(_harness.ConnectionString, OrgId, "S148P");
         _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
         // Boot once so the startup seeders run before the tests create their employees.
         _ = _factory.CreateClient();

@@ -245,8 +245,9 @@ public sealed class SettlementReversalEndpointTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // R4 self-target exclusion — ANY end-date-correcting mode 403s actor == employee,
-    // BEFORE any DB work; active AND terminated actor variants (the S70 W1 choreography).
+    // Self-target: nobody handles their own settlement (SEC-065), so a reversal on one's own record is
+    // 403 in either mode; these two keep the end-date-correcting mode, whose self-reinstatement shape
+    // R4 first closed, for an active and a terminated actor. The full matrix: OwnSettlementRefusalTests.
     // ════════════════════════════════════════════════════════════════════════
 
     [Fact]

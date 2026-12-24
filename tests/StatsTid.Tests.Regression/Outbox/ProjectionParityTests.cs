@@ -62,6 +62,8 @@ public sealed class ProjectionParityTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
+        await ProjectSeed.EnsureAsync(_harness.ConnectionString, "STY01",
+            Enumerable.Range(0, N).Select(i => $"PROJ-PAR-{i}").Append("PROJ-PAR-S145-CELL").ToArray());
         _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
     }
 

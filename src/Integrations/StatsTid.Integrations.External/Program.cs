@@ -48,7 +48,7 @@ app.UseMiddleware<PolicyDenialAuditRowMiddleware>();
 app.UseAuthorization();
 app.UseMiddleware<AuditLoggingMiddleware>();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "external-integration" }));
+app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "external-integration" })).AllowAnonymous(); // containers probe it without a token
 
 // SEC-023: outbound external dispatch is a privileged integration action — the same class as
 // the payroll host's raw /api/payroll/export was (GlobalAdminOnly; that route was retired in S147,

@@ -54,6 +54,7 @@ public sealed class LeaverGraceTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
+        await ProjectSeed.EnsureAsync(_harness.ConnectionString, OrgId, "PROJ-LG");
         // The leaver job is KEPT (default): every fact below needs the real Step A. Seeding happens
         // before each fact boots its derived host so the immediate first poll observes the people.
         _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);

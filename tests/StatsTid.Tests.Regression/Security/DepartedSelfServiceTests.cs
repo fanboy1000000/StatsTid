@@ -121,7 +121,7 @@ public sealed class DepartedSelfServiceTests : SendCommandMatrixTestBase
         Assert.Equal(0L, await CountOutboxTotalAsync(StreamId(mette)));
     }
 
-    /// <summary>Kind F. Own reopen through the Employee arm of her EMPLOYEE_APPROVED month: 403 with the self sentence,
+    /// <summary>Kind F. Own reopen of her EMPLOYEE_APPROVED month, on the path every role takes for one's own month: 403 with the self sentence,
     /// status unchanged. Red condition: <c>Assert 403</c> and the unchanged status — today the own-data branch of the
     /// validator reads no subject and the month is reopened to DRAFT (200).</summary>
     [Fact]
@@ -176,8 +176,8 @@ public sealed class DepartedSelfServiceTests : SendCommandMatrixTestBase
     /// Kind F — the discriminating fact for the floor's identity arm (M-9a). An HR user who has left cannot change
     /// her OWN row preferences or her OWN compensation choice: both routes are self-only and never reach the
     /// organisation-scope validator, so the floor is the only layer that can refuse an HR self. 403 with the self
-    /// sentence on each, nothing written. (Her Skema save, send and leader-arm reopen are closed by the
-    /// validator clause and pinned by TASK-14703-T.) Red conditions: <c>Assert 403</c> on each — today neither route
+    /// sentence on each, nothing written. (Her Skema save and send are closed by the validator
+    /// clause, her reopen by the departed check on one's own month; pinned by TASK-14703-T.) Red conditions: <c>Assert 403</c> on each — today neither route
     /// has any floor, so both succeed whatever her role; with M-9a (drop the identity arm) both answer 200 again.
     /// </summary>
     [Fact]

@@ -103,7 +103,6 @@ public static class ReportingLineEndpoints
         await TreeRootDriftRetry.RunAsync(async () =>
         {
             var actor = context.GetActorContext();
-            var relationship = string.IsNullOrWhiteSpace(request.Relationship) ? "PRIMARY" : request.Relationship;
 
             // 1. Validate org scope: actor must cover employee's org. S91 TASK-9102: this tree-page
             //    surface is opened to LocalHR — HROrAbove policy → LocalHR floor (the admitting scope
@@ -116,6 +115,12 @@ public static class ReportingLineEndpoints
                 actor, request.EmployeeId, StatsTidRoles.LocalHR, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+
+            // This route is open to HR and assigns only the ordinary approver. Appointing an acting manager
+            // requires a local administrator, on the acting route (SEC-083). Judged before the version header.
+            const string relationship = "PRIMARY";
+            if (!string.IsNullOrEmpty(request.Relationship) && request.Relationship != relationship)
+                return Results.BadRequest(new { error = "Only PRIMARY can be assigned here; an acting manager is appointed through the acting route" });
 
             // 2. Parse ETag concurrency precondition.
             //    If-None-Match: * → first assignment (expectedVersion = null).
@@ -358,24 +363,17 @@ public static class ReportingLineEndpoints
             {
                 await using var conn = connectionFactory.Create();
                 await conn.OpenAsync(ct);
-                // S74-7403 B1: ReadCommitted — the FOR UPDATE slot lock + version check in RemoveAsync
-                // and the in-tx root-invariant census all read committed state correctly.
+                // ReadCommitted: the FOR UPDATE slot lock and version check in RemoveAsync read
+                // committed state correctly.
                 await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
                 try
                 {
-                    // ── S74-7403 C2-3 / B1 + S78 R9: acquire the tree advisory lock BEFORE the
-                    //    root-invariant census, via the DRIFT-GUARDED acquire (the same shared primitive
-                    //    the assigns use). Without the lock the census ran un-serialized: it could read a
-                    //    one-root state and then a concurrent assign commits a SECOND root the instant
-                    //    afterward (ADR-027 D9 ≤1-root violation). Holding the lock for the whole
-                    //    census→close serializes this DELETE against every assign in the same tree. S78
-                    //    R9 additionally CLOSES the stale-key residual: AcquireTreeLockForEmployeeAsync
-                    //    re-derives the removed person's root under the held advisory and signals a retry
-                    //    (TreeRootDriftException → TreeRootDriftRetry.RunAsync) if a concurrent cross-styrelse
-                    //    transfer moved them, so the key is never stale. Lock order (the SAME global order
-                    //    as every path): tree advisory lock FIRST → RemoveAsync's slot FOR UPDATE →
-                    //    census. This DELETE pins NO user row (it inserts no edge, so B1's
-                    //    cross-tree-edge race does not apply).
+                    // Take the organisation's advisory lock first, as every writer of these lines does
+                    // (then RemoveAsync's slot FOR UPDATE): an assignment reads the line it closes under
+                    // this lock and relies on no other writer closing it meanwhile. The acquire re-derives
+                    // the person's organisation under the held lock and signals a retry if a concurrent
+                    // transfer moved them (TreeRootDriftRetry.RunAsync), so the key is never stale. No user
+                    // row is pinned: this route inserts no edge.
                     var deletedTreeRoot = await repo.AcquireTreeLockForEmployeeAsync(conn, tx, employeeId, ct);
 
                     // SEC-062 — the organisation-drift guard: the acquired root (the person's
@@ -394,50 +392,8 @@ public static class ReportingLineEndpoints
                     // event's EffectiveTo both come from the returned row, so they cannot disagree.
                     closed = await repo.RemoveAsync(conn, tx, expectedVersion, employeeId, "PRIMARY", ct: ct);
 
-                    // Root invariant: reject if this creates a second root (Codex S48 W2, scoped to tree per cycle 2 W1).
-                    var treeRoot = closed.OrganisationId;
-                    await using var rootCheckCmd = new NpgsqlCommand(
-                        """
-                        SELECT COUNT(*) FROM (
-                            SELECT rl_all.employee_id
-                            FROM reporting_lines rl_all
-                            WHERE rl_all.organisation_id = @treeRoot
-                              AND rl_all.effective_to IS NULL
-                              AND rl_all.relationship = 'PRIMARY'
-                        ) active_subordinates
-                        """, conn, tx);
-                    rootCheckCmd.Parameters.AddWithValue("treeRoot", treeRoot);
-                    var activeSubordinateCount = (long)(await rootCheckCmd.ExecuteScalarAsync(ct))!;
-                    if (activeSubordinateCount > 0)
-                    {
-                        // Tree still has active lines — the just-deleted employee becomes a second root.
-                        // Block unless this was the last subordinate (in which case the tree collapses to just the root).
-                        // Check if ANY other employee in this tree also lacks a PRIMARY line (would be a second root).
-                        await using var multiRootCmd = new NpgsqlCommand(
-                            """
-                            SELECT COUNT(*) FROM (
-                                SELECT DISTINCT rl.manager_id
-                                FROM reporting_lines rl
-                                WHERE rl.organisation_id = @treeRoot
-                                  AND rl.effective_to IS NULL
-                                  AND rl.relationship = 'PRIMARY'
-                                  AND rl.manager_id NOT IN (
-                                      SELECT rl2.employee_id
-                                      FROM reporting_lines rl2
-                                      WHERE rl2.organisation_id = @treeRoot
-                                        AND rl2.effective_to IS NULL
-                                        AND rl2.relationship = 'PRIMARY'
-                                  )
-                            ) tree_roots
-                            """, conn, tx);
-                        multiRootCmd.Parameters.AddWithValue("treeRoot", treeRoot);
-                        var treeRootCount = (long)(await multiRootCmd.ExecuteScalarAsync(ct))!;
-                        if (treeRootCount > 1)
-                        {
-                            await tx.RollbackAsync(ct);
-                            return Results.Json(new { error = "Removing this reporting line would create multiple roots in the tree" }, statusCode: 409);
-                        }
-                    }
+                    // An organisation may have any number of top managers; the person's months can now be
+                    // approved by HR or an administrator (ADR-035).
 
                     // Audit row.
                     await using var auditCmd = new NpgsqlCommand(
