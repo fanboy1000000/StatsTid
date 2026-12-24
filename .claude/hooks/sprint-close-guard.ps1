@@ -995,9 +995,15 @@ exit 0
     [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit: the guard itself failed at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)")
     exit 2
 } finally {
-    $kText = if ($headSha) { $headSha } else { '-' }
-    $gateText = ($gates.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; '
-    $summary = "K $kText | $guardResult | $gateText | run $ciRunNote | master $masterTip | $([int]$guardClock.Elapsed.TotalSeconds) s"
-    Write-CloseRecord $summary
-    if ($guardResult -eq 'ALLOWED') { [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum $summary") }
+    # An error in here would turn a block into exit 1, so it blocks too.
+    try {
+        $kText = if ($headSha) { $headSha } else { '-' }
+        $gateText = ($gates.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; '
+        $summary = "K $kText | $guardResult | $gateText | run $ciRunNote | master $masterTip | $([int]$guardClock.Elapsed.TotalSeconds) s"
+        Write-CloseRecord $summary
+        if ($guardResult -eq 'ALLOWED') { [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum $summary") }
+    } catch {
+        [Console]::Error.WriteLine("sprint-close-guard: BLOCKING: the record could not be made ($($_.Exception.Message))")
+        exit 2
+    }
 }
