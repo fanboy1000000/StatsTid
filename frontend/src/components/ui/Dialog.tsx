@@ -2,19 +2,49 @@ import { useState, type ReactNode, type RefObject } from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import styles from './Dialog.module.css'
 
-/** A disabled control takes no focus, so it gets it when it is enabled, unless something else took
-    it meanwhile. Watches the control's own `disabled`, not that of a fieldset around it. */
+const WAIT_MS = 5000
+const INTERRUPTIONS = ['focusin', 'keydown', 'pointerdown'] as const
+
+/** Ends the one wait that may be running. */
+let endWait = () => {}
+
+/** Whether nobody has chosen where the focus is: it is on the page's body, or on a window around
+    `el`, which catches it when a window inside it closes. */
+function isUnclaimed(el: HTMLElement) {
+  const active = document.activeElement
+  return !active || active === document.body || (active.matches('[role="dialog"]') && active.contains(el))
+}
+
+/**
+ * A disabled control takes no focus, so it gets it when it is enabled. The wait ends at the first
+ * of: the control is enabled or gets the focus; focus, a key or a pointer press anywhere else; the
+ * control leaves the page; 5 seconds; a newer wait. The focus is never moved later than that.
+ * Watches the control's own `disabled`, not that of a fieldset around it.
+ */
 function focusOnceEnabled(el: HTMLElement) {
+  endWait()
   if (!el.matches(':disabled')) {
     el.focus()
     return
   }
-  const observer = new MutationObserver(() => {
-    if (el.matches(':disabled')) return
+  const end = () => {
     observer.disconnect()
-    if (el.isConnected && document.activeElement === document.body) el.focus()
+    clearTimeout(timer)
+    INTERRUPTIONS.forEach((type) => document.removeEventListener(type, interrupted, true))
+  }
+  // Any focus ends the wait, also the control's own; a key or a press only away from it.
+  const interrupted = (event: Event) => {
+    if (event.type === 'focusin' || !el.contains(event.target as Node)) end()
+  }
+  const observer = new MutationObserver(() => {
+    if (el.isConnected && el.matches(':disabled')) return
+    end()
+    if (el.isConnected && isUnclaimed(el)) el.focus()
   })
-  observer.observe(el, { attributes: true, attributeFilter: ['disabled'] })
+  const timer = setTimeout(end, WAIT_MS)
+  INTERRUPTIONS.forEach((type) => document.addEventListener(type, interrupted, true))
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] })
+  endWait = end
 }
 
 interface DialogProps {
@@ -60,13 +90,13 @@ export function Dialog({
 
   const returnFocus = (event: Event) => {
     const named = returnFocusTo?.current
-    if (named?.isConnected) {
-      event.preventDefault()
-      focusOnceEnabled(named)
-    } else if (opener instanceof HTMLElement && opener.isConnected) {
-      event.preventDefault()
-      opener.focus()
-    }
+    const target = named?.isConnected ? named : opener
+    if (!(target instanceof HTMLElement) || !target.isConnected) return
+    event.preventDefault()
+    // The page may have moved the focus while closing, e.g. to a field with an error: it stays.
+    if (!isUnclaimed(target)) return
+    if (target === named) focusOnceEnabled(target)
+    else target.focus()
   }
 
   return (
