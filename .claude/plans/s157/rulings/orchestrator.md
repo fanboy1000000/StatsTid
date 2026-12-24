@@ -97,3 +97,9 @@
 65. **`DatedRowRulesTests` runs on the real `init.sql`,** never on `ProfileTestSchema`.
 66. **22a has no case with two stored rows in one cell.** K1's sentence is made exact: the indexes cover SKEMA rows; nothing writes other rows any more. The page's made-up case (ruling 48) stays.
 67. **Known and chosen:** when the person enters the same absence again after somebody else's change, the vacation days that follow from the person's own entry are taken in without a line. It becomes a row in K3's walk.
+
+## While the tests are written
+
+68. **Removing a manager whose employee has an approver line that starts later** (`ReportingLineEndpoints.cs`, step 1 of `/remove`): the replacement's line starts on the later of today and the replaced line's own start. Today the whole removal is refused with 400, because the replacement would start before the line it replaces. The 400 in `AssignAsync` itself is unchanged. The rows, the events and the audit carry that same date. Built in 15703; one more RED in `ApproverLineClosersTests`. *(A fix found on the way: told, not asked.)*
+69. **REF is corrected:** setting a person inactive (`AdminEndpoints.cs`, `isActive:false`) does not close their own approver lines; only a move to another organisation and `/remove` do. Criterion 15's "deactivated" means `/remove`. The other route's behaviour is not changed in this sprint and is registered as a question.
+70. 15707-T has no GATE commit, since nothing in it needs a new type. 15709-T's two extra tests stand.
