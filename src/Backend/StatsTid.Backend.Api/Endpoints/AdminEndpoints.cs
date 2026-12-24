@@ -858,6 +858,7 @@ public static class AdminEndpoints
             DbConnectionFactory dbFactory,
             IOutboxEnqueue outbox,
             UserAgreementCodeRepository userAgreementCodeRepo,
+            AgreementConfigRepository agreementConfigRepo,
             ReportingLineRepository reportingLineRepo,
             // S143 / TASK-14308 (QUAL-177, owner ruling OQ-4) — the create-person handler writes the
             // employee_profiles row through this repository's CreateAsync, the single write path shared
@@ -1008,6 +1009,19 @@ public static class AdminEndpoints
             var effectiveFrom = CopenhagenBusinessDate.Today(timeProvider);
             var employmentStartDateDefaulted = request.EmploymentStartDate is null;
             var employmentStartDate = request.EmploymentStartDate ?? effectiveFrom;
+
+            // Last before the transaction, after the 409 for a known number: the OK version, then the agreement
+            // code. The code is checked on today, the first day of the row written below, also when the hire date
+            // is earlier.
+            if (!OkVersionResolver.IsKnown(request.OkVersion))
+                return Results.BadRequest(new
+                {
+                    error = "ok_version_unknown",
+                    message = $"OK-versionen {request.OkVersion} findes ikke.",
+                });
+            if (await AgreementCodeInForceCheck.RefusalAsync(
+                    agreementConfigRepo, request.AgreementCode, effectiveFrom, effectiveFrom, ct) is { } codeRefusal)
+                return codeRefusal;
 
             // S138 Step-5a (Reviewer BLOCKER, absorbed): the committed `users.version` for THIS
             // create. The users INSERT below writes version 1, but step (2c) then routes through
@@ -1639,6 +1653,7 @@ public static class AdminEndpoints
             IOutboxEnqueue outbox,
             DbConnectionFactory dbFactory,
             UserAgreementCodeRepository userAgreementCodeRepo,
+            AgreementConfigRepository agreementConfigRepo,
             // S148 C-13 (ADR-040 D4) — the transfer's dated organisation write.
             UserOrganisationRepository userOrganisationRepo,
             // S138 / TASK-13803 — the HR diagnostic worklist writers (in-tx).
@@ -1800,6 +1815,12 @@ public static class AdminEndpoints
             // users.primary_org_id would otherwise disagree with the dated organisation until then.
             if (agreementCodeSupplied && request.EffectiveFrom == default)
                 return Results.UnprocessableEntity(new { error = MissingEffectiveFromError });
+
+            // The last refusal before the transaction. No code sent: nothing to check.
+            if (agreementCodeSupplied
+                && await AgreementCodeInForceCheck.RefusalAsync(
+                    agreementConfigRepo, request.AgreementCode!, request.EffectiveFrom, today, ct) is { } codeRefusal)
+                return codeRefusal;
 
             // (`today` — the handler's ONE clock read — is read above the S147 departed-self guard.)
 
@@ -2198,7 +2219,10 @@ public static class AdminEndpoints
                 var newVersion = agreementResult?.UsersVersionAfter ?? (lockedVersion + 1);
                 newUserVersion = newVersion;
                 newDisplayName = request.DisplayName ?? lockedUser.DisplayName;
-                newEmail = request.Email ?? lockedUser.Email;
+                // Missing or null: unchanged. Empty or only spaces: cleared, stored as null.
+                newEmail = request.Email is null ? lockedUser.Email
+                    : string.IsNullOrWhiteSpace(request.Email) ? null
+                    : request.Email.Trim();
                 newPrimaryOrgId = request.PrimaryOrgId ?? lockedUser.PrimaryOrgId;
                 newAgreementCode = agreementResult?.NewAgreementCodeCache ?? lockedUser.AgreementCode;
 
@@ -2965,7 +2989,8 @@ public static class AdminEndpoints
         // (`user_agreement_codes.version` is a repository-internal row version and is never issued
         // to a client). 428 missing/malformed, 412 stale, 404 unknown user, 403 out of scope or
         // (S148 P-26) the actor changing their own code, 422 missing date or before the employment
-        // start (the latter DATE-FREE), 409 on a lost insert race or (SEC-062) organisation drift.
+        // start (the latter DATE-FREE), 400 for a missing code or one not in force, 409 on a lost insert
+        // race or (SEC-062) organisation drift.
         //
         // S141 / TASK-14104 (ADR-040 Increment 4) — two changes here. The FUTURE-DATE REFUSAL IS
         // LIFTED: this was the third of three endpoint validators that refused a date ahead before
@@ -2981,6 +3006,7 @@ public static class AdminEndpoints
             OrgScopeValidator scopeValidator,
             DbConnectionFactory dbFactory,
             UserAgreementCodeRepository userAgreementCodeRepo,
+            AgreementConfigRepository agreementConfigRepo,
             HrBackdateWorklistRepository worklistRepo,
             // S150 P-4 (TASK-15004) — the quota use re-derived under the new code.
             StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
@@ -3046,6 +3072,11 @@ public static class AdminEndpoints
             if (!EtagHeaderHelper.TryParseIfMatch(
                     context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
+
+            // The last refusal before the transaction.
+            if (await AgreementCodeInForceCheck.RefusalAsync(
+                    agreementConfigRepo, request.AgreementCode, request.EffectiveFrom, today, ct) is { } codeRefusal)
+                return codeRefusal;
 
             var actorId = actor.ActorId ?? "unknown";
             var actorRole = actor.ActorRole ?? "unknown";
