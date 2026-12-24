@@ -78,6 +78,11 @@ beforeEach(() => {
     if (url === '/api/admin/organizations') {
       return reply(200, [{ orgId: 'STY01', orgName: 'Styrelsen' }, { orgId: 'STY02', orgName: 'Ministeriet' }])
     }
+    // The page's agreements come from the constraints read (S156 K7).
+    if (url === '/api/config/constraints') {
+      return reply(200, ['AC', 'HK', 'PROSA'].map(agreementCode => (
+        { agreementCode, okVersion: 'OK24', inForceToday: true })))
+    }
     if (url === '/api/config/STY01/customary-days' && method === 'GET') {
       const gate = getGates.shift()
       if (gate) await gate

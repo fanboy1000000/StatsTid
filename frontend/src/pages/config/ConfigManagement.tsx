@@ -19,6 +19,7 @@
 // resolution).
 import { useState } from 'react'
 import { useOrganizations } from '../../hooks/useAdmin'
+import { useCalendarToday } from '../../contexts/CalendarContext'
 import {
   useCurrentProfile,
   useProfileHistory,
@@ -87,6 +88,7 @@ interface ProfileTabProps {
 
 function ProfileTab({ orgId, agreementCode, okVersion, orgLabel, centralConfig }: ProfileTabProps) {
   const { profile, etag, loading, error, refresh } = useCurrentProfile(orgId, agreementCode, okVersion)
+  const today = useCalendarToday()
 
   return (
     <ProfileEditor
@@ -97,6 +99,8 @@ function ProfileTab({ orgId, agreementCode, okVersion, orgLabel, centralConfig }
       profile={profile}
       etag={etag}
       centralConfig={centralConfig}
+      today={today}
+      versionInForce={centralConfig?.inForceToday ?? false}
       loading={loading}
       loadError={error}
       onSaved={refresh}
@@ -393,7 +397,7 @@ export function ConfigManagement() {
       )}
 
       {/* Always mounted, so a screen reader announces the line when the choice changes. */}
-      <p role="status" className={styles.versionNote}>
+      <p aria-live="polite" className={styles.versionNote}>
         {centralConfig && !centralConfig.inForceToday
           ? `${selectedOkVersion} gælder ikke i dag. Ændringer virker kun for dage, hvor ${selectedOkVersion} gjaldt.`
           : ''}

@@ -13,11 +13,12 @@
 //     Their Danish copy lives in profileSettingsCopy.ts.
 //   - The central values that cannot be overridden, rendered read-only from the row
 //     of the constraints read. They are NOT part of the profile schema.
-//   - An effective-from date picker. mondayOnly switches dynamically based on
-//     whether WeeklyNormHours is in the changed-fields set; pastOrTodayOnly is
-//     always true.
-//   - A Save button that's disabled until at least one field has changed
-//     vs the loaded profile (or vs central if no profile exists). On click,
+//   - An effective-from date picker. It starts as today, and empty when the version is not in
+//     force today (S156 K7). mondayOnly switches dynamically based on whether WeeklyNormHours
+//     is in the changed-fields set; pastOrTodayOnly is always true. A date before today says
+//     what it reaches.
+//   - A Save button that's disabled until at least one value has changed vs the loaded
+//     profile; a first profile also needs a date. A date alone is not a change. On click,
 //     the editor PUTs its full state (22 keys); the server clears anything it omits.
 //   - 412 stale-state banner + 400 per-field error rendering.
 //
@@ -34,6 +35,7 @@ import {
 } from '../../hooks/useConfig'
 import type { ProfileSaveRequest } from '../../api/profileApi'
 import { MondayDatePicker } from './MondayDatePicker'
+import { formatDaLongDate } from '../../pages/admin/opfoelgning/followUpFormat'
 import {
   CAP_LABELS,
   CARD_HEADING,
@@ -123,7 +125,9 @@ interface BoolDraft {
 }
 
 interface EditorState {
-  effectiveFrom: string  // yyyy-MM-dd
+  // yyyy-MM-dd or ''. Null = untouched: the date then follows `today`, so that the day
+  // turning over does not reset what has been typed.
+  effectiveFrom: string | null
   numbers: Record<OverridableNumberField, NumberDraft>
   bools: Record<OverridableBoolField, BoolDraft>
   // The institution's own settings as raw input text: '' = not set, a cap as typed, a clock time
@@ -155,6 +159,8 @@ interface ProfileEditorProps {
   profile: LocalAgreementProfile | null
   etag: string | null
   centralConfig: ConfigConstraint | null  // the central row for this (agreement, OkVersion)
+  today: string  // the Copenhagen business day, yyyy-MM-dd
+  versionInForce: boolean  // whether okVersion applies today
   loading: boolean
   loadError: string | null
   onSaved: () => void  // called after a successful save so the parent can refetch
@@ -168,6 +174,8 @@ export function ProfileEditor({
   profile,
   etag,
   centralConfig,
+  today,
+  versionInForce,
   loading,
   loadError,
   onSaved,
@@ -199,11 +207,9 @@ export function ProfileEditor({
     return computeChangedFieldNames(profile, state)
   }, [profile, state])
 
-  const effectiveFromChangedVsLoaded = profile
-    ? state.effectiveFrom !== profile.effectiveFrom
-    : state.effectiveFrom !== ''  // for first creation, having any value is a change vs "nothing"
-
-  const hasAnyChange = changedFieldNames.length > 0 || effectiveFromChangedVsLoaded
+  const effectiveFrom = state.effectiveFrom ?? (versionInForce ? today : '')
+  const valueChanged = changedFieldNames.length > 0
+  const canSave = valueChanged && (profile !== null || effectiveFrom !== '')
   const weeklyNormHoursIsChanged = changedFieldNames.includes('WeeklyNormHours')
 
   // The office-hours warning and the "Kontortid" gate read the draft (never the loaded profile).
@@ -232,8 +238,8 @@ export function ProfileEditor({
   }
 
   async function handleSave() {
-    if (!hasAnyChange || saving) return
-    if (!state.effectiveFrom) {
+    if (!canSave || saving) return
+    if (!effectiveFrom) {
       setSaveError('Vaelg en gaeldende-fra dato.')
       return
     }
@@ -247,7 +253,7 @@ export function ProfileEditor({
     // any non-null value is the override. We pass the FULL profile state
     // (not a delta) — the backend computes the delta vs the predecessor.
     const body = {
-      effectiveFrom: state.effectiveFrom,
+      effectiveFrom,
       weeklyNormHours: pickNumber(state.numbers.weeklyNormHours),
       maxOvertimeHoursPerPeriod: pickNumber(state.numbers.maxOvertimeHoursPerPeriod),
       overtimeRequiresPreApproval: pickBool(state.bools.overtimeRequiresPreApproval),
@@ -365,12 +371,25 @@ export function ProfileEditor({
           >
             <MondayDatePicker
               id="profile-effective-from"
-              value={state.effectiveFrom}
+              value={effectiveFrom}
               onChange={(next) => setState(prev => ({ ...prev, effectiveFrom: next }))}
               mondayOnly={weeklyNormHoursIsChanged}
               pastOrTodayOnly={true}
               disabled={saving}
             />
+            {/* Always mounted, so a screen reader announces the lines when the date changes. */}
+            <div aria-live="polite">
+              {effectiveFrom !== '' && effectiveFrom < today && (
+                <>
+                  <p style={noteStyle}>
+                    Ændringen gælder fra {formatDaLongDate(effectiveFrom)}, også for måneder der allerede er godkendt eller sendt til løn.
+                  </p>
+                  {effectiveFrom === profile?.effectiveFrom && (
+                    <p style={noteStyle}>Den nuværende periode rettes; der startes ikke en ny.</p>
+                  )}
+                </>
+              )}
+            </div>
           </FormField>
 
           {OVERRIDABLE_NUMBER_FIELDS.map(spec => {
@@ -478,7 +497,7 @@ export function ProfileEditor({
         <Button
           variant="primary"
           onClick={handleSave}
-          disabled={!hasAnyChange || saving}
+          disabled={!canSave || saving}
         >
           {saving ? 'Gemmer...' : (profile ? 'Gem aendringer' : 'Opret profil')}
         </Button>
@@ -793,7 +812,7 @@ function settingsWireValues(settings: Record<SettingMember, string>): Pick<Profi
 
 function buildInitialState(profile: LocalAgreementProfile | null): EditorState {
   return {
-    effectiveFrom: profile?.effectiveFrom ?? '',
+    effectiveFrom: null,
     numbers: {
       weeklyNormHours:           draftFromNumber(profile?.weeklyNormHours),
       maxOvertimeHoursPerPeriod: draftFromNumber(profile?.maxOvertimeHoursPerPeriod),
