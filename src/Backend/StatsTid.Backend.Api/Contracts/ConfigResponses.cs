@@ -25,10 +25,12 @@ namespace StatsTid.Backend.Api.Contracts;
 // .Produces — the exclusion boundary holds at the spec level.
 
 /// <summary>
-/// One row of GET /api/config/constraints (bare array, 11 members) — the central ACTIVE
+/// One row of GET /api/config/constraints (bare array, 23 members) — the central ACTIVE
 /// agreement-config constraint reference (ADR-014). A deliberate SUBSET projection of
 /// AgreementConfigEntity — do NOT merge with <see cref="EffectiveConfigResponse"/> (sibling
-/// shapes differ: bare-array rows here vs object root + orgId there).
+/// shapes differ: bare-array rows here vs object root + orgId there). <c>inForceToday</c> says
+/// whether the row's OK version is the one the Danish date resolves to; the central values after it
+/// are typed as in <see cref="AgreementConfigResponse"/>.
 /// </summary>
 public sealed record ConfigConstraintResponse(
     string AgreementCode,
@@ -41,7 +43,19 @@ public sealed record ConfigConstraintResponse(
     bool WeekendSupplementEnabled,
     bool HolidaySupplementEnabled,
     bool OnCallDutyEnabled,
-    decimal OnCallDutyRate);
+    decimal OnCallDutyRate,
+    bool InForceToday,
+    [property: AllowedValues("WEEKLY_HOURS", "ANNUAL_ACTIVITY")] string NormModel,
+    decimal AnnualNormHours,
+    int EveningStart,
+    int EveningEnd,
+    int NightStart,
+    int NightEnd,
+    decimal EveningRate,
+    decimal NightRate,
+    decimal WeekendSaturdayRate,
+    decimal WeekendSundayRate,
+    decimal HolidayRate);
 
 /// <summary>
 /// The GET /api/config/{orgId} 200 body (object root, 12 members) — the effective (merged
@@ -75,8 +89,8 @@ public sealed record AbsenceTypeResponse(
     string Label);
 
 /// <summary>
-/// The POST /api/config/{orgId}/absence-types/visibility 200 echo (3 members) — the persisted
-/// visibility toggle round-tripped to the caller.
+/// The POST /api/config/{orgId}/absence-types/visibility 200 echo (3 members) — the visibility
+/// in force after the call, also when it was already so and nothing was written.
 /// </summary>
 public sealed record AbsenceTypeVisibilityResponse(
     string OrgId,
