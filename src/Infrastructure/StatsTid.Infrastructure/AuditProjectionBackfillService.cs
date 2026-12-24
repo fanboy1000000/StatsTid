@@ -14,37 +14,31 @@ namespace StatsTid.Infrastructure;
 //
 // Replays events from the canonical `events` log, and the outbox rows of every
 // service that are not published yet (QUAL-274), into `audit_projection` via the
-// mapper registry. Each row stands alone, so the replay needs every event but no
+// mapper registry. Each row stands alone, so the replay needs every event, in any
 // order. Re-runnable in any state — the repository's
 // `ON CONFLICT (event_id) DO NOTHING` makes it idempotent.
 //
-// Mirrors the S27 `ProjectionBackfillService` SSOT contract. Three call
+// Mirrors the S27 `ProjectionBackfillService` SSOT contract. Two call
 // sites:
 //
 //   1. Backend.Api startup (Program.cs) — unconditional invocation after
 //      seeders run, BEFORE GETs are served. Per Step 0b cycle 1 BLOCKER
-//      absorption: NO row-count gate (a row-count > 0 from Sub-Sprint 1
-//      would prevent Sub-Sprint 2 backfill from picking up events whose
-//      mappers had just landed).
+//      absorption: NO row-count gate (a row-count > 0 would keep the
+//      backfill from picking up events whose mappers had just landed).
 //
-//   2. tools/ProjectionBackfill console app — wraps this service for
-//      ad-hoc ops use with `--target audit_projection`.
-//
-//   3. AuditProjectionBackfillIdempotencyTests (Phase E Test #2) — pins
+//   2. AuditProjectionBackfillIdempotencyTests (Phase E Test #2) — pins
 //      the idempotency contract by exercising this same code path with
 //      a seeded test event + test mapper.
 //
-// Sub-Sprint 1 behavior: no concrete mappers exist; every audit-relevant
-// event misses the registry lookup and is counted as `NoMapper`. By design
-// — Sub-Sprint 2 (S44) populates the ~53 mapper sites. Sub-Sprint 2's
-// startup hook will pick up events the new mappers cover thanks to
-// idempotent re-runs.
+// Only the Backend host registers the mappers, so only it can run this rebuild
+// whole; tools/ProjectionBackfill does not reference them and refuses. An event
+// type that gets a mapper later is picked up at the next start.
 //
 // `audit_projection.actor_primary_org_id` is left NULL during backfill;
 // resolving it would require a JOIN against `users.primary_org_id` for
 // each row. The scope-by-actor query path (ADR-026 D5 secondary) gracefully
 // handles NULL actor_primary_org_id via the partial index predicate.
-// Sub-Sprint 2 endpoint mappers populate the field from JWT at emit time.
+// The endpoints' mappers populate the field from JWT at emit time.
 //
 // Pre-S22 events with NULL outbox_id are skipped (audit_projection.outbox_id
 // is NOT NULL). Logged as INFO; benign in pre-launch context.
@@ -103,9 +97,7 @@ public sealed class AuditProjectionBackfillService
     // earlier draft scanned the full events log (O(total events) at every
     // boot) which doesn't scale; the registry's RegisteredEventTypeNames
     // narrows the scan to only events that could possibly produce a
-    // projection row. Sub-Sprint 1 default = empty set → backfill is a no-op
-    // (the WHERE clause filters to nothing). Sub-Sprint 2 mapper registration
-    // populates the set.
+    // projection row.
     //
     // Ordered by (stream_id, stream_version) so per-stream replay
     // determinism is preserved per ADR-016 D10.
@@ -150,18 +142,17 @@ public sealed class AuditProjectionBackfillService
     /// <summary>
     /// Replays the event log and the unpublished outbox rows into <c>audit_projection</c>. Idempotent.
     /// Tolerant of empty tables.
-    /// Tolerant of an empty registered-event-types set (Sub-Sprint 1
-    /// default) — scans nothing, returns all-zero counters, exits early.
+    /// Tolerant of an empty registered-event-types set — scans nothing,
+    /// returns all-zero counters, exits early.
     /// </summary>
     public async Task<AuditProjectionBackfillResult> RunAsync(CancellationToken ct = default)
     {
         // Fast path: no mappers registered → nothing to backfill.
-        // Sub-Sprint 1 default state; expected zero-cost no-op.
         var eventTypeFilter = _registry.RegisteredEventTypeNames.ToArray();
         if (eventTypeFilter.Length == 0)
         {
             _logger.LogInformation(
-                "Audit projection backfill: no mapper-registered event types — skipping scan (Sub-Sprint 1 default state; Sub-Sprint 2 mapper registrations will populate the filter).");
+                "Audit projection backfill: no mapper-registered event types — skipping scan.");
             return new AuditProjectionBackfillResult(0, 0, 0, 0, 0, 0, 0);
         }
 
@@ -210,6 +201,10 @@ public sealed class AuditProjectionBackfillService
             }
         }
 
+        // Every rebuild inserts in the same order. Two Backends starting together would otherwise each hold a
+        // row the other waits for, and PostgreSQL would stop one of them.
+        rows.Sort((a, b) => a.EventId.CompareTo(b.EventId));
+
         // The inserts run outside the snapshot: inside it, ON CONFLICT DO NOTHING fails with 40001 when
         // another host has inserted the same row since the snapshot was taken.
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
@@ -249,19 +244,19 @@ public sealed class AuditProjectionBackfillService
             catch (InvalidOperationException ex)
             {
                 unknownEventTypes++;
-                ProjectionBackfillService.LogUnreadable(_logger, row.EventId, row.EventType, row.Data, ex);
+                ProjectionBackfillService.LogSkipped(_logger, row.EventId, row.EventType, row.Data, ProjectionBackfillService.CannotBeRead(ex));
                 continue;
             }
             catch (Exception ex)
             {
                 deserializationErrors++;
-                ProjectionBackfillService.LogUnreadable(_logger, row.EventId, row.EventType, row.Data, ex);
+                ProjectionBackfillService.LogSkipped(_logger, row.EventId, row.EventType, row.Data, ProjectionBackfillService.CannotBeRead(ex));
                 continue;
             }
             if (domainEvent is null) // the content is a JSON null
             {
                 deserializationErrors++;
-                ProjectionBackfillService.LogUnreadable(_logger, row.EventId, row.EventType, row.Data, null);
+                ProjectionBackfillService.LogSkipped(_logger, row.EventId, row.EventType, row.Data, ProjectionBackfillService.CannotBeRead(null));
                 continue;
             }
 
@@ -291,9 +286,10 @@ public sealed class AuditProjectionBackfillService
             }
             catch (TargetInvocationException ex)
             {
-                // The mapper itself failed on the content (the registry calls it by reflection).
+                // The registry calls the mapper by reflection.
                 deserializationErrors++;
-                ProjectionBackfillService.LogUnreadable(_logger, row.EventId, row.EventType, row.Data, ex.InnerException);
+                ProjectionBackfillService.LogSkipped(_logger, row.EventId, row.EventType, row.Data,
+                    $"its audit mapper failed ({(ex.InnerException ?? ex).GetType().Name})");
                 continue;
             }
             if (rowData is null)
@@ -305,7 +301,8 @@ public sealed class AuditProjectionBackfillService
             {
                 // chk_target_org_required_when_tenant would refuse the row, and with it the whole rebuild.
                 deserializationErrors++;
-                ProjectionBackfillService.LogUnreadable(_logger, row.EventId, row.EventType, row.Data, null);
+                ProjectionBackfillService.LogSkipped(_logger, row.EventId, row.EventType, row.Data,
+                    "the organisation it belongs to cannot be found");
                 continue;
             }
 

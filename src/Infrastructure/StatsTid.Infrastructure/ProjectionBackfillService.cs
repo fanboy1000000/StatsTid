@@ -74,10 +74,12 @@ namespace StatsTid.Infrastructure;
 //   current row of the cell has a LARGER outbox_id), and its insert, as a second
 //   current Skema row, collides with the partial unique index. The run fails
 //   loudly with a unique violation (23505), its transaction rolls back, and the
-//   Backend host does not start. Recovery: truncate both hours projections
-//   (time_entries_projection and absences_projection) and restart, so the rebuild
-//   runs from empty; or reseed. The live write path cannot produce this state
-//   (each row is written in the same transaction as its event).
+//   Backend host does not start. Recovery: stop every Backend first (a save made
+//   between the emptying and the rebuild would be a newer row, and the collision is
+//   back); then truncate both hours projections (time_entries_projection and
+//   absences_projection) and start again, so the rebuild runs from empty; or reseed.
+//   The live write path cannot produce this state (each row is written in the same
+//   transaction as its event).
 //
 // CELL CLEARS ON REBUILD (owner Q2; addendum A1 D-4). A Skema save can empty a cell:
 //   * TimeEntryCleared / AbsenceCleared retire the cell's current Skema row with the
@@ -491,14 +493,14 @@ public sealed class ProjectionBackfillService
                 // its map and ReplayedTypes agree.
                 if (ex is InvalidOperationException) unknownEventTypes++;
                 unreadable++;
-                LogUnreadable(_logger, row.EventId, row.EventType, row.Data, ex);
+                LogSkipped(_logger, row.EventId, row.EventType, row.Data, CannotBeRead(ex));
                 continue;
             }
 
-            if (!HasWhatTheReplayNeeds(domainEvent))
+            if (!HasWhatTheReplayNeeds(domainEvent, row.Data))
             {
                 unreadable++;
-                LogUnreadable(_logger, row.EventId, row.EventType, row.Data, null);
+                LogSkipped(_logger, row.EventId, row.EventType, row.Data, CannotBeRead(null));
                 continue;
             }
 
@@ -686,7 +688,7 @@ public sealed class ProjectionBackfillService
     /// that is null altogether. Written to a NOT NULL column, one such event would fail the whole rebuild
     /// and stop the Backend from starting.
     /// </summary>
-    private static bool HasWhatTheReplayNeeds(IDomainEvent? domainEvent) => domainEvent switch
+    private static bool HasWhatTheReplayNeeds(IDomainEvent? domainEvent, string data) => domainEvent switch
     {
         TimeEntryRegistered e => e.EmployeeId is not null && e.AgreementCode is not null && e.OkVersion is not null,
         AbsenceRegistered e => e.EmployeeId is not null && e.AbsenceType is not null
@@ -695,26 +697,61 @@ public sealed class ProjectionBackfillService
         TimeEntryCleared e => e.EmployeeId is not null && e.TaskId is not null,
         AbsenceCleared e => e.EmployeeId is not null && e.AbsenceType is not null,
         WorkTimeCleared e => e.EmployeeId is not null,
-        EntitlementBalanceRevalued e => e.Replacements is not null && e.Replacements.All(r => r is not null),
+        EntitlementBalanceRevalued => EveryReplacementIsWhole(data),
         _ => false,
     };
 
     /// <summary>
-    /// The one Error line of an event a rebuild had to skip: the event, and the person and the date where
-    /// the content still gives them. Shared with <see cref="AuditProjectionBackfillService"/>.
+    /// Read from the JSON, not from the event: the serializer fills a missing number in as 0 and a missing
+    /// target as an empty id, and an explicit 0 is a valid number of days. One damaged replacement makes the
+    /// whole revaluation unreadable.
     /// </summary>
-    internal static void LogUnreadable(ILogger logger, Guid eventId, string eventType, string data, Exception? ex)
+    private static bool EveryReplacementIsWhole(string data)
     {
-        using var content = JsonDocument.Parse(data); // a jsonb column: always valid JSON
-        string Member(string name) =>
-            content.RootElement.ValueKind == JsonValueKind.Object
-            && content.RootElement.TryGetProperty(name, out var value)
+        using var content = JsonDocument.Parse(data);
+        return content.RootElement.TryGetProperty("replacements", out var replacements)
+            && replacements.ValueKind == JsonValueKind.Array
+            && replacements.EnumerateArray().All(r =>
+                r.ValueKind == JsonValueKind.Object
+                && r.TryGetProperty("absenceEventId", out var target)
+                && target.ValueKind == JsonValueKind.String && target.TryGetGuid(out _)
+                && r.TryGetProperty("newFeriedage", out var days)
+                && days.ValueKind == JsonValueKind.Number);
+    }
+
+    /// <summary>The reason for content that cannot be read: the kind of error only, since its message can quote the content.</summary>
+    internal static string CannotBeRead(Exception? ex) =>
+        $"its content cannot be read ({ex?.GetType().Name ?? "a value is missing"})";
+
+    /// <summary>
+    /// The one Error line of an event a rebuild had to skip: the event, the reason, and the person and the date
+    /// where the content still gives them. Never throws: the event is already damaged, and a failure here would
+    /// stop the rebuild. Shared with <see cref="AuditProjectionBackfillService"/>.
+    /// </summary>
+    internal static void LogSkipped(ILogger logger, Guid eventId, string eventType, string data, string reason)
+    {
+        var employeeId = "unknown";
+        var date = "unknown";
+        try
+        {
+            using var content = JsonDocument.Parse(data);
+            employeeId = Member(content.RootElement, "employeeId");
+            date = Member(content.RootElement, "date");
+        }
+        catch (Exception)
+        {
+            // For example nested deeper than the reader allows. The line still names the event.
+        }
+
+        logger.LogError(
+            "Rebuild skipped event {EventId} type={EventType} employee={EmployeeId} date={Date}: {Reason}, so the rebuilt tables lack it.",
+            eventId, eventType, employeeId, date, reason);
+
+        static string Member(JsonElement root, string name) =>
+            root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty(name, out var value)
             && value.ValueKind == JsonValueKind.String
                 ? value.GetString()!
                 : "unknown";
-
-        logger.LogError(ex,
-            "Rebuild skipped event {EventId} type={EventType} employee={EmployeeId} date={Date}: its content cannot be read, so the rebuilt tables lack it.",
-            eventId, eventType, Member("employeeId"), Member("date"));
     }
 }

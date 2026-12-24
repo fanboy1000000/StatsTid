@@ -6,6 +6,10 @@
 // lives in the service so it can ALSO be invoked from Backend.Api startup and
 // from regression tests, with a single source of truth.
 //
+// To rebuild the hours from empty: stop every Backend BEFORE the tables are emptied,
+// and start them again when the tool has ended. A save made in between would leave a
+// newer row that the rebuild collides with.
+//
 // The audit list (ADR-026) cannot be rebuilt here. Its rebuild needs the mapper of
 // every event type, and most mappers, with their registration, live in the Backend
 // host (its AuditMappers folder and Program.cs), which this tool does not reference.
