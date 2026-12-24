@@ -1,8 +1,7 @@
 The demo step's text from ci.yml, run with bash -e on PostgreSQL 16, port 55660.
-as committed: exit 0, expected 0 OK, 21 s | The demo data loads: 3370 users.
+as committed: exit 0, expected 0 OK, 8 s | The demo data loads: 3370 users.
    first row:     ('demo_admin', 'NONE', TRUE, DATE '0001-01-01'),
-overlapping employee_hr_facts row: exit 3, expected red OK, 11 s | psql:C:/Users/b200895/AppData/Local/Temp/tmp.xMVq5h6Ar3:10690: ERROR:  conflicting key value violates exclusion constraint "employee_hr_facts_no_overlap"
-a row that breaks a CHECK: exit 3, expected red OK, 14 s | psql:C:/Users/b200895/AppData/Local/Temp/tmp.wSMJiNd0yb:10689: ERROR:  new row for relation "organizations" violates check constraint "organizations_org_type_check"
-a repeated user: exit 3, expected red OK, 16 s | psql:C:/Users/b200895/AppData/Local/Temp/tmp.fIYh91UQOA:10690: ERROR:  duplicate key value violates unique constraint "users_pkey"
-an ON CONFLICT spelled differently: exit 1, expected red OK, 2 s | ::error::The demo data still skips rows without a word at the lines above
-?? .claude/hooks/test-new.ps1
+overlapping employee_hr_facts row: exit 3, expected red OK, 6 s | psql:C:/Users/b200895/AppData/Local/Temp/tmp.kEUo6GyQMZ:10690: ERROR:  conflicting key value violates exclusion constraint "employee_hr_facts_no_overlap"
+a row that breaks a CHECK: exit 3, expected red OK, 8 s | psql:C:/Users/b200895/AppData/Local/Temp/tmp.fVHt2oiFBu:10689: ERROR:  new row for relation "organizations" violates check constraint "organizations_org_type_check"
+a repeated user: exit 3, expected red OK, 6 s | psql:C:/Users/b200895/AppData/Local/Temp/tmp.PbfhgUZHRq:10690: ERROR:  duplicate key value violates unique constraint "users_pkey"
+an ON CONFLICT spelled differently: exit 1, expected red OK, 1 s | ::error::The demo data still skips rows without a word at the lines above
