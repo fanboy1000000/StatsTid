@@ -436,6 +436,22 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
         BlankWeekdaysAssert.Listed(april.Single(r => EmployeeId(r) == Emp));
     }
 
+    /// <summary>K1: the dates come out ascending, also when the stored list is not.
+    /// <para><b>Red conditions:</b> the row has no <c>blankWeekdays</c> member today: "blankWeekdays is missing from
+    /// the team-overview row of t87_emp". A server that serves the stored order fails on the first date.</para></summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task BlankWeekdays_StoredOutOfOrder_AreServedAscending()
+    {
+        var period = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
+        await StoreBlankWeekdaysAsync(period,
+            new DateOnly(2026, 5, 11), new DateOnly(2026, 5, 4), new DateOnly(2026, 5, 7), new DateOnly(2026, 5, 5));
+
+        var row = (await GetTeamOverviewAsync(Mgr, 2026, 5)).Single(r => EmployeeId(r) == Emp);
+
+        BlankWeekdaysAssert.Listed(row, "2026-05-04", "2026-05-05", "2026-05-07", "2026-05-11");
+    }
+
     /// <summary>A month that is not sent shows no blank days: a draft, and a month rejected or reopened after it
     /// was sent (both through the real routes). The stored list is left on the draft and survives the reject, so
     /// a row that ignores the status serves it. Control in the same response: a sent month of another report does
