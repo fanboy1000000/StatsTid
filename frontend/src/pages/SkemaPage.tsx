@@ -639,7 +639,7 @@ export function SkemaPage() {
   }, [])
   const pageGone = useCallback(() => !mountedRef.current, [])
 
-  // K7: after saves, the balances, the rest warnings and the month's absences are read again, in one
+  // After saves, the balances, the rest warnings and the month's absences are read again, in one
   // round. It starts when no save waits to go or is unanswered, also while an older round is out, and
   // nothing waits for it. The month's cells are never replaced by it.
   const figuresOwedRef = useRef(false)
@@ -2753,7 +2753,7 @@ function ApprovalFooter({ approval, statusRef, sentUnread, unreadFailed, onReadA
     )
   }
 
-  // No "Genåbn": Skema is one's own month, and nobody reopens their own approved month (K2).
+  // No "Genåbn": Skema is one's own month, and nobody reopens their own approved month.
   if (approval.status === 'APPROVED') {
     return (
       <div className={styles.footerContent}>
