@@ -132,6 +132,13 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
         var audit = Assert.Single(await AuditAsync(org));
         Assert.Equal("b21_hide", audit.ActorId);
         Assert.Equal("TENANT_TARGETED", audit.VisibilityScope);
+        Assert.Equal("CARE_DAY", audit.TargetResourceId);
+        Assert.Equal(
+            new[] { "absenceType", "isHidden", "orgId" },
+            audit.Details.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(org, audit.Details.GetProperty("orgId").GetString());
+        Assert.Equal("CARE_DAY", audit.Details.GetProperty("absenceType").GetString());
+        Assert.True(audit.Details.GetProperty("isHidden").GetBoolean());
     }
 
     /// <summary>
@@ -164,7 +171,9 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
         var events = await EventsAsync(org);
         Assert.Equal(2, events.Count);
         Assert.False(events[1].GetProperty("isHidden").GetBoolean());
-        Assert.Equal(2, (await AuditAsync(org)).Count);
+        var auditRows = await AuditAsync(org);
+        Assert.Equal(2, auditRows.Count);
+        Assert.False(auditRows[1].Details.GetProperty("isHidden").GetBoolean());
         Assert.Equal((false, "b21_again_second"), await ReadRowAsync(org, "CARE_DAY"));
     }
 
@@ -198,7 +207,7 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
         const string org = "B21RACE1";
         await SeedOrgAsync(org);
 
-        await SendTwoAtOnceAsync(org, "CARE_DAY", hidden: true);
+        await SendTwoAtOnceAsync(org, "CARE_DAY", firstHidden: true, secondHidden: true);
 
         Assert.Single(await EventsAsync(org));
         Assert.Single(await AuditAsync(org));
@@ -218,7 +227,7 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
         await ExecuteAsync(
             "INSERT INTO absence_type_visibility (org_id, absence_type, is_hidden, set_by) VALUES ('B21RACE2', 'CARE_DAY', TRUE, 'b21_seed')");
 
-        await SendTwoAtOnceAsync(org, "CARE_DAY", hidden: false);
+        await SendTwoAtOnceAsync(org, "CARE_DAY", firstHidden: false, secondHidden: false);
 
         var payload = Assert.Single(await EventsAsync(org));
         Assert.False(payload.GetProperty("isHidden").GetBoolean());
@@ -289,6 +298,30 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
         Assert.Equal((true, "b21_own"), await ReadRowAsync(org, "CARE_DAY"));
     }
 
+    /// <summary>
+    /// <b>RED</b> against the code before 15611. K3: a hide and a show sent at once on a stored, hidden row give one change
+    /// (the hide lands first and changes nothing) or two (the show lands first): as many events as audit rows, and the last
+    /// event says what the stored row says. <b>Red conditions</b>: no event at all (before 15611); an event without its audit
+    /// row; or a write that changes the row without an event, so the last event and the row disagree. It does not catch M13
+    /// (the extra event of a hide that changed nothing is followed by the show's).
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task OppositeChangesAtOnce_EventsMatchAuditRowsAndTheStoredRow()
+    {
+        const string org = "B21RACE3";
+        await SeedOrgAsync(org);
+        await ExecuteAsync(
+            "INSERT INTO absence_type_visibility (org_id, absence_type, is_hidden, set_by) VALUES ('B21RACE3', 'CARE_DAY', TRUE, 'b21_seed')");
+
+        await SendTwoAtOnceAsync(org, "CARE_DAY", firstHidden: true, secondHidden: false);
+
+        var events = await EventsAsync(org);
+        Assert.InRange(events.Count, 1, 2);
+        Assert.Equal(events.Count, (await AuditAsync(org)).Count);
+        Assert.Equal((await ReadRowAsync(org, "CARE_DAY"))!.Value.IsHidden, events[^1].GetProperty("isHidden").GetBoolean());
+    }
+
     // ─────────────────────────────── requests ───────────────────────────────
 
     private HttpClient Admin(string org, string actorId)
@@ -336,7 +369,7 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
         Assert.Single(await AuditAsync(org));
     }
 
-    private async Task SendTwoAtOnceAsync(string org, string type, bool hidden)
+    private async Task SendTwoAtOnceAsync(string org, string type, bool firstHidden, bool secondHidden)
     {
         using var one = Admin(org, "b21_one_" + org);
         using var two = Admin(org, "b21_two_" + org);
@@ -347,8 +380,8 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
         await using (var lockCmd = new NpgsqlCommand("LOCK TABLE absence_type_visibility IN EXCLUSIVE MODE", blocker, tx))
             await lockCmd.ExecuteNonQueryAsync();
 
-        var first = PostAsync(one, org, type, hidden);
-        var second = PostAsync(two, org, type, hidden);
+        var first = PostAsync(one, org, type, firstHidden);
+        var second = PostAsync(two, org, type, secondHidden);
         await WaitForTwoWaitingRequestsAsync(first, second);
         await tx.CommitAsync();
 
@@ -366,7 +399,8 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
         while (true)
         {
             await using (var cmd = new NpgsqlCommand(
-                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", conn))
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' " +
+                "AND pid <> pg_backend_pid() AND query ILIKE '%absence_type_visibility%'", conn))
             {
                 if ((long)(await cmd.ExecuteScalarAsync())! >= 2)
                     return;
@@ -374,7 +408,7 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
             if (first.IsCompleted || second.IsCompleted)
                 Assert.Fail("A request finished while the test held the table: it never waited, so no race was forced.");
             if (DateTime.UtcNow >= deadline)
-                Assert.Fail($"Timed out after {WaitLimit.TotalSeconds:0} s waiting for both requests to wait on a lock.");
+                Assert.Fail($"Timed out after {WaitLimit.TotalSeconds:0} s waiting for both requests to wait on a lock in a statement on absence_type_visibility.");
             await Task.Delay(25);
         }
     }
@@ -438,18 +472,20 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
         return payloads;
     }
 
-    private async Task<List<(string? ActorId, string VisibilityScope)>> AuditAsync(string org)
+    private async Task<List<(string? ActorId, string VisibilityScope, string? TargetResourceId, JsonElement Details)>> AuditAsync(string org)
     {
         await using var conn = new NpgsqlConnection(_db.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(
-            "SELECT actor_id, visibility_scope FROM audit_projection WHERE target_org_id = @o AND event_type = @t", conn);
+            "SELECT actor_id, visibility_scope, target_resource_id, details::text FROM audit_projection " +
+            "WHERE target_org_id = @o AND event_type = @t ORDER BY outbox_id", conn);
         cmd.Parameters.AddWithValue("o", org);
         cmd.Parameters.AddWithValue("t", EventName);
         await using var reader = await cmd.ExecuteReaderAsync();
-        var rows = new List<(string?, string)>();
+        var rows = new List<(string?, string, string?, JsonElement)>();
         while (await reader.ReadAsync())
-            rows.Add((reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetString(1)));
+            rows.Add((reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2), JsonDocument.Parse(reader.GetString(3)).RootElement.Clone()));
         return rows;
     }
 
