@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-24.** The server part is built, reviewed and merged. The page that sends the month (TASK-15705) is in its second round. |
+| **Status** | **OPEN 2026-12-24.** Everything is built and merged. The final review (Step 7a) is in its second cycle. |
 | **Theme** | A rebuild forgets nothing; one day has one answer; hours sent are hours shown; a debt is shown as a debt; an organisation's agreement must exist. Findings: QUAL-274, 325, 338, 369, 367. |
 | **Plan** | `.claude/plans/PLAN-s157.md`, the file reviewed at Step 0b. |
 | **Requirements** | `.claude/plans/s157/refinement/`. Rulings: `.claude/plans/s157/rulings/`. |
@@ -44,4 +44,33 @@ Every test task was written before its code by an agent that had not seen the co
 | TASK-15709-T, TASK-15709 | DONE (`test-qa`, `backend-infrastructure`), merged `16182efa`. Step 5a: Codex APPROVED-WITH-WARNINGS (met); Fable APPROVED | A leaver's debt in the leaving year is shown as owed, not as days left |
 | TASK-15710 | DONE (`ux`), merged `5aefb174`. Step 5a: Fable BLOCKED, then APPROVED-WITH-WARNINGS, then APPROVED | The page offers the first possible day for a new approver, and an answer belongs to its person |
 | TASK-15711 | DONE (`ux`), merged `e55a025c`. No review of its own; read at Step 7a | The yearly overview says "Skylder 2 dage" for a debt in a closed year |
+| TASK-15712 | DONE (`ux`), merged `ac0f8c5c`. From Step 7a, cycle 1 | The approver picker belongs to one person, sends only a leader who is shown, and keeps the keyboard inside |
+| TASK-15713 | DONE (`backend-infrastructure`), merged `5a3612e3`. From Step 7a, cycle 1 | Only one rebuild of the hours tables runs at a time |
+| TASK-15714 | DONE (`backend-infrastructure`), merged `68a44245`. From Step 7a, cycle 1 | A scheduled approver change ends when the person is moved or removed |
 | TASK-15610 | DEFERRED: from S156, waits for the owner's answer on the month that is not over | What a person sees during a month |
+
+## Step 7a
+
+| Review | Codex | Fable | What changed |
+|---|---|---|---|
+| Cycle 1 (`1c431010`) | Server: APPROVED-WITH-WARNINGS (0/1/0). Pages: BLOCKED (1/0/0) | APPROVED-WITH-WARNINGS (0/2/3) | Rulings 108 to 110: TASK-15712 to TASK-15714; a debt is said with its two decimals; ADR-046 names the seeds |
+
+## Told, not asked
+
+- **An existing database must be rebuilt from scratch**, also on the other machine: the old demo data holds an overlap that the new rules refuse.
+- A month is not sent when it changed after it was last shown. The person is told what changed, and the next press sends it.
+- If somebody else has already sent or approved the month, the page says only that.
+- A new approver cannot start before the person belonged to the organisation, or before the current approver did. The page offers the first possible day.
+- When a person is moved or removed, a scheduled approver change ends with it.
+- A cancelled future approver leaves the old approver's end date standing (ruling 30).
+- Findings registered: QUAL-370 to QUAL-377 (QUAL-376 was fixed in the sprint).
+
+## What is true now
+
+- **A rebuild forgets nothing.** It also reads what is stored but not yet published, and names what it cannot read.
+- **One day has one answer.** The database refuses two rows for the same day in eleven tables (ADR-046).
+- **Hours sent are hours shown.** The page reads the month again before it sends it, and the server refuses any other content.
+- **A debt is shown as a debt** in the year a person leaves, not as days left.
+- **An organisation cannot be given an agreement that is not in force.**
+
+**Not true yet:** a leaver can hardly see their own debt, since they cannot log in, and HR has no place for it (TASK-15706 waits for the owner). A late save is still stored; it is only no longer sent unseen (QUAL-338). A leaver's *earlier* year still shows 0 (QUAL-369), and so does the year-end of a person who is still employed (QUAL-372). Nobody has looked at the pages in a real browser (QUAL-BF-025).

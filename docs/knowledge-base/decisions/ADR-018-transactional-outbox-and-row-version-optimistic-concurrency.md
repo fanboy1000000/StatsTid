@@ -699,7 +699,7 @@ S29's TASK-2912 fix commits — `ba2ad29` (init.sql bake S29 schema into CREATE 
 - **D4, step 4, and its recovery:** the publisher inserts with `ON CONFLICT (event_id) DO NOTHING` and, when nothing was inserted, reads the version of the event that is already there. The code shown under D4 catches `23505` and then queries in the same transaction. PostgreSQL refuses that, because the error has already ended the transaction. The explanation there is also wrong: the event and the publication mark commit together, so a crash between them leaves neither.
 - **D4, order:** events of one stream are published in outbox order *per service*. The Backend and Payroll both write to `employee-{id}`, and no order holds between them (QUAL-373).
 - **D13, rebuilds:** a rebuild of a read table reads `events` and the unpublished rows of `outbox_events` in one snapshot, each event once. Before, a rebuild from empty tables lost what was stored but not yet published. An event that cannot be read is skipped, counted and named in an Error line; it does not stop the rebuild.
-- **Known limit:** two Backends that start together on emptied tables can still give one of them a serialization error (`40001`) in the hours rebuild, as before S157 (by reading).
+- **One hours rebuild at a time** (TASK-15713): it takes a database-wide lock before its snapshot, so two Backends that start together neither deadlock nor meet each other's changes. **Known limit:** a save in another, running Backend can still give a rebuild a serialization error (`40001`; by reading).
 - **Pinned by** the rebuild tests of TASK-15702 (`.claude/plans/s157/reports/15702-T.md`).
 
 ## References
