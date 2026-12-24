@@ -28,3 +28,16 @@
 20. **The token is a fingerprint of the content shown, together with S152's version of the month** (ruling 12 met; no table). It is worked out by one function from the rows of the read and from the rows under the send's lock.
 21. **15709 starts now:** a debt in the leaving year is shown as a debt in all three balance views. It does not wait for the owner.
 22. **HR's reuse of `TerminationClaimWaived`** for an earlier year is accepted if the owner chooses A, with a line in ADR-033.
+
+## Step 4, cycle 2 (Codex BLOCKED 1/3/4; Fable APPROVED-WITH-WARNINGS 0/2/9)
+
+23. **The page compares everything the token covers,** against what it last read or was told by a save's answer: hours, clock times, absences **with their vacation days**, and the month's status and version. A difference that is not in a cell's hours is named in words ("Feriedage for 14-10-2025 er ændret fra 1 til 2", "Måneden er afvist"). A test per kind.
+24. **Empty is one thing:** a cell with 0, a cleared cell and an absent cell are equal; numbers are compared as the server stores them (two decimals). Tests: clear by 0 and by deletion, then send at the first press without a reload.
+25. **The token's input is one model with two adapters,** written down in the plan field by field. The proof is a real read followed by each real send route, with several entries, absences and clock periods, and equal numbers and times written in different forms.
+26. **15709 owns the one rule for a debt and lets the leaving year's settlement use it** (`CrystallizeTermination`; figures unchanged). The rule lives where Infrastructure and Backend both reach it, rounds in C#, and is never repeated in SQL. 15706 adds only the earlier year. `VacationSettlementService.cs` belongs to 15709 first and to 15706 after its merge.
+27. **What the answer's old fields hold for a debt:** `forfeitDays` 0 and `forfeitPending` false in the balance answers, with the new field for days owed beside them.
+28. **Criterion 27 is split by kind of row,** with today's true result for each: a leaving year with days left over is settled and shows 0; a deferred year-end shows its days; an unsettled year shows its balance. With carried-over and planned days not zero. Rounding cases −0.004, −0.005 and −0.006. Criterion 26 uses two dates.
+29. **Races are forced, never hoped for** (criteria 6, 7 and 32): a pause between the rebuild's two reads, in both rebuilds; the event already in the log while its outbox row is unpublished, then one publisher; a held transaction for the rename.
+30. **A cancelled future approver who had replaced someone:** the old line keeps its end. The 409 names the date and says that the new approver can be chosen from it and counts in the approval at once. Told, not asked. In criterion 14.
+31. **Smaller points taken:** the 400 for an organisation names code and version; `role_config_overrides` is tested at the repository; 15703's tests are new files; the owner's question says that offsetting across years "is not researched or designed, and that comes first", and that HR is not told at the correction itself.
+32. The lock-to-commit traces for the seven event types and the writer census are acceptance criteria of 15702 and 15701, not assumptions.
