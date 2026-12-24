@@ -297,6 +297,8 @@ public sealed class S116OvertimePreApprovalSpecRuntimeTests : IAsyncLifetime
             HttpMethod.Post, "/api/overtime/pre-approval",
             """{ "employeeId": "s116o_e13", "periodStart": "2026-08-18", "periodEnd": "2026-08-17", "maxHours": 3, "reason": "S155 omvendt" }"""));
         Assert.Equal(400, (int)reversed.StatusCode);
+        var refusal = JsonDocument.Parse(await reversed.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("periodStart must not be after periodEnd", refusal.GetProperty("error").GetString());
     }
 
     /// <summary>Approve — the 4-field sibling (+approvedBy, populated with the actor).</summary>
