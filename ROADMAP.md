@@ -166,7 +166,7 @@ Items 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:
 
 7. **Vacation for part months** (research S, change M): source-check the law, then an owner ruling, QUAL-308.
 
-The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, the audit trail, were finished in S154 (`docs/sprints/SPRINT-154.md`).
+The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, the audit trail, were finished in S154 (`docs/sprints/SPRINT-154.md`), except one part: whether the leader sees the accepted blank days, QUAL-358.
 
 **Next: soon**
 9. **Safer defaults around access** (M): login required by default, SEC-081 (S). Acting

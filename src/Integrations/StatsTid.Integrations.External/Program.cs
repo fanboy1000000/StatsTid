@@ -91,7 +91,7 @@ app.MapPost("/api/external/send", async (HttpRequest request, ExternalApiClient 
     {
         // Kestrel enforced the MaxRequestBodySize backstop mid-read (oversize → 413), or the
         // request was otherwise malformed at the transport level. Surface its status, not a 500.
-        return Results.Json(new { error = ex.Message }, statusCode: ex.StatusCode);
+        return Results.Json(new { error = "The request body could not be read." }, statusCode: ex.StatusCode);
     }
     catch (JsonException)
     {

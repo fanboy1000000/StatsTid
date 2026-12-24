@@ -68,6 +68,26 @@ public sealed class AuditDateFilterTests : IClassFixture<AuditDateFilterTests.Fi
     }
 
     /// <summary>
+    /// A range over three days, with the short day (29 March) in the middle: from the first day's
+    /// Danish midnight up to, not including, the one after the last day.
+    /// <para><b>Red conditions (GUARD).</b> Mutation: take either end from the other end's date;
+    /// "first" or "last" is missing.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S154", "GUARD")]
+    public async Task RangeOverSeveralDays_HoldsBothEndDays()
+    {
+        var (start, end) = (Utc("2026-03-27T23:00:00Z"), Utc("2026-03-30T22:00:00Z"));
+        var org = await _fx.NewOrganisationAsync();
+        await _fx.InsertRowAsync(org, "before", start - Microsecond);
+        await _fx.InsertRowAsync(org, "first", start);
+        await _fx.InsertRowAsync(org, "last", end - Microsecond);
+        await _fx.InsertRowAsync(org, "after", end);
+
+        await AssertRowsAsync(org, "from=2026-03-28&to=2026-03-30", "first", "last");
+    }
+
+    /// <summary>
     /// Only <c>from</c>: everything from that day's Danish midnight on, with no upper bound.
     ///
     /// <para><b>Red conditions.</b> Today's colour depends on the host's time zone, because the

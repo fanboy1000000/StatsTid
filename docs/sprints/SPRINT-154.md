@@ -41,8 +41,36 @@ Requirements: `REFINEMENT-s154-r2.md`. Plan: `.claude/plans/PLAN-s154.md`. No `(
 | TASK-15413 | DONE (`api-integration`), head `66bbaaa7`, merged `4388b46e`. Step 5a: both APPROVED in cycle 2. Database 28 of 28; two more tests red before the last fix | Opened by 15403's review: a request the caller gave up on ends as cancelled |
 | TASK-15414 | DONE (`backend-infrastructure`), head `d6ec315f`, merged `ae8c9f01`. Step 5a: Codex APPROVED-WITH-WARNINGS (met), Fable APPROVED. Database 35 of 35 | A blank project code or name is refused |
 
+| TASK-15415 | IN PROGRESS (`ux`) | Step 7a: a sent month and a renamed project are shown as such before the next read |
+
+## Step 7a
+
+| Review | Codex | Fable | What changed |
+|---|---|---|---|
+| Cycle 1 (`56f1ef7d`) | APPROVED on the server; APPROVED-WITH-WARNINGS on the pages (0/2/0) | APPROVED-WITH-WARNINGS (0/5/7), all about documents | TASK-15415; the documents, one fixed error text and one more date test |
+
+The rules check (Constraint Validator) passes, apart from files outside a task's own list. The Orchestrator allowed three of them on the way: a spelling in `ProfileEditor.tsx`, a comment in `FlexCapExceptionAction.tsx` and the wait in `App.opfoelgningRoute.test.tsx`. The other two are style sheets of the task's own pages.
+
+### Unproven notes
+
+| Note | Outcome |
+|---|---|
+| 15400: parts balanced by count; classes of one fixture in different parts; ten jobs fetching images | Refuted as problems by three full runs: all ten parts green each time |
+| 15401: the tiebreak in an employee's own order had no test | Closed: a test and its deliberate error in 15414 |
+| 15402: no range over several days | Closed: `RangeOverSeveralDays_HoldsBothEndDays` |
+| 15403: a cancelled line drops the manifest's id | Proved by reading, small: QUAL-BF-023 |
+| 15405: three set-ups in the tests | Proved right: 99 of 99 on the database |
+| 15406 N1: the time of a large import | Open: QUAL-BF-026 |
+| 15406 N5: the guard accepts any insert that gets the id | Open: QUAL-355 |
+| 15407 N-6, N-11, N-12 and 15410 N5: not seen in a browser | Open: QUAL-BF-025 |
+| 15408 and 15411: a refusal nobody can read | Closed: the general sentence, with a test |
+| 15409: "du" on the month page | Refuted: the page takes the person from the login |
+| 15409: a dialog inside an alert dialog | Refuted: the frontend has no alert dialog |
+| 15410 N2 and N8 | Closed in cycles 1 and 2 |
+| Step 7a N7: a day emptied after the send | Open, not found: no route seen that removes a registration from a sent month. The same kind as QUAL-BF-017 |
+
 ## Told, not asked
 
 - A regression test marked as skipped now turns CI red. There are none today.
 - A project's blank code or name is refused; a request the caller gives up on is logged as cancelled; HR's dialog names the person (TASK-15413, 15414 and the rulings in `5a-w1.md`).
-- Findings registered: QUAL-355, QUAL-356, QUAL-357, SEC-085.
+- Findings registered: QUAL-355 to QUAL-358, QUAL-BF-023 to QUAL-BF-026, SEC-085.

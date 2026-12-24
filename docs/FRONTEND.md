@@ -358,7 +358,8 @@ A send with blank weekdays is refused (422, `kind: "coverage"`) with the list. `
 anything it does not fully understand, so that the page falls back to its ordinary error. `BlankDaysDialog` shows the days, and
 "Send alligevel" sends exactly those dates back. The month page uses it for the employee, HR's list for a leaver, where the
 dialog names the person. After the send, the month read carries the accepted days (`blankWeekdays`), and the grid, the flex
-card and the day panel count their full norm as missing.
+card and the day panel show those days' ordinary difference: the norm less any credit the day has, and nothing for a day off the
+flex scheme. Payroll counts the same.
 
 A send or a save without an answer, or with a 5xx other than 503, is told as "Det er uvist, om …": it may have been stored.
 A refusal (4xx, 503) is told as not done. The server's own text is shown only where it is known to be Danish.

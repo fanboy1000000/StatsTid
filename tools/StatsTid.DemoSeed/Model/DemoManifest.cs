@@ -129,7 +129,7 @@ public sealed class DemoActivity
     /// <summary>
     /// S127 / TASK-12701a — the month's self-recorded work time (Skema <c>workTime</c>), one row per
     /// worked day. Together with <see cref="Absences"/> these cover EVERY expected workday of the
-    /// month, which is what the submit-time coverage gate requires
+    /// month, so the send has no blank weekday to accept
     /// (<c>ApprovalEndpoints.ExecuteSendAsync</c>, step (5d)). Null ⇒ absent, as for <see cref="Allocations"/>.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
