@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-24.** Requirements settled; the plan is approved; the tests are being written. |
+| **Status** | **OPEN 2026-12-24.** The server part is built, reviewed and merged. The page that sends the month (TASK-15705) is in its second round. |
 | **Theme** | A rebuild forgets nothing; one day has one answer; hours sent are hours shown; a debt is shown as a debt; an organisation's agreement must exist. Findings: QUAL-274, 325, 338, 369, 367. |
 | **Plan** | `.claude/plans/PLAN-s157.md`, the file reviewed at Step 0b. |
 | **Requirements** | `.claude/plans/s157/refinement/`. Rulings: `.claude/plans/s157/rulings/`. |
@@ -26,3 +26,19 @@
 | Plan, cycle 2 (draft 2) | APPROVED-WITH-WARNINGS (0/2/1) | APPROVED-WITH-WARNINGS (0/1/7) | Rulings 58 to 67. The plan is approved |
 
 **A declared exception:** the census of the database rules (TASK-15701, first half) began while the plan was in review (ruling 44). It is a trial on a branch that is never merged.
+
+## Task ledger
+
+Every test task was written before its code by an agent that had not seen the code. CI-1 ran the tests without the fixes: each failed for its stated reason. The Constraint Validator ran before the review of eight tasks: 15701 to 15705, 15707, 15709 and 15710. TASK-15708 and TASK-15711 had no check of their own.
+
+| Task | Disposition | What |
+|---|---|---|
+| TASK-15701-T, TASK-15701 | DONE (`test-qa`, `backend-infrastructure`), merged `2e16a576`. Step 5a: Codex BLOCKED, then APPROVED-WITH-WARNINGS (met); Fable APPROVED-WITH-WARNINGS (met) | The database refuses two rows for the same day in eleven tables |
+| TASK-15702-T, TASK-15702 | DONE (`test-qa`, `backend-infrastructure`), merged `1a8132f3`. Step 5a: Codex BLOCKED, then APPROVED-WITH-WARNINGS (met); Fable APPROVED at the second look | A rebuild also reads what is not yet published, and names what it cannot read |
+| TASK-15703-T, TASK-15703 | DONE (`test-qa`, `backend-infrastructure`), merged `2e41b331` and `9a0f738d`. Step 5a: Fable APPROVED-WITH-WARNINGS, then APPROVED | A new approver cannot start before the person belonged to the organisation, or before the current approver did |
+| TASK-15704-T, TASK-15704 | DONE (`test-qa`, `backend-infrastructure`), merged `f838e90c`. Step 5a: Codex BLOCKED, then APPROVED-WITH-WARNINGS (met); Fable APPROVED | The server refuses to send a month whose content is not the one the page read |
+| TASK-15706 | DEFERRED: waits for the owner's answer on vacation days owed from an earlier year | What HR can do with such a debt |
+| TASK-15707-T, TASK-15707 | DONE (`test-qa`, `backend-infrastructure`), merged `b4a66c38`. Step 5a: Fable APPROVED-WITH-WARNINGS (met) | An organisation's agreement must exist |
+| TASK-15708 | DONE (`backend-infrastructure`), merged `99d0f31f`. Reviewed with 15701 | One shared answer when the database refuses an overlap |
+| TASK-15709-T, TASK-15709 | DONE (`test-qa`, `backend-infrastructure`), merged `16182efa`. Step 5a: Codex APPROVED-WITH-WARNINGS (met); Fable APPROVED | A leaver's debt in the leaving year is shown as owed, not as days left |
+| TASK-15610 | DEFERRED: from S156, waits for the owner's answer on the month that is not over | What a person sees during a month |
