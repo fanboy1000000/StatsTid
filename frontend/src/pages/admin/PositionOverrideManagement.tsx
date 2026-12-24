@@ -448,6 +448,7 @@ export function PositionOverrideManagement() {
                 <input
                   className={styles.input}
                   id="po-weeklynorm"
+                  disabled={creating}
                   type="number"
                   step="any"
                   value={form.weeklyNormHours}
@@ -462,6 +463,7 @@ export function PositionOverrideManagement() {
                 <input
                   className={styles.input}
                   id="po-desc"
+                  disabled={creating}
                   type="text"
                   value={form.description}
                   onChange={handleChange('description')}
@@ -553,6 +555,7 @@ export function PositionOverrideManagement() {
                           type="number"
                           step="any"
                           value={editForm.weeklyNormHours ?? ''}
+                          disabled={submitting}
                           onChange={handleEditChange('weeklyNormHours')}
                         />
                         {changedSince && (
@@ -572,6 +575,7 @@ export function PositionOverrideManagement() {
                           className={styles.inlineInput}
                           type="text"
                           value={editForm.description ?? ''}
+                          disabled={submitting}
                           onChange={handleEditChange('description')}
                           style={{ width: '120px' }}
                         />
@@ -593,6 +597,7 @@ export function PositionOverrideManagement() {
                         aria-label="Ændringen gælder fra"
                         ref={rowDateInput}
                         value={rowDateValue}
+                        disabled={submitting}
                         max={today}
                         min={rowBound ?? undefined}
                         onChange={(e) => changeRowDate(e.target.value)}
@@ -647,6 +652,7 @@ export function PositionOverrideManagement() {
                           type="date"
                           ref={rowDateInput}
                           value={rowDateValue}
+                          disabled={switching}
                           max={today}
                           min={rowBound ?? undefined}
                           onChange={(e) => changeRowDate(e.target.value)}

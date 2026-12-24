@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from 'react'
 import { useOrganizations, useOrgUsers, useUserRoles } from '../../hooks/useAdmin'
+import { useReadOutcome } from '../../hooks/useReadOutcome'
 import { useToast } from '../../components/ui/Toast'
 import {
   Button,
@@ -54,19 +55,6 @@ function scopeDanishLabel(scopeType: string): string {
 function formatDate(dateStr: string | null): string {
   if (!dateStr) return '-'
   return new Date(dateStr).toLocaleDateString('da-DK')
-}
-
-/** What a read has told so far. The hooks in `useAdmin` clear `error` when they read again and
-    start out as neither reading nor read, so both are remembered here: `failed` stays until a read
-    succeeds (so "Prøv igen" stays on screen meanwhile), and `succeeded` is true only after one has. */
-function useReadOutcome(loading: boolean, error: string | null): { failed: boolean; succeeded: boolean } {
-  const [started, setStarted] = useState(false)
-  const [failed, setFailed] = useState(false)
-  if (loading && !started) setStarted(true)
-  const answered = started && !loading && error === null
-  const nowFailed = error !== null || (failed && !answered)
-  if (nowFailed !== failed) setFailed(nowFailed)
-  return { failed: nowFailed, succeeded: answered && !nowFailed }
 }
 
 interface OrgUsersProps {
@@ -281,6 +269,7 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
               options={ROLE_OPTIONS}
               value={grantRoleId}
               onValueChange={setGrantRoleId}
+              disabled={grantLoading}
               placeholder="Vælg rolle..."
             />
           </FormField>
@@ -293,6 +282,7 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
                 options={orgOptions}
                 value={grantOrgId}
                 onValueChange={setGrantOrgId}
+                disabled={grantLoading}
                 placeholder="Vælg organisation..."
               />
             </FormField>
@@ -304,6 +294,7 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
               options={SCOPE_TYPE_OPTIONS}
               value={grantScopeType}
               onValueChange={setGrantScopeType}
+              disabled={grantLoading}
               placeholder="Vælg scope-type..."
             />
           </FormField>
@@ -313,6 +304,7 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
               id="grant-expires"
               type="date"
               value={grantExpiresAt}
+              disabled={grantLoading}
               onChange={(e: ChangeEvent<HTMLInputElement>) => setGrantExpiresAt(e.target.value)}
             />
           </FormField>
@@ -384,6 +376,7 @@ export function RoleManagement() {
     fetchOrganizations,
   } = useOrganizations()
   const orgsRead = useReadOutcome(orgsLoading, orgsError)
+  const orgsPending = !orgsRead.succeeded && !orgsRead.failed
 
   const [selectedOrgId, setSelectedOrgId] = useState('')
   const [selectedUserId, setSelectedUserId] = useState('')
@@ -411,7 +404,7 @@ export function RoleManagement() {
               setSelectedOrgId(v)
               setSelectedUserId('')
             }}
-            placeholder="Vælg organisation..."
+            placeholder={orgsPending ? 'Henter…' : 'Vælg organisation...'}
           />
         </FormField>
       </div>

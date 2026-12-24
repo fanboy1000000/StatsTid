@@ -509,7 +509,8 @@ describe('[S156] PositionOverrideManagement — the fields are off while a save 
     expect(description.value).toBe('Mit valg')
   })
 
-  it('[S156 RED] the create form: every field is off, and on again with the text kept', async () => {
+  // The date stays on: a date changed while the create is out is kept, so nothing can be thrown away.
+  it('[S156 RED] the create form: what a success would empty is off, and on again with the text kept', async () => {
     await openPage()
     fireEvent.click(screen.getByRole('button', { name: 'Opret ny' }))
     const fields = [/^Aftale/, /^OK Version/, /^Stillingskode/, /^Ugentlig normtid$/, /^Beskrivelse$/, /^Gælder fra$/]
@@ -518,7 +519,9 @@ describe('[S156] PositionOverrideManagement — the fields are off while a save 
       .forEach((value, i) => fireEvent.change(fields[i], { target: { value } }))
     const release = holdWrites()
     fireEvent.click(screen.getByRole('button', { name: 'Opret' }))
-    for (const field of fields) expect(field).toBeDisabled()
+    const date = fields[5]
+    for (const field of fields.slice(0, 5)) expect(field).toBeDisabled()
+    expect(date).toBeEnabled()
     release()
     await waitFor(() => expect(fields[0]).toBeEnabled())
     for (const field of fields) expect(field).toBeEnabled()

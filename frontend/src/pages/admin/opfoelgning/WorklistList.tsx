@@ -60,6 +60,7 @@ import {
   type BackdateWorklistRow,
   type WorklistResolution,
 } from '../../../hooks/useHrBackdateWorklist'
+import { formatDaLongDate } from '../../../lib/locale'
 import styles from './WorklistList.module.css'
 
 export interface WorklistListProps {
@@ -68,14 +69,6 @@ export interface WorklistListProps {
 }
 
 type RowNotice = { kind: 'warning' | 'bug'; message: string }
-
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString('da-DK')
-  } catch {
-    return iso
-  }
-}
 
 function formatDateTime(iso: string): string {
   try {
@@ -356,7 +349,7 @@ export default function WorklistList({ onResolved }: WorklistListProps) {
                           so the key adds the position: an event id alone is not unique (S150 R-5a-54). */}
                       {row.triggers.map((t, i) => (
                         <li key={`${t.eventId}-${i}`}>
-                          {triggerKindLabel(t.kind)} — effektiv fra {formatDate(t.effectiveFrom)}, tilføjet{' '}
+                          {triggerKindLabel(t.kind)} — effektiv fra {formatDaLongDate(t.effectiveFrom)}, tilføjet{' '}
                           {formatDateTime(t.appendedAt)} af {t.actorId}
                           {t.storedUse != null && t.wouldBeUse != null && (
                             <>
