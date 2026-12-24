@@ -141,6 +141,7 @@ describe('useTeamOverview — typed read', () => {
       payrollExported: false,
       payrollExportedAt: null,
       managerDeadline: '2026-07-05',
+      blankWeekdays: ['2026-07-03'],
     }
     const calls = captureCalls((url) =>
       url.includes('team-overview') ? { employees: [overviewRow] } : [],

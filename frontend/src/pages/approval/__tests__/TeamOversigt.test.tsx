@@ -86,6 +86,7 @@ function row(over: Partial<TeamOverviewRow> = {}): TeamOverviewRow {
     hasWarning: false,
     payrollExported: false,
     payrollExportedAt: null,
+    blankWeekdays: [],
     ...over,
   }
 }
@@ -108,12 +109,13 @@ const team = [
     periodId: 'p-3', employeeId: 'emp003', displayName: 'Carla Eng', status: 'REJECTED',
     decisionAt: '2026-04-01T08:00:00Z', rejectionReason: 'Mangler fordeling',
     normRegistered: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', overtime: null, ferieUsed: null, hasWarning: null,
+    blankWeekdays: null,
   }),
   // S124 / TASK-12402 — an un-submitted row arrives with FIVE fields WITHHELD (null): the hours,
   // the derived overtime + warning, the flex balance and the ferie USED count. The old fixture said
   // `normRegistered: 0` — the server no longer sends that, and the fabricated zero was the very lie
   // this task removes. Only the DENOMINATORS survive (normExpected, ferieTotal) plus awayToday.
-  row({ periodId: null, periodVersion: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null }),
+  row({ periodId: null, periodVersion: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null, blankWeekdays: null }),
   row({ periodId: 'p-5', employeeId: 'emp005', displayName: 'Emil Holm', status: 'EMPLOYEE_APPROVED', flexBalance: 8.0, normRegistered: 130, hasWarning: true }),
 ]
 
@@ -1171,5 +1173,77 @@ describe('TeamOversigt — the leader deadline is the served managerDeadline (QU
     const panel = await screen.findByTestId('team-detail-row-emp001')
     expect(panel).toHaveTextContent(`Indsendt 29. marts 2026 · ${text}`)
     expect(panel).not.toHaveTextContent('lederfrist 10.')
+  })
+})
+
+// S156 RED, TASK-15601-T (K1; REF A-1, A-2, A-4): the blank weekdays in the column "Advarsler". The rows carry
+// `blankWeekdays` as the server serves it (null on a month that is not sent).
+// RED on the base: the column prints no mark, so each cell reads "—" or "Manglende fordeling" only
+// ("expected '—' to be '4 tomme dage'").
+describe('TeamOversigt — the mark for blank weekdays (S156)', () => {
+  const withBlank = (over: Partial<TeamOverviewRow>, blankWeekdays: string[] | null) =>
+    ({ ...row(over), blankWeekdays })
+
+  const advarsler = (employeeId: string) => {
+    const header = screen.getByRole('columnheader', { name: 'Advarsler' })
+    const index = Array.from(header.parentElement!.children).indexOf(header)
+    return screen.getByTestId(`team-row-${employeeId}`).children[index] as HTMLElement
+  }
+
+  const marked = [
+    withBlank({ periodId: 'p-1', employeeId: 'emp001', displayName: 'Anna Berg' },
+      ['2026-03-03', '2026-03-04', '2026-03-05', '2026-03-06']),
+    withBlank({ periodId: 'p-2', employeeId: 'emp002', displayName: 'Bo Dahl', hasWarning: true }, ['2026-03-03']),
+    withBlank({ periodId: 'p-3', employeeId: 'emp003', displayName: 'Carla Eng' }, []),
+    withBlank({
+      periodId: 'p-4', employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT', normRegistered: null,
+      overtime: null, hasWarning: null, ferieUsed: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld',
+    }, null),
+  ]
+
+  it('shows "4 tomme dage" and "1 tom dag"; a month without any, or not sent, shows nothing', async () => {
+    mockOverview(marked)
+    renderPage()
+    await screen.findByText('Anna Berg')
+    expect(advarsler('emp001').textContent).toBe('4 tomme dage')
+    expect(advarsler('emp002')).toHaveTextContent('1 tom dag')
+    expect(advarsler('emp002').textContent).not.toContain('tomme')
+    expect(advarsler('emp003').textContent).toBe('—')
+    expect(advarsler('emp004').textContent).toBe('—')
+  })
+
+  it('shows both marks, "Manglende fordeling" first, and no dash (A-4)', async () => {
+    mockOverview(marked)
+    renderPage()
+    await screen.findByText('Bo Dahl')
+    const cell = advarsler('emp002')
+    const fordeling = within(cell).getByText('Manglende fordeling')
+    const tom = within(cell).getByText('1 tom dag')
+    expect(fordeling.compareDocumentPosition(tom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(cell.textContent).not.toContain('—')
+  })
+
+  // Ruling 59: the total "Advarsler" and the filter "Advarsel" count a row with blank days, once per person.
+  // RED on the base: both count `hasWarning` alone ("expected '2' to be '3'"). Adding the two marks up
+  // instead of counting people gives 4.
+  it('counts a person with blank days in the total and the filter, once when both marks show', async () => {
+    const user = userEvent.setup()
+    mockOverview([
+      ...marked,
+      withBlank({ periodId: 'p-5', employeeId: 'emp005', displayName: 'Emil Holm', hasWarning: true }, []),
+    ])
+    renderPage()
+    await screen.findByText('Anna Berg')
+    const card = screen.getByText('Advarsler', { selector: '.kpiLabel' }).closest('.kpiCard') as HTMLElement
+    expect(card.querySelector('.kpiValue')!.textContent?.trim()).toBe('3')
+
+    const chip = screen.getByRole('button', { name: /Advarsel/ })
+    expect(within(chip).getByText('3')).toBeInTheDocument()
+    await user.click(chip)
+    expect(screen.getByText('Anna Berg')).toBeInTheDocument() // blank days only
+    expect(screen.getByText('Bo Dahl')).toBeInTheDocument()   // both
+    expect(screen.getByText('Emil Holm')).toBeInTheDocument() // allocation only
+    expect(screen.queryByText('Carla Eng')).toBeNull()        // sent, no blank days
+    expect(screen.queryByText('David Friis')).toBeNull()      // not sent
   })
 })
