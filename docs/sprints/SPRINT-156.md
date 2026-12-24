@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-24.** The requirements are in review; nothing is built. |
+| **Status** | **OPEN 2026-12-24.** The requirements are accepted; the plan is being written. |
 | **Theme** | The leader sees that a month was sent with blank days; admin screens say when something failed; vacation in part months is counted by the day. Findings: QUAL-358, 322, 279, 323, 324, 320, 308, 360, 361, 362, 363. |
 | **Requirements** | `.claude/plans/s156/refinement/`. Rulings: `.claude/plans/s156/rulings/`. |
 | **Predecessor** | S155, closed 2026-12-24 at `5b59dbe8`. |
@@ -21,3 +21,4 @@
 |---|---|---|---|
 | Requirements, cycle 1 (draft 1) | BLOCKED (3/8/2) | APPROVED-WITH-WARNINGS (0/5/8) | `rulings/orchestrator.md` 4 to 22; draft 2 |
 | Requirements, cycle 2 (draft 2) | BLOCKED (1/7/0) | APPROVED-WITH-WARNINGS (0/2/3) | Rulings 23 to 30: no retry in place after a half-saved change; draft 3 |
+| Requirements, cycle 3 (draft 3) | APPROVED-WITH-WARNINGS (0/2/2) | APPROVED (0/0/7) | Rulings 32 to 38, carried into the plan |

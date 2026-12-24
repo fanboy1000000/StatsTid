@@ -50,3 +50,13 @@
 29. C-8 compares only the same earning model and the same date; under IMMEDIATE the difference between balance and termination is on purpose and tested.
 30. One row for a year-end valuation with the last day inside the year. ADR-030 D1 also records that the rule-engine function is gone.
 31. The drawer sends only what HR has changed, and the save stops at the first refusal; the steps after it are named as not stored. Both make a half-saved change rare, which ruling 23 rests on. An effective date or a carry-forward choice counts as part of the change it belongs to. An answer that never came is "uvist" and locks the drawer.
+
+## After Step 4, cycle 3 (Codex APPROVED-WITH-WARNINGS 0/2/2, Fable APPROVED 0/0/7): the requirements are accepted, for the plan
+
+32. The opening's number covers every callback of the drawer, creating a missing profile included (`onProfileCreated`, `onPendingChange`). A test row for it.
+33. "Opret" without an answer: the form stays open with everything typed and is not locked. It says "Det er uvist, om medarbejderen blev oprettet. Prøv igen: findes medarbejderen allerede, får du det at vide." The server refuses a second person with the same number, so trying again is safe. The plan confirms that in the code.
+34. "Changed" is judged per field on the value that would be sent (number, trimmed text, empty as none), against the value at the opening. A switch turned on and off again is not a change. The date's start value is the one the drawer opened with, also past midnight. A part-time value that cannot be read is refused before anything is sent.
+35. The message about what was not stored stays above the reloaded drawer until the next save or close. When the drawer must close, the text goes with it.
+36. A held save answered half and half after its drawer was closed gets its own row: the message names stored, refused and not tried, and both lists are read again.
+37. A step is never named as stored when the server could not store it. A cleared e-mail is such a case; the plan finds the smallest honest answer.
+38. The backdated agreement code: the plan settles it in the server's code. If a date moved back for one field also moves an unchanged agreement code back, only the fields HR changed are sent with the date, and the case gets a test.
