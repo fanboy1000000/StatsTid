@@ -10,7 +10,8 @@
 // unreadable case finds the raw text on screen.
 // GUARD (S154 GUARD): passes on the base; the mutation is named beside each.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AuditLogView } from '../AuditLogView'
 
 const api = vi.hoisted(() => ({ get: vi.fn() }))
@@ -151,5 +152,27 @@ describe('S154 RED a refused or failed search takes the previous rows away', () 
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.queryByText(/^Side \d/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Næste' })).toBeNull()
+  })
+})
+
+// TASK-15408, Step 5a (the implementer's). StrictMode mounts twice, so two reads are out at once.
+// Guard, mutation: the stale-response checks on `latestAuditRequestId` are removed.
+describe('S154 GUARD a slow earlier answer never replaces a newer one', () => {
+  it.each([
+    ['a success', page('OlderEvent')],
+    ['a failure', badRequest(FROM_AFTER_TO)],
+  ])('%s that arrives last is dropped', async (_name, older) => {
+    const answers: ((r: unknown) => void)[] = []
+    api.get.mockImplementation(() => new Promise((resolve) => { answers.push(resolve) }))
+    render(<StrictMode><AuditLogView /></StrictMode>)
+    expect(answers).toHaveLength(2)
+
+    await act(async () => { answers[1](page('NewerEvent')) })
+    expect(screen.getByText('NewerEvent')).toBeInTheDocument()
+    await act(async () => { answers[0](older) })
+
+    expect(screen.getByText('NewerEvent')).toBeInTheDocument()
+    expect(screen.queryByText('OlderEvent')).toBeNull()
+    expect(messageBox()).toBeNull()
   })
 })

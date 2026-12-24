@@ -80,12 +80,12 @@ function item(over: Partial<HrFollowUpMonthItem> = {}): HrFollowUpMonthItem {
   }
 }
 
-function renderList(items: HrFollowUpMonthItem[], onResolved: () => void = () => {}) {
+function renderList(items: HrFollowUpMonthItem[], onResolved: () => void = () => {}, onStale: () => void = () => {}) {
   const data = { today: '2026-04-14', lookbackFloor: '2025-04-14', count: items.length, items } as unknown as HrLeaverFinalMonthResponse
   return renderWithCalendar(
     '2026-04-14',
     <MemoryRouter>
-      <LeaverFinalMonthList data={data} loading={false} error={null} onResolved={onResolved} onStale={() => {}} />
+      <LeaverFinalMonthList data={data} loading={false} error={null} onResolved={onResolved} onStale={onStale} />
     </MemoryRouter>,
   )
 }
@@ -148,7 +148,7 @@ describe('LeaverFinalMonthList row actions', () => {
   })
 
   it('send posts the employee and month, then the row takes the returned status', async () => {
-    api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'EMPLOYEE_APPROVED' } })
+    api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'EMPLOYEE_APPROVED', version: 3 } })
     api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'APPROVED' } })
     renderList([item({ periodId: null, periodVersion: null, periodStatus: 'NONE' })])
     fireEvent.click(screen.getByTestId(id('send')))
@@ -157,6 +157,7 @@ describe('LeaverFinalMonthList row actions', () => {
     expect(screen.queryByTestId(id('send'))).not.toBeInTheDocument()
     fireEvent.click(approve)
     await waitFor(() => expect(screen.getByTestId(id('status'))).toHaveTextContent('Godkendt'))
+    expect(api.post).toHaveBeenLastCalledWith('/api/approval/{periodId}/approve', { params: { path: { periodId: PID } }, ifMatch: '"3"' })
     expect(screen.queryByTestId(id('send'))).not.toBeInTheDocument()
     expect(screen.queryByTestId(id('approve'))).not.toBeInTheDocument()
   })
@@ -186,7 +187,7 @@ describe('LeaverFinalMonthList row actions', () => {
   // refusal calls it never (the row's own error sentence is the only reaction).
   it('onResolved is called once after each successful send, approve and reject', async () => {
     const onResolved = vi.fn()
-    api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'EMPLOYEE_APPROVED' } })
+    api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'EMPLOYEE_APPROVED', version: 3 } })
     api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'APPROVED' } })
     renderList([item({ periodId: null, periodVersion: null, periodStatus: 'NONE' })], onResolved)
     fireEvent.click(screen.getByTestId(id('send')))
@@ -194,6 +195,7 @@ describe('LeaverFinalMonthList row actions', () => {
     expect(onResolved).toHaveBeenCalledTimes(1)
     fireEvent.click(approve)
     await waitFor(() => expect(screen.getByTestId(id('status'))).toHaveTextContent('Godkendt'))
+    expect(api.post).toHaveBeenLastCalledWith('/api/approval/{periodId}/approve', { params: { path: { periodId: PID } }, ifMatch: '"3"' })
     expect(onResolved).toHaveBeenCalledTimes(2)
   })
 
@@ -287,7 +289,7 @@ describe('S154 RED HR sees the blank days (A-21)', () => {
     await openDialog(fourFridays)
 
     expect(days()).toEqual(['fre 6. marts', 'fre 13. marts', 'fre 20. marts', 'fre 27. marts'])
-    expect(dialog()).toHaveTextContent('Medarbejderen har ikke registreret noget på')
+    expect(dialog()).toHaveTextContent('Mette Leaver har ikke registreret noget på')
     expect(dialog()).toHaveTextContent('Dagene tæller som 23,7 timer under normen og ændrer medarbejderens flexsaldo ved fratrædelsen.')
     expect(dialog()).not.toHaveTextContent('din norm')
     expect(sends()).toStrictEqual([MONTH])
@@ -462,5 +464,89 @@ describe('S154 RED after "Send alligevel" the focus stays on the row', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(screen.getByTestId(id('open'))).toHaveFocus())
+  })
+})
+
+// TASK-15411, Step 5a (the implementer's).
+describe('S154 RED the dialog names the person', () => {
+  it('the first sentence begins with the row\'s name', async () => {
+    await openDialog(fourFridays)
+    expect(dialog()).toHaveTextContent('Mette Leaver har ikke registreret noget på')
+    expect(dialog()).not.toHaveTextContent('Medarbejderen har ikke')
+  })
+
+  it('a row with no name says "Medarbejderen", never the id', async () => {
+    api.post.mockResolvedValueOnce(refusal(422, fourFridays))
+    renderList([item({ periodId: null, periodVersion: null, periodStatus: 'NONE', displayName: '' })])
+    fireEvent.click(screen.getByTestId(id('send')))
+    await screen.findByRole('dialog')
+    expect(dialog()).toHaveTextContent('Medarbejderen har ikke registreret noget på')
+    expect(dialog()).not.toHaveTextContent('mette')
+  })
+})
+
+describe('S154 RED a send that may or may not be stored', () => {
+  const UNKNOWN = 'det er uvist, om måneden blev sendt'
+  const answers = [
+    ['no answer', 0, 'intet svar fra serveren'],
+    ['a 500', 500, 'serveren svarede med en fejl'],
+    ['a 502', 502, 'serveren svarede med en fejl'],
+    ['a 504', 504, 'serveren svarede med en fejl'],
+  ] as const
+
+  it.each(answers)('%s: says it is unknown and reads the list again', async (_name, status, how) => {
+    const onStale = vi.fn()
+    api.post.mockResolvedValue({ ok: false, status, error: `HTTP ${status}` })
+    renderList([NEW_ROW()], () => {}, onStale)
+
+    fireEvent.click(screen.getByTestId(id('send')))
+
+    expect(await screen.findByText(new RegExp(`Mette Leaver, .*${how}.*${UNKNOWN}`, 'i'))).toBeInTheDocument()
+    expect(onStale).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId(id('outcome'))).toBeNull()
+    expectNothingRaw()
+  })
+
+  it('no answer to "Send alligevel" closes the dialog and says the same', async () => {
+    const onStale = vi.fn()
+    api.post.mockResolvedValueOnce(refusal(422, fourFridays))
+    renderList([NEW_ROW()], () => {}, onStale)
+    fireEvent.click(screen.getByTestId(id('send')))
+    await screen.findByRole('dialog')
+    api.post.mockResolvedValueOnce({ ok: false, status: 0, error: 'TypeError: Failed to fetch' })
+
+    fireEvent.click(sendAnyway())
+
+    expect(await screen.findByText(new RegExp(UNKNOWN))).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onStale).toHaveBeenCalledTimes(1)
+  })
+
+  // The send command's 503 stores nothing (K1). Mutation: every 5xx is uncertain.
+  it('a 503 says "Prøv igen" on the row and reads nothing again', async () => {
+    const onStale = vi.fn()
+    api.post.mockResolvedValue({ ok: false, status: 503, error: 'HTTP 503' })
+    renderList([NEW_ROW()], () => {}, onStale)
+
+    fireEvent.click(screen.getByTestId(id('send')))
+
+    expect(await screen.findByTestId(id('outcome'))).toHaveTextContent('Prøv igen.')
+    expect(document.body.textContent).not.toContain(UNKNOWN)
+    expect(onStale).not.toHaveBeenCalled()
+  })
+})
+
+describe('S154 RED a coverage refusal the page cannot read', () => {
+  it('gets the general sentence, not the one that promises a list of days', async () => {
+    const unreadable = { ...fourFridays, blankDays: [{ date: '2026-03-06', canAccept: false, reason: 'a-new-reason' }] }
+    api.post.mockResolvedValue(refusal(422, unreadable))
+    renderList([NEW_ROW()])
+
+    fireEvent.click(screen.getByTestId(id('send')))
+
+    const out = await screen.findByTestId(id('outcome'))
+    expect(out).toHaveTextContent('Måneden kan ikke sendes endnu: der mangler registreringer eller fordeling. Åbn måneden for at se detaljerne.')
+    expect(out).not.toHaveTextContent('Følgende')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

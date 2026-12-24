@@ -182,10 +182,10 @@ export function PastDeadlineList({
     the RAW response text, so it is parsed here (never rendered raw). The four-eyes 403 carries an
     English `reason` (`ApprovalSenderGuard.DenialReason`); the 422 `month_outside_employment_period`
     carries a Danish `message`; a 409 names the month's status in its `error` sentence. Anything
-    else gets a plain Danish sentence. The send's blank-day 422 is not worded here: it opens
-    `BlankDaysDialog`. */
+    else gets a plain Danish sentence. The send's blank-day 422 opens `BlankDaysDialog`; one the page
+    cannot read gets the general 422 sentence, since its `message` announces a list of days. */
 export function leaverRefusalText(status: number, rawError: string | undefined): string {
-  let b: { error?: unknown; reason?: unknown; message?: unknown } = {}
+  let b: { error?: unknown; reason?: unknown; message?: unknown; kind?: unknown } = {}
   try {
     const parsed: unknown = JSON.parse(rawError ?? '')
     if (parsed && typeof parsed === 'object') b = parsed as typeof b
@@ -200,7 +200,7 @@ export function leaverRefusalText(status: number, rawError: string | undefined):
     return 'Du har ikke adgang til at udføre handlingen på denne måned.'
   }
   if (status === 422) {
-    if (typeof b.message === 'string' && b.message) return b.message
+    if (b.kind !== 'coverage' && typeof b.message === 'string' && b.message) return b.message
     return 'Måneden kan ikke sendes endnu: der mangler registreringer eller fordeling. Åbn måneden for at se detaljerne.'
   }
   if (status === 409) {
@@ -250,14 +250,18 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
   const refuse = (r: { status: number; error: string }) =>
     setOutcome({ kind: 'error', text: leaverRefusalText(r.status, r.error) })
 
+  const who = `${item.displayName}, ${formatMonthLabel(item.year, item.month)}`
+
+  /** No answer or a server fault: the action may have been stored, so the list is read again. */
+  const reportUnknown = (status: number, done: 'sendt' | 'godkendt' | 'afvist') =>
+    onStale(`${who}: ${status === 0 ? 'intet svar fra serveren' : 'serveren svarede med en fejl'} – det er uvist, om måneden blev ${done}.`)
+
   /** A refused or unanswered approve / reject. An old or missing version (412, 428), no answer and a
       server fault (which may have stored it) reload the list. */
   const refuseDecision = (r: { status: number; error: string }, done: 'godkendt' | 'afvist') => {
-    const who = `${item.displayName}, ${formatMonthLabel(item.year, item.month)}`
     if (r.status === 412) onStale(`${who}: ${MONTH_CHANGED}. Den er ikke ${done}.`)
     else if (r.status === 428) onStale(`${who}: listen skal hentes igen og bliver det nu. Måneden er ikke ${done}.`)
-    else if (r.status === 0) onStale(`${who}: intet svar fra serveren – det er uvist, om måneden blev ${done}.`)
-    else if (r.status >= 500) onStale(`${who}: serveren svarede med en fejl – det er uvist, om måneden blev ${done}.`)
+    else if (r.status === 0 || r.status >= 500) reportUnknown(r.status, done)
     else refuse(r)
   }
 
@@ -277,7 +281,9 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
       setVersion(r.data.version)
       setOutcome({ kind: 'success', text: `${item.displayName}: måneden er sendt.` })
       onResolved()
-    } else if (!refusal) refuse(r)
+    // The send's 503 stored nothing (PLAN-s154 K1), so it is an ordinary "try again".
+    } else if (r.status === 0 || (r.status >= 500 && r.status !== 503)) reportUnknown(r.status, 'sendt')
+    else if (!refusal) refuse(r)
   }
 
   const approve = async () => {
@@ -397,6 +403,7 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
           <BlankDaysDialog
             refusal={blankDays}
             audience="other"
+            personName={item.displayName.trim() || undefined}
             busy={busy}
             onSendAnyway={(dates) => void send(dates)}
             onClose={() => setBlankDays(null)}
