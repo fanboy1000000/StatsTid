@@ -1624,30 +1624,3 @@ public sealed class ReportingCycleException : Exception
         ManagerId = managerId;
     }
 }
-
-/// <summary>
-/// Thrown when an operation would create a second root in a reporting tree, violating
-/// the single-root invariant.
-/// </summary>
-public sealed class RootInvariantViolationException : Exception
-{
-    public string OrganisationId { get; }
-
-    public RootInvariantViolationException(string organisationId)
-        : base($"Operation would create a second root in tree '{organisationId}'.")
-    {
-        OrganisationId = organisationId;
-    }
-
-    public RootInvariantViolationException(string organisationId, string message)
-        : base(message)
-    {
-        OrganisationId = organisationId;
-    }
-
-    public RootInvariantViolationException(string organisationId, string message, Exception innerException)
-        : base(message, innerException)
-    {
-        OrganisationId = organisationId;
-    }
-}
