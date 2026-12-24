@@ -782,7 +782,7 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
     /// <c>Expected: OK, Actual: BadRequest</c>.
     /// </summary>
     [Theory]
-    [Trait("S156", "RED")]
+    [Trait("S156", "GUARD")]
     [InlineData("person")]
     [InlineData("code")]
     public async Task TickedCodeAlreadyOnThePlannedRow_IsAccepted_AndTheRowIsUnchanged(string route)
