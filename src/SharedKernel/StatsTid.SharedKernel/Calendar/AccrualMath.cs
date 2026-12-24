@@ -15,52 +15,48 @@ namespace StatsTid.SharedKernel.Calendar;
 /// </summary>
 public static class AccrualMath
 {
+    private const string VacationType = "VACATION";
+
     /// <summary>
-    /// Gross vacation days earned-to-date (<em>optjent</em>) within the current ferieår.
+    /// Days earned (<em>optjent</em>) in one earning year, up to <paramref name="asOf"/>, from the days
+    /// the person was employed in each of the year's twelve months.
     ///
-    /// Earning is linear-by-month on the ferieår: the annual quota accrues evenly across the
-    /// 12 months of the ferieår, so VACATION (25 d) earns ≈ 2,08 d/md and SPECIAL_HOLIDAY
-    /// (5 d) earns ≈ 0,42 d/md — both fall out of the generic <paramref name="annualQuota"/>.
+    /// <para><b>The rule</b> (the state's rates for part months; owner ruling, QUAL-308 and QUAL-360):</para>
+    /// <list type="bullet">
+    ///   <item>VACATION: 2,08 for a whole month, else 0,07 for each calendar day, at most 2,08.</item>
+    ///   <item>Every other type: 0,42 for a whole month, else 0,42 × days ÷ days in the month.</item>
+    ///   <item>Twelve whole months are exactly the quota, and the sum never exceeds it.</item>
+    ///   <item>Only the twelve months from <paramref name="accrualYearStart"/> count, however late
+    ///     <paramref name="asOf"/> is.</item>
+    ///   <item>The sum is rounded once, here, to two decimals (ties to even), so that the screens, the
+    ///     booking limit and the settlement cannot differ. Callers do not round, scale or cap it.</item>
+    /// </list>
     ///
-    /// <para><b>Monthly basis (pinned, Q3 default — exact fractional, do NOT round here):</b>
-    /// the number of <em>elapsed accrual months</em> is the count of whole month-boundaries
-    /// crossed between the accrual start and <paramref name="asOf"/> (inclusive of the start
-    /// month, exclusive of an unfinished month). Concretely
-    /// <c>monthsElapsed = (asOf.Year*12 + asOf.Month) − (start.Year*12 + start.Month) + 1</c>,
-    /// clamped to <c>[0, 12]</c>. Result =
-    /// <c>annualQuota × monthsElapsed / 12</c> as an exact decimal. Rounding
-    /// is a DISPLAY concern handled by callers — never rounded here. The day-count does not depend
-    /// on the part-time fraction, so there is no such parameter (ADR-031).</para>
+    /// <para><b>Another quota:</b> the rates belong to a quota of 25 (VACATION) and 5 (the others). For
+    /// another quota they follow in proportion. That is a DEFAULT, not law: no agreement has another
+    /// quota today, and no source says what would apply.</para>
     ///
-    /// <para><b>Accrual start (mid-ferieår hires):</b> accrual begins at
-    /// <c>max(accrualYearStart, employmentStart)</c>. A null <paramref name="employmentStart"/>
-    /// assumes a full ferieår (start at <paramref name="accrualYearStart"/>) — this deliberately
-    /// does NOT fail-closed: a missing hire date must not wrongly deny already-earned vacation
-    /// (opposite polarity from the S59 DOB age gate, which gates eligibility). An employment
-    /// start AFTER <paramref name="asOf"/> yields zero earned.</para>
+    /// <para><b>Hire date:</b> days before <paramref name="employmentStart"/> earn nothing. A null hire
+    /// date counts from the year's start: it deliberately does NOT fail closed, because a missing hire
+    /// date must not deny vacation already earned (ADR-030 D6).</para>
     ///
-    /// <para><b>Accrual end (leavers — S137 / ADR-040 D9):</b> accrual stops at the last employed
-    /// day. When <paramref name="employmentEnd"/> has a value and <paramref name="asOf"/> falls
-    /// AFTER it, <paramref name="asOf"/> is clamped to <paramref name="employmentEnd"/> BEFORE the
-    /// month arithmetic, so the running balance a leaver (or HR) sees stops rising at the leave
-    /// date instead of accruing all the way to the ferieår end. The clamp lives HERE, inside the
-    /// single-source math, never at a call site (the S61 single-source guard forbids call-site
-    /// formula work). Idempotent by construction when <c>asOf &lt;= employmentEnd</c> — an in-window
-    /// as-of is untouched, which is why the settlement rails that already valuate AT the end date
-    /// (ADR-033) are unaffected when they opt in. A null <paramref name="employmentEnd"/> means
-    /// open-ended employment. An
-    /// <paramref name="employmentEnd"/> BEFORE the accrual start yields zero earned (nothing was
-    /// earned in a ferieår the person had already left — the mirror of "start after asOf ⇒ 0").</para>
+    /// <para><b>Last day (ADR-040 D9):</b> days after <paramref name="employmentEnd"/> earn nothing. Null
+    /// means open-ended employment.</para>
+    ///
+    /// <para><b>One period of employment:</b> there is one hire date and one last day. A person who left
+    /// and came back within the year is not two periods here (ADR-040 D1).</para>
+    ///
+    /// <para>The day-count does not depend on the part-time fraction, so there is no such parameter
+    /// (ADR-031).</para>
     /// </summary>
-    /// <param name="entitlementType">The entitlement type (e.g. VACATION, SPECIAL_HOLIDAY). Not read:
-    /// every type earns by the same formula.</param>
-    /// <param name="annualQuota">Full annual entitlement in days (e.g. VACATION 25, SPECIAL_HOLIDAY 5).</param>
-    /// <param name="accrualYearStart">First day of the accrual year (VACATION 1 Sep, SPECIAL_HOLIDAY 1 Jan).</param>
-    /// <param name="employmentStart">HR-managed hire date; null ⇒ full-ferieår assumption.</param>
-    /// <param name="asOf">The consumption as-of date (absence date / month-end). Never wall-clock.</param>
+    /// <param name="entitlementType">The entitlement type; it decides how a part month is counted.</param>
+    /// <param name="annualQuota">Full annual entitlement in days (VACATION 25, SPECIAL_HOLIDAY 5).</param>
+    /// <param name="accrualYearStart">First day of the earning year (VACATION 1 Sep, SPECIAL_HOLIDAY 1 Jan).</param>
+    /// <param name="employmentStart">HR-managed hire date; null ⇒ the whole year is assumed.</param>
+    /// <param name="asOf">The date read (absence date / month-end). Never wall-clock.</param>
     /// <param name="employmentEnd">HR-managed LAST employed day (INCLUSIVE, ADR-040 D1); null ⇒
-    /// open-ended (no end-cap). Required, so that a caller without a leaving date says so.</param>
-    /// <returns>Exact fractional days earned so far in the ferieår (never negative).</returns>
+    /// open-ended. Required, so that a caller without a leaving date says so.</param>
+    /// <returns>Days earned, rounded to two decimals (never negative, never above the quota).</returns>
     public static decimal EarnedToDate(
         string entitlementType,
         decimal annualQuota,
@@ -69,36 +65,50 @@ public static class AccrualMath
         DateOnly asOf,
         DateOnly? employmentEnd)
     {
-        // S137 / ADR-040 D9 — end-cap: nothing accrues after the last employed day. Clamp the
-        // as-of to the spell end BEFORE counting months; a null end is open-ended (no-op).
-        if (employmentEnd.HasValue && asOf > employmentEnd.Value)
+        var isVacation = string.Equals(entitlementType, VacationType, StringComparison.Ordinal);
+        var earned = 0m;
+        var wholeMonths = 0;
+
+        for (var i = 0; i < 12; i++)
         {
-            asOf = employmentEnd.Value;
+            var monthStart = accrualYearStart.AddMonths(i);
+            var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+
+            var firstDay = employmentStart > monthStart ? employmentStart.Value : monthStart;
+            var lastDay = employmentEnd < monthEnd ? employmentEnd.Value : monthEnd;
+            if (LastDayCounted(monthStart, lastDay, asOf) is not { } lastCounted || lastCounted < firstDay)
+            {
+                continue;
+            }
+
+            var days = lastCounted.DayNumber - firstDay.DayNumber + 1;
+            var daysInMonth = monthEnd.DayNumber - monthStart.DayNumber + 1;
+            var isWholeMonth = days == daysInMonth;
+            if (isWholeMonth)
+            {
+                wholeMonths++;
+            }
+
+            // "Whole month" is tested first: 28 days × 0,07 would give a whole February 1,96.
+            // Multiply before dividing, so that no digit is lost before the one rounding below.
+            earned += isVacation
+                ? (isWholeMonth ? 2.08m : Math.Min(0.07m * days, 2.08m)) * annualQuota / 25m
+                : 0.42m * days * annualQuota / (5m * daysInMonth);
         }
 
-        // Accrual begins at the later of ferieår start and employment start.
-        var accrualStart = accrualYearStart;
-        if (employmentStart.HasValue && employmentStart.Value > accrualStart)
+        if (wholeMonths == 12)
         {
-            accrualStart = employmentStart.Value;
+            earned = annualQuota;
         }
 
-        // Whole accrual months crossed, inclusive of the start month. Before the accrual
-        // start (asOf earlier than the start month) ⇒ 0; clamped to a full ferieår (12).
-        var monthsElapsed = MonthIndex(asOf) - MonthIndex(accrualStart) + 1;
-        if (monthsElapsed <= 0)
-        {
-            return 0m;
-        }
-        if (monthsElapsed > 12)
-        {
-            monthsElapsed = 12;
-        }
-
-        // Exact fractional — no rounding here (round only for display, elsewhere).
-        return annualQuota * monthsElapsed / 12m;
+        return Math.Round(Math.Min(earned, annualQuota), 2, MidpointRounding.ToEven);
     }
 
-    /// <summary>Absolute month ordinal so month arithmetic crosses year boundaries cleanly.</summary>
-    private static int MonthIndex(DateOnly date) => date.Year * 12 + date.Month;
+    /// <summary>
+    /// The last day that counts in a month, or null when the month does not count yet. This is the only
+    /// place that decides what a month that is not over gives: a month under way on
+    /// <paramref name="asOf"/> counts to its last employed day, the month's end when no leaving date falls in it.
+    /// </summary>
+    private static DateOnly? LastDayCounted(DateOnly monthStart, DateOnly lastEmployedDay, DateOnly asOf) =>
+        asOf < monthStart ? null : lastEmployedDay;
 }

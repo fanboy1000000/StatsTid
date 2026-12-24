@@ -290,7 +290,7 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
     /// MONTHLY_ACCRUAL series (VACATION + SPECIAL_HOLIDAY — IMMEDIATE types serve NO series);
     /// each item the exact 6-member shape with 12 exact 3-member points. VACATION is anchored
     /// at ferieår 2025 (<c>ferieaarStart</c> "2025-09-01") with EXACTLY ONE selected point —
-    /// the requested (2026, 3) — carrying the ADR-031 flat earned 14.58 (25 × 7/12).
+    /// the requested (2026, 3) — carrying the ADR-031 flat earned 14.56 (7 × 2.08).
     /// SPECIAL_HOLIDAY pins the S80 two-calendar-year geometry BY DESIGN: the March-2026 query
     /// falls in the TAKING window of accrual year 2024 (1 May 2025 – 30 Apr 2026), so its
     /// curve renders Jan–Dec 2024 and carries NO selected point (the handler-documented
@@ -329,7 +329,7 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
         var selected = Assert.Single(vacation.GetProperty("points").EnumerateArray()
             .Where(p => p.GetProperty("isSelected").GetBoolean()));
         Assert.Equal("2026-03-31", selected.GetProperty("monthEnd").GetString());
-        Assert.Equal(14.58m, selected.GetProperty("earned").GetDecimal()); // 25 × 7/12, ADR-031 flat
+        Assert.Equal(14.56m, selected.GetProperty("earned").GetDecimal()); // Sep..Mar 7 × 2.08; ADR-031 flat
 
         // SPECIAL_HOLIDAY: the taking-window query resolves the 2024 ACCRUAL year — the curve
         // lies wholly in 2024 and the queried month coincides with NO point (S80 geometry pin).

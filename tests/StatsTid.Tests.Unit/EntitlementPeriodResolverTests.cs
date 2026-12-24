@@ -166,11 +166,10 @@ public class EntitlementPeriodResolverTests
     // ── R1 — accrual ANCHORED to 1 Jan (the resolver + AccrualMath composition) ──
 
     [Fact]
-    public void SpecialHoliday_AccrualAnchoredTo1Jan_NovAsOf_Earns11Twelfths_KeyedToAccrualYear()
+    public void SpecialHoliday_AccrualAnchoredTo1Jan_NovAsOf_Earns4Point62_KeyedToAccrualYear()
     {
-        // R1: SPECIAL_HOLIDAY accrues on the CALENDAR year from 1 Jan. A Nov (month 11) asOf in
-        // accrual year Y earns 11 elapsed months = 5 × 11/12 ≈ 0.4167 × 11 ≈ 4.58 days (NOT the full
-        // 5). Feeding AccrualMath the resolver's AccrualStart (1 Jan Y) is what makes this true —
+        // R1: SPECIAL_HOLIDAY accrues on the CALENDAR year from 1 Jan. Read at 30 November of accrual
+        // year Y, Jan..Nov are 11 whole months of 0.42 = 4.62 days (S156, QUAL-308). Feeding AccrualMath the resolver's AccrualStart (1 Jan Y) is what makes this true —
         // the OLD reset_month-9 anchor (1 Sep Y) would count only Sep,Oct,Nov = 3 months at the same
         // asOf, the mis-model this slice corrects. The accrual is keyed to accrual year Y.
         //
@@ -181,13 +180,12 @@ public class EntitlementPeriodResolverTests
         var period = EntitlementPeriodResolver.ResolveForYear("SPECIAL_HOLIDAY", 1, accrualYear);
         Assert.Equal(new DateOnly(2023, 1, 1), period.AccrualStart);
 
-        var asOfNov = new DateOnly(2023, 11, 30); // 11 elapsed accrual months (Jan..Nov)
+        var asOfNov = new DateOnly(2023, 11, 30); // 11 whole months (Jan..Nov)
         var earned = AccrualMath.EarnedToDate(
             entitlementType: "SPECIAL_HOLIDAY", annualQuota: 5m,
             accrualYearStart: period.AccrualStart, employmentStart: null, asOf: asOfNov, employmentEnd: null);
 
-        Assert.Equal(5m * 11 / 12m, earned);          // ≈ 4.58, the calendar-anchored accrual
-        Assert.NotEqual(5m * 3 / 12m, earned);        // NOT the old Sep-anchored 3-month figure
+        Assert.Equal(4.62m, earned);                  // 11 x 0.42 (a 1 Sep anchor would give 3 x 0.42 = 1.26)
     }
 
     [Fact]

@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using StatsTid.Tests.Regression.TestSupport;
 using StatsTid.Auth;
@@ -36,15 +38,15 @@ namespace StatsTid.Tests.Regression.EmployeeProfile;
 ///   byte-identical to <c>/summary</c>'s <c>earned</c> for the same key.</description></item>
 ///   <item><description><b>Flat, fraction-INDEPENDENT accrual — trivially monotonic</b> (S63 /
 ///   TASK-6304 / ADR-031, supersedes the S62 ADR-030 D8 fraction-weighted model) — each point's
-///   <c>earned</c> is <c>annualQuota × monthsElapsed / 12</c> via <c>AccrualMath.EarnedToDate</c>,
-///   which takes no fraction; the part-time fraction NEVER enters the day-count (Ferieloven
-///   §5 stk.1). Three consequences are pinned: the curve is <b>fraction-independent</b> — a
+///   <c>earned</c> is counted by the day via <c>AccrualMath.EarnedToDate</c> (VACATION: 2.08 a
+///   whole month, 0.07 a day in a part month, twelve whole months exactly 25), which takes no
+///   fraction; the part-time fraction NEVER enters the day-count (Ferieloven §5 stk.1). Three consequences are pinned: the curve is <b>fraction-independent</b> — a
 ///   part-timer's 12 earned values are byte-identical to a full-timer's, so a mid-ferieår fraction
 ///   change does NOT bend the curve (the S62 boundary bend is GONE); it is
 ///   <b>selection-independent</b> — it does not depend on the requested month, so requesting Oct
 ///   2025 vs Mar 2026 yields IDENTICAL 12 earned values (only <c>isSelected</c> moves); and it is
-///   <b>monotonic non-decreasing</b> trivially — 12 equal non-negative steps of <c>annualQuota /
-///   12</c> (mid-ferieår hires start at 0 until the accrual start, ADR-030 D6, then only rise). The
+///   <b>monotonic non-decreasing</b> — eleven steps of 2.08 and a last one of 2.12
+///   (mid-ferieår hires start at 0 until the accrual start, ADR-030 D6, then only rise). The
 ///   selected point still reconciles byte-for-byte with <c>/summary</c>'s <c>earned</c>.
 ///   </description></item>
 ///   <item><description><b>Auth</b> — an Employee reading ANOTHER employee's series ⇒ 403; a
@@ -76,7 +78,8 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
-        _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
+        // The leaver job is off: it would switch the C-8 leaver off mid-test (wall clock).
+        _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString, withoutLeaverJob: true);
         // CreateClient triggers Program.cs host build → seeders backfill emp001's live profile +
         // agreement-code rows.
         _ = _factory.CreateClient();
@@ -239,7 +242,7 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
     /// <summary>
     /// S63 / TASK-6304 / ADR-031 — fraction-INDEPENDENCE at the <c>/summary</c> seam: a CONSTANT
     /// 50%-time employee's <c>earned</c> for VACATION (and SPECIAL_HOLIDAY) is byte-identical to the
-    /// FULL-TIME flat expectation (<c>annualQuota × monthsElapsed / 12</c>, 2dp) — i.e. exactly what
+    /// FULL-TIME flat expectation — i.e. exactly what
     /// an otherwise-identical full-time employee would get. This is the direct part-time==full-time
     /// proof at the summary seam (Ferieloven §5 stk.1: the day-count never scales by fraction). The
     /// <c>/series</c> == full-time case is covered by
@@ -259,14 +262,14 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
         var client = EmployeeClient(employeeId);
 
         // October 2025 = month 2 of the September 2025 ferieår for VACATION ⇒ full-time flat earned
-        // = 25 × 2/12, 2dp. S80 / TASK-8001 (D11): SPECIAL_HOLIDAY now accrues on the CALENDAR year and
+        // = Sep + Oct, 2 × 2.08 = 4.16. S80 / TASK-8001 (D11): SPECIAL_HOLIDAY now accrues on the CALENDAR year and
         // is TAKEN the following May–Apr, so the Oct-2025 query resolves it to ACCRUAL year 2024, which
         // is FULLY accrued by Oct 2025 (12+ months from 1 Jan 2024) ⇒ earned = full 5 d. The
-        // fraction-INDEPENDENCE proof still holds (5, not 0.5×5), it is just no longer a 2/12 figure.
+        // fraction-INDEPENDENCE proof still holds (5, not 0.5×5).
         var vacationEarned = await GetSummaryEarnedAsync(client, employeeId, QueryYear, QueryMonth, "VACATION");
         var specialEarned = await GetSummaryEarnedAsync(client, employeeId, QueryYear, QueryMonth, "SPECIAL_HOLIDAY");
 
-        Assert.Equal(Math.Round(25m * 2 / 12m, 2), vacationEarned);  // == full-time, NOT 0.5×
+        Assert.Equal(4.16m, vacationEarned);                         // == full-time, NOT 0.5×
         Assert.Equal(5m, specialEarned);                             // fully accrued (accrual year 2024), == full-time
     }
 
@@ -302,8 +305,8 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
         var summaryVacationEarned = await GetSummaryVacationEarnedAsync(client, employeeId, 2026, 3);
 
         // Mar 2026 = month 7 of the September 2025 ferieår (Sep,Oct,Nov,Dec,Jan,Feb,Mar) ⇒ the
-        // full-time flat earned = 25 × 7/12, rounded 2dp. The fraction change does NOT bend it.
-        var fullTimeFlat = Math.Round(25m * 7 / 12m, 2);
+        // full-time flat earned = 7 × 2.08. The fraction change does NOT bend it.
+        const decimal fullTimeFlat = 14.56m;
         Assert.Equal(fullTimeFlat, selectedEarned);    // /series ignores the fraction
         Assert.Equal(fullTimeFlat, summaryVacationEarned); // /summary ignores the fraction
         Assert.Equal(summaryVacationEarned, selectedEarned); // and they reconcile byte-for-byte
@@ -313,7 +316,7 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
     /// S63 / ADR-031 — DETERMINISM / replay: a later fraction change must NOT retroactively alter
     /// <c>earned</c> for an EARLIER as-of. For the superseded employee (full-time [.., 2026-01-01)
     /// then 0.5 [2026-01-01, NULL)) the selected point for Dec 2025 (month-end 2025-12-31) is the
-    /// flat 4-accrual-month value — Sep..Dec = 4 months — <c>Math.Round(25 × 4/12, 2)</c>. Under
+    /// flat 4-accrual-month value — Sep..Dec = 4 whole months — <c>4 × 2.08 = 8.32</c>. Under
     /// ADR-031 this holds for BOTH reasons: the as-of clamps months-elapsed to 4 (the Jan→Aug months
     /// are after this as-of), AND the flat day-count ignores the part-time fraction entirely, so the
     /// later 0.5 supersession could not have discounted the past even at a later as-of.
@@ -337,12 +340,12 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
             .GetProperty("earned").GetDecimal();
 
         // Full-time cumulative through Dec (4 months) — the later 0.5 does NOT discount the past.
-        Assert.Equal(Math.Round(25m * 4 / 12m, 2), decEarned);
+        Assert.Equal(8.32m, decEarned); // 4 × 2.08
     }
 
     // ════════════════════════════════════════════════════════════════════════
     // Flat, fraction-INDEPENDENT accrual (S63 / ADR-031, supersedes ADR-030 D8) —
-    // the curve is 12 equal annualQuota/12 steps regardless of any mid-ferieår
+    // the curve is eleven steps of 2.08 and a last one of 2.12 regardless of any mid-ferieår
     // part-time change; selection-INDEPENDENT and trivially monotonic. A
     // part-timer's curve is byte-identical to a full-timer's (Ferieloven §5).
     // ════════════════════════════════════════════════════════════════════════
@@ -351,16 +354,15 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
     /// Seed a fresh employee with a DATED part-time supersession mid-ferieår: full-time
     /// (fraction 1.0) for [ferieår start, 1 Jan 2026), then half-time (0.5) from 1 Jan 2026.
     /// Under FLAT, fraction-independent accrual (S63 / ADR-031, which SUPERSEDES the S62 ADR-030 D8
-    /// per-month fraction-weighting) each point's <c>earned</c> is <c>annualQuota × monthsElapsed /
-    /// 12</c> (<c>AccrualMath.EarnedToDate</c> takes no fraction) — the
+    /// per-month fraction-weighting) point n is n × 2.08 and the twelfth is exactly 25
+    /// (<c>AccrualMath.EarnedToDate</c> takes no fraction) — the
     /// part-time fraction NEVER enters the day-count (Ferieloven §5 stk.1). Two properties hold:
     ///
     /// <list type="bullet">
-    ///   <item><description><b>Curve is FLAT — no bend</b> — every month adds the SAME increment
-    ///   (≈ 25/12 ≈ 2.08), so the 12-point curve is identical to a full-timer's. The S62 Dec→Jan
-    ///   "bend" at the fraction boundary is GONE — the mid-ferieår 0.5 supersession does not change
-    ///   a single point. We assert each point equals <c>Math.Round(25 × monthsElapsed/12, 2)</c>,
-    ///   i.e. the same expectation a full-time employee would produce.</description></item>
+    ///   <item><description><b>Curve is FLAT — no bend</b> — the 12-point curve is identical to a
+    ///   full-timer's. The S62 Dec→Jan "bend" at the fraction boundary is GONE — the mid-ferieår 0.5
+    ///   supersession does not change a single point. We assert the twelve literals a full-time
+    ///   employee would get.</description></item>
     ///   <item><description><b>Selection-independent</b> — the curve does not depend on the requested
     ///   month at all. Requesting Oct 2025 vs Mar 2026 yields IDENTICAL 12 <c>earned</c> values;
     ///   only <c>isSelected</c> moves.</description></item>
@@ -402,42 +404,13 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
         Assert.Equal("2026-03-31",
             VacationPoints(marBody).Single(p => p.GetProperty("isSelected").GetBoolean()).GetProperty("monthEnd").GetString());
 
-        // ── Flat truth: each point == the FULL-TIME flat expectation 25 × monthsElapsed/12 (2dp),
-        //    monthsElapsed = i+1 (whole-ferieår employee, accrual starts at ferieår start). The 0.5
-        //    supersession from index 4 (January) does NOT discount any point — no bend (ADR-031). ──
-        var fullTimeFlat = FlatFullTimeTrajectory(25m);
-        Assert.Equal(fullTimeFlat, octEarned);
-
-        // ── The curve is trivially monotonic (equal non-negative steps) AND has NO bend: every
-        //    increment is ≈ 25/12 ≈ 2.08, including across the Dec→Jan fraction boundary (which the
-        //    superseded S62 fraction-weighted model would have halved). We compare the SHAPE of the
-        //    increments (each near the single full-time step) rather than exact per-step constants,
-        //    because the endpoint rounds each CUMULATIVE point to 2dp so a difference-of-rounded-
-        //    points can be ±0.01 off the nominal monthly increment. ──
+        // ── Flat truth: the full-time curve. Point n = n × 2.08 for n up to 11; twelve whole months
+        //    are exactly the quota, 25. The 0.5 supersession from index 4 (January) does NOT discount
+        //    any point — no bend (ADR-031). ──
+        Assert.Equal(
+            new[] { 2.08m, 4.16m, 6.24m, 8.32m, 10.40m, 12.48m, 14.56m, 16.64m, 18.72m, 20.80m, 22.88m, 25.00m },
+            octEarned);
         AssertMonotonicNonDecreasing(octEarned);
-        var flatStep = 25m * 1.0m / 12m;   // ≈ 2.0833 — the SAME step every month (no bend)
-        for (var i = 1; i < 12; i++)
-        {
-            var inc = octEarned[i] - octEarned[i - 1];
-            Assert.True(inc >= 0m, $"increment {inc} at i={i} must be non-negative (monotonic)");
-            Assert.True(Math.Abs(inc - flatStep) <= 0.01m,
-                $"flat increment {inc} at i={i} should be ≈ {flatStep:0.##} — no bend at the fraction boundary (ADR-031)");
-        }
-    }
-
-    /// <summary>
-    /// The FLAT full-time accrual trajectory (S63 / ADR-031): for each ferieår month index i (0..11)
-    /// the cumulative <c>earned</c> is <c>quota × (i+1)/12</c> rounded to 2dp — the day-count is
-    /// fraction-INDEPENDENT, so this is also EXACTLY a part-timer's curve. Deliberately NOT hardcoded
-    /// constants so the test tracks any future quota change. Mirrors the endpoint's identity-fraction
-    /// <c>AccrualMath.EarnedToDate</c> + display <c>Math.Round(., 2)</c>.
-    /// </summary>
-    private static List<decimal> FlatFullTimeTrajectory(decimal quota)
-    {
-        var outv = new List<decimal>(12);
-        for (var i = 0; i < 12; i++)
-            outv.Add(Math.Round(quota * (i + 1) / 12m, 2));
-        return outv;
     }
 
     /// <summary>
@@ -450,8 +423,8 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
     /// <para>History note: S61 first restored monotonicity by projecting ONE (selected-month)
     /// fraction across all 12 points; S62 / ADR-030 D8 replaced that with cumulative per-month
     /// fraction-weighted accrual (monotonic by construction but with a boundary bend). S63 / ADR-031
-    /// SUPERSEDED both with the FLAT, fraction-independent day-count (<c>annualQuota × monthsElapsed
-    /// / 12</c>, identity 1.0 fraction): 12 EQUAL non-negative steps, so the curve is monotonic
+    /// SUPERSEDED both with the FLAT, fraction-independent day-count (ADR-031; counted by the day,
+    /// with no fraction input): non-negative steps, so the curve is monotonic
     /// trivially and has NO bend at the fraction boundary — the part-timer's curve == a full-timer's.
     /// This invariant therefore still holds (now even more strongly), so this guard is unchanged.</para>
     /// </summary>
@@ -563,8 +536,142 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
             .Single(p => p.GetProperty("isSelected").GetBoolean())
             .GetProperty("earned").GetDecimal();
 
-        // October = month 2 of the ferieår ⇒ full-time earned = 25 × 1.0 × 2/12, rounded to 2dp.
-        Assert.Equal(Math.Round(25m * 2 / 12m, 2), selectedEarned);
+        // October = month 2 of the ferieår ⇒ full-time earned = 2 × 2.08.
+        Assert.Equal(4.16m, selectedEarned);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // Vacation by the day (C-5, C-8): the card and the curve on literal figures.
+    // ════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// C-5 (QUAL-360), card and curve. Hired 1 July 2025: særlige feriedage earned in calendar 2025 are
+    /// taken from 1 May 2026. Before May 2026 the taking period belongs to accrual year 2024, before the
+    /// hire: 0. From May 2026 accrual year 2025 holds July to December, 6 × 0.42 = 2.52. The vacation
+    /// card in the same month reads 9 whole months (September to May) × 2.08 = 18.72, a different figure.
+    ///
+    /// <para>Red conditions: today's code counts the months from the hire date, whatever the accrual year:
+    /// December 2025 "Expected: 0, Actual: 2.50"; April 2026 "Actual: 4.17"; May 2026 "Actual: 4.58";
+    /// the curve differs from August on (0.83 for 0.84, the last point 2.50 for 2.52).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task SpecialHolidayHiredJuly2025_CardAndCurve_ZeroBeforeMay2026_Then2Point52()
+    {
+        var employeeId = await SeedWindowedEmployeeAsync(start: new DateOnly(2025, 7, 1), end: null);
+        var client = FixedClockClient(employeeId);
+
+        var december = await GetSummaryEarnedAsync(client, employeeId, 2025, 12, "SPECIAL_HOLIDAY");
+        var april = await GetSummaryEarnedAsync(client, employeeId, 2026, 4, "SPECIAL_HOLIDAY");
+        var may = await GetSummaryEarnedAsync(client, employeeId, 2026, 5, "SPECIAL_HOLIDAY");
+        var mayVacation = await GetSummaryEarnedAsync(client, employeeId, 2026, 5, "VACATION");
+
+        var seriesBody = await GetSeriesAsync(client, employeeId, 2026, 5);
+        var specialHoliday = seriesBody.GetProperty("series").EnumerateArray()
+            .Single(s => s.GetProperty("type").GetString() == "SPECIAL_HOLIDAY");
+        var curve = specialHoliday.GetProperty("points").EnumerateArray()
+            .Select(p => p.GetProperty("earned").GetDecimal()).ToArray();
+
+        Assert.Multiple(
+            () => Assert.Equal(0m, december),
+            () => Assert.Equal(0m, april),
+            () => Assert.Equal(2.52m, may),
+            () => Assert.Equal(18.72m, mayVacation),
+            () => Assert.Equal(2025, specialHoliday.GetProperty("entitlementYear").GetInt32()),
+            // Calendar 2025: nothing January to June, then n × 0.42.
+            () => Assert.Equal(
+                new[] { 0m, 0m, 0m, 0m, 0m, 0m, 0.42m, 0.84m, 1.26m, 1.68m, 2.10m, 2.52m }, curve));
+    }
+
+    /// <summary>
+    /// C-8 with C-1 (QUAL-308): the card, the curve, the yearly table and the tile give the same earned
+    /// number for the same person and date. The number is the settlement's too (C-7a's debt is
+    /// 5 − 2.22 = 2.78).
+    ///
+    /// <list type="bullet">
+    ///   <item><description>Hired 31 March 2026, last day 1 May 2026: 31 March 1 × 0.07 = 0.07, April whole
+    ///   2.08, 1 May 1 × 0.07 = 0.07: 2.22 from May; 2.15 at the end of April.</description></item>
+    ///   <item><description>Hired 15 March 2026, still employed: 15 to 31 March 17 × 0.07 = 1.19, April
+    ///   2.08, May 2.08: 3.27 at the end of April, 5.35 at the end of May.</description></item>
+    /// </list>
+    /// The clock is 15 June 2026: the leaver's last day has passed, so the month-under-way question does
+    /// not reach any figure here. No row for the hired-only person reads June.
+    ///
+    /// <para>Red conditions: today's code counts whole months, quota × months ÷ 12: the leaver's May card
+    /// "Expected: 2.22, Actual: 6.25", the hired person's "Expected: 5.35, Actual: 6.25".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task PartMonths_CardCurveYearlyTableAndTile_GiveTheSameHandCountedNumber()
+    {
+        var leaver = await SeedWindowedEmployeeAsync(start: new DateOnly(2026, 3, 31), end: new DateOnly(2026, 5, 1));
+        var hired = await SeedWindowedEmployeeAsync(start: new DateOnly(2026, 3, 15), end: null);
+
+        var leaverClient = FixedClockClient(leaver);
+        var leaverApril = await GetSummaryEarnedAsync(leaverClient, leaver, 2026, 4, "VACATION");
+        var leaverMay = await GetSummaryEarnedAsync(leaverClient, leaver, 2026, 5, "VACATION");
+        var leaverCurve = VacationPoints(await GetSeriesAsync(leaverClient, leaver, 2026, 5))
+            .Select(p => p.GetProperty("earned").GetDecimal()).ToArray();
+        var leaverYear = await GetYearOverviewAsync(leaverClient, leaver);
+
+        var hiredClient = FixedClockClient(hired);
+        var hiredApril = await GetSummaryEarnedAsync(hiredClient, hired, 2026, 4, "VACATION");
+        var hiredMay = await GetSummaryEarnedAsync(hiredClient, hired, 2026, 5, "VACATION");
+        var hiredCurve = VacationPoints(await GetSeriesAsync(hiredClient, hired, 2026, 5))
+            .Select(p => p.GetProperty("earned").GetDecimal()).ToArray();
+        var hiredYear = await GetYearOverviewAsync(hiredClient, hired);
+
+        Assert.Multiple(
+            () => Assert.Equal(2.15m, leaverApril),
+            () => Assert.Equal(2.22m, leaverMay),
+            // Ferieår 2025, Sep..Aug: nothing before March, then 0.07, 2.15, 2.22 and the plateau.
+            () => Assert.Equal(
+                new[] { 0m, 0m, 0m, 0m, 0m, 0m, 0.07m, 2.15m, 2.22m, 2.22m, 2.22m, 2.22m }, leaverCurve),
+            // Calendar 2026: Jan..Aug are ferieår 2025; Sep..Dec are ferieår 2026, after the last day.
+            () => Assert.Equal(
+                new[] { 0m, 0m, 0.07m, 2.15m, 2.22m, 2.22m, 2.22m, 2.22m, 0m, 0m, 0m, 0m },
+                VacationSaldo(leaverYear)),
+            () => Assert.Equal(2.22m, leaverYear.GetProperty("tiles").GetProperty("ferieRemaining").GetDecimal()),
+            () => Assert.Equal(3.27m, hiredApril),
+            () => Assert.Equal(5.35m, hiredMay),
+            () => Assert.Equal(new[] { 1.19m, 3.27m, 5.35m }, hiredCurve[6..9]), // Mar, Apr, May
+            () => Assert.Equal(new[] { 1.19m, 3.27m, 5.35m }, VacationSaldo(hiredYear)[2..5]));
+    }
+
+    private static decimal[] VacationSaldo(JsonElement yearOverview) =>
+        yearOverview.GetProperty("categories").EnumerateArray()
+            .Single(c => c.GetProperty("type").GetString() == "VACATION")
+            .GetProperty("saldo").EnumerateArray().Select(s => s.GetDecimal()).ToArray();
+
+    private static async Task<JsonElement> GetYearOverviewAsync(HttpClient client, string employeeId)
+    {
+        var rsp = await client.GetAsync($"/api/balance/{employeeId}/year-overview?year=2026");
+        rsp.EnsureSuccessStatusCode();
+        return await rsp.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private async Task<string> SeedWindowedEmployeeAsync(DateOnly start, DateOnly? end)
+    {
+        var employeeId = "emp_s156_series_" + Guid.NewGuid().ToString("N")[..8];
+        await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, employeeId, Emp001OrgId, "AC", "OK24");
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE users SET employment_start_date = @s, employment_end_date = @e WHERE user_id = @id", conn);
+        cmd.Parameters.AddWithValue("s", start);
+        cmd.Parameters.AddWithValue("e", (object?)end ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("id", employeeId);
+        Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        return employeeId;
+    }
+
+    private HttpClient FixedClockClient(string employeeId)
+    {
+        var client = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<TimeProvider>(new FixedTimeProvider(new DateOnly(2026, 6, 15))))).CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", MintEmployeeToken(employeeId, Emp001OrgId));
+        return client;
     }
 
     // ── HTTP helpers ──

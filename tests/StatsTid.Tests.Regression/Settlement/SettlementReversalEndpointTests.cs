@@ -48,7 +48,7 @@ namespace StatsTid.Tests.Regression.Settlement;
 ///   no-active-row 404; non-HR / out-of-subtree 403 denial rows.</description></item>
 /// </list>
 ///
-/// <para>Fixed clock 2026-03-05; end date 2026-02-28 ⇒ ferieår 2025, crystallized 12.5; go-live
+/// <para>Fixed clock 2026-03-05; end date 2026-02-28 ⇒ ferieår 2025, crystallized 12.48; go-live
 /// host floor 2025-01-01 (the SettlementReversalTests NarrowGoLive anchor set).</para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -136,7 +136,7 @@ public sealed class SettlementReversalEndpointTests : IAsyncLifetime
         using var doc = JsonDocument.Parse(payload!);
         Assert.Equal("BARE", doc.RootElement.GetProperty("reversalKind").GetString());
         Assert.Equal(HrActorId, doc.RootElement.GetProperty("actorId").GetString());
-        Assert.Equal(12.5m, doc.RootElement.GetProperty("crystallizedDays").GetDecimal());
+        Assert.Equal(12.48m, doc.RootElement.GetProperty("crystallizedDays").GetDecimal());
 
         // S71 Step-7a c2 pin — the ADR-026 audit row attributes the OPERATOR's org (the covering
         // MIN01 actor minted above), NOT the target employee's (STY01); the target org stays the

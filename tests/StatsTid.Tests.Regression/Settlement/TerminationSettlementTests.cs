@@ -53,7 +53,7 @@ namespace StatsTid.Tests.Regression.Settlement;
 /// <see cref="EmploymentEndDateLifecycleTests"/> (Docker harness, direct seeding, PAT-008
 /// FixedTimeProvider for the close-service poll in the R8 pin). Seeded VACATION config: quota 25,
 /// MONTHLY_ACCRUAL, reset_month 9, carryover_max 5 ⇒ end date 2026-02-28 lies in ferieår 2025
-/// (Sep 2025 .. Aug 2026), whole months Sep..Feb = 6 ⇒ earned = 25 × 6/12 = 12.5.</para>
+/// (Sep 2025 .. Aug 2026), whole months Sep..Feb = 6 ⇒ earned = 6 × 2.08 = 12.48 (S156, QUAL-308).</para>
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class TerminationSettlementTests : IAsyncLifetime
@@ -65,7 +65,7 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
     private const string Termination = "TERMINATION";
 
     /// <summary>End date 2026-02-28 ⇒ R6 ferieår 2025 (month 2 &lt; 9 ⇒ 2026 − 1); 6 whole months
-    /// (Sep..Feb) ⇒ earned 12.5 under the seeded MONTHLY_ACCRUAL quota 25.</summary>
+    /// (Sep..Feb) ⇒ earned 12.48 (6 × 2.08) under the seeded MONTHLY_ACCRUAL quota 25.</summary>
     private static readonly DateOnly EndDate = new(2026, 2, 28);
     private const int EndDateFerieaar = 2025;
 
@@ -132,13 +132,13 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         Assert.Equal(1, row.Value.Sequence);
         Assert.Equal(1L, row.Value.Version);
 
-        // The crystallized §26 quantity lives in the snapshot ONLY: 25 × 6/12 = 12.5.
+        // The crystallized §26 quantity lives in the snapshot ONLY: 6 × 2.08 = 12.48.
         using var snap = JsonDocument.Parse(row.Value.SnapshotJson);
         var root = snap.RootElement;
-        Assert.Equal(12.5m, root.GetProperty("crystallizedDays").GetDecimal());
-        Assert.Equal("S26_WHOLE_MONTH", root.GetProperty("crystallizationBasis").GetString());
+        Assert.Equal(12.48m, root.GetProperty("crystallizedDays").GetDecimal());
+        Assert.Equal("S26_PART_MONTH_BY_DAY", root.GetProperty("crystallizationBasis").GetString());
         Assert.Equal(EndDate.ToString("yyyy-MM-dd"), root.GetProperty("terminationDate").GetString());
-        Assert.Equal(12.5m, root.GetProperty("earned").GetDecimal());
+        Assert.Equal(12.48m, root.GetProperty("earned").GetDecimal());
         Assert.Equal(0m, root.GetProperty("used").GetDecimal());
         // The valuation boundary is the END DATE (not the ferieår end).
         Assert.Equal(EndDate.ToString("yyyy-MM-dd"), root.GetProperty("settlementBoundaryDate").GetString());
@@ -166,8 +166,8 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
     // R5 — negative pre-clamp ⇒ PENDING_REVIEW forfeit-FLAG |pre-clamp|; the row PARKS.
     // ════════════════════════════════════════════════════════════════════════
 
-    /// <summary>End date 2025-09-30 ⇒ 1 whole month ⇒ earned 25/12 ≈ 2.0833; 5 recorded days
-    /// taken ≤ the end date ⇒ pre-clamp round2(2.0833 − 5) = −2.92 ⇒ PENDING_REVIEW with
+    /// <summary>End date 2025-09-30 ⇒ 1 whole month ⇒ earned 2.08; 5 recorded days
+    /// taken ≤ the end date ⇒ pre-clamp round2(2.08 − 5) = −2.92 ⇒ PENDING_REVIEW with
     /// forfeit_days = 2.92 (the S68 flag convention), transfer = payout = 0, CrystallizedDays 0.
     /// Both TerminationSettled AND SettlementManualReviewFlagged are emitted.</summary>
     [Fact]
@@ -189,7 +189,7 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         Assert.Equal("PENDING_REVIEW", row.Value.State);
         Assert.Equal(0m, row.Value.Transfer);
         Assert.Equal(0m, row.Value.Payout);
-        Assert.Equal(2.92m, row.Value.Forfeit); // |round2(2.0833... − 5)| = 2.92 (ToEven)
+        Assert.Equal(2.92m, row.Value.Forfeit); // |2.08 − 5| = 2.92
 
         using var snap = JsonDocument.Parse(row.Value.SnapshotJson);
         Assert.Equal(0m, snap.RootElement.GetProperty("crystallizedDays").GetDecimal());
@@ -220,8 +220,8 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         Assert.Equal("SETTLED", row!.Value.State);
         using var snap = JsonDocument.Parse(row.Value.SnapshotJson);
         Assert.Equal(2m, snap.RootElement.GetProperty("carryoverIn").GetDecimal());
-        // crystallized = max(0, 12.5 + 2 − 0) = 14.5 — the previously transferred balance did not vanish.
-        Assert.Equal(14.5m, snap.RootElement.GetProperty("crystallizedDays").GetDecimal());
+        // crystallized = max(0, 12.48 + 2 − 0) = 14.48 — the previously transferred balance did not vanish.
+        Assert.Equal(14.48m, snap.RootElement.GetProperty("crystallizedDays").GetDecimal());
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -243,7 +243,7 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
     /// <para><b>Expected (derived from the spec, not from the code).</b> Recorded days on or before the
     /// end date: the two raw days (6 and 7 October 2025) plus the Skema cell once (Wednesday 5 November
     /// 2025, one full day) = <b>3</b>. The three raw days after the end date (9-11 March 2026) do not
-    /// consume. Crystallized = 12.5 earned + 0 carryover − 3 used = <b>9.5</b>. An unfiltered settlement
+    /// consume. Crystallized = 12.48 earned + 0 carryover − 3 used = <b>9.48</b>. An unfiltered settlement
     /// read that counted both Skema rows would give 4 and 8.5.</para>
     ///
     /// <para><b>Why that date.</b> A weekday (the product rejects entitlement absences on a zero-norm
@@ -300,9 +300,9 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         // used = the recorded sum ≤ end date: the two raw days + the re-saved Skema cell ONCE = 3
         // (S145 R57; was 2 before the leg), NOT balance.Used (the seeded 5, moved by the Skema saves).
         Assert.Equal(3m, snap.RootElement.GetProperty("used").GetDecimal());
-        // crystallized = max(0, 12.5 + 0 − 3) = 9.5 (S145 R57; was 10.5). With balance.Used it would be
+        // crystallized = max(0, 12.48 + 0 − 3) = 9.48 (S145 R57). With balance.Used it would be
         // wrongly lower: the balance scalar also counts the three post-end-date days.
-        Assert.Equal(9.5m, snap.RootElement.GetProperty("crystallizedDays").GetDecimal());
+        Assert.Equal(9.48m, snap.RootElement.GetProperty("crystallizedDays").GetDecimal());
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -334,8 +334,8 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         // Only (b) consumes: used = 1, and the auditable component list carries exactly one entry.
         Assert.Equal(1m, root.GetProperty("used").GetDecimal());
         Assert.Equal(1, root.GetProperty("recordedAbsences").GetArrayLength());
-        // crystallized = max(0, 12.5 + 0 − 1) = 11.5.
-        Assert.Equal(11.5m, root.GetProperty("crystallizedDays").GetDecimal());
+        // crystallized = max(0, 12.48 + 0 − 1) = 11.48.
+        Assert.Equal(11.48m, root.GetProperty("crystallizedDays").GetDecimal());
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -361,10 +361,10 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         Assert.Equal(Termination, row!.Value.Trigger);
         Assert.Equal("SETTLED", row.Value.State);
         using var snap = JsonDocument.Parse(row.Value.SnapshotJson);
-        // The whole-month §26 basis (25 × 6/12 = 12.5) — NOT the IMMEDIATE full quota 25.
-        Assert.Equal(12.5m, snap.RootElement.GetProperty("earned").GetDecimal());
-        Assert.Equal(12.5m, snap.RootElement.GetProperty("crystallizedDays").GetDecimal());
-        Assert.Equal("S26_WHOLE_MONTH", snap.RootElement.GetProperty("crystallizationBasis").GetString());
+        // The part-month-by-day §26 basis (6 × 2.08 = 12.48) — NOT the IMMEDIATE full quota 25.
+        Assert.Equal(12.48m, snap.RootElement.GetProperty("earned").GetDecimal());
+        Assert.Equal(12.48m, snap.RootElement.GetProperty("crystallizedDays").GetDecimal());
+        Assert.Equal("S26_PART_MONTH_BY_DAY", snap.RootElement.GetProperty("crystallizationBasis").GetString());
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -476,7 +476,7 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         Assert.Equal(3m, used);
         // …and re-derivation reproduces the recorded outcome byte-identically.
         Assert.Equal(expectedCrystallized, root.GetProperty("crystallizedDays").GetDecimal());
-        Assert.Equal(11.5m, expectedCrystallized); // 12.5 + 2 − 3
+        Assert.Equal(11.48m, expectedCrystallized); // 12.48 + 2 − 3
         Assert.Equal(preClamp >= 0m ? "SETTLED" : "PENDING_REVIEW", after.Value.State);
         Assert.Equal(settled.Value.SnapshotJson, after.Value.SnapshotJson); // immutable snapshot
         Assert.Equal(settled.Value.State, after.Value.State);
