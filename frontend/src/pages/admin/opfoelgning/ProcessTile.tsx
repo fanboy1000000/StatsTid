@@ -16,9 +16,9 @@
 // for a non-ready process is a caller bug this component cannot catch —
 // the split is the literals in the landing page, reviewed there.
 //
-// `stateMessage` replaces the count where a number would mislead: the
-// payroll tile while its read is pending or has failed, and the §21 tile
-// outside its 1 Nov-31 Dec window. An empty list out of season ("nothing to transfer")
+// `stateMessage` replaces the count where a number would mislead: any tile
+// whose read is pending or has failed, and the §21 tile outside its
+// 1 Nov-31 Dec window. An empty list out of season ("nothing to transfer")
 // and an empty list in season ("nobody needs to yet") mean different things,
 // so there the window-closed state REPLACES the count row with prose ("Åbner 1.
 // november …") rather than rendering a misleading "0".
