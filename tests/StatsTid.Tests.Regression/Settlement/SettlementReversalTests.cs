@@ -48,7 +48,7 @@ namespace StatsTid.Tests.Regression.Settlement;
 ///
 /// <para>Seeded VACATION config (host seeders): quota 25, MONTHLY_ACCRUAL, reset_month 9,
 /// carryover_max 5. Fixed clock 2026-03-05; end date 2026-02-28 ⇒ R6 ferieår 2025, 6 whole
-/// months ⇒ crystallized 12.5.</para>
+/// months ⇒ crystallized 6 × 2.08 = 12.48 (S156).</para>
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class SettlementReversalTests : IAsyncLifetime
@@ -150,7 +150,7 @@ public sealed class SettlementReversalTests : IAsyncLifetime
             Assert.True(!root.TryGetProperty("successorSequence", out var succ)
                         || succ.ValueKind == JsonValueKind.Null);
             Assert.Equal(Termination, root.GetProperty("trigger").GetString());
-            Assert.Equal(12.5m, root.GetProperty("crystallizedDays").GetDecimal());
+            Assert.Equal(12.48m, root.GetProperty("crystallizedDays").GetDecimal());
             Assert.Equal(OperatorId, root.GetProperty("actorId").GetString());
             Assert.Equal(OperatorRole, root.GetProperty("actorRole").GetString());
         }
@@ -274,7 +274,7 @@ public sealed class SettlementReversalTests : IAsyncLifetime
         Assert.Equal(before.SnapshotJson, oldRow.SnapshotJson);
 
         // The successor: TERMINATION SETTLED at sequence 3, re-crystallized off the CORRECTED
-        // end date — 4 whole months (Sep..Dec) ⇒ 25 × 4/12 = 8.33 (Round2 ToEven).
+        // end date — 4 whole months (Sep..Dec) ⇒ 4 × 2.08 = 8.32.
         var newRow = await ReadRowAsync(employeeId, EndDateFerieaar, 3);
         Assert.Equal(Termination, newRow.Trigger);
         Assert.Equal("SETTLED", newRow.State);
@@ -283,7 +283,7 @@ public sealed class SettlementReversalTests : IAsyncLifetime
         Assert.Equal(0m, newRow.Forfeit);
         using (var snap = JsonDocument.Parse(newRow.SnapshotJson))
         {
-            Assert.Equal(8.33m, snap.RootElement.GetProperty("crystallizedDays").GetDecimal());
+            Assert.Equal(8.32m, snap.RootElement.GetProperty("crystallizedDays").GetDecimal());
             Assert.Equal(correctedEndDate.ToString("yyyy-MM-dd"),
                 snap.RootElement.GetProperty("terminationDate").GetString());
         }
@@ -315,7 +315,7 @@ public sealed class SettlementReversalTests : IAsyncLifetime
             Assert.Equal("SUPERSEDED", doc.RootElement.GetProperty("reversalKind").GetString());
             Assert.Equal(3, doc.RootElement.GetProperty("successorSequence").GetInt32());
             Assert.Equal(1, doc.RootElement.GetProperty("settlementSequence").GetInt32());
-            Assert.Equal(12.5m, doc.RootElement.GetProperty("crystallizedDays").GetDecimal());
+            Assert.Equal(12.48m, doc.RootElement.GetProperty("crystallizedDays").GetDecimal());
         }
         Assert.Equal(2L, await CountOutboxByTypeAsync(employeeId, "TerminationSettled"));
     }
