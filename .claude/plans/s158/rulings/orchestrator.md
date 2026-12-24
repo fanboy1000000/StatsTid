@@ -9,3 +9,19 @@
 7. **"No run found for K" blocks; "GitHub cannot be asked" still allows with a note** (point 2, FAIL-009). The waiver is the way out.
 8. **The init.sql comment** goes with 15803 (point 4). The register's notes are made at the close (point 3).
 9. **Part E waits for the owner** and is put to them after the open question on vacation, one at a time. Nothing waits for it.
+
+**After the first review of the requirements (Codex BLOCKED 1/8/2; Fable APPROVED-WITH-WARNINGS 0/6/10).** All findings are taken in, as follows.
+
+10. **Master.** The guard asks the remote for master's tip (`git ls-remote origin master`) and requires it to be an ancestor of K. If not, the close blocks and names both ids. A remote that cannot be asked: allowed with a note, as FAIL-009. Assumption 2 goes.
+11. **The run.** Workflow "StatsTid CI", exact id of K, any event, the newest by creation time. It is chosen first and judged after: anything but finished and green blocks. A rerun counts with its current attempt. The proof is true at the moment of the check; no more is claimed.
+12. **The verdict.** It stands in the head of the file, before the first blank line. Its first word decides, and trailing text is allowed. None or two in the head: blocked. The body is not read. WORKFLOW says that the main file holds the last cycle only.
+13. **Waivers.** The untracked-file waiver covers new files only, as today. Changed source has a waiver of its own. Every waiver needs a reason in the file, and the output names what was not proven. The waiver for all gates stays, but an empty one no longer counts.
+14. **Protected paths** also hold `docs/generated`, `docs/api` and `.editorconfig`. A rename counts with both names. Ignored files are not looked at, and the text says so. The guard's own comments change with WORKFLOW.
+15. **Tests that pin a default value stay** (Codex 6, Fable note 4): `Sprint5ModelTests` 143; `Sprint11Tests` 391 and 479; `Sprint6SecurityTests` 179, 406 and 428. The rest of the list goes, with the right reason per test. The refinement states the new count.
+16. **The full-year norm** is pinned as today's formula, not as a rule: name and comment say provisional, with QUAL-334 and ADR-043 item 21. Compared at the precision the code returns, unrounded.
+17. **Demo data** is loaded from a copy without `ON CONFLICT DO NOTHING`, so that a skipped row is an error. If init.sql's own rows collide with it, the refinement says which, and every table the file fills is counted instead. An overlapping `employee_hr_facts` row is one of the red cases. The cleanup must not hide a failure. The note in `SqlEmitter.cs` that the file is never loaded in CI is corrected only if that moves no golden file; else it is left and said.
+18. **The schema document** shows one rule per name: a rule dropped by its automatic name (`<table>_<column>_check`) takes the column's rule with it. Criterion 10 asks for exactly one status rule. Criterion 12 compares names, and for rules with a list of allowed values also the values.
+19. **The vulnerability step** is tested on exit status and text apart, also a bad status with a reassuring text, and one project failing among good ones.
+20. **Part E** shows the full new text of every line, E6 above all. E6's role table keeps that a local leader's right follows from being the assigned approver. The note at 149 keeps its date and ADR-035. **E7's "weekly" and E8 are put to the owner as changes of a requirement,** apart from the rest. For E8 Fable's wording is used (set per agreement; today 2 and 3 days).
+21. Fable's notes 5, 6 and 8 are taken in. Codex 11: what was not opened is marked as such.
+22. **Scope and cut order stand.** Codex 9: criteria 5, 9 and 18 are sharpened as they say.
