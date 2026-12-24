@@ -625,6 +625,49 @@ describe('S157 criterion 19: saves answered in reverse', () => {
   })
 })
 
+describe('S157 equal means: the number as written, and no row is 0', () => {
+  // 2.00005 is 2.0000499999… in binary (toFixed gives 2.0000); as written it rounds to 2.0001.
+  it('2,00005 typed and stored as 2,0001: sent at the first press', async () => {
+    await openMarch()
+    type(DRIFT3, '2,00005')
+
+    await send()
+    expectSentOnce()
+  })
+
+  // The server's token leaves out a row of 0 hours, so a read may hold one the screen does not show.
+  it('a stored row of 0 hours and an empty cell are the same: sent', async () => {
+    await openMarch()
+    server.otherSetsEntry(marchDate(4), 'DRIFT', 0)
+
+    await send()
+    expectSentOnce()
+  })
+})
+
+// M13d where no read-back repairs it: two saves of different cells of one day are not read back, so
+// only skipping the earlier answer keeps the line the later one named.
+describe('S157 answers of two cells of one day in reverse', () => {
+  it('the earlier answer is skipped: the line stays and the month is sent at the first press', async () => {
+    await openMarch()
+    server.hold('save')
+    await typeAndSave('Drift & support dag 10', '1')
+    server.heldOf('save')[0].commit() // answers 1 day
+    server.otherSetsAbsence(D10, 7.4, 2)
+    type('Udvikling dag 10', '1')
+    await advance(16_000)
+    expect(server.heldOf('save')).toHaveLength(2)
+    const [first, second] = server.heldOf('save')
+    await second.answer()
+    await first.answer()
+    await advance(2000)
+    expect(lines()).toEqual([line('1', '2')])
+
+    await send()
+    expectSent()
+  })
+})
+
 describe('S157 the walk: answers that come after a load, or find another value on the screen', () => {
   // "An answer is not used at all if the save was sent before the latest load of the month."
   // GUARD. Mutation: the old answer is taken in, sets the last known days back to 1, and the press
