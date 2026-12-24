@@ -37,11 +37,11 @@ Requirements: `REFINEMENT-s154-r2.md`. Plan: `.claude/plans/PLAN-s154.md`. No `(
 | TASK-15409 | DONE (`ux`), merged `87da615b` and `f0de6053`. Step 5a: both approve with warnings in cycle 1; cycle 2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS (met). Its focus change broke the wage type page; found by 15411's full run, corrected at `62c0bb37` | The dialog for blank days |
 | TASK-15410 | DONE (`ux`), head `acdc9c19`, merged `fb17a170`. Step 5a: both approve with warnings in cycle 1; cycle 2 Codex BLOCKED (a save without an answer was told as not saved); both approve with warnings in cycle 3. The Orchestrator corrected one test line after it (`acdc9c19`). M27 and M28 caught. vitest 2480 | The month page |
 | TASK-15411 | DONE (`ux`), merged with 15408. Step 5a: both approve in cycles 1 and 2 | HR sends a leaver's last month with blank days |
-| TASK-15412 | WAITS for the owner's answer to question 2 | The leader's view |
+| TASK-15412 | DEFERRED: not built, it waits for the owner's answer to question 2 (QUAL-358, ROADMAP) | The leader's view |
 | TASK-15413 | DONE (`api-integration`), head `66bbaaa7`, merged `4388b46e`. Step 5a: both APPROVED in cycle 2. Database 28 of 28; two more tests red before the last fix | Opened by 15403's review: a request the caller gave up on ends as cancelled |
 | TASK-15414 | DONE (`backend-infrastructure`), head `d6ec315f`, merged `ae8c9f01`. Step 5a: Codex APPROVED-WITH-WARNINGS (met), Fable APPROVED. Database 35 of 35 | A blank project code or name is refused |
 
-| TASK-15415 | IN PROGRESS (`ux`) | Step 7a: a sent month and a renamed project are shown as such before the next read |
+| TASK-15415 | DONE (`ux`), head `1a7c91b9`, merged `02080b88`. Three tests red before the fix; vitest 2604. Reviewed at Step 7a cycle 2 | Step 7a: a sent month and a renamed project are shown as such before the next read |
 
 ## Step 7a
 
@@ -73,4 +73,4 @@ The rules check (Constraint Validator) passes, apart from files outside a task's
 
 - A regression test marked as skipped now turns CI red. There are none today.
 - A project's blank code or name is refused; a request the caller gives up on is logged as cancelled; HR's dialog names the person (TASK-15413, 15414 and the rulings in `5a-w1.md`).
-- Findings registered: QUAL-355 to QUAL-358, QUAL-BF-023 to QUAL-BF-026, SEC-085.
+- Findings registered: QUAL-355 to QUAL-358, QUAL-BF-023 to QUAL-BF-027, SEC-085.
