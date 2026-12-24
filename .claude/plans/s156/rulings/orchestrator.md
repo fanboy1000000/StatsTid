@@ -92,3 +92,4 @@
 ## During the build
 
 58. (15612) Deleting a unit whose child clashes answers `error: "unit_name_clash"`; `unitName` is the child's name. A payroll key that is null is refused with the same 422 as an empty one (today: 500), so nine rows of B-23 are red with "got 500".
+59. (15601) The total "Advarsler" and the filter "Advarsel" on the leader's page count a row with blank days, once per person also when both marks show. A mark in the column that the total does not know would be a new untruth.
