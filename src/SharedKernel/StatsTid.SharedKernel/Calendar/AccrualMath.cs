@@ -4,13 +4,9 @@ namespace StatsTid.SharedKernel.Calendar;
 /// Pure calendar math for Danish monthly vacation accrual (Ferieloven
 /// <em>samtidighedsferie</em>, ADR-030 — the ADR-021 D6 MONTHLY_ACCRUAL model).
 ///
-/// <para>Single source of truth (S61 / TASK-6101): the earned-to-date formula was previously
-/// triplicated — the authoritative copy in the Rule Engine's <c>AccrualCalculator</c> plus
-/// byte-identical Backend-local mirrors in the Balance and Skema endpoints (the Backend may not
-/// reference the RuleEngine assembly — PAT-005 makes that boundary HTTP-only). A pure calendar
-/// constant with no dependencies is the textbook SharedKernel citizen (same rationale as
-/// <see cref="OkVersionResolver"/>), so every caller now delegates here and the math exists in
-/// exactly one place.</para>
+/// <para>Single source of truth: every caller delegates here and the math exists in exactly one
+/// place. It lives in SharedKernel because the Backend may not reference the RuleEngine assembly
+/// (PAT-005 makes that boundary HTTP-only; same rationale as <see cref="OkVersionResolver"/>).</para>
 ///
 /// <para>Determinism (priority #2/#4): every input is passed explicitly — there is NO I/O,
 /// NO wall-clock (<c>DateTime.Now</c>/<c>DateOnly.FromDateTime(DateTime.Today)</c>), and
@@ -32,12 +28,13 @@ public static class AccrualMath
     /// month, exclusive of an unfinished month). Concretely
     /// <c>monthsElapsed = (asOf.Year*12 + asOf.Month) − (start.Year*12 + start.Month) + 1</c>,
     /// clamped to <c>[0, 12]</c>. Result =
-    /// <c>annualQuota × partTimeFraction × monthsElapsed / 12</c> as an exact decimal. Rounding
-    /// is a DISPLAY concern handled by callers — never rounded here.</para>
+    /// <c>annualQuota × monthsElapsed / 12</c> as an exact decimal. Rounding
+    /// is a DISPLAY concern handled by callers — never rounded here. The day-count does not depend
+    /// on the part-time fraction, so there is no such parameter (ADR-031).</para>
     ///
     /// <para><b>Accrual start (mid-ferieår hires):</b> accrual begins at
-    /// <c>max(ferieaarStart, employmentStart)</c>. A null <paramref name="employmentStart"/>
-    /// assumes a full ferieår (start at <paramref name="ferieaarStart"/>) — this deliberately
+    /// <c>max(accrualYearStart, employmentStart)</c>. A null <paramref name="employmentStart"/>
+    /// assumes a full ferieår (start at <paramref name="accrualYearStart"/>) — this deliberately
     /// does NOT fail-closed: a missing hire date must not wrongly deny already-earned vacation
     /// (opposite polarity from the S59 DOB age gate, which gates eligibility). An employment
     /// start AFTER <paramref name="asOf"/> yields zero earned.</para>
@@ -51,26 +48,26 @@ public static class AccrualMath
     /// formula work). Idempotent by construction when <c>asOf &lt;= employmentEnd</c> — an in-window
     /// as-of is untouched, which is why the settlement rails that already valuate AT the end date
     /// (ADR-033) are unaffected when they opt in. A null <paramref name="employmentEnd"/> means
-    /// open-ended employment — today's behaviour, byte-identical for every pre-S137 caller. An
+    /// open-ended employment. An
     /// <paramref name="employmentEnd"/> BEFORE the accrual start yields zero earned (nothing was
     /// earned in a ferieår the person had already left — the mirror of "start after asOf ⇒ 0").</para>
     /// </summary>
+    /// <param name="entitlementType">The entitlement type (e.g. VACATION, SPECIAL_HOLIDAY). Not read:
+    /// every type earns by the same formula.</param>
     /// <param name="annualQuota">Full annual entitlement in days (e.g. VACATION 25, SPECIAL_HOLIDAY 5).</param>
-    /// <param name="partTimeFraction">Dated employment fraction; 1.0 = full-time.</param>
-    /// <param name="ferieaarStart">First day of the current ferieår (e.g. 1 Sep).</param>
+    /// <param name="accrualYearStart">First day of the accrual year (VACATION 1 Sep, SPECIAL_HOLIDAY 1 Jan).</param>
     /// <param name="employmentStart">HR-managed hire date; null ⇒ full-ferieår assumption.</param>
     /// <param name="asOf">The consumption as-of date (absence date / month-end). Never wall-clock.</param>
     /// <param name="employmentEnd">HR-managed LAST employed day (INCLUSIVE, ADR-040 D1); null ⇒
-    /// open-ended (no end-cap — the pre-S137 behaviour). Optional and trailing so every existing
-    /// caller compiles unchanged and opts in explicitly.</param>
+    /// open-ended (no end-cap). Required, so that a caller without a leaving date says so.</param>
     /// <returns>Exact fractional days earned so far in the ferieår (never negative).</returns>
     public static decimal EarnedToDate(
+        string entitlementType,
         decimal annualQuota,
-        decimal partTimeFraction,
-        DateOnly ferieaarStart,
+        DateOnly accrualYearStart,
         DateOnly? employmentStart,
         DateOnly asOf,
-        DateOnly? employmentEnd = null)
+        DateOnly? employmentEnd)
     {
         // S137 / ADR-040 D9 — end-cap: nothing accrues after the last employed day. Clamp the
         // as-of to the spell end BEFORE counting months; a null end is open-ended (no-op).
@@ -80,7 +77,7 @@ public static class AccrualMath
         }
 
         // Accrual begins at the later of ferieår start and employment start.
-        var accrualStart = ferieaarStart;
+        var accrualStart = accrualYearStart;
         if (employmentStart.HasValue && employmentStart.Value > accrualStart)
         {
             accrualStart = employmentStart.Value;
@@ -99,7 +96,7 @@ public static class AccrualMath
         }
 
         // Exact fractional — no rounding here (round only for display, elsewhere).
-        return annualQuota * partTimeFraction * monthsElapsed / 12m;
+        return annualQuota * monthsElapsed / 12m;
     }
 
     /// <summary>Absolute month ordinal so month arithmetic crosses year boundaries cleanly.</summary>

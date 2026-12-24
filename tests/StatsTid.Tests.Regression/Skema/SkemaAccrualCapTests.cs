@@ -34,7 +34,7 @@ namespace StatsTid.Tests.Regression.Skema;
 ///   empty-fraction-history fetch and its belt-and-suspenders 422 along with it — the anchor guard
 ///   is the sole (and sufficient — strict superset) fail-closed path.</description></item>
 ///   <item><description><b>Flat forskud cap is FRACTION-INDEPENDENT</b> — the VACATION forskud cap
-///   = <c>EarnedToDate(annualQuota, 1.0, …)</c> evaluated at the ferieår's LAST day (whole-ferieår
+///   = <c>EarnedToDate(type, annualQuota, …)</c> evaluated at the ferieår's LAST day (whole-ferieår
 ///   accruable; manager approval IS the §7 forskudsferie agreement). For a whole-ferieår employee
 ///   this is the FLAT annual 25 regardless of the part-time fraction, so a 50% part-timer may book
 ///   the full 25 — a booking the old (pre-ADR-031) fraction-scaled cap (≈12,5 for a 0,5 part-timer,
@@ -141,7 +141,7 @@ public sealed class SkemaAccrualCapTests : IAsyncLifetime
     //   profile FULL-TIME [.., 2025-01-01) then 0.5 [2025-01-01, NULL); employment_start NULL.
     //   (The mid-ferieår fraction change is deliberately KEPT — a part-time fraction MUST be present
     //   at the anchor to PROVE the cap ignores it.)
-    // VACATION forskud cap = EarnedToDate(25, 1.0, ferieaarStart, NULL, ferieaarEnd) at 2025-08-31
+    // VACATION forskud cap = EarnedToDate(VACATION, 25, ferieaarStart, NULL, ferieaarEnd, NULL) at 2025-08-31
     //   = 25 × 12/12 = 25 — the FLAT annual quota, INDEPENDENT of the 0.5 anchor fraction. So:
     //   • 25 days → ALLOWED (the full flat annual quota, 0 carryover). The old fraction-scaled cap
     //     would have rejected this (0.5 → ≈12,5 single-fraction; ≈16,67 the old ADR-030 D8 sum).
