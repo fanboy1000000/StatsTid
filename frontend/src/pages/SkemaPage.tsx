@@ -497,7 +497,8 @@ export function SkemaPage() {
     const p = work()
     actionsRef.current.set(p, kind)
     trackSave(p, kind, () => !mountedRef.current)
-    const forget = () => { actionsRef.current.delete(p) }
+    // A round held back for the action starts when it is over.
+    const forget = () => { actionsRef.current.delete(p); startRoundWhenSaved() }
     p.then(forget, forget)
     return p
   }, [])
@@ -681,6 +682,8 @@ export function SkemaPage() {
     if (saveTimerRef.current || workTimeSaveTimerRef.current || unsettledSavesRef.current.size > 0) return
     // A save that failed and is queued to be sent again is waiting too.
     if (pendingChangesRef.current.length > 0 || workTimeDirtyRef.current.size > 0) return
+    // A row change under way reads the month itself; the round follows it.
+    if ([...actionsRef.current.values()].includes('preferences')) return
     figuresOwedRef.current = false
     void runRoundRef.current()
   }, [])

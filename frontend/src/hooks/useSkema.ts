@@ -273,7 +273,7 @@ function mergeCells(
   for (const c of b.cells ?? []) cells.set(c.key, c)
   const later = new Set((b.cells ?? []).map((c) => c.key))
   const restored = [...(a.restored ?? []).filter((k) => !later.has(k)), ...(b.restored ?? [])]
-  return { cells: [...cells.values()], restored }
+  return { ...(cells.size > 0 && { cells: [...cells.values()] }), ...(restored.length > 0 && { restored }) }
 }
 
 /** 400 names that refuse what was typed: sending the same again can only be refused again. */
