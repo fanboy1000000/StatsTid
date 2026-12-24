@@ -127,7 +127,14 @@ describe('[S156 GUARD] every write sends the version the one before returned', (
 
 describe('[S156 RED] an unread field is never sent (K6, ruling 26)', () => {
   // "Unread" as the drawer says it today: no version and an empty start value.
-  // The child's sick day has no way to say "unread" in `EditLiveState`; the drawer test holds it.
+
+  it('the child\'s sick day that was not read is not sent, whatever its value says (ruling 68)', async () => {
+    await save(
+      inputFor(server, { stamdata: { displayName: 'Anna B' }, entitlement: { childSickEligible: true } }),
+      { ...liveFor(server), childSickInitial: null },
+    )
+    expect(server.keys()).toEqual(['user'])
+  })
   it.each([
     ['birth date', { birthDateVersion: null, birthDateInitial: '' }, { birthDate: '1990-05-01' }],
     ['hire date', { employmentStartVersion: null, employmentStartInitial: '' }, { employmentStartDate: '2021-03-01' }],

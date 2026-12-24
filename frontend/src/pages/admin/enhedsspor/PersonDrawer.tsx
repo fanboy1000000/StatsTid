@@ -34,7 +34,7 @@ import type { ForestMaoNode } from '../../../hooks/useForest'
 import { fetchEmployeeProfileState, type EmployeeProfileSnapshot, type ProfileRead } from '../editPerson/employeeProfileApi'
 import { StamdataSection } from '../editPerson/StamdataSection'
 import { ProfileSection } from '../editPerson/ProfileSection'
-import { EntitlementSection } from '../editPerson/EntitlementSection'
+import { EntitlementSection, type EntitlementRead } from '../editPerson/EntitlementSection'
 import { FlexCapExceptionSection } from '../editPerson/FlexCapExceptionSection'
 import { HrFactsSection } from '../editPerson/HrFactsSection'
 import { LifecycleSections, type LifecycleContext } from '../editPerson/LifecycleSections'
@@ -226,6 +226,9 @@ export function PersonDrawer({
     [forest, stamdata.primaryOrgId],
   )
 
+  // The field whose second read is out ("Prøv igen" on a field that was not read).
+  const [retrying, setRetrying] = useState<EntitlementRead | null>(null)
+
   // ── hydrate on open ─────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!open) return
@@ -376,6 +379,37 @@ export function PersonDrawer({
     if (alive.current) onClose()
   }
 
+  // Reads one field again. Only that field and its own start value and version move: the person's
+  // version never moves by a read, so a change made by somebody else is still refused at the save.
+  const retryRead = async (field: EntitlementRead) => {
+    if (!user) return
+    setRetrying(field)
+    try {
+      if (field === 'birthDate') {
+        const read = await fetchBirthDate(user.userId)
+        const value = read.birthDate ?? ''
+        setEntitlement((e) => ({ ...e, birthDate: value }))
+        setLive((l) => l && { ...l, birthDateVersion: read.version, birthDateInitial: value })
+      } else if (field === 'employmentStartDate') {
+        const read = await fetchEmploymentStartDate(user.userId)
+        const value = read.employmentStartDate ?? ''
+        setEntitlement((e) => ({ ...e, employmentStartDate: value }))
+        setLive((l) => l && { ...l, employmentStartVersion: read.version, employmentStartInitial: value })
+      } else {
+        const read = await fetchChildSickEligibility(user.userId)
+        setEntitlement((e) => ({ ...e, childSickEligible: read.eligible }))
+        setLive(
+          (l) =>
+            l && { ...l, childSickRowExists: read.rowExists, childSickVersion: read.version, childSickInitial: read.eligible },
+        )
+      }
+    } catch {
+      // The field stays unread and says so.
+    } finally {
+      setRetrying(null)
+    }
+  }
+
   const patchStamdata = useCallback((patch: Partial<StamdataFields>) => {
     setStamdata((s) => {
       const next = { ...s, ...patch }
@@ -395,13 +429,20 @@ export function PersonDrawer({
         if (draftApproverId !== null) setApproverClearedByOrgChange(true)
         setDraftApproverId(null)
         setDraftApproverName(null)
-        // Adopt the new org's default agreement (mirrors the create defaulting).
-        const ag = organizations.find((o) => o.orgId === patch.primaryOrgId)?.agreementCode
-        if (ag) next.agreementCode = ag
+        // Adopt the new org's default agreement (mirrors the create defaulting). Back to the
+        // person's own organisation is no change: their own code, unit and leadership return.
+        if (user && patch.primaryOrgId === user.primaryOrgId) {
+          next.agreementCode = agreementBaselineRef.current ?? user.agreementCode
+          setPlacementUnitId(currentUnitId ?? null)
+          setPromote(isLeaderOfCurrentUnit)
+        } else {
+          const ag = organizations.find((o) => o.orgId === patch.primaryOrgId)?.agreementCode
+          if (ag) next.agreementCode = ag
+        }
       }
       return next
     })
-  }, [organizations, draftApproverId])
+  }, [organizations, draftApproverId, user, currentUnitId, isLeaderOfCurrentUnit])
   const patchProfile = useCallback((patch: Partial<ProfileFields>) => {
     setProfile((p) => ({ ...p, ...patch }))
   }, [])
@@ -774,6 +815,7 @@ export function PersonDrawer({
             fields={stamdata}
             onChange={patchStamdata}
             organizations={organizations}
+            ownAgreementCode={user?.agreementCode}
             userId={isNew ? undefined : user?.userId}
             disabled={busy}
             selfLockNoteId={selfLockNoteId}
@@ -935,7 +977,13 @@ export function PersonDrawer({
                 fields={entitlement}
                 onChange={patchEntitlement}
                 onChildSickToggle={onChildSickToggle}
-                hasDateVersions={live?.birthDateVersion != null}
+                unread={{
+                  birthDate: live !== null && live.birthDateVersion === null,
+                  employmentStartDate: live !== null && live.employmentStartVersion === null,
+                  childSick: live !== null && live.childSickInitial === null,
+                }}
+                retrying={retrying}
+                onRetry={(field) => void retryRead(field)}
                 birthDateSave={INITIAL_SECTION_SAVE}
                 employmentStartSave={INITIAL_SECTION_SAVE}
                 childSickSave={INITIAL_SECTION_SAVE}

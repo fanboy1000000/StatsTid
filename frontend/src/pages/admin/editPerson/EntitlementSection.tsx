@@ -5,17 +5,24 @@
 // independent HR-only PUTs (DOB / employment-start admin-strict If-Match;
 // CHILD_SICK its own If-None-Match:* / If-Match contract).
 import type { ChangeEvent } from 'react'
+import { ReadFailed } from '../../../components/ui'
 import { TYPE_LABELS } from '../../../lib/entitlementConstants'
 import styles from '../EditPersonDrawer.module.css'
 import type { EntitlementFields, SectionSaveState } from './types'
+
+/** The fields read one by one, so one that failed can be read again alone. */
+export type EntitlementRead = 'birthDate' | 'employmentStartDate' | 'childSick'
 
 interface EntitlementSectionProps {
   fields: EntitlementFields
   onChange: (patch: Partial<EntitlementFields>) => void
   /** Called when the child-sick toggle changes — marks it dirty in the drawer. */
   onChildSickToggle: (next: boolean) => void
-  /** users.version was captured → DOB/employment-start are writable. */
-  hasDateVersions: boolean
+  /** The fields that were not read: locked, with "Prøv igen", and never sent. */
+  unread?: Partial<Record<EntitlementRead, boolean>>
+  /** The field whose second read is out. */
+  retrying?: EntitlementRead | null
+  onRetry?: (field: EntitlementRead) => void
   birthDateSave: SectionSaveState
   employmentStartSave: SectionSaveState
   childSickSave: SectionSaveState
@@ -28,7 +35,9 @@ export function EntitlementSection({
   fields,
   onChange,
   onChildSickToggle,
-  hasDateVersions,
+  unread = {},
+  retrying = null,
+  onRetry,
   birthDateSave,
   employmentStartSave,
   childSickSave,
@@ -40,7 +49,9 @@ export function EntitlementSection({
     (e: ChangeEvent<HTMLInputElement>) =>
       onChange({ [key]: e.target.value } as Pick<EntitlementFields, K>)
 
-  const datesDisabled = disabled || !hasDateVersions || !!selfLockNoteId
+  const locked = (field: EntitlementRead) => disabled || !!unread[field] || !!selfLockNoteId
+  const readFailed = (field: EntitlementRead, what: string) =>
+    unread[field] && <ReadFailed what={what} busy={retrying === field} onRetry={() => onRetry?.(field)} />
 
   return (
     <section className={styles.section} aria-labelledby="ep-entitlement-heading">
@@ -74,11 +85,11 @@ export function EntitlementSection({
           type="date"
           value={fields.birthDate}
           onChange={setDate('birthDate')}
-          disabled={datesDisabled}
+          disabled={locked('birthDate')}
           aria-describedby={selfLockNoteId}
-          title={!hasDateVersions ? 'Kunne ikke indlæse fødselsdato' : undefined}
           data-testid="ep-birth-date"
         />
+        {readFailed('birthDate', 'Fødselsdatoen')}
         <div className={styles.helperText}>
           Seniordage tildeles automatisk fra det fyldte 62. år ud fra fødselsdatoen.
         </div>
@@ -94,11 +105,11 @@ export function EntitlementSection({
           type="date"
           value={fields.employmentStartDate}
           onChange={setDate('employmentStartDate')}
-          disabled={datesDisabled}
+          disabled={locked('employmentStartDate')}
           aria-describedby={selfLockNoteId}
-          title={!hasDateVersions ? 'Kunne ikke indlæse ansættelsesdato' : undefined}
           data-testid="ep-employment-start"
         />
+        {readFailed('employmentStartDate', 'Ansættelsesdatoen')}
         <div className={styles.helperText}>
           Bruges til at beregne optjent ferie for medarbejdere ansat midt i ferieåret.
         </div>
@@ -110,13 +121,14 @@ export function EntitlementSection({
             id="ep-childSick"
             type="checkbox"
             checked={fields.childSickEligible}
-            disabled={disabled || !!selfLockNoteId}
+            disabled={locked('childSick')}
             onChange={(e) => onChildSickToggle(e.target.checked)}
             aria-describedby={selfLockNoteId}
             data-testid="ep-child-sick"
           />
           <span>{TYPE_LABELS.CHILD_SICK} – berettiget</span>
         </label>
+        {readFailed('childSick', TYPE_LABELS.CHILD_SICK)}
         <div className={styles.helperText}>
           Giver medarbejderen adgang til at registrere barns 1./2./3. sygedag.
         </div>

@@ -17,6 +17,8 @@ interface StamdataSectionProps {
   /** Id of the self-lock note: set when the drawer's person is the logged-in user; locks the inputs the server refuses a self actor (organisation, agreement) and points them at the note. */
   selfLockNoteId?: string
   disabled?: boolean
+  /** The person's own code: the menu always holds it, also when it is not one of the usual three. */
+  ownAgreementCode?: string
 }
 
 export function StamdataSection({
@@ -27,7 +29,11 @@ export function StamdataSection({
   normDisplay,
   disabled = false,
   selfLockNoteId,
+  ownAgreementCode,
 }: StamdataSectionProps) {
+  const agreementOptions = [...new Set<string>([...AGREEMENT_CODES, ownAgreementCode ?? '', fields.agreementCode])].filter(
+    (code) => code !== '',
+  )
   const set =
     <K extends keyof StamdataFields>(key: K) =>
     (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -105,7 +111,7 @@ export function StamdataSection({
           data-testid="ep-agreement"
           aria-describedby={selfLockNoteId}
         >
-          {AGREEMENT_CODES.map((code) => (
+          {agreementOptions.map((code) => (
             <option key={code} value={code}>
               {code}
             </option>
