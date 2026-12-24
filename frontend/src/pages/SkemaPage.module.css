@@ -97,6 +97,13 @@
   flex-wrap: wrap;
 }
 
+.footerStatus {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
 .footerText {
   font-size: 14px;
   color: var(--color-gray-500);

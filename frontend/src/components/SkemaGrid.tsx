@@ -117,6 +117,8 @@ interface SkemaGridProps {
       their stored hours, keyed like `cellValues`; the page lists a row only while its day on screen
       equals the served day (useSkema.creditedRowMarks). Each is shown beside the row's stored hours. */
   creditedMarks?: ReadonlyMap<string, number>
+  /** The blank weekdays a sent month was accepted with, which show their difference. */
+  blankDays?: ReadonlySet<string>
   /** S72 R4/R12 — the VISIBLE row sets + order. Absent → ALL served rows render
       (the approval surface / pre-S72 fallback). */
   rowPreferences?: SkemaRowPreferences
@@ -237,6 +239,7 @@ export function SkemaGrid({
   consumptionBasis,
   servedDays,
   creditedMarks,
+  blankDays,
   rowPreferences,
   onOpenDay,
   onOpenManager,
@@ -479,8 +482,9 @@ export function SkemaGrid({
       workIntervals: workIntervals ?? new Map(),
       dailyNorm: dailyNorm ?? new Map(),
       days: servedDays ?? new Map(),
+      blankDays,
     }),
-    [year, month, cellValues, projectRowsAll, absenceRowsAll, workIntervals, dailyNorm, servedDays],
+    [year, month, cellValues, projectRowsAll, absenceRowsAll, workIntervals, dailyNorm, servedDays, blankDays],
   )
   const diffPerDay = useMemo(() => computeDayDiffs(diffInputs), [diffInputs])
 

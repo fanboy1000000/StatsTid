@@ -14,6 +14,7 @@ import {
   type MonthAbsenceUsage,
 } from '../../hooks/useBalanceSummary'
 import type { SkemaDayRow } from '../../hooks/useSkema'
+import { march, FRIDAYS, WEEKDAYS } from '../../test/skemaMonthFixtures'
 
 // S120 / TASK-12001 mock re-anchoring — the fixture mirrors the SPEC
 // `BalanceSummaryResponse`: the served scalars the deleted hand-written type
@@ -447,5 +448,28 @@ describe('BalanceSummary - the EXCEPTION month (S150 TASK-15062)', () => {
 
   it('exception line: the line does not show under FORFEITED', () => {
     expect(shown({ capState: 'FORFEITED', capRemovedHours: 3 })).not.toContain('Undtagelse fra flexgrænsen')
+  })
+})
+
+// S154 GUARD TASK-15410-T (A-18, "an unsent month is unchanged"; REF A4): with no accepted day listed, a
+// blank weekday adds nothing to "Denne måned". Passes on the base. Mutation: the one-day arithmetic counts
+// a blank weekday whether or not the server listed it (the card shows +3,0).
+describe('BalanceSummary — blank weekdays of a month that is not sent (S154)', () => {
+  it('18 worked days and 4 blank Fridays show +26,6', () => {
+    const month = march({ norm: () => 5.92, worked: WEEKDAYS.filter((d) => !FRIDAYS.includes(d)) })
+    const delta = computeMonthFlexDelta({
+      year: 2026,
+      month: 3,
+      cellValues: new Map(),
+      projectKeys: new Set(),
+      absenceKeys: new Set(),
+      workIntervals: new Map(month.workTime.map((w) => [w.date, w.intervals])),
+      dailyNorm: new Map(month.dailyNorm.map((n) => [n.date, n.hours])),
+      days: new Map(month.days.map((d) => [d.date, d])),
+    })
+
+    const { container } = renderStrip({ monthFlexDelta: delta })
+
+    expect(container.textContent).toContain('Denne måned +26,6 t')
   })
 })

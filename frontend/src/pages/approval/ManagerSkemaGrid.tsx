@@ -102,6 +102,9 @@ export function ManagerSkemaView({ employeeId, year, month, data, loading, error
   // same inputs the employee's own grid reads, so the leader sees the same differences.
   const servedDays = useMemo(() => new Map((data?.days ?? []).map((d) => [d.date, d])), [data])
 
+  // The blank weekdays the month was sent with: the grid's total is then what payroll counts.
+  const blankDays = useMemo(() => new Set(data?.approval?.blankWeekdays), [data])
+
   // DV-9 — the saved absence rows whose credited hours differ from their stored hours. This surface
   // shows the served month only, so every day equals the served day and each such row is shown.
   const creditedMarks = useMemo(
@@ -142,6 +145,7 @@ export function ManagerSkemaView({ employeeId, year, month, data, loading, error
             dailyNorm={dailyNorm}
             servedDays={servedDays}
             creditedMarks={creditedMarks}
+            blankDays={blankDays}
             // The Arbejdstid row must show HOURS WORKED, not the allocation glyph. Without this a
             // correctly-allocated month renders `✓` on every day and the registered work time is
             // invisible — on the one surface whose purpose is to show it.

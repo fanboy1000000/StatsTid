@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react
 import { apiClient, apiFetchWithEtag } from '../lib/api'
 import { formatVersionAsIfMatch } from '../lib/etag'
 import { MONTH_CHANGED } from '../lib/monthVersion'
+import { parseBlankDaysRefusal, type BlankDaysRefusal } from '../lib/blankDays'
 import type { components } from '../lib/api-types'
 import type { SkemaMonthData, SkemaRow, WorkTimeDay, WorkTimeInterval } from '../types'
 
@@ -16,8 +17,9 @@ export type SkemaDayRow = components['schemas']['StatsTid.Backend.Api.Contracts.
     failed month LOAD (`error`). The page words each kind in Danish and shows it in its own
     dismissible alert; each kind clears on the next success of the same kind. */
 export type SkemaActionErrorKind = 'save' | 'approve' | 'reopen'
-/** How an approval request ended: sent, refused with a validation answer (422), or failed. */
-export type ApprovalAnswer = 'ok' | 'rejected' | 'failed'
+/** How an approval request ended: sent, refused for blank weekdays, refused with another validation
+    answer (422), or failed. */
+export type ApprovalAnswer = 'ok' | 'blankDays' | 'rejected' | 'failed'
 
 export interface SkemaActionError {
   kind: SkemaActionErrorKind
@@ -42,8 +44,10 @@ export interface DroppedSaveNotice {
   month: number
   /** Every day (YYYY-MM-DD) whose changes were dropped, merged and sorted. */
   dates: string[]
-  /** The server's message for the latest dropped failure. */
+  /** What the latest dropped failure was told as. */
   message: string
+  /** True when a save of one of the days may have been stored. */
+  uncertain?: boolean
 }
 
 export interface SaveBatchCleared {
@@ -147,6 +151,22 @@ export interface AllocationValidationError {
 
 export type ApprovalValidationError = CoverageValidationError | AllocationValidationError
 
+/** A month that was sent and has not been read since. `failed`: a read of it was tried and failed. */
+export interface SentUnread {
+  /** Whose month: the mark belongs to the login that sent it. */
+  employeeId: string
+  year: number
+  month: number
+  failed: boolean
+}
+
+/** A send refused for blank weekdays, with the month it was asked for (the dialog belongs to it). */
+export interface MonthBlankDays {
+  refusal: BlankDaysRefusal
+  year: number
+  month: number
+}
+
 // S127 / TASK-12707 — `deriveOkVersion` DELETED. It existed solely to fill the
 // retired `POST /api/approval/submit` body's `okVersion` field, and it was a
 // second, client-side copy of a rule the server owns (`OkVersionResolver`).
@@ -182,6 +202,12 @@ interface UseSkemaResult {
       Danish alert; null when none. */
   absenceCapError: AbsenceCapError | null
   approvalValidationError: ApprovalValidationError | null
+  /** The last send's refusal for blank weekdays, or null. */
+  blankDays: MonthBlankDays | null
+  /** Forget it; with an argument, only if it is still that one (a newer answer stays). */
+  clearBlankDays: (only?: MonthBlankDays) => void
+  /** Sent, but the month held is still the one from before the send; null once it has been read. */
+  sentUnread: SentUnread | null
   clearQuotaError: () => void
   clearAbsenceRuleError: () => void
   clearAbsenceCapError: () => void
@@ -196,11 +222,12 @@ interface UseSkemaResult {
   /** S147 fix-up 3 — POST an already classified batch under ITS OWN month envelope. */
   saveBatch: (batch: SaveBatch) => Promise<SaveMonthResult>
   readMonth: (year: number, month: number) => Promise<SkemaMonthData | null>
-  employeeApprove: (periodId: string) => Promise<ApprovalAnswer>
+  employeeApprove: (periodId: string, acknowledgedBlankDays?: string[]) => Promise<ApprovalAnswer>
   /** S127 / TASK-12707 — ZERO arguments. `/api/approval/send` takes only
       {employeeId, year, month}; org, agreement code and OK version are all
-      server-resolved, so the old `(orgId, agreementCode)` pair is gone. */
-  submitAndApprove: () => Promise<ApprovalAnswer>
+      server-resolved, so the old `(orgId, agreementCode)` pair is gone. The blank days the person
+      accepted go with the second send (PLAN-s154 K1). */
+  submitAndApprove: (acknowledgedBlankDays?: string[]) => Promise<ApprovalAnswer>
   reopenPeriod: (periodId: string, version: number, reason?: string) => Promise<void>
 }
 
@@ -258,6 +285,48 @@ function batchDates(batch: SaveBatch): string[] {
   return [...set].sort()
 }
 
+/** The 400 and 422 names of a save whose `message` is a Danish sentence for the person. */
+const DANISH_SAVE_REFUSALS = [
+  ...REFUSED_FOR_GOOD,
+  'work_time_intervals_overlap',
+  'work_time_exceeds_day',
+  'skema_work_time_day_empty',
+  'skema_cell_hours_not_positive',
+  'skema_entry_project_code_missing',
+  'skema_cell_cleared_and_posted',
+  'skema_cell_cleared_twice',
+  'absence_type_unknown',
+  'Entitlement absence on a non-working day',
+  'employment_profile_missing',
+  'outside_employment_period',
+]
+
+/** True when a save that failed this way may have been stored: no answer, or a server error. 503 is
+    the server's refusal before it stores anything. */
+const mayBeStored = (status: number) => status === 0 || (status >= 500 && status !== 503)
+
+/** Why a save failed, in Danish; the server's body is never shown. */
+function saveRefusal(status: number, errorBody: string): string {
+  const named = status === 400 || status === 422 ? namedMessage(errorBody, DANISH_SAVE_REFUSALS) : null
+  if (named !== null) return named
+  if (status === 0) return 'intet svar fra serveren'
+  if (status >= 500) return 'serveren svarede med en fejl'
+  if (status === 403) return 'du har ikke adgang til at gemme'
+  if (status === 409) return 'måneden kan ikke ændres, som den står nu'
+  return 'serveren afviste ændringerne'
+}
+
+/** Why a send failed, in Danish; the server's own body is never shown (its 409 and 503 texts are
+    English). `uncertain`: the month may have been sent all the same. */
+function sendRefusal(status: number): { message: string; uncertain?: boolean } {
+  if (status === 409) return { message: 'Måneden blev ikke sendt, fordi dens status er ændret i mellemtiden. Se status på siden, eller indlæs siden igen.' }
+  if (status === 503) return { message: 'Serveren kan ikke læse de nødvendige oplysninger lige nu. Prøv igen om lidt.' }
+  if (status === 0) return { message: 'intet svar fra serveren', uncertain: true }
+  if (status >= 500) return { message: 'serveren svarede med en fejl', uncertain: true }
+  if (status === 403) return { message: 'Du har ikke adgang til at sende måneden.' }
+  return { message: 'Serveren afviste at sende måneden.' }
+}
+
 /** Why a reopen was refused, in Danish; the server's own body is never shown. */
 function reopenRefusal(status: number, errorBody: string, moved: boolean | null): string {
   if (errorBody.includes('"payroll-locked"')) return 'Måneden er sendt til lønkørsel og kan ikke genåbnes.'
@@ -287,6 +356,12 @@ export function useSkema(
   const [absenceCapError, setAbsenceCapError] = useState<AbsenceCapError | null>(null)
   const [approvalValidationError, setApprovalValidationError] = useState<ApprovalValidationError | null>(null)
 
+  const [blankDays, setBlankDays] = useState<MonthBlankDays | null>(null)
+  const clearBlankDays = useCallback(
+    (only?: MonthBlankDays) => setBlankDays((cur) => (only && cur !== only ? cur : null)),
+    [],
+  )
+  const [sentUnread, setSentUnread] = useState<SentUnread | null>(null)
   const [droppedSaves, setDroppedSaves] = useState<DroppedSaveNotice[]>([])
   // The identity of the month on screen NOW, read from a ref (written in a layout effect, which
   // runs before any passive effect or event handler).
@@ -296,12 +371,12 @@ export function useSkema(
   }, [employeeId, year, month])
 
   /** Merge a dropped save into its month's notice (one per month, days unioned). */
-  const addDroppedSave = useCallback((y: number, m: number, dates: string[], message: string) => {
+  const addDroppedSave = useCallback((y: number, m: number, dates: string[], message: string, uncertain?: boolean) => {
     setDroppedSaves((prev) => {
       const existing = prev.find((n) => n.year === y && n.month === m)
-      if (!existing) return [...prev, { year: y, month: m, dates: [...new Set(dates)].sort(), message }]
+      if (!existing) return [...prev, { year: y, month: m, dates: [...new Set(dates)].sort(), message, ...(uncertain && { uncertain }) }]
       return prev.map((n) =>
-        n === existing ? { ...n, dates: [...new Set([...n.dates, ...dates])].sort(), message } : n,
+        n === existing ? { ...n, dates: [...new Set([...n.dates, ...dates])].sort(), message, ...(uncertain && { uncertain }) } : n,
       )
     })
   }, [])
@@ -311,16 +386,16 @@ export function useSkema(
   )
 
   const failAction = useCallback(
-    (kind: SkemaActionErrorKind, message: string, y: number, m: number, dates?: string[], dropped?: boolean) => {
+    (kind: SkemaActionErrorKind, message: string, y: number, m: number, dates?: string[], dropped?: boolean, uncertain?: boolean) => {
       const here = identityRef.current
       // A save the page has DROPPED (the data it was sent under has since been replaced, or its
       // month has left the screen) is never resent: it gets a persistent notice of its own
       // instead of the one clearable slot.
       if (kind === 'save' && dates && dates.length > 0 && (dropped || here.year !== y || here.month !== m)) {
-        addDroppedSave(y, m, dates, message)
+        addDroppedSave(y, m, dates, message, uncertain)
         return
       }
-      setActionError({ kind, message, year: y, month: m, dates })
+      setActionError({ kind, message, year: y, month: m, dates, ...(uncertain && { uncertain }) })
     },
     [addDroppedSave],
   )
@@ -335,8 +410,8 @@ export function useSkema(
   const reportActionError = useCallback(
     (e: SkemaActionError) => {
       const prev = actionErrorRef.current
-      if (e.uncertain && prev?.kind === 'save' && !prev.uncertain && prev.dates && prev.dates.length > 0) {
-        addDroppedSave(prev.year, prev.month, prev.dates, prev.message)
+      if (e.uncertain && prev?.kind === 'save' && prev.dates && prev.dates.length > 0) {
+        addDroppedSave(prev.year, prev.month, prev.dates, prev.message, prev.uncertain)
       }
       setActionError(e)
     },
@@ -374,22 +449,22 @@ export function useSkema(
   // instead of leaving it in the one slot any later failure would overwrite.
   useEffect(() => {
     if (
-      actionError?.kind === 'save' && !actionError.uncertain && actionError.dates && actionError.dates.length > 0 &&
+      actionError?.kind === 'save' && actionError.dates && actionError.dates.length > 0 &&
       (actionError.year !== year || actionError.month !== month)
     ) {
-      addDroppedSave(actionError.year, actionError.month, actionError.dates, actionError.message)
+      addDroppedSave(actionError.year, actionError.month, actionError.dates, actionError.message, actionError.uncertain)
       const moved = actionError
       setActionError((p) => (p === moved ? null : p)) // clear only the error acted on
     }
   }, [actionError, year, month, addDroppedSave])
   // Every month load that lands re-hydrates the page, which drops the edits a failed save had
-  // re-queued. So a save-failure warning that carries days (one the person could still act on, not
-  // an "uvist" one) must not stay in the clearable slot across a hydration, even for the SAME month
+  // re-queued. So a save-failure warning that carries days (one the person could still act on; the
+  // "no answer in time" report carries none) must not stay in the clearable slot across a hydration, even for the SAME month
   // (March → April → March while the save was still in flight): it becomes a persistent notice then.
   useEffect(() => {
     const e = actionErrorRef.current
-    if (data && e?.kind === 'save' && !e.uncertain && e.dates && e.dates.length > 0) {
-      addDroppedSave(e.year, e.month, e.dates, e.message)
+    if (data && e?.kind === 'save' && e.dates && e.dates.length > 0) {
+      addDroppedSave(e.year, e.month, e.dates, e.message, e.uncertain)
       setActionError((p) => (p === e ? null : p)) // clear only the error acted on
     }
   }, [data, addDroppedSave])
@@ -427,6 +502,9 @@ export function useSkema(
     if (requestId !== latestDataRequestId.current) return
     loadInFlightRef.current = false
     if (result.ok) {
+      // An answer of another month than asked is no read of it.
+      const read = result.data.year === y && result.data.month === m
+      setSentUnread((s) => (s && s.employeeId === emp && s.year === y && s.month === m ? (read ? null : { ...s, failed: true }) : s))
       setData(result.data)
       // Decided HERE, not from a later render: a fast answer can leave the state unchanged (so
       // no render follows). A wrong-month answer after the retry has been spent is reported.
@@ -434,6 +512,7 @@ export function useSkema(
         setLoadMismatch(true)
       }
     } else {
+      setSentUnread((s) => (s && s.employeeId === emp && s.year === y && s.month === m ? { ...s, failed: true } : s))
       setError(result.error)
     }
     setLoading(false)
@@ -505,7 +584,7 @@ export function useSkema(
       // S73 R4 — a 422 is a server REJECTION (revert-and-resolve), discriminated
       // from every other non-2xx (retry). The 422 body carries one of three
       // shapes; parse each into its alert state. A non-JSON / unrecognised 422
-      // still counts as a rejection (the cell reverts) but surfaces the raw text.
+      // still counts as a rejection (the cell reverts), told in `saveRefusal`'s words.
       if (result.status === 422) {
         try {
           const body = JSON.parse(result.error)
@@ -545,11 +624,11 @@ export function useSkema(
               customaryDayCredit: body.customaryDayCredit,
             })
           } else {
-            failAction('save', result.error, batch.year, batch.month, batchDates(batch), batch.isDropped?.())
+            failAction('save', saveRefusal(422, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.())
           }
         } catch {
-          // Non-JSON 422 — still a rejection; surface the raw text.
-          failAction('save', result.error, batch.year, batch.month, batchDates(batch), batch.isDropped?.())
+          // Non-JSON 422 — still a rejection.
+          failAction('save', saveRefusal(422, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.())
         }
         return { status: 'rejected', httpStatus: 422 }
       }
@@ -559,7 +638,7 @@ export function useSkema(
         return { status: 'rejected', httpStatus: 400 }
       }
       // Everything else (400/401/403/404/409/5xx/network) — keep local edits, retry.
-      failAction('save', result.error, batch.year, batch.month, batchDates(batch), batch.isDropped?.())
+      failAction('save', saveRefusal(result.status, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.(), mayBeStored(result.status))
       return { status: 'failed', httpStatus: result.status, error: result.error }
     },
     [employeeId, failAction, succeedAction]
@@ -603,37 +682,65 @@ export function useSkema(
     [saveBatch, year, month],
   )
 
+  /** What a send that did not succeed answered, for either route. The month is read again every
+      time: the send is atomic, but a 409 means someone else moved the month, so the grid must not
+      keep showing the state from before the attempt. */
+  const sendFailed = useCallback(
+    async (status: number, errorBody: string, y: number, m: number): Promise<ApprovalAnswer> => {
+      const refusal = parseBlankDaysRefusal(status, errorBody)
+      if (refusal) {
+        // After the read, so the dialog does not open over a page that is still sending.
+        await fetchData()
+        setBlankDays({ refusal, year: y, month: m })
+        return 'blankDays'
+      }
+      if (status === 422) {
+        const validationError = parseApprovalValidationError(errorBody)
+        if (validationError) {
+          setApprovalValidationError(validationError)
+          await fetchData()
+          return 'rejected'
+        }
+      }
+      const named = status === 422 ? namedMessage(errorBody, ['work_time_interval_unreadable', 'month_outside_employment_period']) : null
+      if (named !== null) failAction('approve', named, y, m)
+      else {
+        const { message, uncertain } = sendRefusal(status)
+        if (uncertain) reportActionError({ kind: 'approve', message, year: y, month: m, uncertain })
+        else failAction('approve', message, y, m)
+      }
+      await fetchData()
+      return named !== null ? 'rejected' : 'failed'
+    },
+    [fetchData, failAction, reportActionError],
+  )
+
+  /** After a send that succeeded: the month counts as unread until a read of it lands. */
+  const readSentMonth = useCallback(
+    async (y: number, m: number) => {
+      setSentUnread({ employeeId, year: y, month: m, failed: false })
+      await fetchData()
+    },
+    [employeeId, fetchData],
+  )
+
   const employeeApprove = useCallback(
-    async (periodId: string): Promise<ApprovalAnswer> => {
+    async (periodId: string, acknowledgedBlankDays?: string[]): Promise<ApprovalAnswer> => {
       const { year: ay, month: am } = identityRef.current
-      // S116 typed switch — NAMED REQUEST DELTA: the legacy call sent a literal
-      // `{}` body; the op binds NO request DTO (the handler takes only the
-      // periodId route param — verified against ApprovalEndpoints.cs:1344), so
-      // the typed form sends NO body. The backend never read it.
+      // No body unless blank days are accepted: the route's body is optional (PLAN-s154 K1).
       const result = await apiClient.post('/api/approval/{periodId}/employee-approve', {
         params: { path: { periodId } },
+        ...(acknowledgedBlankDays && { body: { acknowledgedBlankDays } }),
       })
       if (result.ok) {
         setApprovalValidationError(null)
         succeedAction('approve', ay, am)
-        await fetchData()
+        await readSentMonth(ay, am)
         return 'ok'
-      } else {
-        if (result.status === 422) {
-          const validationError = parseApprovalValidationError(result.error)
-          if (validationError) {
-            setApprovalValidationError(validationError)
-            await fetchData()
-            return 'rejected'
-          }
-        }
-        const unreadable = result.status === 422 ? namedMessage(result.error, ['work_time_interval_unreadable']) : null
-        failAction('approve', unreadable ?? result.error, ay, am)
-        await fetchData()
-        return unreadable !== null ? 'rejected' : 'failed'
       }
+      return sendFailed(result.status, result.error, ay, am)
     },
-    [fetchData, failAction, succeedAction]
+    [readSentMonth, succeedAction, sendFailed]
   )
 
   /**
@@ -661,34 +768,20 @@ export function useSkema(
    * parse `employeeApprove` uses.
    */
   const submitAndApprove = useCallback(
-    async (): Promise<ApprovalAnswer> => {
+    async (acknowledgedBlankDays?: string[]): Promise<ApprovalAnswer> => {
       setApprovalValidationError(null)
 
       const result = await apiClient.post('/api/approval/send', {
-        body: { employeeId, year, month },
+        body: { employeeId, year, month, ...(acknowledgedBlankDays && { acknowledgedBlankDays }) },
       })
       if (result.ok) {
         succeedAction('approve', year, month)
-        await fetchData()
+        await readSentMonth(year, month)
         return 'ok'
       }
-      if (result.status === 422) {
-        const validationError = parseApprovalValidationError(result.error)
-        if (validationError) {
-          setApprovalValidationError(validationError)
-          await fetchData()
-          return 'rejected'
-        }
-      }
-      const unreadable = result.status === 422 ? namedMessage(result.error, ['work_time_interval_unreadable']) : null
-      failAction('approve', unreadable ?? result.error, year, month)
-      // Refetch on every failure: the send is atomic, but a 409 means someone
-      // else moved the month (a concurrent send, or a manager decision), so the
-      // grid must re-read rather than keep showing the pre-attempt state.
-      await fetchData()
-      return unreadable !== null ? 'rejected' : 'failed'
+      return sendFailed(result.status, result.error, year, month)
     },
-    [employeeId, year, month, fetchData, failAction, succeedAction]
+    [employeeId, year, month, readSentMonth, succeedAction, sendFailed]
   )
 
   /** One read of a month, held by nobody: the page reads back a value it is unsure of. Null when it
@@ -743,7 +836,7 @@ export function useSkema(
     [fetchData, failAction, succeedAction, reportActionError]
   )
 
-  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
+  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1278,6 +1371,9 @@ export interface MonthDiffInputs {
       hours, flex membership and the daily flex credit cap. A day with no row, or with planned hours null, has an unknown
       room and gets no difference (never a guessed one). */
   days: ReadonlyMap<string, SkemaDayRow>
+  /** The blank weekdays a sent month was accepted with (`approval.blankWeekdays`, as served): each
+      shows its ordinary difference, though nothing is registered. The client never works them out. */
+  blankDays?: ReadonlySet<string>
 }
 
 /** One day's difference and whether it counts toward the flex total (r3.1 P-3, C3-R4). */
@@ -1388,8 +1484,9 @@ export function flexCountedWorked(day: SkemaDayRow, worked: number): number {
  * room left, and a CARE_DAY or SENIOR_DAY cell takes all of it (DayAllocation, ADR-043 D2). A public
  * holiday's served norm of 0 needs no special case. Null (blank) when the norm or the planned hours are
  * unknown, or when the day carries no registration at all (no work time, absence or allocation),
- * except two days payroll settles empty: a closure day (−norm, the debit payroll records) and a day
- * whose paid custom fills the planned hours (its credit − norm). The day carries its flex membership.
+ * except three days that count empty: a closure day (−norm, the debit payroll records), a day
+ * whose paid custom fills the planned hours (its credit − norm) and a blank weekday the month was
+ * sent with (`acceptedBlank`). The day carries its flex membership.
  * `computeDayDiffs` calls it for every day and the day panel for the open day, so both show one figure.
  */
 export function computeDayDiff(
@@ -1397,12 +1494,13 @@ export function computeDayDiff(
   day: SkemaDayRow | undefined,
   worked: number,
   cells: DayCells,
+  acceptedBlank = false,
 ): DayDiff | null {
   const planned = day?.plannedHours
   if (norm === null || norm === undefined || day === undefined || planned === null || planned === undefined) return null
   const { customCredit, room } = dayRoom(planned, worked, customHoursOf(day))
   const credited = cells.wholeDay ? room : Math.min(cells.absence, room)
-  if (!day.closureDay && !customFillsDay(day) && worked === 0 && cells.absence === 0 && cells.allocated === 0) return null
+  if (!acceptedBlank && !day.closureDay && !customFillsDay(day) && worked === 0 && cells.absence === 0 && cells.allocated === 0) return null
   return { diff: round2(flexCountedWorked(day, worked) + customCredit + credited - norm), flex: day.onFlexScheme }
 }
 
@@ -1419,6 +1517,7 @@ export function computeDayDiffs(inputs: MonthDiffInputs): Map<string, DayDiff> {
       inputs.days.get(dateKey),
       workedOn(inputs, dateKey),
       dayCellsOf(inputs.cellValues, inputs.absenceKeys, inputs.projectKeys, dateKey),
+      inputs.blankDays?.has(dateKey),
     )
     if (dayDiff) diffs.set(dateKey, dayDiff)
   }
