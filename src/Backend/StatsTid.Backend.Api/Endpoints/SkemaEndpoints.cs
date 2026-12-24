@@ -2017,8 +2017,8 @@ public static class SkemaEndpoints
                     // For MONTHLY_ACCRUAL types the rejection cap is dynamic and per-type (ADR-030):
                     //   VACATION        = earned + stillAccruableInFerieår + carryoverIn (forskud OK).
                     //                     earned + stillAccruable == EarnedToDate evaluated at the
-                    //                     LAST day of the ferieår (clamps to the full accruable amount
-                    //                     for this employee — full annual×fraction for a whole-ferieår
+                    //                     LAST day of the ferieår (the full accruable amount
+                    //                     for this employee — the annual quota for a whole-ferieår
                     //                     hire; pro-rated for a mid-ferieår hire who can't borrow into
                     //                     the next ferieår). Manager approval of the period IS the §7
                     //                     forskudsferie agreement (ADR-030 / refinement New-Q-A).
@@ -2039,7 +2039,7 @@ public static class SkemaEndpoints
                     if (isMonthlyAccrual)
                     {
                         // ── S63 / TASK-6302 — ADR-031 flat (fraction-independent) accrual cutover ──
-                        // The accruable cap is a FLAT day-count — annualQuota × monthsElapsed / 12 —
+                        // The accruable cap is the day-count AccrualMath gives, by whole months and days,
                         // INDEPENDENT of the part-time fraction (Ferieloven §5 stk.1: a part-timer
                         // earns the same NUMBER of vacation days as a full-timer). ADR-031 supersedes
                         // ADR-030 D8's per-month piecewise fraction weighting, so the S62
@@ -2057,7 +2057,10 @@ public static class SkemaEndpoints
                             // EarnedToDate at the ferieår's last day (forskud over the whole ferieår;
                             // manager approval IS the §7 forskudsferie agreement). With no
                             // fraction in it, this equals the FLAT annual quota for a whole-ferieår hire
-                            // and the months-elapsed pro-rated amount for a mid-ferieår hire (D6).
+                            // and the amount from the hire date for a mid-ferieår hire (D6).
+                            // The leaving date is NOT passed, on purpose: whether a person with a known
+                            // last day may book more than they earn by that day is an undecided product
+                            // question ("Forskudsferie cap for LEAVERS" in ROADMAP.md), so the limit ignores that day.
                             var ferieaarEnd = entitlementYearStart.AddYears(1).AddDays(-1);
                             accruableCap = AccrualMath.EarnedToDate(
                                 entitlementType, config.AnnualQuota, entitlementYearStart,

@@ -84,8 +84,10 @@ public sealed class VacationSettlementService
     private const string StateSettled = "SETTLED";
     private const string StatePendingReview = "PENDING_REVIEW";
 
-    /// <summary>The SPRINT-70 R5 / owner D-B crystallization-basis marker recorded on TERMINATION snapshots.</summary>
-    private const string CrystallizationBasisS26WholeMonth = "S26_WHOLE_MONTH";
+    /// <summary>The crystallization-basis marker recorded on TERMINATION snapshots: part months are
+    /// counted by the day (QUAL-308). Snapshots that carry <c>S26_WHOLE_MONTH</c> were counted by touched
+    /// months; each stores its own earned figure and is never recomputed.</summary>
+    private const string CrystallizationBasisS26PartMonthByDay = "S26_PART_MONTH_BY_DAY";
 
     /// <summary>Snapshot JSON options — settle-time inputs persisted verbatim (camelCase, enum-as-string off).</summary>
     private static readonly JsonSerializerOptions SnapshotJson = new()
@@ -235,7 +237,7 @@ public sealed class VacationSettlementService
         // non-leaver YEAR_END tuple; the leaver fork fails it closed (R12 termination-interaction non-goal)).
 
         // (3a) S70 TERMINATION fork (SPRINT-70 R5/R6) — the crystallized termination settlement
-        // record. Settles to the END DATE (whole-month §26 basis), never the ferieår end; writes
+        // record. Settles to the END DATE (§26 basis, part months by the day), never the ferieår end; writes
         // NO carryover and emits NO §21/§24 events.
         if (string.Equals(trigger, TerminationTrigger, StringComparison.Ordinal))
         {
@@ -619,7 +621,7 @@ public sealed class VacationSettlementService
     /// <summary>
     /// The crystallized TERMINATION settlement record (SPRINT-70 R5). Crystallizes the end-date
     /// ferieår at the employment end date — <c>crystallized = max(0, EarnedToDate(asOf=endDate) +
-    /// carryoverIn − consumedToEndDate)</c>, whole-month (owner D-B), flat per ADR-031 — and writes
+    /// carryoverIn − consumedToEndDate)</c>, part months by the day (QUAL-308), flat per ADR-031 — and writes
     /// the row per the PINNED state rule: pre-clamp ≥ 0 ⇒ <c>SETTLED</c> with ALL bucket columns
     /// zero (<c>CrystallizedDays</c> lives in the snapshot ONLY — the source 3b's §26 line reads);
     /// pre-clamp NEGATIVE ⇒ <c>PENDING_REVIEW</c> with <c>forfeit_days = |pre-clamp|</c> (the S68
@@ -652,7 +654,7 @@ public sealed class VacationSettlementService
         }
 
         // R5 — snapshot at the SAME strictly-dated ferieår-start anchors as YEAR_END (fail-closed,
-        // no live fallback), valued at the END DATE: Earned asOf=endDate (whole-month, flat),
+        // no live fallback), valued at the END DATE: Earned asOf=endDate (part months by the day),
         // Used = recorded absences with date ≤ endDate (NOT balance.Used — a post-end-date booking
         // cannot be taken and must not consume; the declared slice-1a divergence).
         var (snapshot, _) = await CaptureSnapshotAsync(
@@ -986,23 +988,22 @@ public sealed class VacationSettlementService
                 "than valuing the §15 godtgørelse against the employee's current live entitlement config.");
 
         // Earned at the ACCRUAL END (31 Dec Y) — the resolver's AccrualEnd, NOT the later 30-Apr-(Y+2)
-        // settlement boundary (the S80 / TASK-8001 BLOCKER-1 distinction: AccrualMath clamps elapsed
-        // months from the accrual start = hire for a mid-year hire but does NOT cap the asOf at the
-        // accrual-window end, so feeding the later boundary would over-count a mid-year hire). Flat
+        // settlement boundary. AccrualMath counts only the twelve months of the earning year (QUAL-360), so
+        // the later date would give the same figure; the accrual end is the date it is about. Flat
         // day-count (no part-time fraction, ADR-031). MONTHLY_ACCRUAL accrues to the accrual end; an
         // IMMEDIATE config grants the full quota up-front.
         //
         // S137 / ADR-040 D9 — OWNER RULING 2026-08-26 (OQ-1a): the leaver END-cap. Before S137 this
         // line valued a leaver's særlige feriedage to 31 Dec Y REGARDLESS of the leave date, so an
         // employee who left 30 Jun Y was credited a full year's 5 days (over-count: 5.0 instead of
-        // 5 × 6/12 = 2.5). The owner ruled this a DELIBERATE settlement-value change on the ADR-033
+        // 6 × 0,42 = 2,52). The owner ruled this a DELIBERATE settlement-value change on the ADR-033
         // rails, fixed by threading user.EmploymentEndDate as AccrualMath's end-cap: earned now
         // stops at the last employed day (null end ⇒ open-ended, byte-identical to before). Note
         // the S80 BLOCKER-1 leaver guard in SettleAsync still fails a PASSED-end-date SPECIAL_HOLIDAY
         // tuple closed (R12 non-goal); the cap governs the reachable case — an end date recorded but
         // not yet passed at settle time — and makes the value correct by construction when the
         // termination-interaction slice eventually routes leavers here. RED-on-old provenance:
-        // SpecialHolidayLeaverAccrualCapTests (mid-year leaver settles 2.5, the old code paid 5.0).
+        // SpecialHolidayLeaverAccrualCapTests (mid-year leaver settles 2.52, the old code paid 5.0).
         var earned = string.Equals(datedConfig.AccrualModel, MonthlyAccrualModel, StringComparison.Ordinal)
             ? AccrualMath.EarnedToDate(
                 entitlementType, datedConfig.AnnualQuota, accrualStart, user.EmploymentStartDate, period.AccrualEnd,
@@ -1396,7 +1397,7 @@ public sealed class VacationSettlementService
     /// <summary>
     /// SPRINT-70 R5 — the TERMINATION crystallization. PURE function of the captured snapshot
     /// (ADR-033 D3 quantity-determinism; replay-stable): <c>pre-clamp = Earned + CarryoverIn −
-    /// Used</c> (Earned = whole-month EarnedToDate asOf the end date; Used = recorded absences
+    /// Used</c> (Earned = EarnedToDate asOf the end date, part months by the day; Used = recorded absences
     /// ≤ the end date; carryover_in INCLUDED — a previously transferred balance must not vanish),
     /// rounded to the 2dp storage precision (ToEven, the D9 reader convention) BEFORE the sign
     /// decision so the recorded row/state are mutually derivable from stored 2dp quantities.
@@ -1498,7 +1499,7 @@ public sealed class VacationSettlementService
     /// <param name="user">The in-lock employee re-read (terminated-inclusive, R9d).</param>
     /// <param name="terminationCutoff">S70 / TASK-7004 (SPRINT-70 R5): when non-null, the
     /// TERMINATION valuation boundary — the employment end date. Earned crystallizes asOf THIS
-    /// date (whole-month, flat) and <c>Used</c> becomes the SUM of recorded absences with date ≤
+    /// date (part months by the day) and <c>Used</c> becomes the SUM of recorded absences with date ≤
     /// it (NOT <c>balance.Used</c> — the declared divergence from the slice-1a scalar: a booking
     /// after the end date cannot be taken and must not consume). Null = the unchanged YEAR_END
     /// boundary valuation (byte-identical to the S68/S69 capture).</param>
@@ -1715,8 +1716,8 @@ public sealed class VacationSettlementService
             : closedFerieaarStart.AddYears(1).AddDays(-1);
 
         // S70 / TASK-7004 (SPRINT-70 R5) — the VALUATION boundary. YEAR_END values at the ferieår
-        // end (unchanged); a TERMINATION values at the employment END DATE (whole-month §26 basis,
-        // owner D-B): earned crystallizes asOf the end date, and the recorded-absence window is
+        // end (unchanged); a TERMINATION values at the employment END DATE (§26 basis, part
+        // months by the day): earned crystallizes asOf the end date, and the recorded-absence window is
         // capped at it. The ANCHOR date (agreement/position/quota/okVersion below) is the same in
         // BOTH cases — only the valuation cutoff moves. S141 correction: that shared anchor is no
         // longer the bare ferieår start; see `anchorDate` immediately below.
@@ -1895,22 +1896,26 @@ public sealed class VacationSettlementService
 
         // earned-at-boundary (the D9 operand). Fraction-independent day-count per S63/ADR-031.
         //
-        // BLOCKER B1 (Codex Step-5a, TASK-7004 fix-forward) — SPRINT-70 R5 + owner D-B: a
-        // TERMINATION capture (terminationCutoff != null) crystallizes Earned via the whole-month
+        // BLOCKER B1 (Codex Step-5a, TASK-7004 fix-forward) — SPRINT-70 R5: a
+        // TERMINATION capture (terminationCutoff != null) crystallizes Earned via
         // EarnedToDate(asOf=endDate) UNCONDITIONALLY — NEVER the accrual-model branch. An IMMEDIATE
         // config grants the full annual quota up-front for CONSUMPTION purposes, but the §26
-        // crystallization basis is whole-month earned-to-end-date (D-B): a September leaver on an
-        // IMMEDIATE config must crystallize ~2.08 days, not 25. Nothing enforces MONTHLY for
-        // VACATION configs (the S68 B1 lesson: uniform by seed ≠ enforced), so the model branch is
+        // crystallization basis is what was earned to the end date, part months by the day (QUAL-308):
+        // someone whose last day is 30 September on an IMMEDIATE config must crystallize 2,08 days,
+        // not 25. Nothing enforces MONTHLY for VACATION configs (the S68 B1 lesson: uniform by seed ≠
+        // enforced), so the model branch is
         // kept ONLY for terminationCutoff == null — the active-employee YEAR_END close AND the R4
-        // leaver-deferred capture, both valued at the ferieår END where MONTHLY's 12/12 accrual and
-        // IMMEDIATE's full quota legitimately coincide on the completed-year quantity (MONTHLY
-        // accrues to the boundary per AccrualMath, from max(ferieårStart, employment_start_date);
-        // IMMEDIATE is the full quota up-front — the unchanged S68 behavior).
+        // leaver-deferred capture, both valued at the ferieår END, where MONTHLY's twelve whole months and
+        // IMMEDIATE's full quota coincide for a person employed the whole year (MONTHLY accrues per
+        // AccrualMath from max(ferieårStart, employment_start_date); IMMEDIATE is the full quota
+        // up-front).
+        //
+        // Both calls pass the leaving date (ADR-040 D9). Without it the month of leaving would count
+        // to its end, and a year valued at its end would credit the months after the last day.
         var earnedAtBoundary = terminationCutoff is not null
-            ? AccrualMath.EarnedToDate(entitlementType, datedConfig.AnnualQuota, closedFerieaarStart, user.EmploymentStartDate, valuationBoundary, employmentEnd: null)
+            ? AccrualMath.EarnedToDate(entitlementType, datedConfig.AnnualQuota, closedFerieaarStart, user.EmploymentStartDate, valuationBoundary, user.EmploymentEndDate)
             : string.Equals(datedConfig.AccrualModel, MonthlyAccrualModel, StringComparison.Ordinal)
-                ? AccrualMath.EarnedToDate(entitlementType, datedConfig.AnnualQuota, closedFerieaarStart, user.EmploymentStartDate, valuationBoundary, employmentEnd: null)
+                ? AccrualMath.EarnedToDate(entitlementType, datedConfig.AnnualQuota, closedFerieaarStart, user.EmploymentStartDate, valuationBoundary, user.EmploymentEndDate)
                 : datedConfig.AnnualQuota;
 
         // The recorded per-absence feriedage components (ADR-032 D2) within the closed ferieår, capped
@@ -1982,7 +1987,7 @@ public sealed class VacationSettlementService
             // stays byte-identical to its pre-S70 shape. CrystallizedDays is stamped AFTER capture
             // by SettleTerminationAsync (the pure CrystallizeTermination of THIS snapshot).
             TerminationDate = terminationDate,
-            CrystallizationBasis = terminationCutoff is null ? null : CrystallizationBasisS26WholeMonth,
+            CrystallizationBasis = terminationCutoff is null ? null : CrystallizationBasisS26PartMonthByDay,
             DeferredDisposition = deferredDisposition,
         };
 
