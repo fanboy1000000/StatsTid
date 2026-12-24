@@ -232,8 +232,9 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
         // a fixture unit would otherwise block the fixture parent's delete on the `parent_unit_id`
         // self-FK (the bug this replaces; production DELETE is a soft-delete, so a hard cascade only
         // ever runs here). Fresh container per test → the demo `000000d0-…` tree is the only thing that
-        // must survive (the cleanup also runs PRE-seed in InitializeAsync). Detach users + leaders +
-        // break the self-FK first, then delete (one batched command).
+        // must survive (the cleanup also runs PRE-seed in InitializeAsync). Detach users + leaders first.
+        // The self-FK is checked at the end of the DELETE, so parents and children go together; lifting
+        // the children first would clash on the name index when two of them share a name.
         await using (var nuke = new NpgsqlCommand(
             """
             UPDATE users SET unit_id = NULL
@@ -242,8 +243,6 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
             DELETE FROM unit_leaders
              WHERE unit_id IN (SELECT unit_id FROM units
                                 WHERE organisation_id = ANY(@orgs) AND unit_id::text NOT LIKE '000000d0-%');
-            UPDATE units SET parent_unit_id = NULL
-             WHERE organisation_id = ANY(@orgs) AND unit_id::text NOT LIKE '000000d0-%';
             DELETE FROM units
              WHERE organisation_id = ANY(@orgs) AND unit_id::text NOT LIKE '000000d0-%';
             """, conn))
