@@ -507,7 +507,7 @@ Each item says what the model does, the verdict it rests on and the register row
     *(S150 as built, TASK-15051, 2026-12-11: superseded for the send by RQ-h, which lets an empty **whole-day** closure day be sent. Pay counts the day's
     norm against nothing worked, so the flex debit stands and the screen shows it (P-3). A part-day closure still needs a
     registration on an empty day (W2d-8), because its open part is a working part-day. The send check's coverage block
-    (`ApprovalEndpoints.cs`, `WithoutCustomCoveredDaysAsync`) also counts a given-to-all paid day off as covered when it is
+    (`BlankWeekday.FindAsync`) also counts a given-to-all paid day off as covered when it is
     whole-day (since TASK-15023) or when its hours fill the day's planned hours (C-1)).*
   - Recording a custom is configuration, not an HR hand-off, so it has no HRP row (D-12.P8). The demo seed sets example
     customs (D-12.P9).
