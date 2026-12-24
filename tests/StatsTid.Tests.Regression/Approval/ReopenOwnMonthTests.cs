@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Logging;
 using StatsTid.Infrastructure;
 using StatsTid.SharedKernel.Security;
+using StatsTid.Tests.Regression.Overtime;
 using Xunit;
 using ReportingLineModel = StatsTid.SharedKernel.Models.ReportingLine;
 
@@ -321,6 +324,118 @@ public sealed class ReopenOwnMonthTests : MonthVersionTestBase
         Assert.Equal(ConcurrentError, body.GetProperty("error").GetString());
         Assert.Equal("APPROVED", (await ReadRowAsync(month.PeriodId))!.Status);
         Assert.Equal(approved, await SnapshotAsync(month.PeriodId, id));
+    }
+
+    // ── B-2, B-3: an export that lands while the reopening waits ─────────────────────────────────
+
+    /// <summary>The month goes to payroll while the reopening waits for the month's row: the test holds the row,
+    /// as the export does, writes the payroll record in that transaction and commits. The reopening must take
+    /// the row lock BEFORE it looks for the record. One's own month stays EMPLOYEE_APPROVED beside the record,
+    /// which real use does not reach.
+    /// <para><b>Red conditions (mutation M17b).</b> Remove the explicit <c>SELECT ... FOR UPDATE</c> before the
+    /// payroll read: the record is looked for while still uncommitted, the reopening then waits at the update
+    /// and succeeds: "expected 409, got 200".</para></summary>
+    [Theory]
+    [Trait("S155", "GUARD")]
+    [InlineData("own", "employee")]
+    [InlineData("own", "leader")]
+    [InlineData("another", "approver")]
+    [InlineData("another", "hr")]
+    public async Task ExportedWhileReopening_Is409PayrollLocked(string path, string who)
+    {
+        string id;
+        Sent month;
+        HttpClient client;
+        if (path == "own")
+        {
+            id = $"s155_ro_exprace_{who}";
+            month = await SentMonthAsync(id);
+            client = Own(who, id);
+        }
+        else
+        {
+            (id, month, client) = await AnothersApprovedMonthAsync("exprace", who);
+        }
+
+        await using var blocker = await HoldRowAsync(month.PeriodId);
+        var reopening = ActAsync(client, month.PeriodId, "reopen", month.IfMatch);
+        await WaitForBlockedAsync(blocker.Pid, 1, "the reopening to wait for the month's row", reopening);
+        await blocker.ExecuteAsync(
+            """
+            INSERT INTO payroll_export_records
+                (export_id, period_id, employee_id, year, month, exported_at,
+                 original_lines, current_effective_lines, content_hash, source)
+            SELECT gen_random_uuid(), period_id, employee_id,
+                   EXTRACT(YEAR FROM period_start)::int, EXTRACT(MONTH FROM period_start)::int, NOW(),
+                   '[]'::jsonb, '[]'::jsonb, 'test-hash', 'CALCULATE_AND_EXPORT'
+            FROM approval_periods WHERE period_id = @id
+            """, month.PeriodId);
+        var exported = await SnapshotAsync(month.PeriodId, id, blocker);
+        await blocker.ReleaseAsync();
+
+        var body = await BodyAsync(await reopening, HttpStatusCode.Conflict);
+        Assert.Equal("payroll-locked", body.GetProperty("kind").GetString());
+        Assert.Equal(exported, await SnapshotAsync(month.PeriodId, id));
+    }
+
+    // ── The warnings of two refusals ─────────────────────────────────────────────────────────────
+
+    /// <summary>One's own approved month in an elevated role leaves exactly one warning, naming the actor (who
+    /// is the person) and the month.
+    /// <para><b>Red conditions (mutation).</b> Delete the <c>LogWarning</c> of the self-reopen refusal: no
+    /// warning. Log it twice: two.</para></summary>
+    [Theory]
+    [Trait("S155", "GUARD")]
+    [InlineData("leader")]
+    [InlineData("hr")]
+    [InlineData("hrNoAccess")]
+    [InlineData("localAdmin")]
+    [InlineData("globalAdmin")]
+    public async Task OwnApprovedMonth_ElevatedRole_LogsOneWarning(string role)
+    {
+        var id = $"s155_ro_warn_{role}";
+        var month = await ApprovedMonthAsync(id);
+
+        var warning = Assert.Single(await WarningsOfRefusedReopenAsync(Own(role, id), id, month));
+
+        Assert.Contains(id, warning);
+        Assert.Contains(month.PeriodId.ToString(), warning);
+    }
+
+    /// <summary>The Employee role on another person's month leaves exactly one warning, naming the actor and
+    /// the person.
+    /// <para><b>Red conditions (mutation).</b> Delete the <c>LogWarning</c> of that refusal: no warning.</para></summary>
+    [Fact]
+    [Trait("S155", "GUARD")]
+    public async Task EmployeeRole_OnAnothersMonth_LogsOneWarning()
+    {
+        // Neither id contains the other, so each assertion can fail alone.
+        const string person = "s155_ro_warnother_person";
+        const string actor = "s155_ro_warnother_caller";
+        var month = await SentMonthAsync(person);
+
+        var warning = Assert.Single(await WarningsOfRefusedReopenAsync(EmployeeClient(actor), actor, month));
+
+        Assert.Contains(actor, warning);
+        Assert.Contains(person, warning);
+    }
+
+    /// <summary>Sends the reopening, asserts 403, and returns the warnings (and errors) naming the actor, from
+    /// a host with the log captured.</summary>
+    private async Task<List<string>> WarningsOfRefusedReopenAsync(HttpClient asActor, string actorId, Sent month)
+    {
+        var log = new OvertimeSelfDecisionFixture.CapturingLogProvider();
+        await using var host = Fx.Factory.WithWebHostBuilder(
+            b => b.ConfigureLogging(l => l.AddProvider(log)));
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = asActor.DefaultRequestHeaders.Authorization;
+
+        await BodyAsync(await ActAsync(client, month.PeriodId, "reopen", month.IfMatch), HttpStatusCode.Forbidden);
+
+        return log.Snapshot()
+            .Where(r => r.Level >= LogLevel.Warning && r.Message.Contains(actorId, StringComparison.Ordinal))
+            .Select(r => r.Message)
+            .ToList();
     }
 
     // ── B-2: a departed or switched-off person ───────────────────────────────────────────────────
