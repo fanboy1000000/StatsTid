@@ -3,7 +3,7 @@
 // typed apiClient path (stubbed fetch, no hook mock), pinning:
 //
 //  • the constraints read hits the exact legacy URL and the spec rows flow
-//    through (13-member ConfigConstraintResponse);
+//    through (23-member ConfigConstraintResponse, S156 contract K3);
 //  • the project family is UNCONDITIONED — no If-Match and no If-None-Match
 //    on ANY call;
 //  • URLs byte-identical to the legacy template strings;
@@ -75,7 +75,7 @@ beforeEach(() => {
 
 // ── the constraints read ─────────────────────────────────────────────────────
 
-/** A full 13-member spec row (ConfigConstraintResponse). */
+/** A full 23-member spec row (ConfigConstraintResponse). */
 const constraintRow: ConfigConstraint = {
   agreementCode: 'AC',
   okVersion: 'OK24',
@@ -88,10 +88,22 @@ const constraintRow: ConfigConstraint = {
   holidaySupplementEnabled: false,
   onCallDutyEnabled: false,
   onCallDutyRate: 0,
+  inForceToday: false,
+  normModel: 'WEEKLY_HOURS',
+  annualNormHours: 1924,
+  eveningStart: 17,
+  eveningEnd: 23,
+  nightStart: 23,
+  nightEnd: 6,
+  eveningRate: 1.25,
+  nightRate: 1.5,
+  weekendSaturdayRate: 1.5,
+  weekendSundayRate: 2,
+  holidayRate: 2,
 }
 
 describe('useConfigConstraints — the typed spec-keyed read', () => {
-  it('list → GET /api/config/constraints; the 13-member spec rows flow through', async () => {
+  it('list → GET /api/config/constraints; the 23-member spec rows flow through', async () => {
     const calls = captureCalls(() => ({ body: [constraintRow] }))
     const { result } = renderHook(() => useConfigConstraints())
     await waitFor(() => expect(result.current.loading).toBe(false))
