@@ -196,8 +196,13 @@ public class Sprint11Tests
     // 4. NormCheckRule with ANNUAL_ACTIVITY (TASK-1106)
     // ---------------------------------------------------------------
 
+    /// <summary>
+    /// PROVISIONAL: pins today's formula, not a decided rule (QUAL-334; ADR-043, provisional item 21):
+    /// yearly hours x part-time fraction x days / 365, unrounded. Here 1924 x 1 x 366 / 365
+    /// = 704184 / 365 = 1929.2712328767 (2024 has 366 days).
+    /// </summary>
     [Fact]
-    public void NormCheckRule_AnnualActivity_FullYear_CorrectNorm()
+    public void NormCheckRule_AnnualActivity_FullLeapYear_ProvisionalNormIsDaysOver365()
     {
         var profile = CreateProfile(agreement: "AC_RESEARCH");
         var config = CreateConfigWithNormModel(
@@ -214,10 +219,8 @@ public class Sprint11Tests
         var result = EvaluateNorm(profile, entries, periodStart, periodEnd, config);
 
         Assert.True(result.Success);
-        // For full year: norm = AnnualNormHours * PartTimeFraction * (days / 365)
-        // Exact value depends on implementation (365 vs 366 for leap year)
         Assert.NotNull(result.NormHoursTotal);
-        Assert.True(result.NormHoursTotal > 0);
+        Assert.Equal(1929.2712328767m, result.NormHoursTotal!.Value, 10);
     }
 
     [Fact]
@@ -366,28 +369,6 @@ public class Sprint11Tests
     // ---------------------------------------------------------------
 
     [Fact]
-    public void CorrectionExportLine_FlexDelta_CanBeSet()
-    {
-        var line = new CorrectionExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1010",
-            OriginalHours = 37.0m,
-            CorrectedHours = 40.0m,
-            DifferenceHours = 3.0m,
-            OriginalAmount = 0m,
-            CorrectedAmount = 0m,
-            DifferenceAmount = 0m,
-            PeriodStart = new DateOnly(2024, 4, 8),
-            PeriodEnd = new DateOnly(2024, 4, 14),
-            OkVersion = "OK24",
-            FlexDelta = 3.0m
-        };
-
-        Assert.Equal(3.0m, line.FlexDelta);
-    }
-
-    [Fact]
     public void CorrectionExportLine_FlexDelta_DefaultsToNull()
     {
         var line = new CorrectionExportLine
@@ -408,72 +389,9 @@ public class Sprint11Tests
         Assert.Null(line.FlexDelta);
     }
 
-    [Fact]
-    public void CorrectionExportLine_FlexDelta_NegativeValue_ForReducedFlex()
-    {
-        var line = new CorrectionExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1010",
-            OriginalHours = 40.0m,
-            CorrectedHours = 37.0m,
-            DifferenceHours = -3.0m,
-            OriginalAmount = 0m,
-            CorrectedAmount = 0m,
-            DifferenceAmount = 0m,
-            PeriodStart = new DateOnly(2024, 4, 8),
-            PeriodEnd = new DateOnly(2024, 4, 14),
-            OkVersion = "OK24",
-            FlexDelta = -3.0m
-        };
-
-        Assert.Equal(-3.0m, line.FlexDelta);
-    }
-
     // ---------------------------------------------------------------
     // 6. RetroactiveCorrectionRequested audit fields (TASK-1101)
     // ---------------------------------------------------------------
-
-    [Fact]
-    public void RetroactiveCorrectionRequested_PreviousOkVersion_CanBeSet()
-    {
-        var evt = new RetroactiveCorrectionRequested
-        {
-            EmployeeId = "EMP001",
-            OriginalPeriodStart = new DateOnly(2024, 4, 8),
-            OriginalPeriodEnd = new DateOnly(2024, 4, 14),
-            AgreementCode = "AC",
-            OkVersion = "OK26",
-            Reason = "OK version transition correction",
-            CorrectedByActorId = "admin01",
-            CorrectionLineCount = 2,
-            TotalDifferenceHours = 1.5m,
-            PreviousOkVersion = "OK24"
-        };
-
-        Assert.Equal("OK24", evt.PreviousOkVersion);
-        Assert.Equal("OK26", evt.OkVersion);
-    }
-
-    [Fact]
-    public void RetroactiveCorrectionRequested_Position_CanBeSet()
-    {
-        var evt = new RetroactiveCorrectionRequested
-        {
-            EmployeeId = "EMP001",
-            OriginalPeriodStart = new DateOnly(2024, 4, 8),
-            OriginalPeriodEnd = new DateOnly(2024, 4, 14),
-            AgreementCode = "AC",
-            OkVersion = "OK24",
-            Reason = "Position override correction",
-            CorrectedByActorId = "admin01",
-            CorrectionLineCount = 1,
-            TotalDifferenceHours = 2.0m,
-            Position = "DEPARTMENT_HEAD"
-        };
-
-        Assert.Equal("DEPARTMENT_HEAD", evt.Position);
-    }
 
     [Fact]
     public void RetroactiveCorrectionRequested_PreviousOkVersion_DefaultsToNull()

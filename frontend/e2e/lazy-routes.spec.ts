@@ -59,7 +59,7 @@ const ROUTES: Array<{ path: string; page: string }> = [
   // the person drawer. It takes an employee in its path, so this exercises it against the seeded
   // admin fixture; the assertion below only needs the chunk to resolve and the shell to survive.
   { path: '/admin/medarbejdere/emp001/fratraedelse', page: 'TerminationPage' },
-  { path: '/admin/ledelseslinjer', page: 'RoleManagement' },
+  { path: '/admin/ledelseslinjer', page: 'OrganisationOgMedarbejdere' }, // redirects
   { path: '/admin/auditlog', page: 'AuditLogView' },
   { path: '/admin/projekter', page: 'ProjectManagement' },
   { path: '/admin/brugerrettigheder', page: 'RoleManagement' },
@@ -69,7 +69,7 @@ const ROUTES: Array<{ path: string; page: string }> = [
   { path: '/global/overenskomster/new', page: 'AgreementConfigEditor' },
   { path: '/global/organisation', page: 'OrganisationOgMedarbejdere' },
   { path: '/global/loenartstilknytning', page: 'WageTypeMappingManagement' },
-  { path: '/global/entitlement-configs', page: 'ConfigManagement' },
+  { path: '/global/entitlement-configs', page: 'AgreementConfigList' }, // redirects
   { path: '/health', page: 'HealthDashboard' },
   { path: '/no-such-route-xyz', page: 'NotFoundPage' },
 ]
@@ -127,6 +127,9 @@ test('every lazy route resolves, renders, and never blanks the shell', async ({ 
         // POSITIVELY assert NotFoundPage rendered — "non-empty" alone is satisfied by any page, so
         // that lazy mapping would otherwise go unexercised.
         if (!body.includes(NOT_FOUND)) failures.push(`${path}: expected NotFoundPage, got "${body.slice(0, 60)}"`)
+      } else if (body.includes(NOT_FOUND)) {
+        // A misspelled or removed address lands on the catch-all, which is non-empty.
+        failures.push(`${path}: rendered NotFoundPage — no route matches this address.`)
       } else if (body.includes(FORBIDDEN)) {
         // ── S126 / N2 — this branch is now a FAILURE, and the reason it used to be tolerated was
         //    factually wrong.
