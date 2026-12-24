@@ -39,3 +39,5 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
     and A-5 counts the request's database commands, so a read per day by any route shows. M21's figure in the docstrings is -8.00.
 22. **15508, the button that is off says why** (Fable). Both reason fields are marked as required, visibly and to a screen reader, with the hint "En begrundelse er påkrævet." tied to the field.
     HR's row shows the server's own sentence on a 400, as Teamoversigt does. The time zone helper gets a test. The silent cut at 1000 characters is accepted for now and goes to the backlog.
+23. **15509, the old test R3/B1** (`SkemaPage.test.tsx:938`) expected hours on a deactivated project to have no row and to count as hidden. K1 says the opposite; the expectation is changed to K1. The sums it guards are unchanged.
+24. **15509's two deviations are accepted:** a round waits while a row change runs, since that action reads the month itself; and a month answer that comes after 15 seconds is dropped whole (K7 says "may").
