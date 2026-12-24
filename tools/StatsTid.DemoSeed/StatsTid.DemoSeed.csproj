@@ -24,6 +24,7 @@
        optional post-load verification uses Npgsql directly. Same Npgsql version as
        Infrastructure to avoid transitive drift. -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
 
