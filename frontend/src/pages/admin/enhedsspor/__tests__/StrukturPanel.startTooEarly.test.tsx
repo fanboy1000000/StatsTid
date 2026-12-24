@@ -313,9 +313,72 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
     fireEvent.click(await button('01-04-2026'))
     await waitFor(() => expect(toasts.toast).toHaveBeenCalledWith({
       title: 'Handlingen mislykkedes',
-      description: 'Der findes allerede en godkender. Genindlæs og prøv igen.',
+      description: 'Carl Storm: Der findes allerede en godkender. Genindlæs og prøv igen.',
       variant: 'error',
     }))
     expect(anyButton()).toBeNull()
+  })
+})
+
+// An answer belongs to its person (ruling 102): Dina's one-click send is out while Carl's dialog,
+// with two leaders to choose from, is open.
+describe('StrukturPanel: two "Ret" sends out (TASK-15710)', () => {
+  const stale = { ok: false, status: 412, error: 'stale' }
+  const staleText = 'Ledelseslinjen er ændret af en anden. Genindlæs og prøv igen.'
+
+  function twoOut() {
+    const answer = {} as { dina: (r: unknown) => void; carl: (r: unknown) => void }
+    lines.assignManager
+      .mockReturnValueOnce(new Promise((r) => { answer.dina = r }))
+      .mockReturnValueOnce(new Promise((r) => { answer.carl = r }))
+    const data = roster(['jens', 'trine'])
+    data.employees.find((e) => e.employeeId === 'dina')!.leaderIds = ['jens']
+    render(data)
+    fireEvent.click(screen.getByTestId('ret-dina'))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    return answer
+  }
+  const toasted = (title: string, description: string, variant = 'error') =>
+    waitFor(() => expect(toasts.toast).toHaveBeenCalledWith({ title, description, variant }))
+
+  // Catches: a success closing whatever dialog is open; a toast that names nobody.
+  it("Dina's success leaves Carl's dialog open, and Carl's 412 is then seen there", async () => {
+    const answer = twoOut()
+    answer.dina(ok)
+    await toasted('Leder rettet', 'Dina Dam refererer nu til Leder jens i egen enhed.', 'success')
+    expect(screen.getByRole('dialog')).toBeDefined()
+    answer.carl(stale)
+    await waitFor(() => expect(screen.getByTestId('ret-picker-error').textContent).toBe(staleText))
+    expect(toasts.toast).toHaveBeenCalledTimes(1)
+  })
+
+  // Catches: another person's error in this dialog; an error told nowhere.
+  it("Dina's 412 is not shown in Carl's dialog, and is told by her name", async () => {
+    const answer = twoOut()
+    answer.dina(stale)
+    await toasted('Handlingen mislykkedes', `Dina Dam: ${staleText}`)
+    expect(screen.queryByTestId('ret-picker-error')).toBeNull()
+  })
+
+  // Catches: the dialog-or-toast choice made when the send left.
+  it("Carl's failure after his dialog was closed is a toast", async () => {
+    const answer = twoOut()
+    fireEvent.click(screen.getByRole('button', { name: 'Annuller' }))
+    answer.carl(stale)
+    await toasted('Handlingen mislykkedes', `Carl Storm: ${staleText}`)
+  })
+
+  // Catches: another person's send clearing the error that stands in this dialog.
+  it("Dina's send leaves the error in Carl's dialog", async () => {
+    lines.assignManager.mockResolvedValueOnce(stale).mockReturnValueOnce(new Promise(() => {}))
+    const data = roster(['jens', 'trine'])
+    data.employees.find((e) => e.employeeId === 'dina')!.leaderIds = ['jens']
+    render(data)
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    await waitFor(() => expect(screen.getByTestId('ret-picker-error')).toBeDefined())
+    fireEvent.click(screen.getByTestId('ret-dina'))
+    expect(screen.getByTestId('ret-picker-error').textContent).toBe(staleText)
   })
 })
