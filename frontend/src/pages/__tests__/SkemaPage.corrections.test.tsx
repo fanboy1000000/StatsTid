@@ -992,3 +992,49 @@ describe('S155 30: the same value again does not settle what may be stored', () 
     expect(said()).not.toContain('Kunne ikke gemme')
   })
 })
+
+// Ruling 31 a: "Prøv igen" waits for its read no longer than the other buttons do.
+const CHANGING = () => failed(409, { error: 'month_changing', message: 'Måneden ændres lige nu.' })
+/** What the page says when a read got no answer in time. */
+const NO_ANSWER = /kunne ikke læses igen|kunne ikke indlæse|svarede ikke/i
+const readAgain = () => screen.queryByRole('button', { name: /^(Prøv igen|Læs måneden igen)$/ })
+
+describe('S155 RED 31a: "Prøv igen" with no answer releases the page after 15 seconds', () => {
+  // Today the page stays "Indlæser…" and locked. Deliberate error: that button reads without a limit.
+  it('after a refused send whose read found the month changing', async () => {
+    await openMarch()
+    await monthChanging()
+    server.hold('month')
+    await press('Prøv igen')
+
+    await advance(16_000)
+
+    expect(screen.queryByText('Indlæser…')).not.toBeInTheDocument()
+    expect(said()).toMatch(NO_ANSWER)
+    expect(readAgain()).toBeInTheDocument()
+    server.release('month')
+    const saves = server.saves.length
+    await typeAndSave(DRIFT3, '4')
+    expect(server.saves).toHaveLength(saves + 1)
+  })
+
+  // Today the spinner stays. The same deliberate error.
+  it('after a first load that failed: no endless spinner, and the button is offered again', async () => {
+    server.next.month = [CHANGING()]
+    vi.useFakeTimers()
+    reopenMarch()
+    await advance(1000)
+    server.hold('month')
+    await press('Prøv igen')
+
+    await advance(16_000)
+
+    expect(screen.queryByText('Indlæser skema...')).not.toBeInTheDocument()
+    expect(said()).toMatch(NO_ANSWER)
+    expect(readAgain()).toBeInTheDocument()
+    server.release('month')
+    fireEvent.click(readAgain()!)
+    await advance(1000)
+    expect(cell(DRIFT3)).toBeInTheDocument()
+  })
+})
