@@ -496,7 +496,7 @@ export function useSkema(
         dates: joined.dates ?? [],
         message: joined.message,
         ...mergeCells({}, joined),
-        ...(joined.uncertain && { uncertain: true }),
+        ...((joined.uncertain || joined.cells?.some((c) => c.uncertain)) && { uncertain: true }),
       }
       return existing ? prev.map((n) => (n === existing ? notice : n)) : [...prev, notice]
     })
@@ -733,7 +733,7 @@ export function useSkema(
       return
     }
     backstopTriedRef.current = key
-    void fetchData()
+    void fetchData(true)
   }, [data, loading, error, employeeId, year, month, fetchData])
 
   const clearQuotaError = useCallback(() => setQuotaError(null), [])
