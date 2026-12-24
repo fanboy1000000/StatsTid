@@ -88,6 +88,41 @@ public sealed class OrganisationAgreementTests : IClassFixture<AgreementCodeChec
         Assert.Equal(stored, await KeysAsync(orgId));
     }
 
+    /// <summary>
+    /// The default pair, AC with OK24, is asked about like any other: with AC/OK24 not published until
+    /// 2027, a creation with a name only is refused. The rows are put back afterwards; this class has its
+    /// own database and runs its tests one at a time, so no other test sees the change.
+    /// <b>Red conditions</b> (GUARD): deliberate error, the check is skipped when no code is sent:
+    /// <c>Expected: BadRequest, Actual: Created</c>.
+    /// </summary>
+    [Fact]
+    [Trait("S157", "GUARD")]
+    public async Task CreateWithANameOnly_WhenTheDefaultPairIsNotInForce_IsRefused()
+    {
+        var client = Admin();
+        var published = await DefaultPairDatesAsync();
+        Assert.NotEmpty(published);
+        try
+        {
+            await ExecAsync("""
+                UPDATE agreement_configs SET applies_from = DATE '2027-01-01'
+                WHERE agreement_code = 'AC' AND ok_version = 'OK24'
+                """);
+            var before = await SnapshotAsync();
+
+            using var rsp = await client.PostAsJsonAsync(Orgs, new { orgName = "15707 name only", orgType = "MAO" });
+
+            await AssertNotInForceAsync(rsp, "AC", "OK24");
+            Assert.Equal(before, await SnapshotAsync());
+        }
+        finally
+        {
+            foreach (var (id, appliesFrom) in published)
+                await ExecAsync("UPDATE agreement_configs SET applies_from = @from WHERE config_id = @id",
+                    ("from", appliesFrom), ("id", id));
+        }
+    }
+
     // ═════════════════════════════════════════════════════════════════════
     // 31 — the pair that will be stored, not the code alone
     // ═════════════════════════════════════════════════════════════════════
@@ -249,6 +284,28 @@ public sealed class OrganisationAgreementTests : IClassFixture<AgreementCodeChec
         Assert.Equal($"{code}/OK26", await KeysAsync(orgId));
     }
 
+    /// <summary>
+    /// A second connection soft-deletes the organisation and holds the row while a rename is waiting. The
+    /// rename answers 404 and writes no event and no audit row. <b>Red conditions</b> (GUARD): deliberate
+    /// error, falling back to the row read before the lock when the locked read finds none:
+    /// <c>Expected: NotFound, Actual: OK</c>.
+    /// </summary>
+    [Fact]
+    [Trait("S157", "GUARD")]
+    public async Task RenameWhileTheOrganisationIsBeingDeleted_IsNotFound_AndNothingIsWritten()
+    {
+        var client = Admin();
+        var orgId = await CreateOrgAsync(client); // AC/OK24
+        var before = await EventAndAuditCountsAsync();
+
+        using var rsp = await SendWhileHeldAsync(orgId, "AC", "OK24",
+            () => client.PutAsJsonAsync($"{Orgs}/{orgId}", new { orgName = "15707 too late" }), active: false);
+
+        Assert.Equal(HttpStatusCode.NotFound, rsp.StatusCode);
+        Assert.Equal(before, await EventAndAuditCountsAsync());
+        Assert.Equal("15707 org / AC/OK24", await NameAndKeysAsync(orgId));
+    }
+
     // ═════════════════════════════════════════════════════════════════════
     // 33 — a stored code that is no longer in force; blank
     // ═════════════════════════════════════════════════════════════════════
@@ -336,20 +393,21 @@ public sealed class OrganisationAgreementTests : IClassFixture<AgreementCodeChec
     }
 
     /// <summary>
-    /// Changes the organisation's agreement on a second connection, sends the request while that
+    /// Changes the organisation's agreement, or soft-deletes it, on a second connection, sends the request while that
     /// transaction is open, waits until a backend is blocked by it, commits and returns the answer.
     /// </summary>
     private async Task<HttpResponseMessage> SendWhileHeldAsync(
-        string orgId, string code, string okVersion, Func<Task<HttpResponseMessage>> send)
+        string orgId, string code, string okVersion, Func<Task<HttpResponseMessage>> send, bool active = true)
     {
         await using var holder = new NpgsqlConnection(_fx.ConnectionString);
         await holder.OpenAsync();
         await using var tx = await holder.BeginTransactionAsync();
         await using (var update = new NpgsqlCommand(
-                         "UPDATE organizations SET agreement_code = @c, ok_version = @v WHERE org_id = @o", holder, tx))
+                         "UPDATE organizations SET agreement_code = @c, ok_version = @v, is_active = @a WHERE org_id = @o", holder, tx))
         {
             update.Parameters.AddWithValue("c", code);
             update.Parameters.AddWithValue("v", okVersion);
+            update.Parameters.AddWithValue("a", active);
             update.Parameters.AddWithValue("o", orgId);
             Assert.Equal(1, await update.ExecuteNonQueryAsync());
         }
@@ -393,6 +451,43 @@ public sealed class OrganisationAgreementTests : IClassFixture<AgreementCodeChec
         cmd.Parameters.AddWithValue("c", code);
         cmd.Parameters.AddWithValue("o", orgId);
         Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+    }
+
+    /// <summary>The publication dates of every AC/OK24 configuration, to put back.</summary>
+    private async Task<List<(Guid Id, DateOnly AppliesFrom)>> DefaultPairDatesAsync()
+    {
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT config_id, applies_from FROM agreement_configs WHERE agreement_code = 'AC' AND ok_version = 'OK24'",
+            conn);
+        var rows = new List<(Guid, DateOnly)>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            rows.Add((reader.GetGuid(0), reader.GetFieldValue<DateOnly>(1)));
+        return rows;
+    }
+
+    private async Task ExecAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        // CA2100-justified: the SQL text is written in the tests of this class; values go in as parameters.
+#pragma warning disable CA2100
+        await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
+        foreach (var (name, value) in parameters)
+            cmd.Parameters.AddWithValue(name, value);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task<string> EventAndAuditCountsAsync()
+    {
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT (SELECT count(*) FROM outbox_events) || ' / ' || (SELECT count(*) FROM audit_projection)", conn);
+        return (string)(await cmd.ExecuteScalarAsync())!;
     }
 
     /// <summary>One text holding every organisation row and the event and audit counts.</summary>
