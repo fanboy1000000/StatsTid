@@ -82,10 +82,14 @@ export function usePositionOverrides() {
   // screen, and a failed one leaves them and sets `error`. `hasRows` means "a read has succeeded",
   // even one that returned no rows.
   const hasRows = useRef(false)
+  // Only the answer to the last read sent is taken: an older one can arrive after it.
+  const latestReadRef = useRef(0)
 
   const fetchAll = useCallback(async () => {
     if (!hasRows.current) setLoading(true)
+    const read = ++latestReadRef.current
     const result = await apiClient.get('/api/admin/position-overrides')
+    if (read !== latestReadRef.current) return
     if (result.ok) {
       setData(result.data.map(decorateRow))
       hasRows.current = true
