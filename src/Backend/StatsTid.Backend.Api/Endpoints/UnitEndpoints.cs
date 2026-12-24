@@ -262,7 +262,7 @@ public static class UnitEndpoints
                 await EmitAsync(outbox, auditRepo, auditMapper, conn, tx, actor, $"unit-{unitId}", @event, ct);
                 await tx.CommitAsync(ct);
             }
-            catch (PostgresException pgEx) when (pgEx.SqlState == "23505")
+            catch (PostgresException pgEx) when (IsActiveNameClash(pgEx))
             {
                 await tx.RollbackAsync(ct);
                 return Results.Conflict(new { error = "An active unit with this name already exists under this parent." });
@@ -346,7 +346,7 @@ public static class UnitEndpoints
                     resolvedTargetOrgId: existing.OrganisationId);
                 await tx.CommitAsync(ct);
             }
-            catch (PostgresException pgEx) when (pgEx.SqlState == "23505")
+            catch (PostgresException pgEx) when (IsActiveNameClash(pgEx))
             {
                 await tx.RollbackAsync(ct);
                 return Results.Conflict(new { error = "An active unit with this name already exists under this parent." });
@@ -463,6 +463,11 @@ public static class UnitEndpoints
             {
                 await tx.RollbackAsync(ct);
                 return Results.UnprocessableEntity(new { error = cycleEx.Message });
+            }
+            catch (PostgresException pgEx) when (IsActiveNameClash(pgEx))
+            {
+                await tx.RollbackAsync(ct);
+                return Results.Conflict(new { error = "An active unit with this name already exists under this parent." });
             }
             catch
             {
@@ -627,6 +632,22 @@ public static class UnitEndpoints
                 }
 
                 await tx.CommitAsync(ct);
+            }
+            catch (PostgresException pgEx) when (IsActiveNameClash(pgEx))
+            {
+                // A child has the name of a unit one level up. PostgreSQL answers no query in the failed
+                // transaction, so the child is looked up after the rollback.
+                await tx.RollbackAsync(ct);
+                var unitName = await unitRepo.GetFirstChildClashingOneLevelUpAsync(conn, unitId, ct);
+                return Results.Conflict(new
+                {
+                    error = "unit_name_clash",
+                    unitName,
+                    // The rollback also released the lock: null means that somebody has just solved the clash.
+                    message = unitName is null
+                        ? "Enheden blev ikke slettet, fordi enhederne blev ændret imens. Prøv igen."
+                        : $"Enheden kan ikke slettes. Under den ligger {unitName}, og der findes allerede en enhed med det navn et niveau op. Omdøb den ene først.",
+                });
             }
             catch
             {
@@ -1074,6 +1095,11 @@ public static class UnitEndpoints
             MemberCount: direct + childTotal,
             Children: childNodes);
     }
+
+    /// <summary>The write would give two active units under one parent the same name. Any other database
+    /// error, another unique index included, is not about the name.</summary>
+    private static bool IsActiveNameClash(PostgresException ex) =>
+        ex.SqlState == "23505" && ex.ConstraintName == "idx_units_active_name";
 
     private static IResult PreconditionFailed(long expectedVersion, long actualVersion) =>
         Results.Json(new
