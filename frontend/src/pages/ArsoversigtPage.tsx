@@ -77,6 +77,14 @@ function tileDisplay(tile: TileSpec, norm: number | null): TileDisplay | null {
   return { primary: formatDanishNumber(tile.value), unit: 'dage', paren: null }
 }
 
+/** "Skylder 2 dage" (ruling 81). One decimal as elsewhere on the page, two where one would
+ * write a debt as 0. */
+function formatOwedDays(days: number): string {
+  const oneDecimal = formatDanishNumber(days)
+  const figure = oneDecimal === '0' ? formatDanishNumber(days, 2) : oneDecimal
+  return `Skylder ${figure} ${figure === '1' ? 'dag' : 'dage'}`
+}
+
 // Grid-cell value per the category display unit + the >0 norm guard. Hours-addable
 // (VACATION) cells STACK — hours on the top line,
 // the day-equivalent below in a smaller muted font (S123 owner polish; the inline
@@ -409,6 +417,7 @@ function CategoryGroup({ category, cellClass, fullDayNorm }: CategoryGroupProps)
   // other type genuinely lapses ("Til udløb").
   const dispositionLabel =
     category.type === 'SPECIAL_HOLIDAY' ? 'Til udbetaling' : 'Til udløb'
+  const daysOwed = category.settlement?.daysOwed ?? 0
   return (
     <>
       <tr className={styles.group}>
@@ -453,13 +462,14 @@ function CategoryGroup({ category, cellClass, fullDayNorm }: CategoryGroupProps)
         </th>
         {MONTH_ABBR.map((_, i) => {
           // The period-end disposition (expiring-beyond-cap) renders ONLY in the
-          // boundaryMonth column when > 0.
-          const show = i === boundaryIndex && category.expiring > 0
+          // boundaryMonth column when > 0. A debt takes the same column, in words.
+          const owed = i === boundaryIndex && daysOwed > 0
+          const show = owed || (i === boundaryIndex && category.expiring > 0)
           const cls = show ? `${cellClass(i)} ${styles.keep}` : cellClass(i)
           return (
             <td key={i} className={cls}>
               {show ? (
-                fmt(category.expiring)
+                owed ? formatOwedDays(daysOwed) : fmt(category.expiring)
               ) : (
                 <span className={styles.dash}>{EM_DASH}</span>
               )}
