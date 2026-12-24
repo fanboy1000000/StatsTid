@@ -129,11 +129,13 @@ interface DayCardProps {
   norm: number | null
   usage: MonthAbsenceUsage
   monthName: string
+  /** Vacation earned by the month: the figure counts to the end of the month shown, and says so. */
+  atMonthEnd?: boolean
 }
 
 /** A D-A hours-first day card: `<days × norm> t tilbage` headline, `<days> dage`
     sub, `Afholdt i <måned> <X,X> t · <Y> dage` month line. */
-function DayCard({ label, remainingDays, norm, usage, monthName }: DayCardProps) {
+function DayCard({ label, remainingDays, norm, usage, monthName, atMonthEnd }: DayCardProps) {
   const hours =
     remainingDays !== null && norm !== null ? round1(remainingDays * norm) : null
   return (
@@ -149,6 +151,7 @@ function DayCard({ label, remainingDays, norm, usage, monthName }: DayCardProps)
         {remainingDays !== null
           ? `${formatDanishNumber(remainingDays, 1)} dage`
           : `${EM_DASH} dage`}
+        {atMonthEnd ? ' ved månedens udgang' : ''}
       </p>
       <p className={styles.month}>
         Afholdt i {monthName} <b>{formatDanishNumber(usage.hours, 1)} t</b>
@@ -283,6 +286,7 @@ export function BalanceSummary({
         norm={fullDayNormAtMonthEnd}
         usage={monthAbsenceUsage.get('VACATION') ?? NO_USAGE}
         monthName={monthName}
+        atMonthEnd
       />
       <DayCard
         label={BALANCE_LABELS.SPECIAL_HOLIDAY}
@@ -290,6 +294,7 @@ export function BalanceSummary({
         norm={fullDayNormAtMonthEnd}
         usage={monthAbsenceUsage.get('SPECIAL_HOLIDAY') ?? NO_USAGE}
         monthName={monthName}
+        atMonthEnd
       />
       <DayCard
         label={BALANCE_LABELS.CARE_DAY}
