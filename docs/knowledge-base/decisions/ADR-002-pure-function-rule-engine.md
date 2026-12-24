@@ -41,7 +41,7 @@ The rule engine consists exclusively of pure functions with no I/O, no database 
 
 *(2026-12-18, S150 W3, TASK-15076: `WeeklyContext` is deleted with the weekly settlement it served (ADR-043 stage 1). `DayNorm` keeps the weekday amount (`ForWeekday`) and the weekday test (`IsWeekday`); its date-taking `ForDay`, which gave a weekday public holiday the weekday's norm, is deleted. The per-date norm is `MonthNorm.ForDay`: 0 on a weekend and on a weekday søgnehelligdag (ADR-043 D1). This replaces, above, the `DayNorm` bullet's weekend clause and its line cite (`DayNorm.cs:32-57`; the file is now 52 lines, `ForWeekday` at `:46-47`) and the whole `WeeklyContext` bullet; and, below, the sentence "public holidays do not reduce the norm", which now holds for `DayNorm.ForWeekday` only.)*
 
-*(S155, TASK-15511: `DayFlex` joins them: one day's difference, hours after the daily cap, plus credited absence, minus the norm. `FlexBalanceRule.Settle` calls it, and the employee's yearly overview shows the same sum, so the two cannot drift apart.)*
+*(S155, TASK-15511: `DayFlex` joins them: one day's difference, hours after the daily cap, plus credited absence, minus the norm. `FlexBalanceRule.Settle` calls it, and the employee's yearly overview uses it for each day. Which days count, and the rounding, differ: see `DayDifference`.)*
 
 **Ownership (R11).** `SharedKernel/**/Calendar/**` is the Rule Engine agent's scope (`docs/AGENTS.md:10`). The helpers are rule arithmetic, owned by rule-engine and consumed by payroll (`PeriodCalculationService`, `RetroactiveCorrectionService`), by the Backend (`DailyNormCalculator`, `BalanceEndpoints`) and by Infrastructure (the worklist derivation in `HrBackdateWorklistRepository`).
 

@@ -94,7 +94,7 @@ The Orchestrator authorizes the cross-domain claim at decompose time (Step 1) an
   2. No direct DB access from Rule Engine code (ADR-002)
   3. No hardcoded service URLs (must use IConfiguration/ServiceUrls)
   4. All new domain events present in EventSerializer type map (DEP-003)
-  5. All new HTTP endpoints have RequireAuthorization (ADR-007)
+  5. All new HTTP endpoints have RequireAuthorization, or are one of the open routes in `RouteAccessCheck.Open` (ADR-007)
   6. No anonymous type serialization for JWT/claims data (Sprint 6 lesson)
   7. All new files are within the agent's declared scope
   8. No `FindFirst` on claims that may be arrays (FAIL-001 — must use `FindAll`)
@@ -120,7 +120,7 @@ CHECKS:
 2. No NpgsqlCommand, DbConnection, or database types in src/RuleEngine (ADR-002)
 3. No hardcoded "http://localhost", "http://rule-engine", etc. — must use IConfiguration["ServiceUrls:*"]
 4. All classes inheriting DomainEventBase have a matching entry in EventSerializer._eventTypeMap (DEP-003)
-5. All MapGet/MapPost/MapPut/MapDelete calls chain .RequireAuthorization() (ADR-007)
+5. All MapGet/MapPost/MapPut/MapDelete calls chain .RequireAuthorization(), except the open routes listed in `RouteAccessCheck.Open`, which carry .AllowAnonymous() (ADR-007)
 6. No new()/anonymous types used in JWT claim serialization — use typed classes (S6 lesson)
 7. All new/modified files fall within the agent's declared scope: [scope paths]
 8. No .FindFirst() on "scopes" claims — must use .FindAll() (FAIL-001)

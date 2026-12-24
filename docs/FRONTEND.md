@@ -316,8 +316,8 @@ once, so a value typed in the last second left without a login, was refused and 
 - **A save outlives its page and belongs to one login (S152, QUAL-337).** Unanswered saves are counted in the registry
   (`trackSave`), so "Log ud" waits for them after the person has left the month page too. Each save is tied to the login
   it was typed under, and is never sent without it or under another person's.
-- **"Send month" and the preference flush** keep their own flushes and order; for them a refused save still reads as
-  settled.
+- **"Send month" and the preference flush** keep their own flushes and order. A refused save counts as answered there, but the month
+  is not sent when a value has changed since "Godkend måned" was pressed, as when a refusal puts a cell back.
 - **Tests:** `components/layout/__tests__/Header.logoutWaits.test.tsx` (13 contract cases, written first),
   `Header.logoutHung.test.tsx`, `Header.release.test.tsx`, `lib/__tests__/pageSaves.test.ts`, and the CI browser test
   `e2e/logout-waits.spec.ts`, red in CI-R1 and green in CI-W1.
