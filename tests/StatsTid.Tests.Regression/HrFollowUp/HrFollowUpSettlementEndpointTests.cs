@@ -523,8 +523,8 @@ public sealed class HrFollowUpSettlementEndpointTests : IAsyncLifetime
     /// it is greater than zero (<c>HrFollowUpSettlementReadRepository.cs</c> ~:647). Working the
     /// actual numbers for this employee — hired 1 Jan 2025, ferieår 2024 (1 Sep 2024 – 31 Aug 2025),
     /// the seeded VACATION config (25 days, MONTHLY_ACCRUAL, carryover_max 5), no recorded balance or
-    /// consumption — gives 8 whole accrued months (Jan..Aug) of the 25-day quota ⇒ earned ≈ 16.67,
-    /// which EXCEEDS the 5-day cap ⇒ <c>underCapDays = min(16.67, 5) = 5.00</c>, strictly greater than
+    /// consumption — gives 8 whole months (Jan..Aug) of 2.08 days ⇒ earned 16.64,
+    /// which EXCEEDS the 5-day cap ⇒ <c>underCapDays = min(16.64, 5) = 5.00</c>, strictly greater than
     /// zero. So this particular partial-year hire lands in <c>items</c> — a different partial-year
     /// hire whose accrued fraction fell BELOW the cap could legitimately land in NEITHER list, which
     /// is exactly why this rewrite computes the number rather than assuming a list.</para>
@@ -565,7 +565,7 @@ public sealed class HrFollowUpSettlementEndpointTests : IAsyncLifetime
 
         var item = Assert.Single(doc.RootElement.GetProperty("items").EnumerateArray(),
             i => i.GetProperty("employeeId").GetString() == employeeId);
-        // 8 whole accrued months (Jan..Aug 2025) of a 25-day quota ≈ 16.67, capped at the 5-day
+        // 8 whole months (Jan..Aug 2025) of 2.08 days = 16.64, capped at the 5-day
         // carryover_max ⇒ underCapDays = 5.00 — strictly greater than zero, hence "needed".
         Assert.Equal(5.00m, item.GetProperty("underCapDays").GetDecimal());
         Assert.Equal(5.00m, item.GetProperty("carryoverMax").GetDecimal());

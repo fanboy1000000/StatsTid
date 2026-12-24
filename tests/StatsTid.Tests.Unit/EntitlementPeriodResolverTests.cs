@@ -166,7 +166,7 @@ public class EntitlementPeriodResolverTests
     // ── R1 — accrual ANCHORED to 1 Jan (the resolver + AccrualMath composition) ──
 
     [Fact]
-    public void SpecialHoliday_AccrualAnchoredTo1Jan_NovAsOf_Earns11Twelfths_KeyedToAccrualYear()
+    public void SpecialHoliday_AccrualAnchoredTo1Jan_NovAsOf_Earns4Point62_KeyedToAccrualYear()
     {
         // R1: SPECIAL_HOLIDAY accrues on the CALENDAR year from 1 Jan. Read at 30 November of accrual
         // year Y, Jan..Nov are 11 whole months of 0.42 = 4.62 days (S156, QUAL-308). Feeding AccrualMath the resolver's AccrualStart (1 Jan Y) is what makes this true —

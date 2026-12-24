@@ -78,10 +78,10 @@ public static class EntitlementPeriodResolver
     /// window opened by <see cref="AccrualStart"/>. DISTINCT from <see cref="Boundary"/> (the later
     /// settlement/afholdelses deadline): VACATION accrual ends 31 Aug (E+1) yet its settlement
     /// boundary is 31 Dec (E+1); SPECIAL_HOLIDAY accrual ends 31 Dec (Y) yet its boundary is
-    /// 30 Apr (Y+2). The earned-at-boundary read MUST feed this (not Boundary) to
-    /// <see cref="AccrualMath.EarnedToDate"/>, which clamps elapsed months from the accrual start
-    /// (= hire date for a mid-period hire) but does NOT cap the asOf at the accrual-window end — so
-    /// the later Boundary would over-count a mid-period hire (S80 / TASK-8001 BLOCKER 1).
+    /// 30 Apr (Y+2). The earned-at-boundary read feeds this to
+    /// <see cref="AccrualMath.EarnedToDate"/>. That method counts only the twelve months of the
+    /// earning year (QUAL-360), so the later Boundary would give the same figure; this is the date the
+    /// figure is about.
     /// </param>
     public readonly record struct EntitlementPeriod(
         int EntitlementYear,

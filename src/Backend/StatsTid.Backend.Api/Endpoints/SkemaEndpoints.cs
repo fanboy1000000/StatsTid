@@ -1951,8 +1951,9 @@ public static class SkemaEndpoints
                     // firstAbsenceDate (the per-type batch anchor, the MIN absence date for this
                     // entitlement type), dropping the prior hard-coded 1.0m.
                     //
-                    // S60 Step-7a fix (W2): the fraction is only load-bearing for MONTHLY_ACCRUAL
-                    // types (it scales EarnedToDate) or pro-rated types (ProRateByPartTime). For
+                    // S60 Step-7a fix (W2): the profile is required for MONTHLY_ACCRUAL types (the
+                    // fail-closed guard of ADR-031 D4; the fraction itself does not scale the earned
+                    // days) and for pro-rated types (ProRateByPartTime), whose quota it scales. For
                     // IMMEDIATE, non-pro-rated types (e.g. CARE_DAY) the fraction is irrelevant to
                     // the cap, so a missing profile must NOT newly block registration (it didn't
                     // pre-S60) — fall back to 1.0 gracefully. Only hard-fail (422) when the fraction
@@ -2060,7 +2061,8 @@ public static class SkemaEndpoints
                             // and the amount from the hire date for a mid-ferieår hire (D6).
                             // The leaving date is NOT passed, on purpose: whether a person with a known
                             // last day may book more than they earn by that day is an undecided product
-                            // question ("Forskudsferie cap for LEAVERS" in ROADMAP.md), so the limit ignores that day.
+                            // question ("Forskudsferie (§7 advance-vacation) cap for LEAVERS" in ROADMAP.md),
+                            // so the limit ignores that day.
                             var ferieaarEnd = entitlementYearStart.AddYears(1).AddDays(-1);
                             accruableCap = AccrualMath.EarnedToDate(
                                 entitlementType, config.AnnualQuota, entitlementYearStart,
@@ -2071,9 +2073,11 @@ public static class SkemaEndpoints
                             // SPECIAL_HOLIDAY (and any other MONTHLY_ACCRUAL type) — no forskud
                             // (ferieaftale §13 stk.4): capped at earned-to-date AS-OF the absence
                             // date (asOf stays firstAbsenceDate, NOT the ferieår end).
-                            // S137 / ADR-040 D9 — user.EmploymentEndDate threaded for uniformity with
-                            // the Balance reads; idempotent here post-Increment-1 (bookings are
-                            // window-gated, so firstAbsenceDate <= end whenever this runs).
+                            // S137 / ADR-040 D9 — user.EmploymentEndDate is passed, as in
+                            // the Balance reads. Bookings after the last day are refused earlier, so it
+                            // never moves the as-of date. For SPECIAL_HOLIDAY it changes nothing new: the
+                            // days are taken after the earning year. For another monthly type a last day
+                            // later in the absence month lowers the limit: that month is a part month.
                             accruableCap = AccrualMath.EarnedToDate(
                                 entitlementType, config.AnnualQuota, entitlementYearStart,
                                 user.EmploymentStartDate, firstAbsenceDate, user.EmploymentEndDate);

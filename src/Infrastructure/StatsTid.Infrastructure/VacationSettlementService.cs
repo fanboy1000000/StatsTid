@@ -1911,7 +1911,9 @@ public sealed class VacationSettlementService
         // up-front).
         //
         // Both calls pass the leaving date (ADR-040 D9). Without it the month of leaving would count
-        // to its end, and a year valued at its end would credit the months after the last day.
+        // to its end, and a year valued at its end would credit the months after the last day. In a
+        // year valued at its end this holds for monthly earning only: under IMMEDIATE the full quota
+        // is stored whatever the last day.
         var earnedAtBoundary = terminationCutoff is not null
             ? AccrualMath.EarnedToDate(entitlementType, datedConfig.AnnualQuota, closedFerieaarStart, user.EmploymentStartDate, valuationBoundary, user.EmploymentEndDate)
             : string.Equals(datedConfig.AccrualModel, MonthlyAccrualModel, StringComparison.Ordinal)

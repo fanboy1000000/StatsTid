@@ -522,7 +522,7 @@ public static class BalanceEndpoints
         //   • Reconciliation: the point whose (year, month) == the requested (year, month) is
         //     byte-identical to /summary's `earned` for the same key. Both call
         //     EarnedToDate with the same (type, annualQuota, ferieår-start, employmentStart,
-        //     asOf = that month-end, employmentEnd) and apply the same Math.Round(.,2).
+        //     asOf = that month-end, employmentEnd), and that method holds the one rounding.
 
         app.MapGet("/api/balance/{employeeId}/series", async (
             string employeeId,
@@ -641,12 +641,12 @@ public static class BalanceEndpoints
 
                     // The point matching the requested (year, month) is "now" — its earned value
                     // is byte-identical to /summary's earned for the same key (both call
-                    // EarnedToDate with the same args + Math.Round(.,2); see header).
+                    // EarnedToDate with the same args; see header).
                     var isSelected = monthFirst.Year == year && monthFirst.Month == month;
 
                     points.Add(new BalanceSeriesPoint(
                         MonthEnd: pointMonthEnd.ToString("yyyy-MM-dd"),
-                        Earned: Math.Round(earned, 2),
+                        Earned: earned,
                         IsSelected: isSelected));
                 }
 

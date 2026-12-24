@@ -167,7 +167,7 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>End date 2025-09-30 ⇒ 1 whole month ⇒ earned 2.08; 5 recorded days
-    /// taken ≤ the end date ⇒ pre-clamp round2(2.0833 − 5) = −2.92 ⇒ PENDING_REVIEW with
+    /// taken ≤ the end date ⇒ pre-clamp round2(2.08 − 5) = −2.92 ⇒ PENDING_REVIEW with
     /// forfeit_days = 2.92 (the S68 flag convention), transfer = payout = 0, CrystallizedDays 0.
     /// Both TerminationSettled AND SettlementManualReviewFlagged are emitted.</summary>
     [Fact]

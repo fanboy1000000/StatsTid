@@ -13,8 +13,8 @@ namespace StatsTid.Tests.Unit;
 /// quota, the sum never exceeds it, only the twelve months from the year start count, and the total is
 /// rounded once, to two decimals, ties to even.</para>
 ///
-/// <para>No row here reads a day inside a month, except a person's own last day: what a month that is
-/// not over gives is a separate question (15610).</para>
+/// <para>Only <see cref="AMonthUnderWay_CountsToItsEnd_4Point16On15October"/> reads a day inside a month
+/// that is not the person's own last day: what such a month gives is a separate question (15610).</para>
 /// </summary>
 public class AccrualMathTests
 {
@@ -63,6 +63,33 @@ public class AccrualMathTests
     [Trait("S156", "RED")]
     public void Vacation_TwentySevenDaysOfFebruary_Is1Point89()
         => Assert.Equal(1.89m, Earned(Vacation, 25m, VacationYear, D(2026, 2, 28), hired: D(2026, 2, 2)));
+
+    /// <summary>A leap year's February, hired on the 2nd: 28 of 29 days is not a whole month, 28 x 0.07 =
+    /// 1.96. GUARD: mutation is a month length fixed at 28 days for February, giving 2.08.</summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public void Vacation_TwentyEightDaysOfALeapFebruary_Is1Point96()
+        => Assert.Equal(1.96m, Earned(Vacation, 25m, D(2023, 9, 1), D(2024, 2, 29), hired: D(2024, 2, 2)));
+
+    /// <summary>Hired 10 March, last day 20 March: 11 days x 0.07 = 0.77, read at the year's end. GUARD:
+    /// mutation is counting from the month's first day (20 x 0.07 = 1.40) or to its last (22 x 0.07 = 1.54).</summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public void Vacation_HiredAndLeftInTheSameMonth_Is0Point77()
+        => Assert.Equal(0.77m, Earned(Vacation, 25m, VacationYear, D(2026, 8, 31), D(2026, 3, 10), D(2026, 3, 20)));
+
+    // ── the month that is not over ──
+
+    /// <summary>
+    /// Employed for the whole year, read on 15 October 2025: September 2.08 and the whole of October 2.08,
+    /// 4.16. The month under way counts to its end, as before S156. The owner has not decided what it should
+    /// give (Question 1): 15610-T REWRITES this row to the answer.
+    /// GUARD: mutation is AccrualMath.LastDayCounted answering null until the last employed day has come (2.08).
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public void AMonthUnderWay_CountsToItsEnd_4Point16On15October()
+        => Assert.Equal(4.16m, Earned(Vacation, 25m, VacationYear, D(2025, 10, 15)));
 
     /// <summary>Red conditions: today 25/12 = 2.0833... . Hired 2 March: 30 of 31 days is
     /// 30 x 0.07 = 2.10, held at 2.08.</summary>

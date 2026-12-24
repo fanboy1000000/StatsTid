@@ -737,7 +737,7 @@ public sealed class YearOverviewTests : IAsyncLifetime
     /// <para>Red conditions: today's code counts quota × months ÷ 12: "Expected: 11.64, Actual: 11.67".</para>
     /// </summary>
     [Fact]
-    public async Task Expiring_MidFerieaarHireVacation_UsesAccrualEnd_NotSettlementBoundary()
+    public async Task Expiring_MidFerieaarHireVacation_CountsFromTheHire_11Point64()
     {
         var employeeId = await CreateEmployeeAsync(Emp001OrgId, "AC", "OK24");
         await RegressionSeed.SeedEmployeeAsync(
@@ -759,6 +759,30 @@ public sealed class YearOverviewTests : IAsyncLifetime
 
         // 8 × 2.08 = 16.64, less the carryover cap 5.
         Assert.Equal(11.64m, expiring);
+    }
+
+    /// <summary>
+    /// "Expiring" for særlige feriedage with a part month (S156, QUAL-308). Selected year 2025 closes
+    /// earning year 2023 (its taking window ends 30 April 2025). Hired 15 June 2023: June 16 of 30 days,
+    /// 0.42 × 16 / 30 = 0.224; July to December 6 × 0.42 = 2.52; together 2.744, rounded <b>2.74</b>.
+    /// Nothing is carried over (cap 0) and nothing is used, so all of it expires.
+    ///
+    /// <para>GUARD. Mutation: pass VACATION as the type at the call, which gives 0.07 × 16 × 5/25 = 0.224
+    /// plus 6 × 2.08 × 5/25 = 2.496, rounded 2.72.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task Expiring_SpecialHolidayWithAPartMonth_Is2Point74()
+    {
+        var employeeId = await CreateEmployeeAsync(Emp001OrgId, "AC", "OK24");
+        await RegressionSeed.SeedEmployeeAsync(
+            _harness.ConnectionString, employeeId, Emp001OrgId, "AC", "OK24");
+        await SetEmploymentStartDateAsync(employeeId, new DateOnly(2023, 6, 15));
+
+        var client = MakeFixedTodayClient(EmployeeBearerToken(employeeId, Emp001OrgId));
+        var body = await GetYearOverviewAsync(client, employeeId, 2025);
+
+        Assert.Equal(2.74m, GetCategory(body, "SPECIAL_HOLIDAY").GetProperty("expiring").GetDecimal());
     }
 
     /// <summary>
