@@ -11,9 +11,8 @@
 //     settings (ADR-043 D6): nine fields, each with the note that pay reads them, an
 //     office-hours warning that never blocks the save, and AC's "default by analogy" label.
 //     Their Danish copy lives in profileSettingsCopy.ts.
-//   - The remaining ~21 central agreement-config fields rendered read-only
-//     ("see what you can't override"). These come from the central agreement
-//     config and are NOT part of the profile schema.
+//   - The central values that cannot be overridden, rendered read-only from the row
+//     of the constraints read. They are NOT part of the profile schema.
 //   - An effective-from date picker. mondayOnly switches dynamically based on
 //     whether WeeklyNormHours is in the changed-fields set; pastOrTodayOnly is
 //     always true.
@@ -27,9 +26,13 @@
 // library.
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Card, Alert, FormField, Input, Checkbox, Radio, Label } from '../ui'
-import { saveProfile, type LocalAgreementProfile, type ProfileFieldError } from '../../hooks/useConfig'
+import {
+  saveProfile,
+  type ConfigConstraint,
+  type LocalAgreementProfile,
+  type ProfileFieldError,
+} from '../../hooks/useConfig'
 import type { ProfileSaveRequest } from '../../api/profileApi'
-import type { AgreementConfig } from '../../hooks/useAgreementConfigs'
 import { MondayDatePicker } from './MondayDatePicker'
 import {
   CAP_LABELS,
@@ -75,11 +78,10 @@ const OVERRIDABLE_BOOL_FIELDS: { key: OverridableBoolField; label: string; backe
   { key: 'overtimeRequiresPreApproval', label: 'Overarbejde kraever forhaandsgodkendelse', backendName: 'OvertimeRequiresPreApproval', note: NOT_IN_PAY_NOTE },
 ]
 
-// Read-only central fields — every AgreementConfig field that is NOT one of the
-// 3 overridable ones, minus the bookkeeping fields (configId, status, dates,
-// etc.). The labels are Danish and intentionally minimal.
+// Read-only central fields: the members of the constraints row that cannot be overridden.
+// The labels are Danish and intentionally minimal.
 interface ReadOnlyFieldSpec {
-  key: keyof AgreementConfig
+  key: keyof ConfigConstraint
   label: string
 }
 
@@ -152,7 +154,7 @@ interface ProfileEditorProps {
   orgLabel: string  // human-readable org name for the header
   profile: LocalAgreementProfile | null
   etag: string | null
-  centralConfig: AgreementConfig | null  // ACTIVE central config for this (agreement, OkVersion)
+  centralConfig: ConfigConstraint | null  // the central row for this (agreement, OkVersion)
   loading: boolean
   loadError: string | null
   onSaved: () => void  // called after a successful save so the parent can refetch
@@ -833,10 +835,10 @@ function pickBool(draft: BoolDraft): boolean | null {
   return draft.value
 }
 
-function readCentralNumber(cfg: AgreementConfig | null, key: OverridableNumberField): number | null {
+function readCentralNumber(cfg: ConfigConstraint | null, key: OverridableNumberField): number | null {
   if (!cfg) return null
-  // Of the overridable number fields, weeklyNormHours exists on AgreementConfig with the same name.
-  // maxOvertimeHoursPerPeriod is NOT on the AgreementConfig interface — it's
+  // Of the overridable number fields, weeklyNormHours exists on the central row with the same name.
+  // maxOvertimeHoursPerPeriod is NOT on it — it's
   // overridable-only — so we return null for it (no central to display).
   switch (key) {
     case 'weeklyNormHours':           return cfg.weeklyNormHours
@@ -844,10 +846,10 @@ function readCentralNumber(cfg: AgreementConfig | null, key: OverridableNumberFi
   }
 }
 
-function readCentralBool(cfg: AgreementConfig | null, _key: OverridableBoolField): boolean | null {
+function readCentralBool(cfg: ConfigConstraint | null, _key: OverridableBoolField): boolean | null {
   if (!cfg) return null
   // overtimeRequiresPreApproval is overridable-only — not present on the
-  // central AgreementConfig interface. Return null (no central to display).
+  // central row. Return null (no central to display).
   return null
 }
 

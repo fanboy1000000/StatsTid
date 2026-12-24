@@ -208,21 +208,22 @@ export async function saveProfile(
 
 export function useConfigConstraints() {
   const [constraints, setConstraints] = useState<ConfigConstraint[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const latestConstraintsRequestId = useRef(0)
 
   const fetchConstraints = useCallback(async () => {
     const requestId = ++latestConstraintsRequestId.current
+    // A failure stays on screen while the read is out again, so "Prøv igen" keeps the focus.
     setLoading(true)
-    setError(null)
     // S119 — the typed spec-keyed read (the response type is DERIVED from the
     // path key; no hand-written type argument).
     const result = await apiClient.get('/api/config/constraints')
     // S126 / F2 — a newer request superseded this one while it was in flight; drop it.
     if (requestId !== latestConstraintsRequestId.current) return
     if (result.ok) {
+      setError(null)
       setConstraints(result.data)
     } else {
       setError(result.error)

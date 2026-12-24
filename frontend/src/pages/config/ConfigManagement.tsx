@@ -4,6 +4,10 @@
 // Effective + Local tabs are consolidated into a single profile-centric
 // editor; History is added; Central constraints is preserved as-is.
 //
+// Agreements, OK versions and the central values shown beside the profile all come from the
+// constraints read, which every local administrator may call; the page opens on the first row
+// it marks as in force today (S156 K7, ruling 74 c).
+//
 // The user picks (Organization, Agreement, OkVersion) and the profile editor
 // loads the currently active profile (or signals "no profile — central applies"
 // for first creation). Profile work happens inside the (org, agreement, OkVersion)
@@ -13,7 +17,7 @@
 //
 // SCOPE: basic functional only — no Phase-5 polish (per the user's S21 cycle-1
 // resolution).
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useOrganizations } from '../../hooks/useAdmin'
 import {
   useCurrentProfile,
@@ -22,7 +26,6 @@ import {
   type ConfigConstraint,
   type LocalAgreementProfile,
 } from '../../hooks/useConfig'
-import { useAgreementConfigs, type AgreementConfig } from '../../hooks/useAgreementConfigs'
 import {
   Badge,
   Card,
@@ -33,33 +36,20 @@ import {
   Tabs,
   Button,
   Table,
+  ReadFailed,
 } from '../../components/ui'
 import { ProfileEditor } from '../../components/config/ProfileEditor'
 import { CustomaryDaysEditor } from '../../components/config/CustomaryDaysEditor'
 import { historySettingLines } from '../../components/config/profileSettingsCopy'
 import styles from './ConfigManagement.module.css'
 
-// Must mirror the agreement_code values seeded as ACTIVE in
-// docker/postgres/init.sql's agreement_configs table (currently AC, AC_RESEARCH,
-// AC_TEACHING, HK, PROSA). Step-7a cycle-1 fix: previously hard-coded only the
-// three primary codes, which silently hid AC_RESEARCH / AC_TEACHING orgs from
-// the local-profile editor after the S21 ConfigManagement rewrite.
-const AGREEMENT_OPTIONS = [
-  { value: 'AC',           label: 'AC' },
-  { value: 'AC_RESEARCH',  label: 'AC_RESEARCH' },
-  { value: 'AC_TEACHING',  label: 'AC_TEACHING' },
-  { value: 'HK',           label: 'HK' },
-  { value: 'PROSA',        label: 'PROSA' },
-]
-
-const OK_VERSION_OPTIONS = [
-  { value: 'OK24', label: 'OK24' },
-  { value: 'OK26', label: 'OK26' },
-]
-
 interface OrgLike {
   orgId: string
   orgName: string
+}
+
+function distinct(values: string[]) {
+  return [...new Set(values)].map(value => ({ value, label: value }))
 }
 
 function formatDate(dateStr: string | null | undefined): string {
@@ -92,19 +82,11 @@ interface ProfileTabProps {
   agreementCode: string
   okVersion: string
   orgLabel: string
+  centralConfig: ConfigConstraint | null
 }
 
-function ProfileTab({ orgId, agreementCode, okVersion, orgLabel }: ProfileTabProps) {
+function ProfileTab({ orgId, agreementCode, okVersion, orgLabel, centralConfig }: ProfileTabProps) {
   const { profile, etag, loading, error, refresh } = useCurrentProfile(orgId, agreementCode, okVersion)
-  const { configs: centralConfigs } = useAgreementConfigs('ACTIVE')
-
-  // The central agreement config to surface as read-only context. There is at
-  // most one ACTIVE config per (agreement, OkVersion) by design — pick it.
-  const centralConfig: AgreementConfig | null = useMemo(() => {
-    return centralConfigs.find(
-      c => c.agreementCode === agreementCode && c.okVersion === okVersion,
-    ) ?? null
-  }, [centralConfigs, agreementCode, okVersion])
 
   return (
     <ProfileEditor
@@ -217,18 +199,21 @@ function valueOrInherit(value: number | null): string {
 
 // ── Tab 3: Central constraints (unchanged). ──
 
-function CentralConstraintsTab() {
-  const { constraints, loading, error } = useConfigConstraints()
+interface CentralConstraintsTabProps {
+  constraints: ConfigConstraint[]
+  loading: boolean
+  /** The read failed; the page says so above the tabs. */
+  failed: boolean
+}
 
+function CentralConstraintsTab({ constraints, loading, failed }: CentralConstraintsTabProps) {
+  if (failed) return null
   if (loading) {
     return (
       <div className={styles.loadingWrapper}>
         <Spinner />
       </div>
     )
-  }
-  if (error) {
-    return <Alert variant="error">{error}</Alert>
   }
   if (constraints.length === 0) {
     return (
@@ -283,8 +268,26 @@ function CentralConstraintsTab() {
 export function ConfigManagement() {
   const { organizations } = useOrganizations()
   const [selectedOrgId, setSelectedOrgId] = useState('')
-  const [selectedAgreement, setSelectedAgreement] = useState('AC')
-  const [selectedOkVersion, setSelectedOkVersion] = useState('OK24')
+  const { constraints, loading, error, fetchConstraints } = useConfigConstraints()
+  // Null until the person picks: the page then shows the first row in force (ruling 74 c).
+  const [picked, setPicked] = useState<{ agreement: string; okVersion: string } | null>(null)
+
+  const opening = constraints.find(c => c.inForceToday) ?? constraints[0]
+  const selectedAgreement = picked?.agreement ?? opening?.agreementCode ?? ''
+  const selectedOkVersion = picked?.okVersion ?? opening?.okVersion ?? ''
+  const centralConfig = constraints.find(
+    c => c.agreementCode === selectedAgreement && c.okVersion === selectedOkVersion,
+  ) ?? null
+  const agreementOptions = distinct(constraints.map(c => c.agreementCode))
+  const okVersionOptions = distinct(
+    constraints.filter(c => c.agreementCode === selectedAgreement).map(c => c.okVersion),
+  )
+
+  function chooseAgreement(agreement: string) {
+    const rows = constraints.filter(c => c.agreementCode === agreement)
+    const row = rows.find(c => c.inForceToday) ?? rows[0]
+    setPicked({ agreement, okVersion: row?.okVersion ?? '' })
+  }
 
   const orgOptions = (organizations as OrgLike[]).map(org => ({
     value: org.orgId,
@@ -294,6 +297,19 @@ export function ConfigManagement() {
   const orgLabel = (organizations as OrgLike[]).find(o => o.orgId === selectedOrgId)?.orgName ?? selectedOrgId
 
   const tupleSelected = Boolean(selectedOrgId && selectedAgreement && selectedOkVersion)
+
+  // Without the constraints there is nothing to choose: waiting, or said by ReadFailed above.
+  const chooseFirst = (what: string) => {
+    if (selectedOrgId && loading) {
+      return <div className={styles.loadingWrapper}><Spinner /></div>
+    }
+    if (selectedOrgId && error) return null
+    return (
+      <div className={styles.emptyState}>
+        Vaelg organisation, overenskomst og OK-version for at se {what}.
+      </div>
+    )
+  }
 
   const tabs = [
     {
@@ -305,12 +321,9 @@ export function ConfigManagement() {
           agreementCode={selectedAgreement}
           okVersion={selectedOkVersion}
           orgLabel={orgLabel}
+          centralConfig={centralConfig}
         />
-      ) : (
-        <div className={styles.emptyState}>
-          Vaelg organisation, overenskomst og OK-version for at se profilen.
-        </div>
-      ),
+      ) : chooseFirst('profilen'),
     },
     {
       value: 'history',
@@ -321,17 +334,13 @@ export function ConfigManagement() {
           agreementCode={selectedAgreement}
           okVersion={selectedOkVersion}
         />
-      ) : (
-        <div className={styles.emptyState}>
-          Vaelg organisation, overenskomst og OK-version for at se historik.
-        </div>
-      ),
+      ) : chooseFirst('historik'),
     },
     {
       value: 'customs',
       label: 'Kutymefridage',
       content: selectedOrgId ? (
-        <CustomaryDaysEditor key={selectedOrgId} orgId={selectedOrgId} agreementOptions={AGREEMENT_OPTIONS} />
+        <CustomaryDaysEditor key={selectedOrgId} orgId={selectedOrgId} agreementOptions={agreementOptions} />
       ) : (
         <div className={styles.emptyState}>
           Vælg en organisation for at se kutymefridage.
@@ -341,7 +350,9 @@ export function ConfigManagement() {
     {
       value: 'constraints',
       label: 'Centrale begraensninger',
-      content: <CentralConstraintsTab />,
+      content: (
+        <CentralConstraintsTab constraints={constraints} loading={loading} failed={error !== null} />
+      ),
     },
   ]
 
@@ -362,20 +373,31 @@ export function ConfigManagement() {
         <FormField label="Overenskomst" htmlFor="config-agreement-select" required>
           <Select
             id="config-agreement-select"
-            options={AGREEMENT_OPTIONS}
+            options={agreementOptions}
             value={selectedAgreement}
-            onValueChange={setSelectedAgreement}
+            onValueChange={chooseAgreement}
           />
         </FormField>
         <FormField label="OK-version" htmlFor="config-okversion-select" required>
           <Select
             id="config-okversion-select"
-            options={OK_VERSION_OPTIONS}
+            options={okVersionOptions}
             value={selectedOkVersion}
-            onValueChange={setSelectedOkVersion}
+            onValueChange={(okVersion) => setPicked({ agreement: selectedAgreement, okVersion })}
           />
         </FormField>
       </div>
+
+      {error !== null && (
+        <ReadFailed what="Centrale overenskomster" onRetry={fetchConstraints} busy={loading} />
+      )}
+
+      {/* Always mounted, so a screen reader announces the line when the choice changes. */}
+      <p role="status" className={styles.versionNote}>
+        {centralConfig && !centralConfig.inForceToday
+          ? `${selectedOkVersion} gælder ikke i dag. Ændringer virker kun for dage, hvor ${selectedOkVersion} gjaldt.`
+          : ''}
+      </p>
 
       <Tabs tabs={tabs} defaultValue="profile" />
     </div>
