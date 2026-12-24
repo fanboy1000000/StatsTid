@@ -262,6 +262,35 @@ public sealed class ProjectionBackfillUnpublishedTests : SkemaCellClearTestBase,
     }
 
     /// <summary>
+    /// Ruling 89 N4. A row rebuilt from the outbox carries the outbox row's <c>outbox_id</c> (the order later saves are
+    /// judged by).
+    ///
+    /// <para>GUARD on 33e70612. Red conditions, by mutation: the unpublished read gives its rows no outbox id of their
+    /// own (0, or the stream version): Expected: the outbox row's id, Actual: 0.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "GUARD")]
+    public async Task RowRebuiltFromTheOutbox_HasTheOutboxRowsId()
+    {
+        var emp = await SeedEmployeeAsync();
+        await StopPublisherAsync();
+        await SaveOkAsync(emp, Save(
+            entries: new[] { (Tue9, "PRJ-1", 8.0m) },
+            absences: new[] { (Mon8, "SICK_DAY", 7.4m) },
+            workTime: new[] { (Wed10, "08:00", "16:00") }), "register");
+        var entry = Assert.Single(await OutboxAsync(emp, "TimeEntryRegistered"));
+        var absence = Assert.Single(await OutboxAsync(emp, "AbsenceRegistered"));
+        var work = Assert.Single(await OutboxAsync(emp, "WorkTimeRegistered"));
+        await WipeAsync(emp);
+
+        await RebuildAsync();
+
+        Assert.Equal(entry.OutboxId, Assert.Single(await EntriesAsync(emp)).OutboxId);
+        Assert.Equal(absence.OutboxId, Assert.Single(await AbsencesAsync(emp)).OutboxId);
+        Assert.Equal(work.OutboxId, Assert.Single(await WorkAsync(emp)).OutboxId);
+    }
+
+    /// <summary>
     /// Criterion 4. A rebuild runs while rows are unpublished, the publisher then catches up, and a second rebuild changes
     /// no row: nothing is counted twice.
     ///

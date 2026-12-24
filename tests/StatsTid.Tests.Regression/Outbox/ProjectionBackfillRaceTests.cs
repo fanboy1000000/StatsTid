@@ -5,8 +5,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.Json.Nodes;
+using Npgsql;
+using NpgsqlTypes;
 using StatsTid.Infrastructure;
 using StatsTid.Infrastructure.Outbox;
+using StatsTid.SharedKernel.Events;
 using StatsTid.Tests.Regression.Hosting;
 using StatsTid.Tests.Regression.Skema;
 
@@ -172,17 +176,13 @@ public sealed class ProjectionBackfillUnreadableTests : ProjectionBackfillGateBa
         await ExecAsync("UPDATE events SET data = @p::jsonb WHERE event_id = @id",
             ("p", damaged), ("id", removal.EventId));
 
-        var log = new CapturingProvider();
+        var log = new RebuildLog();
         await using var factory = new StatsTidWebApplicationFactory(Fx.ConnectionString, withoutLeaverJob: true);
         await using var host = factory.WithWebHostBuilder(b => b.ConfigureTestServices(
             s => s.AddSingleton<ILoggerProvider>(log)));
         using var client = host.CreateClient(); // the Backend starts, and runs the rebuild
 
-        var errors = log.Errors
-            .Where(e => e.Category.EndsWith(".ProjectionBackfillService", StringComparison.Ordinal)
-                        && e.Message.Contains(removal.EventId.ToString(), StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        var line = Assert.Single(errors).Message;
+        var line = Assert.Single(log.ErrorsNaming("ProjectionBackfillService", removal.EventId)).Message;
         Assert.Contains(emp, line);
         Assert.True(
             new[] { "2026-06-09", "09-06-2026", "09.06.2026", "06/09/2026" }.Any(line.Contains),
@@ -240,23 +240,182 @@ public sealed class ProjectionBackfillUnreadableTests : ProjectionBackfillGateBa
         return process.ExitCode;
     }
 
-    private sealed class CapturingProvider : ILoggerProvider
-    {
-        private readonly ConcurrentQueue<(string Category, string Message)> _errors = new();
-        public IEnumerable<(string Category, string Message)> Errors => _errors.ToArray();
-        public ILogger CreateLogger(string categoryName) => new Capture(categoryName, _errors);
-        public void Dispose() { }
+    // ── Rulings 86 and 89: damaged events ──
 
-        private sealed class Capture(string category, ConcurrentQueue<(string, string)> errors) : ILogger
+    /// <summary>A vacation day booked (1 day), revalued to 2 in the log, then one more, unpublished revaluation whose
+    /// content is <paramref name="damage"/>d; the read tables emptied. Returns the damaged event's id.</summary>
+    private async Task<(string Employee, Guid Damaged)> RevaluedThenDamagedAsync(Action<JsonObject> damage)
+    {
+        var emp = await SeedEmployeeAsync();
+        await SaveOkAsync(emp, Save(absences: new[] { (Mon8, "VACATION", 7.4m) }), "book a vacation day");
+        await WaitUntilPublishedAsync(emp);
+        await StopPublisherAsync();
+        var absence = Assert.Single(await AbsencesAsync(emp));
+        Assert.Equal(1m, absence.Feriedage);
+        var good = Revaluation(emp, absence.EventId, 2m);
+        await CopyToLogAsync(await EnqueueRawAsync(emp, good.EventId, good.EventType, EventSerializer.Serialize(good)), markPublished: true);
+
+        var next = Revaluation(emp, absence.EventId, 3m);
+        var content = JsonNode.Parse(EventSerializer.Serialize(next))!.AsObject();
+        damage(content["replacements"]![0]!.AsObject());
+        await EnqueueRawAsync(emp, next.EventId, next.EventType, content.ToJsonString());
+        await WipeAsync(emp);
+        return (emp, next.EventId);
+    }
+
+    private static EntitlementBalanceRevalued Revaluation(string emp, Guid absenceEventId, decimal feriedage) => new()
+    {
+        EmployeeId = emp,
+        EntitlementType = "VACATION",
+        EntitlementYear = 2025,
+        Replacements = new[] { new AbsenceFeriedageReplacement(absenceEventId, feriedage) },
+        UsedDelta = 1m,
+        TriggeringProfileEventId = Guid.NewGuid(),
+    };
+
+    /// <summary>An unpublished Backend outbox row with exactly this content. Returns its outbox id.</summary>
+    private async Task<long> EnqueueRawAsync(string emp, Guid eventId, string type, string content)
+    {
+        await using var conn = new NpgsqlConnection(Fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO outbox_events (service_id, stream_id, event_id, event_type, event_payload)
+            VALUES ('backend-api', @s, @id, @t, @p::jsonb) RETURNING outbox_id
+            """, conn);
+        cmd.Parameters.AddWithValue("s", $"employee-{emp}");
+        cmd.Parameters.AddWithValue("id", eventId);
+        cmd.Parameters.AddWithValue("t", type);
+        cmd.Parameters.AddWithValue("p", NpgsqlDbType.Text, content);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+    }
+
+    /// <summary>
+    /// Ruling 86 (1). A replacement that has lost its number, or its target, is unreadable: skipped, counted and named,
+    /// and the 2 days of the revaluation before it stand.
+    ///
+    /// <para>RED on 33e70612. Red conditions: without the number the missing member reads as 0 and is applied
+    /// (days Expected: 2, Actual: 0); without the target the event is applied to no row and not counted
+    /// (<c>Unreadable</c> Expected: 1, Actual: 0).</para>
+    /// </summary>
+    [Theory]
+    [Trait("S157", "RED")]
+    [InlineData("newFeriedage")]
+    [InlineData("absenceEventId")]
+    public async Task ReplacementMissingAMember_IsSkippedCountedAndNamed(string missing)
+    {
+        var (emp, damaged) = await RevaluedThenDamagedAsync(replacement => Assert.True(replacement.Remove(missing)));
+        var log = new RebuildLog();
+
+        var result = await log.HoursService(Fx.Db).RunAsync();
+
+        Assert.Equal(2m, Assert.Single(await AbsencesAsync(emp)).Feriedage);
+        Assert.Equal(1, result.Unreadable);
+        Assert.Single(log.ErrorsNaming("ProjectionBackfillService", damaged));
+    }
+
+    /// <summary>
+    /// Ruling 86 (1), the other side: an explicit 0 is a value, and is applied.
+    ///
+    /// <para>GUARD. Red conditions, by mutation: a replacement is treated as unreadable when its number is 0
+    /// (the missing-member check written on the value): days Expected: 0, Actual: 2.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "GUARD")]
+    public async Task ReplacementWithAnExplicitZero_IsApplied()
+    {
+        var (emp, _) = await RevaluedThenDamagedAsync(replacement => replacement["newFeriedage"] = 0);
+
+        var result = await Service(Fx.Db).RunAsync();
+
+        Assert.Equal(0m, Assert.Single(await AbsencesAsync(emp)).Feriedage);
+        Assert.Equal(0, result.Unreadable);
+    }
+
+    /// <summary>
+    /// Ruling 86 (2). An unreadable event whose content is also nested deeper than the reader's limit of 64: the rebuild
+    /// ends, counts it, names its id and says "unknown" for person and date; the readable row beside it is rebuilt.
+    ///
+    /// <para>RED on 33e70612. Red conditions: naming the event parses the content again and throws
+    /// <c>JsonReaderException</c> ("maximum configured depth of 64"), so <c>RunAsync</c> fails.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task ContentNestedPastTheReadersLimit_IsCountedAndNamed()
+    {
+        var (emp, _) = await OneUnpublishedEntryAsync();
+        var damaged = Guid.NewGuid();
+        await EnqueueRawAsync(emp, damaged, "TimeEntryCleared",
+            "{\"deep\":" + new string('[', 100) + new string(']', 100) + "}");
+        var log = new RebuildLog();
+
+        var result = await log.HoursService(Fx.Db).RunAsync();
+
+        Assert.Equal(1, result.Unreadable);
+        var line = Assert.Single(log.ErrorsNaming("ProjectionBackfillService", damaged)).Message;
+        Assert.Equal(2, line.Split("unknown").Length - 1);
+        Assert.Equal(8m, Assert.Single(await EntriesAsync(emp)).Hours);
+    }
+
+    /// <summary>
+    /// Rulings 86 (3) and 89 N5. The Error entry holds nothing of the content, and carries no exception object (which
+    /// would take its own messages and paths into the log).
+    ///
+    /// <para>RED on 33e70612. Red conditions: the exception is passed to the logger:
+    /// <c>Assert.Null() Failure</c>, the value is a <c>JsonException</c>.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task ErrorEntryForDamagedContent_HoldsNoneOfItAndNoException()
+    {
+        const string marker = "S157MARKER";
+        var (emp, _) = await OneUnpublishedEntryAsync();
+        var damaged = Guid.NewGuid();
+        await EnqueueRawAsync(emp, damaged, "TimeEntryCleared",
+            $$$"""{"employeeId":"{{{emp}}}","date":"{{{D(Tue9)}}}","taskId":{"{{{marker}}}":"{{{marker}}}"}}""");
+        var log = new RebuildLog();
+
+        await log.HoursService(Fx.Db).RunAsync();
+
+        var entry = Assert.Single(log.ErrorsNaming("ProjectionBackfillService", damaged));
+        Assert.DoesNotContain(marker, entry.Everything);
+        Assert.Null(entry.Exception);
+    }
+}
+
+/// <summary>Keeps every Error entry whole: message, structured values and the exception.</summary>
+internal sealed class RebuildLog : ILoggerProvider
+{
+    internal sealed record Entry(string Category, string Message, Exception? Exception, string Values)
+    {
+        public string Everything => $"{Message}\n{Values}\n{Exception}";
+    }
+
+    private readonly ConcurrentQueue<Entry> _errors = new();
+
+    public ProjectionBackfillService HoursService(DbConnectionFactory db) =>
+        new(db, new Logger<ProjectionBackfillService>(new LoggerFactory(new ILoggerProvider[] { this })));
+
+    public Entry[] ErrorsNaming(string service, Guid eventId) => _errors
+        .Where(e => e.Category.EndsWith("." + service, StringComparison.Ordinal)
+                    && e.Message.Contains(eventId.ToString(), StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+
+    public ILogger CreateLogger(string categoryName) => new Capture(categoryName, _errors);
+    public void Dispose() { }
+
+    private sealed class Capture(string category, ConcurrentQueue<Entry> errors) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
         {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-            public bool IsEnabled(LogLevel logLevel) => true;
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                if (logLevel == LogLevel.Error)
-                    errors.Enqueue((category, formatter(state, exception)));
-            }
+            if (logLevel < LogLevel.Error) return;
+            var values = state is IEnumerable<KeyValuePair<string, object?>> pairs
+                ? string.Join("; ", pairs.Select(p => $"{p.Key}={p.Value}"))
+                : state?.ToString() ?? "";
+            errors.Enqueue(new Entry(category, formatter(state, exception), exception, values));
         }
     }
 }

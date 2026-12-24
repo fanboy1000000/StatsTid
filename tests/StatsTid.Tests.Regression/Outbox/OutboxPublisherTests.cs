@@ -495,15 +495,17 @@ public sealed class OutboxPublisherTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// K5's third row: a clash on another key (stream and version) stays a failure that is counted on the row, and a later
-    /// attempt publishes it. The clash is forced: a second connection locks <c>events</c> against inserts, the publisher is
+    /// K5's third row and ruling 86 (4): a clash on another key (stream and version) stays a failure that is counted on
+    /// the row and logged once at Error; a later attempt publishes it, and the second event waiting on the stream does not
+    /// overtake it. The clash is forced: a second connection locks <c>events</c> against inserts, the publisher is
     /// seen waiting with "next version = 1" already read, the second connection then takes version 1 itself and commits.
     /// (<c>session_replication_role = replica</c> skips the foreign-key check, which would otherwise wait for the
     /// publisher's own lock on the stream row.)
     ///
-    /// <para>GUARD (passes today). Red conditions, by mutation: <c>ON CONFLICT DO NOTHING</c> without
-    /// <c>(event_id)</c>, with a row that found no event treated as published, swallows the clash:
-    /// attempts Expected: 1, Actual: 0, and the row has no event.</para>
+    /// <para>GUARD (passes on 33e70612). Red conditions, by mutation: (1) <c>ON CONFLICT DO NOTHING</c> without
+    /// <c>(event_id)</c>, with a row that found no event treated as published, swallows the clash: attempts Expected: 1,
+    /// Actual: 0. (2) The stream group goes on after the clash (<c>continue</c> for <c>break</c>): the second event takes
+    /// version 2, so the first's version Expected: 2, Actual: 3.</para>
     /// </summary>
     [Fact]
     [Trait("S157", "GUARD")]
@@ -512,6 +514,8 @@ public sealed class OutboxPublisherTests : IAsyncLifetime
         var streamId = "test-stream-version-clash";
         var evt = NewProfileEvent("STY02", "HK", "OK24");
         await EnqueueAndCommitAsync(streamId, evt);
+        var behind = NewProfileEvent("STY02", "HK", "OK24");
+        await EnqueueAndCommitAsync(streamId, behind);
         await EnsureStreamAsync(streamId);
 
         await using var holder = new NpgsqlConnection(_harness.ConnectionString);
@@ -521,7 +525,8 @@ public sealed class OutboxPublisherTests : IAsyncLifetime
             "SET LOCAL session_replication_role = replica; LOCK TABLE events IN SHARE MODE", holder, tx))
             await hold.ExecuteNonQueryAsync();
 
-        using var publisher = new OutboxPublisher(_harness.Factory, _context, NullLogger<OutboxPublisher>.Instance);
+        var log = new CapturingPublisherLogger();
+        using var publisher = new OutboxPublisher(_harness.Factory, _context, log);
         await publisher.StartAsync(CancellationToken.None);
         await WaitForCountAsync(
             "SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' " +
@@ -529,11 +534,15 @@ public sealed class OutboxPublisherTests : IAsyncLifetime
             streamId, "the publisher was never seen waiting to insert into events");
         await InsertStreamEventAsync(streamId, Guid.NewGuid(), version: 1, holder, tx);
         await tx.CommitAsync();
-        await WaitForOutboxDrainedAsync(streamId, expectedCount: 1, timeoutMs: 15_000);
+        await WaitForOutboxDrainedAsync(streamId, expectedCount: 2, timeoutMs: 15_000);
         await publisher.StopAsync(CancellationToken.None);
 
         Assert.Equal(1, await ReadAttemptsAsync(evt.EventId));
+        Assert.Equal(0, await ReadAttemptsAsync(behind.EventId));
         Assert.Equal(2, await ReadCanonicalEventVersionAsync(evt.EventId));
+        Assert.Equal(3, await ReadCanonicalEventVersionAsync(behind.EventId));
+        var error = Assert.Single(log.WarningsAndErrors, l => l.StartsWith("Error:", StringComparison.Ordinal));
+        Assert.Contains(evt.EventId.ToString(), error);
     }
 
     private sealed class CapturingPublisherLogger : ILogger<OutboxPublisher>

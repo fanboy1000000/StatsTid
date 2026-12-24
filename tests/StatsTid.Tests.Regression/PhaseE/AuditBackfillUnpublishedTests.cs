@@ -63,9 +63,10 @@ internal sealed class AuditBackfillWorld : IAsyncDisposable
     private ServiceProvider _services = null!;
 
     public string ConnectionString => _harness.ConnectionString;
+    public Outbox.RebuildLog Log { get; } = new();
     public AuditProjectionBackfillService Service => _services.GetRequiredService<AuditProjectionBackfillService>();
 
-    public static async Task<AuditBackfillWorld> StartAsync()
+    public static async Task<AuditBackfillWorld> StartAsync(bool organisationMapperFails = false)
     {
         var world = new AuditBackfillWorld
         {
@@ -83,17 +84,31 @@ internal sealed class AuditBackfillWorld : IAsyncDisposable
 
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(world.Log);
         services.AddSingleton(world._harness.Factory);
         services.AddSingleton<AuditProjectionRepository>();
         services.AddSingleton<IAuditProjectionMapperRegistry, AuditProjectionMapperRegistry>();
         services.AddSingleton<AuditProjectionBackfillService>();
-        services.AddSingleton<IAuditProjectionMapper<OrganizationCreated>, OrganizationCreatedAuditMapper>();
+        if (organisationMapperFails)
+            services.AddSingleton<IAuditProjectionMapper<OrganizationCreated>, FailingOrganisationMapper>();
+        else
+            services.AddSingleton<IAuditProjectionMapper<OrganizationCreated>, OrganizationCreatedAuditMapper>();
         services.AddSingleton(new RegisteredAuditEventType(typeof(OrganizationCreated), nameof(OrganizationCreated)));
         services.AddSingleton<IAuditProjectionMapper<RetroactiveCorrectionRequested>, RetroactiveCorrectionRequestedAuditMapper>();
         services.AddSingleton(new RegisteredAuditEventType(
             typeof(RetroactiveCorrectionRequested), nameof(RetroactiveCorrectionRequested)));
         world._services = services.BuildServiceProvider();
         return world;
+    }
+
+    /// <summary>A second service over the same database and mappers, as a second Backend would be.</summary>
+    public AuditProjectionBackfillService SecondService() =>
+        ActivatorUtilities.CreateInstance<AuditProjectionBackfillService>(_services);
+
+    private sealed class FailingOrganisationMapper : IAuditProjectionMapper<OrganizationCreated>
+    {
+        public AuditProjectionRowData Map(OrganizationCreated @event, AuditProjectionContext context) =>
+            throw new InvalidOperationException("S157: the mapper fails");
     }
 
     public async ValueTask DisposeAsync()
