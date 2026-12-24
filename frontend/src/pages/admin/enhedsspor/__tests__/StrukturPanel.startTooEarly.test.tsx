@@ -23,6 +23,8 @@ import type { RosterResponse } from '../../../../hooks/useRoster'
 
 const UNIT = '000000d0-0000-0000-0000-0000000000a1'
 const messageFor = (day: string) => `Den tidligere godkender gælder til ${day}. Vælg den nye fra ${day}.`
+/** What an offer says: whom it is for, then the server's message. */
+const offered = (leader: string, day: string) => `Ny godkender: ${leader}. ${messageFor(day)}`
 const tooEarly = (earliestDate: string, day: string) => ({
   ok: false,
   status: 409,
@@ -81,27 +83,21 @@ beforeEach(() => {
 })
 
 describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
-  // Catches: the old "Der findes allerede en godkender" toast; the press sending today, a stale
+  // Catches: the old "Der findes allerede en godkender" toast; the press sending today, no
   // version, or keeping the message after success.
   it('one-click: message and button; the press sends the same leader with the current version', async () => {
     lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026')).mockResolvedValueOnce(ok)
-    const view = render(roster(['jens']))
+    render(roster(['jens']))
     fireEvent.click(screen.getByTestId('ret-carl'))
     const btn = await button('01-04-2026')
-    expect(btn).toHaveAccessibleDescription(messageFor('01-04-2026'))
+    expect(btn).toHaveAccessibleDescription(offered('Leder jens', '01-04-2026'))
     expect(toasts.toast).not.toHaveBeenCalled()
 
-    // The roster is read again before the press: Carl's line now has version 4.
-    view.rerender(
-      <CalendarTestProvider today="2026-03-20">
-        <StrukturPanel {...props(roster(['jens'], 4))} />
-      </CalendarTestProvider>,
-    )
-    fireEvent.click(await button('01-04-2026'))
+    fireEvent.click(btn)
     await waitFor(() => expect(lines.assignManager).toHaveBeenCalledTimes(2))
     expect(lines.assignManager).toHaveBeenLastCalledWith(
       { employeeId: 'carl', managerId: 'jens', effectiveFrom: '2026-04-01' },
-      '"4"',
+      '"3"',
     )
     await waitFor(() => expect(anyButton()).toBeNull())
   })
@@ -120,9 +116,9 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
     fireEvent.click(screen.getByTestId('ret-dina'))
     await button('01-05-2026')
     expect(screen.getAllByRole('status')).toEqual([region])
-    expect(within(region).getByText(`Carl Storm: ${messageFor('01-04-2026')}`)).toBeDefined()
-    expect(within(region).getByText(`Dina Dam: ${messageFor('01-05-2026')}`)).toBeDefined()
-    expect(screen.getByText(messageFor('01-04-2026'))).not.toHaveAttribute('role')
+    expect(within(region).getByText(`Carl Storm: ${offered('Leder jens', '01-04-2026')}`)).toBeDefined()
+    expect(within(region).getByText(`Dina Dam: ${offered('Leder jens', '01-05-2026')}`)).toBeDefined()
+    expect(screen.getByText(offered('Leder jens', '01-04-2026'))).not.toHaveAttribute('role')
   })
 
   // Catches: the panel's region repeating what the open picker's own region says.
@@ -133,10 +129,10 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
     fireEvent.click(screen.getByTestId('ret-carl'))
     fireEvent.click(screen.getByTestId('ret-leader-submit'))
     await button('01-04-2026')
-    expect(within(screen.getByRole('dialog')).getByRole('status').textContent).toBe(messageFor('01-04-2026'))
+    expect(within(screen.getByRole('dialog')).getByRole('status').textContent).toBe(offered('Leder jens', '01-04-2026'))
     expect(region).toBeEmptyDOMElement()
     fireEvent.click(screen.getByRole('button', { name: 'Annuller' }))
-    expect(region.textContent).toBe(`Carl Storm: ${messageFor('01-04-2026')}`)
+    expect(region.textContent).toBe(`Carl Storm: ${offered('Leder jens', '01-04-2026')}`)
   })
 
   // Catches: the offer missing from the orphan card, or announced by a second region there; the
@@ -161,9 +157,9 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
     fireEvent.click(await screen.findByTestId('picker-row-mgr'))
     const btn = await button('01-04-2026')
     expect(screen.getByTestId('orphan-orla')).toContainElement(btn)
-    expect(btn).toHaveAccessibleDescription(messageFor('01-04-2026'))
+    expect(btn).toHaveAccessibleDescription(offered('Mette Holm', '01-04-2026'))
     expect(screen.getAllByRole('status')).toEqual([region])
-    await waitFor(() => expect(region.textContent).toBe(`Orla Ost: ${messageFor('01-04-2026')}`))
+    await waitFor(() => expect(region.textContent).toBe(`Orla Ost: ${offered('Mette Holm', '01-04-2026')}`))
     fireEvent.click(btn)
     await waitFor(() => expect(lines.assignManager).toHaveBeenLastCalledWith(
       { employeeId: 'orla', managerId: 'mgr', effectiveFrom: '2026-04-01' },
@@ -199,16 +195,15 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
     const view = render(roster(['jens', 'trine']))
     fireEvent.click(screen.getByTestId('ret-carl'))
     fireEvent.change(screen.getByTestId('ret-leader-select'), { target: { value: 'trine' } })
-    fireEvent.click(screen.getByTestId('ret-leader-submit'))
-    const btn = await button('01-04-2026')
-    expect(screen.getByRole('dialog')).toContainElement(btn)
-    expect(screen.queryByTestId('ret-picker-error')).toBeNull()
-    // The picker holds the row as it was opened; the press uses the version the roster has now.
     view.rerender(
       <CalendarTestProvider today="2026-03-20">
         <StrukturPanel {...props(roster(['jens', 'trine'], 4))} />
       </CalendarTestProvider>,
     )
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    const btn = await button('01-04-2026')
+    expect(screen.getByRole('dialog')).toContainElement(btn)
+    expect(screen.queryByTestId('ret-picker-error')).toBeNull()
     fireEvent.click(btn)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(lines.assignManager).toHaveBeenLastCalledWith(
@@ -216,6 +211,84 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
       '"4"',
     )
     expect(anyButton()).toBeNull()
+  })
+
+  // Catches: the offer's button sending the refused leader while the select shows another.
+  it('choosing another leader removes the offer, and "Ret" sends the one now shown', async () => {
+    lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026')).mockResolvedValueOnce(ok)
+    render(roster(['jens', 'trine']))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    fireEvent.change(screen.getByTestId('ret-leader-select'), { target: { value: 'trine' } })
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    await button('01-04-2026')
+    expect(within(screen.getByRole('dialog')).getByRole('status').textContent).toBe(offered('Leder trine', '01-04-2026'))
+    fireEvent.change(screen.getByTestId('ret-leader-select'), { target: { value: 'jens' } })
+    expect(anyButton()).toBeNull()
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    await waitFor(() => expect(lines.assignManager).toHaveBeenLastCalledWith(
+      { employeeId: 'carl', managerId: 'jens', effectiveFrom: '2026-03-20' },
+      '"3"',
+    ))
+  })
+
+  // Catches: a reopened picker showing its first leader beside an offer for another.
+  it('a reopened picker shows the leader the offer is for', async () => {
+    lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026'))
+    render(roster(['jens', 'trine']))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    fireEvent.change(screen.getByTestId('ret-leader-select'), { target: { value: 'trine' } })
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    await button('01-04-2026')
+    fireEvent.click(screen.getByRole('button', { name: 'Annuller' }))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    expect(screen.getByTestId('ret-leader-select')).toHaveValue('trine')
+    expect(screen.getByRole('dialog')).toContainElement(await button('01-04-2026'))
+  })
+
+  // Catches: one busy flag for all, which another person's answer clears while this one is out,
+  // so that a press is dropped without the button saying so.
+  it('each person is busy by their own send, on the row and in the picker', async () => {
+    let answerCarl!: (r: unknown) => void
+    let answerDina!: (r: unknown) => void
+    lines.assignManager
+      .mockReturnValueOnce(new Promise((r) => { answerDina = r }))
+      .mockReturnValueOnce(new Promise((r) => { answerCarl = r }))
+    const data = roster(['jens', 'trine'])
+    data.employees.find((e) => e.employeeId === 'dina')!.leaderIds = ['jens']
+    render(data)
+    fireEvent.click(screen.getByTestId('ret-dina'))
+    expect(screen.getByTestId('ret-dina')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    expect(screen.getByTestId('ret-leader-submit')).not.toBeDisabled()
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    expect(screen.getByTestId('ret-leader-submit')).toBeDisabled()
+    expect(screen.getByTestId('ret-leader-select')).toBeDisabled()
+    answerDina({ ok: false, status: 412, error: 'stale' })
+    await waitFor(() => expect(screen.getByTestId('ret-dina')).not.toHaveAttribute('aria-disabled'))
+    expect(screen.getByTestId('ret-leader-submit')).toBeDisabled()
+    answerCarl(tooEarly('2026-04-01', '01-04-2026'))
+    await button('01-04-2026')
+    expect(screen.getByTestId('ret-leader-submit')).not.toBeDisabled()
+  })
+
+  // Catches: an offer coming back for a line that was changed elsewhere and then left the unit again.
+  it.each([
+    ['a new version', { primaryReportingLineVersion: 4 }],
+    ['another approver at the same version', { structuralApproverId: 'ext2' }],
+  ])('the offer is gone when the line has changed (%s)', async (_, change) => {
+    lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026'))
+    const view = render(roster(['jens']))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    await button('01-04-2026')
+    const changed = roster(['jens'])
+    Object.assign(changed.employees.find((e) => e.employeeId === 'carl')!, change)
+    view.rerender(
+      <CalendarTestProvider today="2026-03-20">
+        <StrukturPanel {...props(changed)} />
+      </CalendarTestProvider>,
+    )
+    await waitFor(() => expect(anyButton()).toBeNull())
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
   // Catches: a closed picker taking the offer with it.
