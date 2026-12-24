@@ -293,6 +293,10 @@ public static class ReportingLineEndpoints
                 // employee belong to different reporting trees → 400.
                 return Results.Json(new { error = ex.Message }, statusCode: 400);
             }
+            catch (ReportingLineStartTooEarlyException ex)
+            {
+                return StartTooEarlyRefusal(ex.Earliest);
+            }
             catch (InvalidOperationException ex)
             {
                 // S74-7403 W1 — ValidateSameOrganisationAsync (now in-tx) throws when a user/org cannot be
@@ -773,6 +777,10 @@ public static class ReportingLineEndpoints
                 // S74-7403 B1-companion — same-tree validation moved in-tx → 400.
                 return Results.Json(new { error = ex.Message }, statusCode: 400);
             }
+            catch (ReportingLineStartTooEarlyException ex)
+            {
+                return StartTooEarlyRefusal(ex.Earliest);
+            }
             catch (InvalidOperationException ex)
             {
                 // S74-7403 W1 — unresolvable user/org from the in-tx ValidateSameOrganisationAsync → 400.
@@ -1108,6 +1116,7 @@ public static class ReportingLineEndpoints
 
             // 3. Atomic write pass — single ReadCommitted transaction (S74-7403 B1).
             int imported = 0, superseded = 0, skipped = 0;
+            string? currentEmployeeId = null; // the row being written, for a refusal that names it
             try
             {
                 await using var conn = connectionFactory.Create();
@@ -1127,6 +1136,7 @@ public static class ReportingLineEndpoints
 
                     foreach (var row in request.Rows)
                     {
+                        currentEmployeeId = row.EmployeeId;
                         var effectiveFrom = DateOnly.Parse(row.EffectiveFrom);
 
                         // Read current active PRIMARY line via the shared conn/tx.
@@ -1308,6 +1318,10 @@ public static class ReportingLineEndpoints
                     detail = ex.Message,
                 }, statusCode: 409);
             }
+            catch (ReportingLineStartTooEarlyException ex)
+            {
+                return StartTooEarlyRefusal(ex.Earliest, currentEmployeeId);
+            }
             catch (OptimisticConcurrencyException)
             {
                 return Results.Json(new { error = "Concurrent modification detected; retry the import" }, statusCode: 409);
@@ -1321,7 +1335,8 @@ public static class ReportingLineEndpoints
                 // orphan inserted to an inactive manager).
                 return Results.BadRequest(new { error = "Import failed: a row's manager or employee is no longer active in this tree; refresh and retry", detail = ex.Message });
             }
-            catch (Exception ex)
+            // Overlapping dated rows (23P01) have one shared 409 for all routes, outside this handler.
+            catch (Exception ex) when (ex is not PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation })
             {
                 // SEC-041 (← QUAL-049) — the catch-all for an UNEXPECTED failure (i.e. NOT one of the
                 // specific domain/concurrency cases handled above). The previous behaviour had two defects:
@@ -1462,7 +1477,9 @@ public static class ReportingLineEndpoints
                     // `EffectiveFrom` of every replacement PRIMARY line AND (now) the `closeDate`
                     // handed to every RemoveAsync below, whose UPDATE previously read the DATABASE
                     // clock (CURRENT_DATE). One request therefore cannot mix two clocks: the day a
-                    // predecessor line closes is the day its successor opens, by construction.
+                    // predecessor line closes is the day its successor opens, by construction. A line
+                    // that starts after today is the exception: it closes on its own start, and its
+                    // replacement opens there.
                     //
                     // S142 (census row 23) — that ONE date is the COPENHAGEN calendar day, not the
                     // UTC one. Every user of this system is Danish; an admin removing a manager at
@@ -1614,7 +1631,8 @@ public static class ReportingLineEndpoints
                             ManagerId = replacement,
                             OrganisationId = repTreeRoot,
                             Relationship = "PRIMARY",
-                            EffectiveFrom = today,
+                            // Never before the line it replaces, which may start later than today.
+                            EffectiveFrom = rep.EffectiveFrom > today ? rep.EffectiveFrom : today,
                             EffectiveTo = null,
                             Source = "MANUAL",
                             Version = 1,
@@ -1622,7 +1640,7 @@ public static class ReportingLineEndpoints
                             // REAL CLOCK, deliberately — clock-source rule at the top of this file
                             // (S143 / QUAL-176 re-checked this site and left it here). An AUDIT/
                             // creation INSTANT with NO reader deriving a business date from it. The
-                            // BUSINESS date is `today` on EffectiveFrom above, which already comes
+                            // BUSINESS date is EffectiveFrom above, whose `today` already comes
                             // off the injected seam. (Seam: S140 / TASK-14001.)
                             CreatedAt = DateTime.UtcNow,
                         };
@@ -3053,6 +3071,25 @@ public static class ReportingLineEndpoints
             "Access denied ({Clause}): Actor={ActorId} Role={ActorRole} Route={Route} CorrelationId={CorrelationId}",
             DepartedSubject.ClauseName, actor.ActorId, actor.ActorRole, route, actor.CorrelationId);
         return Results.Json(new { error = "Access denied", reason = DepartedSubject.DenyReason }, statusCode: 403);
+    }
+
+    // ── Helper: a new approver line that starts before the previous one ended ──
+
+    /// <summary>
+    /// The 409 for <see cref="ReportingLineStartTooEarlyException"/>. It tells the user which day to choose, and
+    /// that the new approver counts at once: approval looks at who holds the line, not at its start day.
+    /// <paramref name="offendingEmployeeId"/> names the row of an import.
+    /// </summary>
+    private static IResult StartTooEarlyRefusal(DateOnly earliest, string? offendingEmployeeId = null)
+    {
+        const string error = "reporting_line_starts_too_early";
+        var message =
+            $"Den tidligere godkender gælder til {earliest:dd-MM-yyyy}. Vælg den nye fra {earliest:dd-MM-yyyy}; " +
+            "den nye tæller med i godkendelsen med det samme. " +
+            "Efter en flytning slutter den gamle godkender den dag, flytningen blev gemt.";
+        return offendingEmployeeId is null
+            ? Results.Json(new { error, earliestDate = earliest, message }, statusCode: 409)
+            : Results.Json(new { error, earliestDate = earliest, message, offendingEmployeeId }, statusCode: 409);
     }
 
     // ── Helper: event + audit row (also used by AdminEndpoints) ──
