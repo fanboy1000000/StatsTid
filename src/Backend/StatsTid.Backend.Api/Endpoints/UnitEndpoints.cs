@@ -262,7 +262,7 @@ public static class UnitEndpoints
                 await EmitAsync(outbox, auditRepo, auditMapper, conn, tx, actor, $"unit-{unitId}", @event, ct);
                 await tx.CommitAsync(ct);
             }
-            catch (PostgresException pgEx) when (pgEx.SqlState == "23505")
+            catch (PostgresException pgEx) when (IsActiveNameClash(pgEx))
             {
                 await tx.RollbackAsync(ct);
                 return Results.Conflict(new { error = "An active unit with this name already exists under this parent." });
@@ -346,7 +346,7 @@ public static class UnitEndpoints
                     resolvedTargetOrgId: existing.OrganisationId);
                 await tx.CommitAsync(ct);
             }
-            catch (PostgresException pgEx) when (pgEx.SqlState == "23505")
+            catch (PostgresException pgEx) when (IsActiveNameClash(pgEx))
             {
                 await tx.RollbackAsync(ct);
                 return Results.Conflict(new { error = "An active unit with this name already exists under this parent." });
