@@ -169,6 +169,105 @@ def parse_alter_columns(sql: str) -> dict[str, list[dict]]:
     return result
 
 
+RULES_BEGIN = "-- S157-DATED-ROW-RULES-SEGMENT-BEGIN"
+RULES_END = "-- S157-DATED-ROW-RULES-SEGMENT-END"
+SQL_STRING = r"'(?:[^']|'')*'(?!')"
+
+
+class UnreadableRules(Exception):
+    """The dated-row rules are in init.sql but cannot be read in full."""
+
+
+def sql_unquote(literal: str) -> str:
+    return literal[1:-1].replace("''", "'")
+
+
+def parse_dated_row_rules(sql: str) -> list[tuple[str, str]]:
+    """Return [(table, constraint)] for the rules that init.sql adds in its dated-row segment.
+
+    Those rules are built at run time from a VALUES list, so no other parser here sees them.
+    The whole segment must match the shape below: whatever does not raises, because a rule
+    left out of the doc would still pass --check.
+    """
+    lines = [l.strip() for l in sql.splitlines()]
+    begins, ends = lines.count(RULES_BEGIN), lines.count(RULES_END)
+    if begins == 0 and ends == 0:
+        segment, rest = "", lines
+    elif begins == 1 and ends == 1 and lines.index(RULES_BEGIN) < lines.index(RULES_END):
+        b, e = lines.index(RULES_BEGIN), lines.index(RULES_END)
+        segment, rest = "\n".join(lines[b + 1:e]), lines[:b] + lines[e + 1:]
+    else:
+        raise UnreadableRules("the BEGIN and END markers must each occur once, in that order")
+
+    outside = "\n".join(strip_sql_comment(l) for l in rest)
+    if re.search(r"ADD CONSTRAINT\s+\S+\s+EXCLUDE\b", outside, re.I):
+        raise UnreadableRules("an EXCLUDE rule is added outside the segment")
+    if not segment:
+        return []
+
+    text = " ".join(" ".join(strip_sql_comment(l) for l in segment.splitlines()).split())
+    row = rf"\(\s*{SQL_STRING}(?:\s*,\s*{SQL_STRING})*\s*\)"
+    shape = re.fullmatch(
+        r"CREATE EXTENSION IF NOT EXISTS btree_gist; DO \$\$ DECLARE r RECORD; BEGIN "
+        rf"FOR r IN SELECT \* FROM \(VALUES (?P<rows>{row}(?:\s*,\s*{row})*) \) AS t\((?P<cols>[\w, ]+)\) "
+        r"LOOP (?P<loop>.+) END LOOP; (?P<single>.+) END \$\$;", text)
+    if not shape:
+        raise UnreadableRules("the segment does not have the expected shape")
+
+    cols = [c.strip() for c in shape["cols"].split(",")]
+    rows = []
+    for r in re.findall(row, shape["rows"]):
+        values = [sql_unquote(v) for v in re.findall(SQL_STRING, r)]
+        if len(values) != len(cols):
+            raise UnreadableRules(f"a row has {len(values)} values for {len(cols)} columns: {r}")
+        rows.append(dict(zip(cols, values)))
+
+    def blocks(body: str, pattern: str) -> list[re.Match]:
+        """Split body into guarded statements, with nothing left over."""
+        found, pos = [], 0
+        while pos < len(body):
+            m = re.compile(pattern).match(body, pos)
+            if not m:
+                raise UnreadableRules(f"cannot read: {body[pos:pos + 120]}")
+            found.append(m)
+            pos = m.end()
+        return found
+
+    in_loop = blocks(shape["loop"],
+        r"IF NOT EXISTS \(SELECT 1 FROM pg_constraint WHERE conrelid = r\.table_name::regclass "
+        rf"AND conname = r\.table_name \|\| (?P<suffix>{SQL_STRING})\) THEN "
+        rf"EXECUTE format\( ?(?P<fmt>{SQL_STRING}), (?P<args>[^;]+)\); END IF; ?")
+    single = blocks(shape["single"],
+        r"IF NOT EXISTS \(SELECT 1 FROM pg_constraint WHERE conrelid = '(?P<table>\w+)'::regclass "
+        r"AND conname = '(?P<name>\w+)'\) THEN "
+        r"(?P<ddl>ALTER TABLE [^;]+); END IF; ?")
+
+    def constraint(ddl: str, table: str, name: str) -> tuple[str, str]:
+        m = re.fullmatch(r"ALTER TABLE (\w+) ADD (CONSTRAINT (\w+) (?:CHECK|EXCLUDE) .+)", " ".join(ddl.split()))
+        if not m or (m[1], m[3]) != (table, name):
+            raise UnreadableRules(f"the guard for {name} on {table} does not fit its statement: {ddl}")
+        return table, m[2]
+
+    rules = []
+    for r in rows:
+        table = r.get("table_name", "")
+        for b in in_loop:
+            name = table + sql_unquote(b["suffix"])
+            args = []
+            for a in b["args"].split(","):
+                m = re.fullmatch(rf"\s*r\.(\w+)(?: \|\| ({SQL_STRING}))?\s*", a)
+                if not m or m[1] not in r:
+                    raise UnreadableRules(f"cannot read the format argument: {a.strip()}")
+                args.append(r[m[1]] + (sql_unquote(m[2]) if m[2] else ""))
+            parts = re.split(r"%[Is]", sql_unquote(b["fmt"]))
+            if len(parts) != len(args) + 1 or any("%" in p for p in parts):
+                raise UnreadableRules(f"the format text and its arguments do not fit: {b['fmt']}")
+            ddl = parts[0] + "".join(a + p for a, p in zip(args, parts[1:]))
+            rules.append(constraint(ddl, table, name))
+    rules += [constraint(b["ddl"], b["table"], b["name"]) for b in single]
+    return rules
+
+
 def parse_indexes(sql: str) -> dict[str, list[str]]:
     idx: dict[str, list[str]] = {}
     pat = re.compile(
@@ -254,6 +353,17 @@ def main() -> int:
             if col["name"] not in existing:
                 t["columns"].append(col)
                 existing.add(col["name"])
+    by_name = {t["name"]: t for t in tables}
+    try:
+        for table, rule in parse_dated_row_rules(sql):
+            if table not in by_name:
+                raise UnreadableRules(f"a rule names a table that init.sql does not create: {table}")
+            by_name[table]["constraints"].append(rule)
+    except UnreadableRules as ex:
+        print(f"ERROR: init.sql, segment S157-DATED-ROW-RULES: {ex}.")
+        print("  Every rule must be in db-schema.md: write the segment in the shape that")
+        print("  parse_dated_row_rules reads, or teach it the new shape.")
+        return 1
     content = render(tables, indexes)
     check = "--check" in sys.argv
     if check:

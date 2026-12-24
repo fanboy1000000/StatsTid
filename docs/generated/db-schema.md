@@ -147,6 +147,8 @@
 
 **Table constraints:**
 - PRIMARY KEY (mapping_id)
+- CONSTRAINT wage_type_mappings_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT wage_type_mappings_no_overlap EXCLUDE USING gist (time_type WITH =, ok_version WITH =, agreement_code WITH =, position WITH =, daterange(effective_from, effective_to, '[)') WITH &&)
 
 **Indexes:**
 - `idx_wtm_natural_key_open` (UNIQUE) on (time_type, ok_version, agreement_code, position) WHERE effective_to IS NULL
@@ -259,6 +261,10 @@
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
 | employment_category | TEXT | No |  |  |
 
+**Table constraints:**
+- CONSTRAINT employee_profiles_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT employee_profiles_no_overlap EXCLUDE USING gist (employee_id WITH =, daterange(effective_from, effective_to, '[)') WITH &&)
+
 **Indexes:**
 - `idx_employee_profiles_live` (UNIQUE) on (employee_id) WHERE effective_to IS NULL
 - `idx_employee_profiles_history` (UNIQUE) on (employee_id, effective_from)
@@ -309,6 +315,10 @@
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
 
+**Table constraints:**
+- CONSTRAINT user_agreement_codes_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT user_agreement_codes_no_overlap EXCLUDE USING gist (user_id WITH =, daterange(effective_from, effective_to, '[)') WITH &&)
+
 **Indexes:**
 - `idx_user_agreement_codes_live` (UNIQUE) on (user_id) WHERE effective_to IS NULL
 - `idx_user_agreement_codes_history` (UNIQUE) on (user_id, effective_from)
@@ -345,6 +355,10 @@
 | version | BIGINT | No |  | 1 |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
+
+**Table constraints:**
+- CONSTRAINT user_organisations_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT user_organisations_no_overlap EXCLUDE USING gist (user_id WITH =, daterange(effective_from, effective_to, '[)') WITH &&)
 
 **Indexes:**
 - `idx_user_organisations_live` (UNIQUE) on (user_id) WHERE effective_to IS NULL
@@ -522,6 +536,8 @@
 - CONSTRAINT local_agreement_profiles_office_hours_wed_check CHECK ((office_hours_wed_start IS NULL AND office_hours_wed_end IS NULL) OR (office_hours_wed_start IS NOT NULL AND office_hours_wed_end IS NOT NULL AND office_hours_wed_start < office_hours_wed_end))
 - CONSTRAINT local_agreement_profiles_office_hours_thu_check CHECK ((office_hours_thu_start IS NULL AND office_hours_thu_end IS NULL) OR (office_hours_thu_start IS NOT NULL AND office_hours_thu_end IS NOT NULL AND office_hours_thu_start < office_hours_thu_end))
 - CONSTRAINT local_agreement_profiles_office_hours_fri_check CHECK ((office_hours_fri_start IS NULL AND office_hours_fri_end IS NULL) OR (office_hours_fri_start IS NOT NULL AND office_hours_fri_end IS NOT NULL AND office_hours_fri_start < office_hours_fri_end))
+- CONSTRAINT local_agreement_profiles_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT local_agreement_profiles_no_overlap EXCLUDE USING gist (org_id WITH =, agreement_code WITH =, ok_version WITH =, daterange(effective_from, effective_to, '[)') WITH &&)
 
 **Indexes:**
 - `uq_local_agreement_profile_active` (UNIQUE) on (org_id, agreement_code, ok_version) WHERE effective_to IS NULL
@@ -572,6 +588,8 @@
 - CONSTRAINT customary_days_part_hours_check CHECK ((part = 'HOURS') = (part_hours IS NOT NULL))
 - CONSTRAINT customary_days_paid_mode_check CHECK ((kind = 'PAID_DAY_OFF') = (paid_mode IS NOT NULL))
 - CONSTRAINT customary_days_valid_to_check CHECK (valid_to IS NULL OR valid_to > valid_from)
+- CONSTRAINT customary_days_single_no_overlap EXCLUDE USING gist (org_id WITH =, (COALESCE(agreement_code, '*')) WITH =, single_date WITH =, daterange(valid_from, valid_to, '[)') WITH &&) WHERE (status = 'ACTIVE' AND single_date IS NOT NULL)
+- CONSTRAINT customary_days_recurring_no_overlap EXCLUDE USING gist (org_id WITH =, (COALESCE(agreement_code, '*')) WITH =, recurring_month WITH =, recurring_day WITH =, daterange(valid_from, valid_to, '[)') WITH &&) WHERE (status = 'ACTIVE' AND single_date IS NULL)
 
 **Indexes:**
 - `idx_customary_days_org` on (org_id)
@@ -609,6 +627,10 @@
 | version | BIGINT | No |  | 1 |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
+
+**Table constraints:**
+- CONSTRAINT employee_hr_facts_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT employee_hr_facts_no_overlap EXCLUDE USING gist (employee_id WITH =, daterange(effective_from, effective_to, '[)') WITH &&) WHERE (status = 'ACTIVE')
 
 **Indexes:**
 - `idx_employee_hr_facts_live` (UNIQUE) on (employee_id) WHERE effective_to IS NULL AND status = 'ACTIVE'
@@ -965,6 +987,8 @@
 **Table constraints:**
 - CONSTRAINT entitlement_configs_vacation_reset_month CHECK ( entitlement_type <> 'VACATION' OR reset_month = 9 )
 - CONSTRAINT entitlement_configs_full_day_only_types CHECK ( entitlement_type NOT IN ('CARE_DAY', 'SENIOR_DAY') OR full_day_only )
+- CONSTRAINT entitlement_configs_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT entitlement_configs_no_overlap EXCLUDE USING gist (entitlement_type WITH =, agreement_code WITH =, ok_version WITH =, daterange(effective_from, effective_to, '[)') WITH &&)
 
 **Indexes:**
 - `idx_ec_natural_key_open` (UNIQUE) on (entitlement_type, agreement_code, ok_version) WHERE effective_to IS NULL
@@ -1169,6 +1193,10 @@
 | created_by | TEXT | No |  |  |
 | created_by_role | TEXT | No |  |  |
 
+**Table constraints:**
+- CONSTRAINT role_config_overrides_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT role_config_overrides_no_overlap EXCLUDE USING gist (employment_category WITH =, agreement_code WITH =, ok_version WITH =, daterange(effective_from, effective_to, '[)') WITH &&)
+
 **Indexes:**
 - `idx_role_config_overrides_live` (UNIQUE) on (employment_category, agreement_code, ok_version) WHERE effective_to IS NULL
 - `idx_role_config_overrides_history` (UNIQUE) on (employment_category, agreement_code, ok_version, effective_from)
@@ -1256,6 +1284,8 @@
 
 **Table constraints:**
 - CHECK (employee_id <> manager_id)
+- CONSTRAINT reporting_lines_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT reporting_lines_no_overlap EXCLUDE USING gist (employee_id WITH =, relationship WITH =, daterange(effective_from, effective_to, '[)') WITH &&)
 
 **Indexes:**
 - `uq_reporting_line_active_primary` (UNIQUE) on (employee_id) WHERE effective_to IS NULL AND relationship = 'PRIMARY'
@@ -1294,6 +1324,10 @@
 | version | BIGINT | No |  | 1 |
 | created_at | TIMESTAMPTZ | No |  | NOW() |
 | updated_at | TIMESTAMPTZ | No |  | NOW() |
+
+**Table constraints:**
+- CONSTRAINT employee_entitlement_eligibility_end_not_before_start CHECK (effective_to IS NULL OR effective_to >= effective_from)
+- CONSTRAINT employee_entitlement_eligibility_no_overlap EXCLUDE USING gist (employee_id WITH =, entitlement_type WITH =, daterange(effective_from, effective_to, '[)') WITH &&)
 
 **Indexes:**
 - `idx_employee_entitlement_eligibility_live` (UNIQUE) on (employee_id, entitlement_type) WHERE effective_to IS NULL
