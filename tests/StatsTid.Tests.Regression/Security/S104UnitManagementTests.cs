@@ -857,6 +857,35 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
             $"/api/admin/units/{doomed}", body: null, ifMatch: Quote(1)));
     }
 
+    /// <summary>
+    /// Ruling 63: as on move and delete, create answers 409 only for the name index.
+    /// <para><b>Red conditions.</b> Today create translates every 23505: "expected 500, got 409".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task Create_HittingAnotherUniqueIndex_IsNot409()
+    {
+        await InsertUnitAsync(UA1, "team", "B22a one");
+
+        await AssertOtherIndexIsNot409Async(201, () => GlobalAdminClient().PostAsJsonAsync("/api/admin/units",
+            new { organisationId = OrgA, parentUnitId = UA1, type = "team", name = "B22a two" }));
+    }
+
+    /// <summary>
+    /// Ruling 63, on rename. The new name brings the unit into the test's index.
+    /// <para><b>Red conditions.</b> Today rename translates every 23505: "expected 500, got 409".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task Rename_HittingAnotherUniqueIndex_IsNot409()
+    {
+        await InsertUnitAsync(UA1, "team", "B22a one");
+        var renamed = await InsertUnitAsync(UA1, "team", "S156 other");
+
+        await AssertOtherIndexIsNot409Async(200, () => SendAsync(GlobalAdminClient(), HttpMethod.Put,
+            $"/api/admin/units/{renamed}", new { name = "B22a two" }, ifMatch: Quote(1)));
+    }
+
     private async Task AssertOtherIndexIsNot409Async(int statusWithoutIndex, Func<Task<HttpResponseMessage>> send)
     {
         await ExecuteDdlAsync("CREATE UNIQUE INDEX b22a_units_parent ON units (parent_unit_id) WHERE name LIKE 'B22a%'");
@@ -935,7 +964,7 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync();
     }
 
-    /// <summary>The units, their members and leaders, and the events and audit projections a move or delete writes.</summary>
+    /// <summary>The units, their members and leaders, and the events and audit projections a unit write leaves.</summary>
     private async Task<IReadOnlyList<string>> StructureSnapshotAsync()
     {
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
@@ -949,10 +978,10 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
             SELECT 'leader ' || unit_id || ' ' || user_id FROM unit_leaders
             UNION ALL
             SELECT 'event ' || event_id FROM outbox_events
-            WHERE event_type IN ('UnitMoved', 'UnitDeleted', 'UserUnitChanged', 'UnitLeaderRemoved')
+            WHERE event_type IN ('UnitCreated', 'UnitRenamed', 'UnitMoved', 'UnitDeleted', 'UserUnitChanged', 'UnitLeaderRemoved')
             UNION ALL
             SELECT 'projection ' || event_id FROM audit_projection
-            WHERE event_type IN ('UnitMoved', 'UnitDeleted', 'UserUnitChanged', 'UnitLeaderRemoved')
+            WHERE event_type IN ('UnitCreated', 'UnitRenamed', 'UnitMoved', 'UnitDeleted', 'UserUnitChanged', 'UnitLeaderRemoved')
             ORDER BY 1
             """, conn);
         var lines = new List<string>();
