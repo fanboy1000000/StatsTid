@@ -662,11 +662,6 @@ describe('ArsoversigtPage — server-today authority, initial year seed (S143 / 
 
 // S157 / 15711 (ruling 81; plan contract K9): where vacation days are owed, the page says so.
 describe('ArsoversigtPage — a debt of vacation days (S157 ruling 81)', () => {
-  const EMPLOYED_SUB = 'Optjent med denne måned minus al registreret ferie'
-  const OWED_SUB = 'Skyldige feriedage efter fratrædelse'
-  const ferieTile = () =>
-    screen.getAllByText('Ferie').find((e) => e.tagName === 'P')!.parentElement as HTMLElement
-
   /** A closed vacation year as the server answers for it: a debt has 0 about to lapse. */
   function closedYear(daysOwed: number, ferieRemaining: number, expiring = 0): YearOverview {
     const ov = makeOverview()
@@ -716,10 +711,9 @@ describe('ArsoversigtPage — a debt of vacation days (S157 ruling 81)', () => {
     expect(show(closedYear(0.04, -0.04))[11]).toHaveTextContent(/^Skylder 0,04 dage$/)
   })
 
-  it('a settled year without a debt keeps the dash and the tile text', () => {
+  it('a settled year without a debt keeps the dash', () => {
     const cells = show(closedYear(0, 0))
     expect(cells[11]).toHaveTextContent(/^–$/)
-    expect(within(ferieTile()).getByText(EMPLOYED_SUB)).toBeInTheDocument()
     expect(screen.queryByText(/Skyld/)).not.toBeInTheDocument()
   })
 
@@ -729,20 +723,5 @@ describe('ArsoversigtPage — a debt of vacation days (S157 ruling 81)', () => {
     expect(within(cells[11]).getByText('37')).toBeInTheDocument()
     expect(within(cells[11]).getByText('5 dage')).toBeInTheDocument()
     expect(screen.queryByText(/Skyld/)).not.toBeInTheDocument()
-  })
-
-  it('the tile that shows the debt says it is a debt', () => {
-    show(closedYear(2, -2))
-    // -2 days x 7,4 = -14,8 t
-    expect(ferieTile().textContent).toContain('-14,8 t (-2 dage)')
-    expect(within(ferieTile()).getByText(OWED_SUB)).toBeInTheDocument()
-    expect(screen.queryByText(EMPLOYED_SUB)).not.toBeInTheDocument()
-  })
-
-  it('a tile whose figure is not the debt keeps the text', () => {
-    // the closed year owes 2; the tile's year is at -3
-    show(closedYear(2, -3))
-    expect(within(ferieTile()).getByText(EMPLOYED_SUB)).toBeInTheDocument()
-    expect(screen.queryByText(OWED_SUB)).not.toBeInTheDocument()
   })
 })

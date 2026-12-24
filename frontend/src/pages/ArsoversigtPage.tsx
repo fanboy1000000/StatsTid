@@ -105,16 +105,6 @@ function formatCategoryValue(days: number, hoursFirst: boolean, norm: number | n
 function buildTiles(data: YearOverview): TileSpec[] {
   const t = data.tiles
   const flexMonth = formatYearMonthWord(t.flexBalanceMonth)
-  // The answer marks no debt on the tile itself. The one sign of it is a closed year whose days
-  // owed are exactly the tile's minus; in other year views the tile keeps the ordinary text.
-  // shortcut(pending): the debt tile is recognised only in the year view that carries the settlement; upgrade when the tiles answer the days owed.
-  const ferieIsDebt = data.categories.some(
-    (c) =>
-      c.type === 'VACATION' &&
-      c.settlement != null &&
-      c.settlement.daysOwed > 0 &&
-      t.ferieRemaining === -c.settlement.daysOwed,
-  )
   const tiles: TileSpec[] = [
     {
       label: 'Difference fra norm tid - år',
@@ -131,7 +121,7 @@ function buildTiles(data: YearOverview): TileSpec[] {
       kind: 'hoursFirstDays',
       // S156 rulings 14 and 49: earned counts to the end of the month under way, and all vacation
       // registered in the vacation year is subtracted, so a minus is not by itself a debt.
-      sub: ferieIsDebt ? 'Skyldige feriedage efter fratrædelse' : 'Optjent med denne måned minus al registreret ferie',
+      sub: 'Optjent med denne måned minus al registreret ferie',
     },
     { label: BALANCE_LABELS.CARE_DAY, value: t.careDayRemaining, kind: 'daysOnly', sub: 'saldo' },
   ]
