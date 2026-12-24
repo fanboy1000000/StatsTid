@@ -22,7 +22,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Alert, Drawer } from '../../../components/ui'
+import { Alert, Checkbox, Drawer } from '../../../components/ui'
 import { useOpeningToast } from '../editPerson/useOpeningToast'
 import { useAuth } from '../../../contexts/AuthContext'
 import { useEntitlementEligibility } from '../../../hooks/useEntitlementEligibility'
@@ -38,6 +38,7 @@ import { EntitlementSection, type EntitlementRead } from '../editPerson/Entitlem
 import { FlexCapExceptionSection } from '../editPerson/FlexCapExceptionSection'
 import { HrFactsSection } from '../editPerson/HrFactsSection'
 import { LifecycleSections, type LifecycleContext } from '../editPerson/LifecycleSections'
+import { createMessage, editMessage, type SaveNames } from '../editPerson/saveMessages'
 import { ScheduledChangeNotice } from '../editPerson/ScheduledChangeNotice'
 import { EffectiveDatePicker, relateToScheduled, type ScheduleRelation } from '../editPerson/EffectiveDatePicker'
 import {
@@ -141,6 +142,14 @@ export function PersonDrawer({
   const [createPending, setCreatePending] = useState(false)
   const [hydrating, setHydrating] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  // A save that stored a part, or may have, is not retried in place: everything is locked until the
+  // person is opened again (ruling 23).
+  const [locked, setLocked] = useState(false)
+  // "Lad også … gælde fra datoen": an unchanged value counts as changed (ruling 39).
+  const [applyAgreement, setApplyAgreement] = useState(false)
+  const [applyProfile, setApplyProfile] = useState(false)
+  // The date the drawer opened with: a date left alone is no change, also past midnight.
+  const openedDateRef = useRef('')
   const [saving, setSaving] = useState(false)
   // S141 / TASK-14107 — OQ-6 (a): "apply until the scheduled change" (default,
   // unchecked) vs "also carry this edit into it" — one choice per DATED field
@@ -234,6 +243,10 @@ export function PersonDrawer({
     if (!open) return
     let cancelled = false
     setFormError(null)
+    setLocked(false)
+    setApplyAgreement(false)
+    setApplyProfile(false)
+    openedDateRef.current = today ?? ''
     setDraftApproverId(null)
     setDraftApproverName(null)
     setProfileCarryForward(false)
@@ -479,11 +492,6 @@ export function PersonDrawer({
   // Dirty = the value HR is about to SEND differs from what a fresh open
   // hydrated (mirrors exactly what `useEditPerson.saveEdit` sends, so the
   // OQ-6 choice appears precisely when it would matter).
-  const profileDirty =
-    !!live?.profile &&
-    (profile.partTimeFraction !== live.profile.partTimeFraction.toFixed(3) ||
-      (profile.position.trim() || null) !== live.profile.position)
-  const agreementDirty = !isNew && !!live && stamdata.agreementCode !== live.user.agreementCode
   const profileScheduledSummary = scheduledProfile
     ? `Deltidsfraktion ${scheduledProfile.partTimeFraction.toFixed(3).replace('.', ',')}${
         scheduledProfile.position ? ` · ${scheduledProfile.position}` : ''
@@ -513,6 +521,43 @@ export function PersonDrawer({
   // `relateToScheduled` doc for exactly what each relation means.
   const profileRelation: ScheduleRelation = relateToScheduled(scheduledProfile, effectiveFrom)
   const agreementRelation: ScheduleRelation = relateToScheduled(scheduledAgreement, effectiveFrom)
+
+  // What the two dated field groups were filled with: the opening's values, or the planned ones when
+  // the date falls inside the planned change. "Changed" is judged against these.
+  const filledAgreement =
+    agreementRelation === 'covers' && scheduledAgreement
+      ? scheduledAgreement.agreementCode
+      : (live?.user.agreementCode ?? '')
+  const filledProfile =
+    profileRelation === 'covers' && scheduledProfile
+      ? { partTimeFraction: scheduledProfile.partTimeFraction.toFixed(3), position: scheduledProfile.position ?? '' }
+      : {
+          partTimeFraction: live?.profile?.partTimeFraction.toFixed(3) ?? '',
+          position: live?.profile?.position ?? '',
+        }
+  const agreementUnchanged = stamdata.agreementCode === filledAgreement
+  const profileUnchanged =
+    Number(profile.partTimeFraction) === Number(filledProfile.partTimeFraction) &&
+    profile.position.trim() === filledProfile.position.trim()
+
+  // The two ticks, only for a date earlier than today and only while the value is unchanged.
+  const isSelf = !isNew && authUser != null && authUser.employeeId === user?.userId
+  const earlier = !isNew && !!live && !isSelf && today !== null && effectiveFrom !== '' && effectiveFrom < today
+  const agreementTickOffered = earlier && agreementUnchanged
+  const profileTickOffered = earlier && isHr && !!live?.profile && profileUnchanged
+  const agreementDirty = !isNew && !!live && (!agreementUnchanged || (agreementTickOffered && applyAgreement))
+  const profileDirty = !!live?.profile && (!profileUnchanged || (profileTickOffered && applyProfile))
+  // The planned-change tick is offered when the value is changed and the date lies before it.
+  const agreementCarryOffered = !!scheduledAgreement && agreementRelation === 'before' && agreementDirty
+  const profileCarryOffered = !!scheduledProfile && profileRelation === 'before' && profileDirty
+
+  // A tick that is no longer offered is cleared (ruling 45).
+  useEffect(() => {
+    if (!agreementTickOffered) setApplyAgreement(false)
+    if (!profileTickOffered) setApplyProfile(false)
+    if (!agreementCarryOffered) setAgreementCarryForward(false)
+    if (!profileCarryOffered) setProfileCarryForward(false)
+  }, [agreementTickOffered, profileTickOffered, agreementCarryOffered, profileCarryOffered])
 
   // 'covers' — re-baseline the profile fields FROM the scheduled row, so a
   // field HR never touches sends the SCHEDULED value back (a genuine no-op)
@@ -593,7 +638,7 @@ export function PersonDrawer({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (createPending) return
+    if (createPending || locked) return
     setFormError(null)
     setSaving(true)
     try {
@@ -621,16 +666,22 @@ export function PersonDrawer({
           targetUnitId: placementUnitId,
           designateUnitId: promote && placementUnitId ? placementUnitId : null,
         })
-        if (result.ok) {
+        if (result.verdict === 'stored') {
           toast({ title: 'Oprettet', description: 'Medarbejder oprettet', variant: 'success' })
           onSaved(placementOrgId)
           closeThisOpening()
-        } else if (alive.current) {
-          setFormError(result.error)
-        } else {
-          toast({ title: result.error ?? '', variant: 'error' })
-          onSaved(placementOrgId)
+          return
         }
+        const text = createMessage(result.steps, result.verdict, result.error, placementLabel)
+        // The person exists: the list is read, and "Opret" cannot be pressed again.
+        const exists = result.steps.some((s) => s.field === 'created' && s.outcome === 'stored')
+        if (alive.current) {
+          setFormError(text)
+          setLocked(exists)
+        } else {
+          toast({ title: text, variant: 'error' })
+        }
+        if (exists || !alive.current) onSaved(placementOrgId)
         return
       }
 
@@ -663,18 +714,22 @@ export function PersonDrawer({
           profile,
           entitlement,
           isHr,
-          // What the agreement and profile fields were filled with: the opening's values, or a
-          // planned change's when the date falls inside it.
           filled: {
-            agreementCode: agreementBaselineRef.current ?? undefined,
-            ...(profileBaselineRef.current ?? {}),
+            agreementCode: filledAgreement,
+            ...(live.profile ? filledProfile : {}),
           },
+          applyAgreement: agreementTickOffered && applyAgreement,
+          applyProfile: profileTickOffered && applyProfile,
           // S141 / OQ-6 (a) — only meaningful (and only sent) when a
           // scheduled change actually exists for that field; the backend
           // otherwise ignores the flag anyway, but omitting it keeps a plain
           // save free of a field with no effect.
-          ...(scheduledAgreement !== null ? { stamdataCarryForward: agreementCarryForward } : {}),
-          ...(scheduledProfile !== null ? { profileCarryForward } : {}),
+          ...(scheduledAgreement !== null
+            ? { stamdataCarryForward: agreementCarryOffered && agreementCarryForward }
+            : {}),
+          ...(scheduledProfile !== null
+            ? { profileCarryForward: profileCarryOffered && profileCarryForward }
+            : {}),
           // S141 / TASK-14111 — the effective-date picker's value; governs
           // BOTH of this save's dated writes (see useEditPerson.saveEdit).
           effectiveFrom,
@@ -693,16 +748,32 @@ export function PersonDrawer({
           onSaved(user.primaryOrgId)
         }
       }
-      if (result.ok) {
+      if (result.verdict === 'stored') {
         toast({ title: 'Gemt', description: 'Medarbejder opdateret', variant: 'success' })
         readLists()
         closeThisOpening()
-      } else if (alive.current) {
-        setFormError(result.error)
-      } else {
-        toast({ title: result.error ?? '', variant: 'error' })
-        readLists()
+        return
       }
+      const names: SaveNames = {
+        unit: (unitId) =>
+          unitOptionsForOrg(forest, stamdata.primaryOrgId).find((o) => o.unitId === unitId)?.name ?? 'enheden',
+        organisation: (orgId) => organizations.find((o) => o.orgId === orgId)?.orgName ?? orgId,
+      }
+      const text = editMessage(
+        result.steps,
+        result.verdict,
+        result.error,
+        effectiveFrom !== openedDateRef.current,
+        names,
+      )
+      if (alive.current) {
+        setFormError(text)
+        setLocked(result.verdict !== 'nothing')
+      } else {
+        toast({ title: text, variant: 'error' })
+      }
+      // Something was, or may have been, stored: the lists are read again.
+      if (result.verdict !== 'nothing' || !alive.current) readLists()
     } finally {
       setSaving(false)
     }
@@ -720,11 +791,11 @@ export function PersonDrawer({
     placementOptions.find((o) => o.unitId === placementUnitId)?.name ?? 'enheden'
   const title = isNew ? 'Opret medarbejder' : `Redigér ${user?.displayName ?? ''}`.trim()
   const submitLabel = isNew ? 'Opret medarbejder' : 'Gem ændringer'
-  const busy = saving || hostLoading || hydrating
+  const waiting = saving || hostLoading || hydrating
+  const busy = waiting || locked
   // The drawer's person is the logged-in user: the server refuses a self actor these changes,
   // so the inputs it refuses are locked and one note says why. Presentation only; the server
   // stays the authority. Edit mode only (a create has no person yet).
-  const isSelf = !isNew && authUser != null && authUser.employeeId === user?.userId
   const selfLockNoteId = isSelf ? 'pd-self-lock-note' : undefined
 
   return (
@@ -775,6 +846,7 @@ export function PersonDrawer({
                   value={creds.userId}
                   onChange={(e) => setCreds((c) => ({ ...c, userId: e.target.value }))}
                   placeholder="f.eks. EMP010"
+                  disabled={locked}
                   data-testid="pd-create-user-id"
                 />
               </div>
@@ -790,6 +862,7 @@ export function PersonDrawer({
                   value={creds.username}
                   onChange={(e) => setCreds((c) => ({ ...c, username: e.target.value }))}
                   placeholder="Brugernavn"
+                  disabled={locked}
                   data-testid="pd-create-username"
                 />
               </div>
@@ -805,6 +878,7 @@ export function PersonDrawer({
                   value={creds.password}
                   onChange={(e) => setCreds((c) => ({ ...c, password: e.target.value }))}
                   placeholder="Adgangskode"
+                  disabled={locked}
                   data-testid="pd-create-password"
                 />
               </div>
@@ -838,7 +912,7 @@ export function PersonDrawer({
               // below explains the 'covers' case with an accurate sentence
               // instead.
               carryForward={
-                agreementRelation === 'before' && agreementDirty
+                agreementCarryOffered
                   ? { checked: agreementCarryForward, onChange: setAgreementCarryForward, disabled: busy || isSelf }
                   : undefined
               }
@@ -866,7 +940,35 @@ export function PersonDrawer({
               blockedReason={dateBlockedReason}
               coversScheduledNote={coversScheduledNote}
               selfLockNoteId={selfLockNoteId}
-            />
+            >
+              {agreementTickOffered && (
+                <div className={styles.checkboxRow}>
+                  <Checkbox
+                    id="pd-apply-agreement"
+                    label="Lad også overenskomsten gælde fra datoen"
+                    checked={applyAgreement}
+                    onChange={(e) => setApplyAgreement(e.target.checked)}
+                    disabled={busy}
+                  />
+                </div>
+              )}
+              {profileTickOffered && (
+                <div className={styles.checkboxRow}>
+                  <Checkbox
+                    id="pd-apply-profile"
+                    label="Lad også deltid og stilling gælde fra datoen"
+                    checked={applyProfile}
+                    onChange={(e) => setApplyProfile(e.target.checked)}
+                    disabled={busy}
+                  />
+                </div>
+              )}
+              {earlier && isHr && profileDirty && (
+                <p className={styles.helperText}>
+                  Deltid og stilling gemmes sammen og gælder begge fra den valgte dato.
+                </p>
+              )}
+            </EffectiveDatePicker>
           )}
 
           {/* S109 — Placering (the unit Select, reloaded on Organisation change). */}
@@ -962,7 +1064,7 @@ export function PersonDrawer({
                   // above for why this is gated on 'before' and paired with
                   // `supersedes`.
                   carryForward={
-                    profileRelation === 'before' && profileDirty
+                    profileCarryOffered
                       ? { checked: profileCarryForward, onChange: setProfileCarryForward, disabled: busy || isSelf }
                       : undefined
                   }
@@ -1106,7 +1208,7 @@ export function PersonDrawer({
         </div>
 
         <div className={styles.footer}>
-          <button type="button" className={styles.cancelBtn} onClick={onClose} disabled={busy}>
+          <button type="button" className={styles.cancelBtn} onClick={onClose} disabled={waiting}>
             Annullér
           </button>
           <button type="submit" className={styles.submitBtn} disabled={busy || createPending || dateBlockedReason !== null}>
