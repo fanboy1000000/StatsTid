@@ -1338,7 +1338,7 @@ public static class SkemaEndpoints
                             date = entry.Date,
                             projectCode = entry.ProjectCode,
                             message = $"Timerne den {entry.Date:dd-MM-yyyy} kan ikke gemmes: {entry.ProjectCode} er ikke et aktivt projekt i medarbejderens organisation."
-                        }, statusCode: 422);
+                        }, statusCode: 418);
                 }
             }
 
