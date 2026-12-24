@@ -488,6 +488,8 @@ builder.Services.AddSingleton<StatsTid.Backend.Api.Services.CustomOfTheDay>();
 // resolver for the day's record, and the custom above for the day's first claimant. Stateless (per-call caches) ⇒
 // singleton-safe.
 builder.Services.AddSingleton<StatsTid.Backend.Api.Services.ConsumptionCalculator>();
+// The year overview's difference from the norm, day by day as Skema shows it. Stateless ⇒ singleton-safe.
+builder.Services.AddSingleton<StatsTid.Backend.Api.Services.DayDifference>();
 // S150 P-4 — the quota use derived from the day's state: the rule, the dated writers' re-derivation and the
 // open / settled-year apply steps (QuotaUseDeriver). Stateless over DI'd singletons ⇒ singleton-safe.
 builder.Services.AddSingleton<StatsTid.Backend.Api.Services.QuotaUseDeriver>();
