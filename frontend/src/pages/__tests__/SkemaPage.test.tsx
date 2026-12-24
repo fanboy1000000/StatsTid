@@ -1771,13 +1771,13 @@ describe('SkemaPage — QUAL-241 fix-up 3: envelopes, ordering, locks', () => {
     await waitFor(() => expect(screen.getByLabelText('Udvikling dag 3')).toBeInTheDocument()) // March hydrated
     expect(held).toHaveLength(1)
     await act(async () => { held[0](jsonResponse({ error: 'late failure' }, 500)) }) // S1 fails now
-    expect(screen.getByText(/Kunne ikke gemme \(marts 2026\):.*late failure/)).toHaveTextContent('Ændringerne er ikke gemt')
+    expect(screen.getByText(/Kunne ikke gemme \(marts 2026\):.*serveren svarede med en fejl/)).toHaveTextContent('Ændringerne er ikke gemt')
     vi.useFakeTimers()
     fireEvent.change(screen.getByLabelText('Udvikling dag 4'), { target: { value: '1' } })
     await act(async () => { await vi.advanceTimersByTimeAsync(1100) }) // a save of ANOTHER March day succeeds
     vi.useRealTimers()
     expect(saveBodies).toHaveLength(2)
-    expect(screen.getByText(/Kunne ikke gemme \(marts 2026\):.*late failure/)).toHaveTextContent('3. marts')
+    expect(screen.getByText(/Kunne ikke gemme \(marts 2026\):.*serveren svarede med en fejl/)).toHaveTextContent('3. marts')
   })
 
   it('B: the "uvist" notice names the month of the save that HUNG, not the month on screen', async () => {

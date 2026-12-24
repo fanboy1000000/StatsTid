@@ -39,7 +39,7 @@ import { useSearchParams } from 'react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useCalendarToday } from '../contexts/CalendarContext'
 import { useSkema, buildWorkTimePayload, deriveSkemaRowBasis, periodHours, creditedRowMarks, dayCellsOf, overlappingPeriodIndices, readableIntervals } from '../hooks/useSkema'
-import type { QuotaError, AbsenceRuleError, AbsenceCapError, ApprovalValidationError, SkemaRowBasis, SaveBatch, SkemaActionError } from '../hooks/useSkema'
+import type { QuotaError, AbsenceRuleError, AbsenceCapError, ApprovalValidationError, ApprovalAnswer, SkemaRowBasis, SaveBatch, SkemaActionError } from '../hooks/useSkema'
 import {
   SkemaGrid,
   type WorkInterval,
@@ -329,8 +329,8 @@ const RESTORE_UNANSWERED_MS = 15_000
 const SAVE_QUEUE_WAIT_MS = 15_000
 
 /** A save's answer: `ok` saved, 422 `rejected` refused, anything else failed (PC-4). */
-function outcomeOf(status: 'ok' | 'rejected' | 'failed'): SaveOutcome {
-  return status === 'ok' ? 'saved' : status === 'rejected' ? 'refused' : 'failed'
+function outcomeOf(answer: ApprovalAnswer): SaveOutcome {
+  return answer === 'ok' ? 'saved' : answer === 'failed' ? 'failed' : 'refused'
 }
 /** "Send month" and the preference flush read a refusal as settled, as before. */
 const isNotFailed = (o: SaveOutcome) => o !== 'failed'
@@ -404,7 +404,7 @@ export function SkemaPage() {
   const awaitSavesIdle = useCallback((y: number, m: number) => savesIdleRef.current(y, m), [])
   // Per month ("2026-3"), the saves of earlier pages that outlived the wait before its load.
   const outlivedRef = useRef(new Map<string, ReturnType<typeof unansweredSaves>>())
-  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
+  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
   // S127 / TASK-12707 — the `useAuth()` read here is gone with the send body it
   // fed: `orgId`/`agreementCode` were only ever arguments to the retired
   // `/api/approval/submit` payload. (`ApprovalFooter` keeps its own `useAuth()`
@@ -678,7 +678,9 @@ export function SkemaPage() {
   // `pageSaves` holders ("Log ud", a switch, a renewal; QUAL-302, PC-5) are counted in the registry,
   // not here: a holder may hold before this page mounted, and the page then starts locked.
   const heldByRegistry = useSyncExternalStore(subscribePageSaves, isPageLocked)
-  const editLocked = monthMismatch || busy || loadPending || heldByRegistry
+  // A month that was sent but not read since: the page still holds its state from before the send.
+  const unread = sentUnread && sentUnread.year === year && sentUnread.month === month ? sentUnread : null
+  const editLocked = monthMismatch || busy || loadPending || heldByRegistry || unread !== null
   const withBusy = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
     setBusyCount((c) => c + 1)
     try {
@@ -1934,13 +1936,9 @@ export function SkemaPage() {
   // The dialog for blank days: it stays open, with both buttons off, while "Send alligevel" runs.
   const [sendingAnyway, setSendingAnyway] = useState(false)
   const dialogDays = blankDays && blankDays.year === year && blankDays.month === month ? blankDays : null
-  // It belongs to one month: a refusal of another month than the one chosen (it was left while the
-  // send was out) opens nothing, and the page says that month was not sent.
+  // It belongs to one month: once another is chosen it is forgotten.
   useEffect(() => {
-    if (!blankDays || (blankDays.year === year && blankDays.month === month)) return
-    const name = formatMonthLabel(blankDays.year, blankDays.month).toLowerCase()
-    setApprovalBlocked(`du skiftede måned, før ${name} blev sendt. Gå tilbage til ${name}, og tryk »Godkend måned« igen.`)
-    clearBlankDays()
+    if (blankDays && (blankDays.year !== year || blankDays.month !== month)) clearBlankDays()
   }, [blankDays, year, month, clearBlankDays])
   // Where the focus goes when the dialog closes: the send button, or, once the month is sent and
   // that button is gone, the month's status.
@@ -1976,6 +1974,10 @@ export function SkemaPage() {
         // Hours that are not settled are never sent for approval. `flushed` is false once a save or
         // the wait for it has failed.
         let flushed = true
+        const leftBeforeSent = () => {
+          const name = formatMonthLabel(year, month).toLowerCase()
+          return `du skiftede måned, før ${name} blev sendt. Gå tilbage til ${name}, og tryk »Godkend måned« igen.`
+        }
         const block = (reason: string): SaveOutcome => {
           setApprovalBlocked(reason)
           return flushed ? 'refused' : 'failed'
@@ -2005,7 +2007,7 @@ export function SkemaPage() {
         if (chosenOther || dataMonth?.year !== year || dataMonth.month !== month) {
           const name = formatMonthLabel(year, month).toLowerCase()
           return block(chosenOther
-            ? `du skiftede måned, før ${name} blev sendt. Gå tilbage til ${name}, og tryk »Godkend måned« igen.`
+            ? leftBeforeSent()
             : `${name} var ikke læst færdig. Tryk »Godkend måned« igen.`)
         }
         const unsettled = records.unsettledKeys().filter(ofMonth)
@@ -2026,7 +2028,7 @@ export function SkemaPage() {
 
         setApproving(true)
         try {
-          let answer: Awaited<ReturnType<typeof submitAndApprove>>
+          let answer: ApprovalAnswer
           if (data?.approval?.periodId) {
             answer = await employeeApprove(data.approval.periodId, acknowledgedBlankDays)
           } else {
@@ -2038,6 +2040,9 @@ export function SkemaPage() {
             answer = await submitAndApprove(acknowledgedBlankDays)
           }
           if (answer === 'ok') setSentCount((n) => n + 1)
+          // Refused for blank days after the month was left: no dialog opens, so the page says it.
+          if (answer === 'blankDays' && mountedRef.current && chosenMonthRef.current !== shownMonth)
+            setApprovalBlocked(leftBeforeSent())
           return outcomeOf(answer)
         } finally {
           setApproving(false)
@@ -2076,7 +2081,7 @@ export function SkemaPage() {
   const monthChanging = monthChangingMessage(error)
   const loadFailed = (
     <Alert variant="error">
-      {monthChanging ?? `Kunne ikke indlæse skema: ${error}`}
+      {monthChanging ?? 'Kunne ikke indlæse skema. Prøv at genindlæse siden.'}
       {monthChanging && <Button variant="ghost" size="sm" onClick={() => void refetch()}>Prøv igen</Button>}
     </Alert>
   )
@@ -2301,6 +2306,13 @@ export function SkemaPage() {
             void handleApprove()
           }}
           statusRef={statusRef}
+          sentUnread={unread !== null}
+          unreadFailed={unread?.failed ?? false}
+          onReadAgain={async () => {
+            await refetch()
+            // The button goes with the message; the status takes the focus it held.
+            setSentCount((n) => n + 1)
+          }}
           onReopen={monthMismatch ? async () => {} : reopenPeriod}
           approving={approving}
           locked={editLocked}
@@ -2374,6 +2386,10 @@ interface ApprovalFooterProps {
   onApprove: (button: HTMLElement) => void
   /** The status of a sent month, which can take the focus. */
   statusRef: Ref<HTMLSpanElement>
+  /** Sent, and not read since: `approval` is from before the send, so nothing of it is offered. */
+  sentUnread: boolean
+  unreadFailed: boolean
+  onReadAgain: () => void
   onReopen: (periodId: string, version: number, reason?: string) => Promise<void>
   approving?: boolean
   /** S147 fix-up 1 — the held data is for another month than the one shown: approve, send
@@ -2381,7 +2397,7 @@ interface ApprovalFooterProps {
   locked?: boolean
 }
 
-function ApprovalFooter({ approval, statusRef, onApprove, onReopen, approving, locked = false }: ApprovalFooterProps) {
+function ApprovalFooter({ approval, statusRef, sentUnread, unreadFailed, onReadAgain, onApprove, onReopen, approving, locked = false }: ApprovalFooterProps) {
   const [reopening, setReopening] = useState(false)
   const { role } = useAuth()
 
@@ -2395,6 +2411,17 @@ function ApprovalFooter({ approval, statusRef, onApprove, onReopen, approving, l
       setReopening(false)
     }
   }, [approval?.periodId, approval?.version, approval?.status, onReopen, locked])
+
+  if (sentUnread && unreadFailed) {
+    return (
+      <div className={styles.footerContent}>
+        <span ref={statusRef} tabIndex={-1} className={styles.footerText}>
+          Måneden er sendt til godkendelse, men den kunne ikke læses igen.
+        </span>
+        <Button variant="secondary" onClick={onReadAgain}>Læs måneden igen</Button>
+      </div>
+    )
+  }
 
   // S127 / TASK-12707 — REJECTED keeps its own branch and must be tested FIRST:
   // it is unlocked (so it is sendable) but it also owes the employee the

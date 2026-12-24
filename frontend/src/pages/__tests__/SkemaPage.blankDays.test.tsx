@@ -51,6 +51,8 @@ let saveReply: () => Reply | Promise<Reply>
 let sends: { url: string; body: Record<string, unknown> | undefined }[]
 let log: string[]
 let monthReads: number
+/** While true the month read answers 500. */
+let monthFails: boolean
 
 const respond = ({ status, body }: Reply) => {
   const raw = typeof body === 'string' ? body : JSON.stringify(body)
@@ -83,11 +85,13 @@ beforeEach(() => {
   sends = []
   log = []
   monthReads = 0
+  monthFails = false
   mockFetch.mockReset()
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (url.includes('/api/skema/emp001/month')) {
       monthReads++
+      if (monthFails) return respond({ status: 500, body: { error: 'boom' } })
       return respond({ status: 200, body: url.includes('month=4') ? { ...march(), month: 4, daysInMonth: 30, dailyNorm: [], days: [], workTime: [], minimumRest: [] } : monthData })
     }
     if (url.includes('/summary')) return respond({ status: 200, body: marchSummary })
@@ -290,6 +294,10 @@ describe('S154 RED the page keeps its guards across the dialog (A-17, M28)', () 
     await settle()
 
     expect(sends).toHaveLength(1)
+    expect(await screen.findByText(
+      'Kunne ikke gemme (marts 2026): serveren svarede med en fejl. Ændringerne er ikke gemt. Dage: 5. marts.',
+    )).toBeInTheDocument()
+    expect(told()).not.toMatch(/boom/)
   })
 
   it('another login stored while the dialog is open: nothing is sent', async () => {
@@ -380,6 +388,7 @@ describe('S154 RED the second answer', () => {
 
     await waitFor(() => expect(screen.getByText('Godkendt')).toBeInTheDocument())
     expect(monthReads).toBeGreaterThan(reads)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(screen.queryAllByRole('alert', { hidden: true }).length).toBeGreaterThan(0))
     expectDanish()
     expect(sends).toHaveLength(2)
@@ -481,5 +490,111 @@ describe('S154 RED a blank-day refusal that arrives after another month was chos
     expect(await screen.findByText(/marts 2026 blev sendt\. Gå tilbage til marts 2026/)).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
     expectDanish()
+  })
+})
+
+// S154 TASK-15410, Step 5a: the implementer's own (not 15410-T's).
+// Red conditions (S154 RED): the month still shows "Godkend måned" when the read after a successful
+// send fails; a failed save or load shows the server's body; 422 month_outside_employment_period shows
+// the general refusal; a dialog closed by a month change says a month was not sent.
+describe('S154 RED a send that succeeded, and a month that cannot be read after it', () => {
+  const UNREAD = 'Måneden er sendt til godkendelse, men den kunne ikke læses igen.'
+  const sentThenUnreadable = () => () => { monthFails = true; return sent() }
+
+  it.each(['first press', 'Send alligevel'])('%s: says it was sent, takes the focus, offers no send, and reads again', async (path) => {
+    if (path === 'first press') {
+      replies.push(sentThenUnreadable())
+      await load()
+      const button = screen.getByRole('button', { name: 'Godkend måned' })
+      button.focus()
+      fireEvent.click(button)
+    } else {
+      await open()
+      replies.push(sentThenUnreadable())
+      fireEvent.click(sendAnyway())
+    }
+
+    const message = await screen.findByText(UNREAD)
+    expect(screen.queryByRole('button', { name: 'Godkend måned' })).toBeNull()
+    if (path === 'Send alligevel') await waitFor(() => expect(message).toHaveFocus())
+
+    // Still unreadable: the message and the way to read again stay.
+    const reads = monthReads
+    fireEvent.click(screen.getByRole('button', { name: 'Læs måneden igen' }))
+    await waitFor(() => expect(monthReads).toBeGreaterThan(reads))
+    await settle()
+    expect(screen.getByText(UNREAD)).toBeInTheDocument()
+
+    monthFails = false
+    fireEvent.click(screen.getByRole('button', { name: 'Læs måneden igen' }))
+    await screen.findByText('Indsendt')
+    expect(screen.queryByText(UNREAD)).toBeNull()
+  })
+
+  it('the focus goes to the message after a first press', async () => {
+    const answer = deferred()
+    replies.push(async () => { await answer.wait; monthFails = true; return sent() })
+    await load()
+    press()
+    await waitFor(() => expect(sends).toHaveLength(1))
+    const elsewhere = document.body.appendChild(document.createElement('input'))
+    elsewhere.focus()
+    elsewhere.remove()
+
+    await act(async () => { answer.release() })
+
+    const message = await screen.findByText(UNREAD)
+    await waitFor(() => expect(message).toHaveFocus())
+  })
+})
+
+describe('S154 RED what a send that is not accepted says', () => {
+  const PREFIX = 'Kunne ikke godkende måneden (marts 2026): '
+  const UNSURE = 'Det er uvist, om måneden blev sendt til godkendelse (marts 2026): '
+
+  it.each([
+    ['409', () => ({ status: 409, body: { error: 'Period status changed concurrently; refresh and retry.' } }),
+      PREFIX + 'Måneden blev ikke sendt, fordi dens status er ændret i mellemtiden. Se status på siden, eller indlæs siden igen.'],
+    ['503', () => ({ status: 503, body: { error: 'Agreement configuration unavailable' } }),
+      PREFIX + 'Serveren kan ikke læse de nødvendige oplysninger lige nu. Prøv igen om lidt.'],
+    ['500', () => ({ status: 500, body: { error: 'boom' } }), UNSURE + 'serveren svarede med en fejl.'],
+    ['no answer', (): Reply => { throw new TypeError('Failed to fetch') }, UNSURE + 'intet svar fra serveren.'],
+    ['403', () => ({ status: 403, body: { error: 'Access denied' } }), PREFIX + 'Du har ikke adgang til at sende måneden.'],
+    ['unknown 422', () => ({ status: 422, body: { kind: 'something-new' } }), PREFIX + 'Serveren afviste at sende måneden.'],
+    ['month outside employment', () => ({ status: 422, body: { error: 'month_outside_employment_period', kind: 'employment-window', message: 'Måneden ligger uden for ansættelsesperioden og kan ikke sendes til godkendelse.' } }),
+      PREFIX + 'Måneden ligger uden for ansættelsesperioden og kan ikke sendes til godkendelse.'],
+  ] as [string, () => Reply, string][])('%s', async (_name, reply, sentence) => {
+    replies.push(reply)
+    await load()
+
+    press()
+
+    expect(await screen.findByText(sentence)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a month changed under an open dialog is not said to be "not sent because you changed month"', async () => {
+    await open()
+
+    fireEvent.click(screen.getByText(/Næste/).closest('button')!)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await settle()
+
+    expect(screen.queryByText(/du skiftede måned/)).toBeNull()
+  })
+})
+
+describe('S154 RED a month that cannot be read says so in Danish', () => {
+  it('without the server body', async () => {
+    monthFails = true
+    renderWithCalendar(
+      '2026-03-31',
+      <MemoryRouter initialEntries={['/tid/registrering?year=2026&month=3']}>
+        <SkemaPage />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Kunne ikke indlæse skema. Prøv at genindlæse siden.')).toBeInTheDocument()
+    expect(told()).not.toMatch(/boom/)
   })
 })
