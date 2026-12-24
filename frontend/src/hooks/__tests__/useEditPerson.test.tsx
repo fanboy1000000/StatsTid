@@ -131,9 +131,10 @@ function makeLive(): EditLiveState {
   }
 }
 
+// The name differs from `makeLive()`, so the users PUT is sent (K6: only a changed request goes out).
 function dirtyInput(): EditSaveInput {
   return {
-    stamdata: { displayName: 'Test Bruger', email: 'e@x.dk', primaryOrgId: 'STY02', agreementCode: 'AC' },
+    stamdata: { displayName: 'Nyt Navn', email: 'e@x.dk', primaryOrgId: 'STY02', agreementCode: 'AC' },
     // DIRTIED vs live.profile ('1.000' / 'Old Title').
     profile: { partTimeFraction: '0.800', position: 'New Title' },
     // DIRTIED vs live.birthDateInitial (''); employmentStartDate left AT its
@@ -143,6 +144,12 @@ function dirtyInput(): EditSaveInput {
     childSickDirty: false,
     isHr: true,
   }
+}
+
+/** A transfer: the refusals below are about the date of a move to another organisation. */
+function transferInput(): EditSaveInput {
+  const input = dirtyInput()
+  return { ...input, stamdata: { ...input.stamdata, primaryOrgId: 'STY03' } }
 }
 
 beforeEach(() => {
@@ -297,7 +304,7 @@ describe('useEditPerson.saveEdit — S141 / TASK-14111 the effective-date picker
   // values ('') and steps 3/4 never fire — no extra routes needed for them.
   function minimalDirtyInput(): EditSaveInput {
     return {
-      stamdata: { displayName: 'Test Bruger', email: 'e@x.dk', primaryOrgId: 'STY02', agreementCode: 'AC' },
+      stamdata: { displayName: 'Test Bruger', email: 'e@x.dk', primaryOrgId: 'STY02', agreementCode: 'HK' },
       profile: { partTimeFraction: '0.800', position: 'New Title' },
       entitlement: { birthDate: '', employmentStartDate: '', childSickEligible: false },
       childSickDirty: false,
@@ -465,7 +472,7 @@ describe('useEditPerson.saveEdit — S148 / TASK-14850 transferRefusals_shownInD
       },
     })
 
-    const result = await run(dirtyInput(), makeLive())
+    const result = await run(transferInput(), makeLive())
 
     expect(result.ok).toBe(false)
     expect(result.error).toBe(expected)
@@ -490,7 +497,7 @@ describe('useEditPerson.saveEdit — S148 / TASK-14850 FU-1 BEFORE_CURRENT_ORGAN
       },
     })
 
-    const result = await run(dirtyInput(), makeLive())
+    const result = await run(transferInput(), makeLive())
 
     expect(result.ok).toBe(false)
     expect(result.error).toBe('Værdien kunne ikke gemmes.')

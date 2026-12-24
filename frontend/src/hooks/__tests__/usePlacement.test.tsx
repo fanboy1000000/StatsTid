@@ -95,9 +95,10 @@ function makeLive(version: number): EditLiveState {
   }
 }
 
+// The name differs from `makeLive()`, so the users PUT is sent (K6: only a changed request goes out).
 function editInput(primaryOrgId: string) {
   return {
-    stamdata: { displayName: 'Test Bruger', email: 'e@x.dk', primaryOrgId, agreementCode: 'AC' },
+    stamdata: { displayName: 'Nyt Navn', email: 'e@x.dk', primaryOrgId, agreementCode: 'AC' },
     profile: { partTimeFraction: '1.000', position: '' },
     entitlement: { birthDate: '', employmentStartDate: '', childSickEligible: false },
     childSickDirty: false,
