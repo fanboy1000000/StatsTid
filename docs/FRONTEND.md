@@ -78,6 +78,7 @@
 | Component | File | Description |
 |-----------|------|-------------|
 | Alert | `ui/Alert.tsx` | Status messages (success, error, warning, info) |
+| ReadFailed | `ui/ReadFailed.tsx` | A read that failed: "… kunne ikke hentes." with "Prøv igen", instead of an empty list or a 0. Keep it on screen while reading again (`busy`), so the keyboard focus stays |
 | Badge | `ui/Badge.tsx` | Status indicator labels |
 | Button | `ui/Button.tsx` | Primary action element |
 | Card | `ui/Card.tsx` | Content container with border |

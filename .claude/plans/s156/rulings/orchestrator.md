@@ -88,3 +88,7 @@
 ## After Step 0b, cycle 2 (both APPROVED-WITH-WARNINGS): the plan is accepted
 
 57. After creation, 409 and 412 on the unit read "medarbejderen er ændret af en anden."; the leader step keeps its fixed sentence. Under a conflict the refused request has no second reason. The planned-change choice follows request 1 only when the agreement code is in it. C-9a's month-end row is written by 15609-T2, whatever the owner answers. 15611-T's page fixture is a commit of its own.
+
+## During the build
+
+58. (15612) Deleting a unit whose child clashes answers `error: "unit_name_clash"`; `unitName` is the child's name. A payroll key that is null is refused with the same 422 as an empty one (today: 500), so nine rows of B-23 are red with "got 500".
