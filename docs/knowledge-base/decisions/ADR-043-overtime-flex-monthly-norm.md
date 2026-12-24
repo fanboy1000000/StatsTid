@@ -509,6 +509,8 @@ Each item says what the model does, the verdict it rests on and the register row
     registration on an empty day (W2d-8), because its open part is a working part-day. The send check's coverage block
     (`BlankWeekday.FindAsync`) also counts a given-to-all paid day off as covered when it is
     whole-day (since TASK-15023) or when its hours fill the day's planned hours (C-1)).*
+    *(S154, QUAL-335, owner ruling: an uncovered weekday up to and including today no longer stops the send. The sender is
+    shown the days and their hours and may accept them; a weekday still ahead stops it as before.)*
   - Recording a custom is configuration, not an HR hand-off, so it has no HRP row (D-12.P8). The demo seed sets example
     customs (D-12.P9).
 - **Closes** QUAL-222 (with D1) and QUAL-227's calendar half.
