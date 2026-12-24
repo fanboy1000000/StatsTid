@@ -17,7 +17,7 @@ namespace StatsTid.Tests.Regression.Contracts;
 /// the my-reports branch and the scope-aggregate branch serialize the SAME shared 9-field
 /// <c>ApprovalPeriodListItem</c>), the WIDER 14-field <c>GET /api/approval/{employeeId}</c> bare
 /// array, the team-overview envelope proven on BOTH return sites (the empty-roster early return
-/// <c>{employees: []}</c> AND the assembled 18-field roster row incl. the zero-period DRAFT row's
+/// <c>{employees: []}</c> AND the assembled roster row incl. the zero-period DRAFT row's
 /// null periodId and the REJECTED row's populated decisionAt/rejectionReason), the
 /// allocation-breakdown envelope (nested allocations element exercised non-vacuously), and the
 /// five action receipts (submit / approve / employee-approve / reopen share ONE
@@ -287,11 +287,11 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(0, employees.GetArrayLength());
     }
 
-    /// <summary>Return site 2 (the assembled roster): the 18-field handler-assembled row, with the
+    /// <summary>Return site 2 (the assembled roster): the handler-assembled row, with the
     /// state-dependent nullables pinned — the zero-period DRAFT row's NULL periodId, the REJECTED
     /// row's POPULATED decisionAt + rejectionReason, and the APPROVED row's NULL rejectionReason.</summary>
     [Fact]
-    public async Task TeamOverview_AssembledRosterSite_18FieldRow_StateDependentNullables()
+    public async Task TeamOverview_AssembledRosterSite_Row_StateDependentNullables()
     {
         using var mgr = CreateActorClient(ManagerId, StatsTidRoles.LocalLeader, RosterOrg,
             new RoleScope(StatsTidRoles.LocalLeader, RosterOrg, "ORG_ONLY"));
