@@ -79,6 +79,18 @@ interface PersonDrawerProps {
   /** Fired after a successful save (or an in-place lifecycle mutation) so the host
       refetches the roster (+ forest). The arg is the affected Organisation id. */
   onSaved: (organisationId: string | null) => void
+  /** The message of the half-stored save this opening follows; shown until the next save or close. */
+  notice?: string
+  /** "Hent medarbejderen igen". Answers false when the lists could not be read. */
+  onReopen?: (request: ReopenRequest) => Promise<boolean>
+}
+
+export interface ReopenRequest {
+  userId: string
+  name: string
+  /** The person's Organisation at the opening first, then the one the save moved them to. */
+  organisationIds: string[]
+  notice: string
 }
 
 const EMPTY_STAMDATA: StamdataFields = {
@@ -108,6 +120,8 @@ export function PersonDrawer({
   loading: hostLoading = false,
   onClose,
   onSaved,
+  notice: openingNotice,
+  onReopen,
 }: PersonDrawerProps) {
   const isNew = !user
   const { toast, alive } = useOpeningToast(user?.displayName ?? '')
@@ -145,6 +159,9 @@ export function PersonDrawer({
   // A save that stored a part, or may have, is not retried in place: everything is locked until the
   // person is opened again (ruling 23).
   const [locked, setLocked] = useState(false)
+  const [notice, setNotice] = useState(openingNotice ?? null)
+  const [reopening, setReopening] = useState(false)
+  const [listUnread, setListUnread] = useState(false)
   // "Lad også … gælde fra datoen": an unchanged value counts as changed (ruling 39).
   const [applyAgreement, setApplyAgreement] = useState(false)
   const [applyProfile, setApplyProfile] = useState(false)
@@ -640,6 +657,7 @@ export function PersonDrawer({
     e.preventDefault()
     if (createPending || locked) return
     setFormError(null)
+    setNotice(null)
     setSaving(true)
     try {
       if (isNew) {
@@ -779,6 +797,22 @@ export function PersonDrawer({
     }
   }
 
+  const reopen = async () => {
+    if (!onReopen || formError === null) return
+    setReopening(true)
+    setListUnread(false)
+    const organisationIds = [...new Set([user?.primaryOrgId ?? stamdata.primaryOrgId, stamdata.primaryOrgId])]
+    const read = await onReopen({
+      userId: user?.userId ?? creds.userId,
+      name: user?.displayName ?? stamdata.displayName,
+      organisationIds,
+      notice: formError,
+    })
+    if (!alive.current) return
+    setReopening(false)
+    setListUnread(!read)
+  }
+
   // S109 Step-7a (both lenses): the apex toggle is a CREATE-time concept (apex ⇒ no
   // approverId in the POST). In EDIT mode it must NOT drive the ApproverSection's read-only
   // "Øverste godkendelseslinje" view — that hid the "Fjern" control AND `Gem` never removed
@@ -814,6 +848,7 @@ export function PersonDrawer({
         </div>
 
         <div className={styles.body}>
+          {notice !== null && <Alert variant="warning">{notice}</Alert>}
           {isSelf && (
             <div id="pd-self-lock-note" data-testid="pd-self-lock-note">
               <Alert variant="info">
@@ -1204,6 +1239,16 @@ export function PersonDrawer({
             <div className={styles.alert} role="alert" data-testid="person-drawer-error">
               {formError}
             </div>
+          )}
+          {listUnread && (
+            <div className={styles.alert} role="alert">
+              Medarbejderlisten kunne ikke hentes. Prøv igen.
+            </div>
+          )}
+          {locked && (
+            <button type="button" className={styles.submitBtn} onClick={() => void reopen()} disabled={reopening}>
+              Hent medarbejderen igen
+            </button>
           )}
         </div>
 

@@ -227,6 +227,8 @@ export function OrganisationOgMedarbejdere() {
               onBack={goBack}
               onForward={goForward}
               onMutated={canEditUnits ? onUnitMutated : undefined}
+              onRefetchRoster={refetchRoster}
+              onShowPerson={onNavigatePerson}
               focusPersonId={
                 pendingFocus && pendingFocus.organisationId === selected?.id
                   ? pendingFocus.personId

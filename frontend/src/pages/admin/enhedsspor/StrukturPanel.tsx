@@ -51,7 +51,7 @@ import type { SelectedNode } from './OrgStructureTree'
 import { UnitDeleteConfirm, UnitDrawer, UnitMoveDialog } from './UnitDrawer'
 import { useOrgMutations } from '../../../hooks/useOrgMutations'
 import { OrgCreateDialog, OrgDeleteDialog, OrgMoveDialog, OrgRenameDialog } from './OrgStructureDialogs'
-import { PersonDrawer } from './PersonDrawer'
+import { PersonDrawer, type ReopenRequest } from './PersonDrawer'
 import { RetLeaderPicker, type RetLeaderOption } from './RetLeaderPicker'
 import { orgsFromForest } from './personDrawerData'
 import { useReportingLines } from '../../../hooks/useReportingLines'
@@ -106,6 +106,10 @@ interface StrukturPanelProps {
       wires it only for a permitted actor (the gate is also re-checked here via
       useAuth); a read-only actor never reaches a mutation. */
   onMutated?: (organisationId: string | null) => void | Promise<void>
+  /** Read an Organisation's list again and answer it, or null when it cannot be read; and show a
+      person who has moved, as the search does. Both serve "Hent medarbejderen igen" (K6). */
+  onRefetchRoster?: (organisationId: string) => Promise<RosterResponse | null>
+  onShowPerson?: (orgNode: SelectedNode, personId: string) => void
   /** S123 T2 — the searched-person focus intent (the page's `pendingFocus`, scoped
       to the CURRENTLY-selected org). When set AND this org's roster has loaded,
       reveal the person's row in place + open their edit drawer, then call
@@ -268,6 +272,8 @@ export function StrukturPanel({
   onBack,
   onForward,
   onMutated,
+  onRefetchRoster,
+  onShowPerson,
   focusPersonId,
   onFocusConsumed,
   onExpandSync,
@@ -332,7 +338,7 @@ export function StrukturPanel({
   const { assignManager } = useReportingLines()
   const [personDrawer, setPersonDrawer] = useState<
     | { mode: 'create'; orgId: string; unitId: string | null }
-    | { mode: 'edit'; row: RosterRow }
+    | { mode: 'edit'; row: RosterRow; notice?: string }
     | null
   >(null)
   const [editUser, setEditUser] = useState<WithEtag<User> | null>(null)
@@ -393,6 +399,8 @@ export function StrukturPanel({
   // that settles for an earlier number changes nothing.
   const openingRef = useRef(0)
   const [opening, setOpening] = useState(0)
+  // The message that follows a person who is opened again through the search's way.
+  const reopenNoticeRef = useRef<{ userId: string; notice: string } | null>(null)
   const newOpening = () => {
     openingRef.current += 1
     setOpening(openingRef.current)
@@ -445,7 +453,9 @@ export function StrukturPanel({
       setFlashPersonId(focusPersonId)
       // openEditPerson and fetchUser are recreated every render; listing them in the deps would
       // re-open in a loop, so they are omitted (the eslint-disable below is that trade).
-      void openEditPerson(row)
+      const pending = reopenNoticeRef.current
+      reopenNoticeRef.current = null
+      void openEditPerson(row, pending?.userId === row.employeeId ? pending.notice : undefined)
     }
     onFocusConsumed?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -871,11 +881,11 @@ export function StrukturPanel({
     setPersonDrawer({ mode: 'create', orgId: selectedNode.organisationId, unitId: selectedNode.id })
   }
 
-  async function openEditPerson(row: RosterRow) {
+  async function openEditPerson(row: RosterRow, notice?: string) {
     const mine = newOpening()
     setEditUser(null)
     setPersonLoading(true)
-    setPersonDrawer({ mode: 'edit', row })
+    setPersonDrawer({ mode: 'edit', row, notice })
     try {
       const fresh = await fetchUser(row.employeeId)
       if (openingRef.current === mine) setEditUser(fresh)
@@ -897,6 +907,36 @@ export function StrukturPanel({
 
   const onPersonSaved = async (orgId: string | null) => {
     await onMutated?.(orgId)
+  }
+
+  // "Hent medarbejderen igen": read the lists of the old (first) and the new Organisation, find the
+  // person's new row and open them the ordinary way. False when a list could not be read and the
+  // person was in none that could: the drawer then stays locked.
+  const reopenPerson = async ({ userId, name, organisationIds, notice }: ReopenRequest): Promise<boolean> => {
+    if (!onRefetchRoster) return false
+    const mine = openingRef.current
+    const lists = await Promise.all(
+      organisationIds.map(async (id) => ({ id, list: await onRefetchRoster(id) })),
+    )
+    if (openingRef.current !== mine) return true
+    const hit = lists.flatMap(({ id, list }) =>
+      (list?.employees ?? []).filter((e) => e.employeeId === userId).map((row) => ({ id, row })),
+    )[0]
+    if (!hit) {
+      if (lists.some((l) => l.list === null)) return false
+      closePersonDrawer()
+      toast({ title: `${name} findes ikke længere i en liste, du kan se.`, description: notice, variant: 'error' })
+      return true
+    }
+    // An Organisation outside the view's scope has no node to go to: the person is opened in place.
+    const org = organizations.find((o) => o.orgId === hit.id)
+    if (hit.id !== organisationIds[0] && org && onShowPerson) {
+      reopenNoticeRef.current = { userId, notice }
+      onShowPerson({ id: hit.id, kind: 'organisation', name: org.orgName, type: 'organisation' }, userId)
+    } else {
+      void openEditPerson(hit.row, notice)
+    }
+    return true
   }
 
   // ── SPRINT-109 / TASK-10903 — cross-unit "Ret" + leaderless "Tildel leder" ─────
@@ -1802,6 +1842,7 @@ export function StrukturPanel({
           defaultUnitId={personDrawer.unitId}
           onClose={closePersonDrawer}
           onSaved={onPersonSaved}
+          onReopen={reopenPerson}
         />
       )}
       {personDrawer?.mode === 'edit' && (
@@ -1819,6 +1860,8 @@ export function StrukturPanel({
           lifecycleContext={buildLifecycleContext(personDrawer.row)}
           onClose={closePersonDrawer}
           onSaved={onPersonSaved}
+          notice={personDrawer.notice}
+          onReopen={reopenPerson}
         />
       )}
 
