@@ -70,6 +70,47 @@ public sealed class AbsenceTypeVisibilityTests : IClassFixture<AbsenceTypeVisibi
     }
 
     /// <summary>
+    /// <b>RED</b> against the code before 15611. K3: a null absence type is not a labelled one, so 400
+    /// <c>absence_type_unknown</c> and nothing stored. <b>Red conditions</b> (before 15611): the null reaches the NOT NULL
+    /// column, so the call ends in a 500 or the database exception (23502) instead of 400. Mutation: drop the null check.
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task NullType_Refused400_NothingStored()
+    {
+        const string org = "B21NULL";
+        await SeedOrgAsync(org);
+        using var admin = Admin(org, "b21_null");
+
+        using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Post, $"/api/config/{org}/absence-types/visibility", """{ "absenceType": null, "isHidden": true }"""));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("absence_type_unknown", body.GetProperty("error").GetString());
+        await AssertNothingStoredAsync(org);
+    }
+
+    /// <summary>
+    /// <b>GUARD.</b> A body without <c>absenceType</c> is refused with 400 by the binder (the member is <c>required</c>)
+    /// and stores nothing. Mutation: give the request member a default value instead of <c>required</c>.
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task LeftOutType_Refused400_NothingStored()
+    {
+        const string org = "B21OMIT";
+        await SeedOrgAsync(org);
+        using var admin = Admin(org, "b21_omit");
+
+        using var response = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Post, $"/api/config/{org}/absence-types/visibility", """{ "isHidden": true }"""));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await AssertNothingStoredAsync(org);
+    }
+
+    /// <summary>
     /// <b>RED.</b> B-21: hiding "CARE_DAY" stores the row, one event and one audit row with the actor and the
     /// organisation. <b>Red conditions</b> (today): the row is stored, but there is no event ("Expected: 1, Actual: 0").
     /// </summary>
