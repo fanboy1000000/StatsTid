@@ -85,6 +85,39 @@ public sealed class ApproverRemovalTests : IClassFixture<ReportingLineAuditFixtu
             "SELECT status || '|' || approved_by FROM approval_periods WHERE period_id = @id", periodId));
     }
 
+    /// <summary>
+    /// <b>GUARD</b> (C-6, ADR-035). A middle manager (reports to a top manager, approves two people) loses their own
+    /// approver: 204, and both people still have the middle manager as their approver.
+    /// <para><b>Red conditions.</b> Mutations: the removal also closes the lines that point at the person ("Expected:
+    /// "0|2"" fails), or the one-top-manager count is restored ("Expected 204, got 409").</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "GUARD")]
+    public async Task RemoveMiddleManagersApprover_204_ReportsStillPointAtThem()
+    {
+        const string org = "S155RL2";
+        const string top = "s155rl2_top", middle = "s155rl2_middle", a = "s155rl2_a", b = "s155rl2_b";
+        foreach (var id in new[] { top, middle, a, b })
+            await RegressionSeed.SeedEmployeeAsync(_fx.ConnectionString, id, org, "HK");
+        await _fx.SeedLineAsync(middle, top, orgId: org);
+        await _fx.SeedLineAsync(a, middle, orgId: org);
+        await _fx.SeedLineAsync(b, middle, orgId: org);
+
+        var removed = await ReportingLineAuditFixture.SendAsync(
+            _fx.Viewer("s155rl2_hr", (StatsTidRoles.LocalHR, org)),
+            HttpMethod.Delete, $"/api/admin/reporting-lines/{middle}",
+            precondition: ReportingLineAuditFixture.IfMatch(1));
+        await ReportingLineAuditFixture.ExpectAsync(HttpStatusCode.NoContent, removed);
+
+        Assert.Equal("0|2", await ScalarAsync<string>(
+            """
+            SELECT COUNT(*) FILTER (WHERE employee_id = 's155rl2_middle')::text || '|' ||
+                   COUNT(*) FILTER (WHERE employee_id IN ('s155rl2_a', 's155rl2_b')
+                                      AND manager_id = 's155rl2_middle')::text
+            FROM reporting_lines WHERE organisation_id = 'S155RL2' AND effective_to IS NULL
+            """));
+    }
+
     private async Task<T> ScalarAsync<T>(string sql, Guid? id = null)
     {
         await using var conn = new NpgsqlConnection(_fx.ConnectionString);
