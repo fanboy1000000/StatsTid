@@ -893,3 +893,29 @@ describe('S155 RED 28d: a rule refusal of another month does not drop the one on
     expect(said()).toContain('Ferie, 4. marts')
   })
 })
+
+// Ruling 29: the other half of "a page left before the other month loaded still sends the month it
+// holds" (SkemaPage.clockReads.test.tsx).
+describe('S155 29: a sending that waits for a read that never answers', () => {
+  // Deliberate error: the read is kept without a limit once the page is left.
+  it('nothing is sent, and after 15 seconds a later visit\'s save starts its round', async () => {
+    const first = await openMarch()
+    server.next.save = [failed(500), failed(422, { error: 'nope' })]
+    await typeAndSave(DRIFT3, '2') // may or may not be stored
+    server.hold('month')
+    await press('Godkend måned') // sends it again; refused, so the cell is read back
+    expect(server.heldOf('month')).toHaveLength(1)
+
+    first.unmount()
+    server.release('month')
+    await advance(16_000)
+    expect(server.asked('send')).toBe(0)
+    reopenMarch()
+    await advance(1000)
+    const mark = server.log.length
+    await typeAndSave(VACATION4, '7,4')
+    await advance(2000)
+
+    expect(figuresRead(mark)).toEqual([1, 1])
+  })
+})
