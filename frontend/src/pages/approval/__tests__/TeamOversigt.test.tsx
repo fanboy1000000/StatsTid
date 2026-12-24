@@ -4,7 +4,7 @@
 // Coverage: contract-row render; the 4-status display mapping; KPI band;
 // filter chips + full-team counts; live search; column sort; bulk-select +
 // "Godkend N valgte" (sequential single-shot approve loop with a 409 lost-race
-// row); the reject dialog (kit Radix Dialog, optional reason);
+// row); the reject dialog (kit Radix Dialog, a reason is required);
 // reopen visibility (S89 Phase 1: shown to leader+, was LocalHR+); and the nav
 // redirect (godkend/godkendelser → godkend/oversigt).
 //
@@ -679,7 +679,38 @@ describe('TeamOversigt — bulk approve (sequential, status-aware)', () => {
 })
 
 describe('TeamOversigt — reject dialog (kit Radix Dialog)', () => {
-  it('Afvis opens a role=dialog; reason is OPTIONAL; confirm POSTs the reason', async () => {
+  // S155 RED (B-7, K2). Red conditions: today the confirm button is enabled with no text, so the first
+  // `toBeDisabled` fails with "Received element is not disabled". The "valgfri" and maxlength lines
+  // fail on their own text. M26 (the button looks at the untrimmed text) is caught by the spaces step.
+  it('the confirm button is off until the trimmed reason has a character; "valgfri" is gone; 1000 characters at most', async () => {
+    const user = userEvent.setup()
+    mockOverview([team[0]])
+    renderPage()
+    await waitFor(() => expect(screen.getByText('Anna Berg')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Afvis' }))
+    const dialog = await screen.findByRole('dialog')
+    const confirm = within(dialog).getByRole('button', { name: 'Afvis måned' })
+    const box = within(dialog).getByRole('textbox')
+
+    expect(confirm).toBeDisabled()
+    expect(dialog).not.toHaveTextContent(/valgfri/i)
+    expect(box).toHaveAttribute('maxlength', '1000')
+    // Step-5a ruling 22: the field says why the button is off.
+    expect(box).toBeRequired()
+    expect(box).toHaveAccessibleDescription('En begrundelse er påkrævet.')
+    expect(within(dialog).getByText('En begrundelse er påkrævet.')).toBeVisible()
+
+    await user.type(box, '   {Enter}  ')
+    expect(confirm).toBeDisabled()
+    await user.type(box, 'x')
+    expect(confirm).toBeEnabled()
+    await user.clear(box)
+    expect(confirm).toBeDisabled()
+  })
+
+  // GUARD. Mutation: send `rejectReason` in place of `rejectReason.trim()`.
+  it('Afvis opens a role=dialog; confirm POSTs the trimmed reason', async () => {
     const user = userEvent.setup()
     let rejectBody: unknown = null
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -697,12 +728,9 @@ describe('TeamOversigt — reject dialog (kit Radix Dialog)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Afvis' }))
     const dialog = await screen.findByRole('dialog')
-    // Confirm is enabled even with no reason (the reason is OPTIONAL per the hifi).
-    const confirm = within(dialog).getByRole('button', { name: 'Afvis måned' })
-    expect(confirm).toBeEnabled()
     const textarea = within(dialog).getByPlaceholderText('Skriv en kort begrundelse til medarbejderen…')
-    await user.type(textarea, 'Mangler hviletid')
-    await user.click(confirm)
+    await user.type(textarea, '  Mangler hviletid  ')
+    await user.click(within(dialog).getByRole('button', { name: 'Afvis måned' }))
 
     await waitFor(() => expect(rejectBody).toEqual({ reason: 'Mangler hviletid' }))
   })
@@ -1115,5 +1143,33 @@ describe('TeamOversigt — the recorded month\'s flex outcome (S150 TASK-15053)'
     expect(screen.queryByTestId('flex-outcome-emp004')).toBeNull()
     expect(screen.queryByTestId('flex-outcome-emp002')).toBeNull()
     expect(screen.queryByText(/Fjernet ved flexgrænsen/)).toBeNull()
+  })
+})
+
+// ── S155 B-8 (K2): the leader sees the month's real deadline ────────────────
+describe('TeamOversigt — the leader deadline is the served managerDeadline (QUAL-330)', () => {
+  // The deadline is a calendar date (ADR-042): it reads the same on a device west of UTC, where
+  // `new Date('2026-04-05')` shown in local time is 4 April.
+  let restoreTz: string | undefined
+  beforeAll(() => { restoreTz = forceTestTimeZone('America/New_York') })
+  afterAll(() => { restoreTestTimeZone(restoreTz) })
+
+  // S155 RED. Red conditions: today the panel reads "lederfrist 10. marts" (the fixed 10th of the
+  // month shown), so `toHaveTextContent` fails for all three rows. The 2nd and 3rd are stored
+  // deadlines that differ from the computed one (month end + 5 days); the 3rd is also not in April,
+  // so a month name taken from the month shown fails.
+  it.each([
+    ['2026-04-05', 'lederfrist 5. april'],
+    ['2026-04-09', 'lederfrist 9. april'],
+    ['2026-05-12', 'lederfrist 12. maj'],
+  ])('March with managerDeadline %s shows "%s"', async (managerDeadline, text) => {
+    const user = userEvent.setup()
+    mockOverview([row({ managerDeadline })])
+    renderPage()
+    await waitFor(() => expect(screen.getByText('Jesper Andersen')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /detaljer for Jesper Andersen/ }))
+    const panel = await screen.findByTestId('team-detail-row-emp001')
+    expect(panel).toHaveTextContent(`Indsendt 29. marts 2026 · ${text}`)
+    expect(panel).not.toHaveTextContent('lederfrist 10.')
   })
 })

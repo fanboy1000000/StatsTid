@@ -632,3 +632,32 @@ describe('LifecycleSections — vikar hydration from the single-manager read (BL
     expect(hookMock.fetchActiveVikar).not.toHaveBeenCalled()
   })
 })
+
+// ═══════════════════════════════════════════════════════════════════════════
+describe('ApproverSection — a 409 on removal (S155, C-7, K3)', () => {
+  // S155 RED. Red conditions: today the toast says "Personen er øverst i linjen og kan ikke fjernes
+  // som godkender.", so the findAllByText below times out with "Unable to find an element with the
+  // text: Personens oplysninger er ændret imens. Genindlæs og prøv igen.".
+  it('says the person changed meanwhile, never "øverst i linjen", and keeps the approver shown', async () => {
+    hookMock.removeManager.mockResolvedValue({ ok: false, status: 409, error: 'conflict' })
+    const onChanged = vi.fn()
+    wrap(
+      <ApproverSection
+        organisationId="STY02"
+        mode="edit"
+        personName="Test Bruger"
+        employeeId="EMP001"
+        currentApproverId="MGR9"
+        currentApproverName="Mette Holm"
+        currentReportingLineEtag='"2"'
+        onChanged={onChanged}
+      />,
+    )
+
+    fireEvent.click(screen.getByTestId('approver-remove'))
+    expect((await screen.findAllByText('Personens oplysninger er ændret imens. Genindlæs og prøv igen.')).length).toBeGreaterThan(0)
+    expect(document.body).not.toHaveTextContent('øverst i linjen')
+    expect(screen.getByTestId('approver-assigned')).toHaveTextContent('Mette Holm')
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+})

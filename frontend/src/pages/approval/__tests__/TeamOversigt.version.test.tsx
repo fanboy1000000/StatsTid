@@ -108,6 +108,12 @@ const inRow = (id: string, name: string) => within(screen.getByTestId(`team-row-
 const panel = () => screen.getByTestId('team-detail-row-emp001')
 const panelButton = (name: string) => within(panel()).getByRole('button', { name })
 const box = (name: string) => screen.getByRole('checkbox', { name: `Vælg ${name}` })
+/** Types a reason in the open reject dialog and confirms: a rejection needs one (S155, K2). */
+async function confirmReject(user: ReturnType<typeof userEvent.setup>) {
+  const dialog = within(screen.getByRole('dialog'))
+  await user.type(dialog.getByRole('textbox'), 'Mangler fordeling')
+  await user.click(dialog.getByRole('button', { name: 'Afvis måned' }))
+}
 async function openPanel(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /detaljer for Anna Berg/ }))
 }
@@ -136,7 +142,7 @@ describe('every write sends the version that was shown (AC-29)', () => {
     const user = userEvent.setup()
     await renderPage()
     await user.click(inRow('emp001', 'Afvis'))
-    await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+    await confirmReject(user)
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0]).toEqual({ url: '/api/approval/anna/reject', ifMatch: '"3"' })
   })
@@ -202,7 +208,7 @@ describe('an old version is a refusal the leader reads, then decides again (412)
     const user = userEvent.setup()
     await renderPage()
     await user.click(inRow('emp001', 'Afvis'))
-    await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+    await confirmReject(user)
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Kunne ikke afvise for marts 2026')
     expect(alert).toHaveTextContent(sentence)
@@ -227,7 +233,7 @@ describe('an old version is a refusal the leader reads, then decides again (412)
     await renderPage()
     const before = overviewReads
     await user.click(inRow('emp001', action))
-    if (action === 'Afvis') await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+    if (action === 'Afvis') await confirmReject(user)
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Ukendt resultat for marts 2026')
     expect(alert).toHaveTextContent('intet svar fra serveren')
@@ -244,7 +250,7 @@ describe('an old version is a refusal the leader reads, then decides again (412)
     await renderPage()
     const before = overviewReads
     await user.click(inRow('emp001', action))
-    if (action === 'Afvis') await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+    if (action === 'Afvis') await confirmReject(user)
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Ukendt resultat for marts 2026')
     expect(alert).toHaveTextContent('serveren svarede med en fejl')
@@ -492,7 +498,7 @@ describe('messages and pop-ups', () => {
     await renderPage()
     await user.click(box('Bo Dahl'))
     await user.click(inRow('emp001', 'Afvis'))
-    await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+    await confirmReject(user)
     await user.click(screen.getByRole('button', { name: 'Annullér' }))
     expect(screen.getByRole('button', { name: 'Godkend 1 valgte' })).toBeDisabled()
     await act(async () => { release(response({ status: 'REJECTED' })) })
@@ -512,7 +518,7 @@ describe('messages and pop-ups', () => {
     await user.click(box('Bo Dahl'))
     await user.click(inRow('emp001', action))
     if (action === 'Afvis') {
-      await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
+      await confirmReject(user)
       await user.click(screen.getByRole('button', { name: 'Annullér' }))
     }
     const others = () => [inRow('emp002', 'Godkend'), inRow('emp002', 'Afvis'), inRow('emp003', 'Genåbn'),

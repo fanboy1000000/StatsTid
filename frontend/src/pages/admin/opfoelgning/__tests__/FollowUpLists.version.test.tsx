@@ -64,6 +64,12 @@ function renderList(items: HrFollowUpMonthItem[], onStale: () => void = () => {}
     <MemoryRouter><LeaverFinalMonthList data={data} loading={false} error={null} onResolved={() => {}} onStale={onStale} /></MemoryRouter>)
 }
 
+/** Writes a reason in the row's reject box and confirms: a rejection needs one (S155, K2). */
+function confirmReject() {
+  fireEvent.change(screen.getByLabelText('Begrundelse for afvisning af Mette Leaver'), { target: { value: 'Mangler dage' } })
+  fireEvent.click(screen.getByTestId(id('reject-confirm')))
+}
+
 describe('leaver rows send the version (AC-29)', () => {
   // RED: no If-Match header.
   it('approve', async () => {
@@ -76,7 +82,7 @@ describe('leaver rows send the version (AC-29)', () => {
   it('reject', async () => {
     renderList([item()])
     fireEvent.click(screen.getByTestId(id('reject')))
-    fireEvent.click(screen.getByTestId(id('reject-confirm')))
+    confirmReject()
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(posts[0]).toEqual({ url: `/api/approval/${PID}/reject`, ifMatch: '"3"' })
   })
@@ -105,7 +111,7 @@ describe('leaver rows send the version (AC-29)', () => {
     const onStale = vi.fn()
     renderList([item()], onStale)
     fireEvent.click(screen.getByTestId(id(act)))
-    if (act === 'reject') fireEvent.click(screen.getByTestId(id('reject-confirm')))
+    if (act === 'reject') confirmReject()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(`Måneden er ændret, siden du åbnede den. Den er ikke ${word}.`)
     expect(onStale).toHaveBeenCalledTimes(1)
@@ -130,7 +136,7 @@ describe('leaver rows send the version (AC-29)', () => {
     const onStale = vi.fn()
     renderList([item()], onStale)
     fireEvent.click(screen.getByTestId(id('reject')))
-    fireEvent.click(screen.getByTestId(id('reject-confirm')))
+    confirmReject()
     expect(await screen.findByRole('alert')).toHaveTextContent('det er uvist, om måneden blev afvist')
     expect(onStale).toHaveBeenCalledTimes(1)
   })
@@ -170,5 +176,35 @@ describe('leaver rows send the version (AC-29)', () => {
     fireEvent.click(screen.getByTestId(id('approve')))
     await waitFor(() => expect(posts).toHaveLength(2))
     expect(posts[1].ifMatch).toBe('"5"')
+  })
+})
+
+describe('a leaver month is rejected only with a reason (S155, B-7, K2)', () => {
+  const box = () => screen.getByLabelText('Begrundelse for afvisning af Mette Leaver')
+  const confirm = () => screen.getByTestId(id('reject-confirm'))
+
+  // S155 RED. Red conditions: today the confirm button is enabled with no text, so the first
+  // `toBeDisabled` fails with "Received element is not disabled"; the placeholder reads
+  // "Begrundelse (valgfri)" and there is no maxlength. M26 is caught by the spaces step.
+  it('the confirm button is off until the trimmed reason has a character; "valgfri" is gone; 1000 characters at most', async () => {
+    renderList([item()])
+    fireEvent.click(screen.getByTestId(id('reject')))
+    expect(confirm()).toBeDisabled()
+    expect(box()).toHaveAttribute('placeholder', 'Begrundelse')
+    expect(screen.getByTestId(`${T}-row-mette-2026-3`)).not.toHaveTextContent(/valgfri/i)
+    expect(box()).toHaveAttribute('maxlength', '1000')
+    // Step-5a ruling 22: the field says why the button is off.
+    expect(box()).toBeRequired()
+    expect(box()).toHaveAccessibleDescription('En begrundelse er påkrævet.')
+    expect(screen.getByText('En begrundelse er påkrævet.')).toBeVisible()
+
+    fireEvent.change(box(), { target: { value: '  \n  ' } })
+    expect(confirm()).toBeDisabled()
+    fireEvent.click(confirm())
+    fireEvent.change(box(), { target: { value: 'x' } })
+    expect(confirm()).toBeEnabled()
+    fireEvent.change(box(), { target: { value: '' } })
+    expect(confirm()).toBeDisabled()
+    expect(posts).toHaveLength(0)
   })
 })

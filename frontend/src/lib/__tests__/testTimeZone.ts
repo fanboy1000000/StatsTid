@@ -34,22 +34,21 @@ function nodeProcess(): NodeProcessLike {
 }
 
 /**
- * Sets the process time zone and returns the previous value, which must be handed back to
+ * Sets the process time zone and returns the one that was in force, which must be handed back to
  * {@link restoreTestTimeZone} in an `afterAll`.
  *
  * @param timeZone An IANA zone id, e.g. `'America/New_York'`.
- * @returns The previous `TZ` value (`undefined` if it was not set).
+ * @returns The previous `TZ` value, or the host's zone id if `TZ` was not set.
  */
-export function forceTestTimeZone(timeZone: string): string | undefined {
+export function forceTestTimeZone(timeZone: string): string {
   const proc = nodeProcess()
-  const previous = proc.env.TZ
+  const previous = proc.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   proc.env.TZ = timeZone
   return previous
 }
 
-/** Restores the value {@link forceTestTimeZone} returned. */
+/** Puts back the zone {@link forceTestTimeZone} returned. It is assigned, never deleted: deleting
+    `TZ` leaves Node in the forced zone. */
 export function restoreTestTimeZone(previous: string | undefined): void {
-  const proc = nodeProcess()
-  if (previous === undefined) delete proc.env.TZ
-  else proc.env.TZ = previous
+  if (previous !== undefined) nodeProcess().env.TZ = previous
 }
