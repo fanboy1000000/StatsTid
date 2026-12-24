@@ -129,6 +129,117 @@ public sealed class ProjectionBackfillRaceTests : ProjectionBackfillGateBase
         Assert.Equal((1, 0), (result.InsertedTime, result.ConflictsTime));
         Assert.Equal(8m, Assert.Single(await EntriesAsync(emp)).Hours);
     }
+
+    /// <summary>
+    /// Ruling 108. Two rebuilds at once, with a publication between their snapshots, both finish, and the work times are
+    /// the live ones. Two people have a work-time row; the one whose stream sorts last saved first. The first rebuild
+    /// takes its snapshot while both events are unpublished (order: the outbox); they are then published, so the second
+    /// would read them from the log (order: the stream, the opposite). A trigger makes a rebuild wait after its first
+    /// update until two sessions are seen waiting.
+    ///
+    /// <para>RED on ef475c8a. Red conditions: each rebuild holds the row the other updates next:
+    /// <c>PostgresException 40P01: deadlock detected</c>. By mutation, the rebuild's lock is taken after its transaction
+    /// begins: the second one's snapshot is older than the first one's commit, <c>PostgresException 40001: could not
+    /// serialize access due to concurrent update</c>.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task TwoRebuildsWithAPublicationBetweenTheirSnapshots_BothFinish()
+    {
+        var people = new[] { await SeedEmployeeAsync(), await SeedEmployeeAsync() }.Order(StringComparer.Ordinal).ToArray();
+        await StopPublisherAsync();
+        await SaveOkAsync(people[1], Save(workTime: new[] { (Wed10, "09:00", "17:00") }), "the last stream saves first");
+        await SaveOkAsync(people[0], Save(workTime: new[] { (Wed10, "08:00", "16:00") }), "the first stream saves last");
+        var last = Assert.Single(await OutboxAsync(people[1], "WorkTimeRegistered"));
+        var first = Assert.Single(await OutboxAsync(people[0], "WorkTimeRegistered"));
+        var live = (Assert.Single(await WorkAsync(people[0])), Assert.Single(await WorkAsync(people[1])));
+        await ExecAsync(
+            """
+            CREATE FUNCTION s157_gate() RETURNS trigger LANGUAGE plpgsql AS
+            'BEGIN PERFORM pg_advisory_xact_lock_shared(15713); RETURN NULL; END';
+            CREATE TRIGGER s157_gate AFTER UPDATE ON work_time_projection FOR EACH ROW EXECUTE FUNCTION s157_gate()
+            """);
+
+        await using var gate = new NpgsqlConnection(Fx.ConnectionString);
+        await gate.OpenAsync();
+        await using (var take = new NpgsqlCommand("SELECT pg_advisory_lock(15713)", gate))
+            await take.ExecuteNonQueryAsync();
+
+        var published = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = Service(Fx.Db);
+        service.BetweenReads = async _ =>
+        {
+            await CopyToLogAsync(last.OutboxId, markPublished: true);
+            await CopyToLogAsync(first.OutboxId, markPublished: true);
+            published.SetResult();
+        };
+        var firstRebuild = Task.Run(() => service.RunAsync());
+        await published.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var secondRebuild = Task.Run(() => Service(Fx.Db).RunAsync());
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            await using var waiting = new NpgsqlCommand(
+                "SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", gate);
+            if (Convert.ToInt64(await waiting.ExecuteScalarAsync()) >= 2) break;
+            Assert.True(DateTime.UtcNow < deadline, "the two rebuilds were never both seen waiting");
+            await Task.Delay(100);
+        }
+        await using (var release = new NpgsqlCommand("SELECT pg_advisory_unlock(15713)", gate))
+            await release.ExecuteNonQueryAsync();
+
+        var results = await Task.WhenAll(firstRebuild, secondRebuild).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(new[] { 2, 0 }, results.Select(r => r.FromOutbox).ToArray());
+        Assert.Equal(live, (Assert.Single(await WorkAsync(people[0])), Assert.Single(await WorkAsync(people[1]))));
+    }
+
+    /// <summary>
+    /// Ruling 108. The rebuild holds its lock while it works, and nobody holds it after a rebuild that failed or was
+    /// cancelled. The rebuild has a connection pool of its own and the lock is read from a connection opened before it:
+    /// a pooled connection keeps its session's locks until it is used again, so a reader that got that connection would
+    /// itself have released the lock.
+    ///
+    /// <para>RED on ef475c8a. Red conditions: no lock is held during the rebuild, Expected: 1, Actual: 0. By mutation, no
+    /// release after a failure: held afterwards, Expected: 0, Actual: 1.</para>
+    /// </summary>
+    [Theory]
+    [Trait("S157", "RED")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RebuildThatFailsOrIsCancelled_LeavesItsLockFree(bool cancelled)
+    {
+        await using var watch = new NpgsqlConnection(Fx.ConnectionString);
+        await watch.OpenAsync();
+        using var cts = new CancellationTokenSource();
+        var service = Service(new DbConnectionFactory(
+            new NpgsqlConnectionStringBuilder(Fx.ConnectionString) { ApplicationName = "s157-rebuild" }.ConnectionString));
+        var heldDuring = -1L;
+        service.BetweenReads = async _ =>
+        {
+            heldDuring = await HeldAsync();
+            if (!cancelled) throw new InvalidOperationException("S157: the rebuild fails");
+            cts.Cancel();
+        };
+
+        var failure = await Record.ExceptionAsync(() => service.RunAsync(cts.Token));
+
+        Assert.True(cancelled ? failure is OperationCanceledException : failure is InvalidOperationException, $"got: {failure}");
+        Assert.Equal(1, heldDuring);
+        Assert.Equal(0, await HeldAsync());
+
+        async Task<long> HeldAsync()
+        {
+            await using var cmd = new NpgsqlCommand(
+                """
+                SELECT COUNT(*) FROM pg_locks
+                WHERE locktype = 'advisory' AND classid = 157 AND objid = 1 AND objsubid = 2 AND granted
+                  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                """, watch);
+            return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        }
+    }
 }
 
 /// <summary>Criterion 5: a removal the rebuild cannot read.</summary>
