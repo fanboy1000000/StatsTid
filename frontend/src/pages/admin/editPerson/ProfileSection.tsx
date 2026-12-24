@@ -35,6 +35,7 @@ interface ProfileSectionProps {
   /** The person's first day of employment as the server holds it; '' when none. */
   employmentStart?: string
   onCreated?: (snapshot: EmployeeProfileSnapshot) => void
+  onLateCreate?: (message: string, ok: boolean) => void
   /** True while the create form's request is in flight. */
   onPendingChange?: (pending: boolean) => void
 }
@@ -51,6 +52,7 @@ export function ProfileSection({
   today = null,
   employmentStart = '',
   onCreated,
+  onLateCreate,
   onPendingChange,
 }: ProfileSectionProps) {
   // The person the form was opened for: switching person closes it.
@@ -115,6 +117,7 @@ export function ProfileSection({
           )}
           {formOpen && today !== null && (
             <CreateProfilePanel
+              onLate={onLateCreate}
               key={`${employeeId}|${options.uncoveredSince}|${options.lastPartTimeFraction}|${options.lastPosition}`}
               employeeId={employeeId}
               options={options}

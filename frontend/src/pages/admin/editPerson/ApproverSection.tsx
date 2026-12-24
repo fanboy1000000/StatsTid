@@ -10,7 +10,7 @@
 // it is threaded into the SAME create POST (S74 R9 atomic create+assign). A root
 // person shows "Øverste godkendelseslinje" (read-only, no approver required).
 import { useCallback, useState } from 'react'
-import { useToast } from '../../../components/ui/Toast'
+import { useOpeningToast } from './useOpeningToast'
 import { useReportingLines } from '../../../hooks/useReportingLines'
 import { useCalendarToday } from '../../../contexts/CalendarContext'
 import { PersonPickerDialog } from './PersonPickerDialog'
@@ -82,7 +82,7 @@ export function ApproverSection({
   onPickerDismiss,
   disabled = false,
 }: ApproverSectionProps) {
-  const { toast } = useToast()
+  const { toast, alive } = useOpeningToast(personName)
   const { assignManager, removeManager } = useReportingLines()
   // S143 / TASK-14313 (Step-7a review) — was `copenhagenToday()`, called INSIDE `handlePick` below
   // (right zone, wrong authority per ADR-042: the device's clock, not the server's). A hook must be
@@ -178,6 +178,8 @@ export function ApproverSection({
                 ? 'Der findes allerede en godkender. Genindlæs og prøv igen.'
                 : `Kunne ikke tildele godkender (HTTP ${result.status}).`
         toast({ title: 'Tildeling mislykkedes', description: msg, variant: 'error' })
+        // A late answer for a closed drawer: the lists are still read again.
+        if (!alive.current) onChanged?.()
       }
     },
     [
@@ -189,6 +191,7 @@ export function ApproverSection({
       onDraftApproverChange,
       onChanged,
       toast,
+      alive,
       today,
     ],
   )
@@ -216,8 +219,9 @@ export function ApproverSection({
             ? 'Personens oplysninger er ændret imens. Genindlæs og prøv igen.'
             : `Kunne ikke fjerne godkender (HTTP ${result.status}).`
       toast({ title: 'Handling mislykkedes', description: msg, variant: 'error' })
+      if (!alive.current) onChanged?.()
     }
-  }, [mode, employeeId, effectiveEtag, removeManager, onDraftApproverChange, onChanged, toast])
+  }, [mode, employeeId, effectiveEtag, removeManager, onDraftApproverChange, onChanged, toast, alive])
 
   // Which approver to display: create → the draft; edit → the effective.
   const shownId = mode === 'create' ? draftApproverId ?? null : effectiveApproverId

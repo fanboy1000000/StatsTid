@@ -23,7 +23,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Alert, Drawer } from '../../../components/ui'
-import { useToast } from '../../../components/ui/Toast'
+import { useOpeningToast } from '../editPerson/useOpeningToast'
 import { useAuth } from '../../../contexts/AuthContext'
 import { useEntitlementEligibility } from '../../../hooks/useEntitlementEligibility'
 import { usePlacement } from '../../../hooks/usePlacement'
@@ -109,7 +109,7 @@ export function PersonDrawer({
   onSaved,
 }: PersonDrawerProps) {
   const isNew = !user
-  const { toast } = useToast()
+  const { toast, alive } = useOpeningToast(user?.displayName ?? '')
   const { role, user: authUser } = useAuth()
   const isHr = isHrCapable(role)
 
@@ -364,6 +364,18 @@ export function PersonDrawer({
     toast({ title: 'Profilen er oprettet.', variant: 'success' })
   }, [toast])
 
+  // A profile answer that came after this opening was gone: the person's lists are read again.
+  const onLateCreate = (message: string, ok: boolean) => {
+    if (alive.current) return
+    toast({ title: message, variant: ok ? 'success' : 'error' })
+    onSaved(user?.primaryOrgId ?? null)
+  }
+
+  // An earlier opening's answer closes nothing.
+  const closeThisOpening = () => {
+    if (alive.current) onClose()
+  }
+
   const patchStamdata = useCallback((patch: Partial<StamdataFields>) => {
     setStamdata((s) => {
       const next = { ...s, ...patch }
@@ -571,9 +583,12 @@ export function PersonDrawer({
         if (result.ok) {
           toast({ title: 'Oprettet', description: 'Medarbejder oprettet', variant: 'success' })
           onSaved(placementOrgId)
-          onClose()
-        } else {
+          closeThisOpening()
+        } else if (alive.current) {
           setFormError(result.error)
+        } else {
+          toast({ title: result.error ?? '', variant: 'error' })
+          onSaved(placementOrgId)
         }
         return
       }
@@ -630,17 +645,22 @@ export function PersonDrawer({
         designateUnitId,
         removeLeaderUnitId,
       })
-      if (result.ok) {
-        toast({ title: 'Gemt', description: 'Medarbejder opdateret', variant: 'success' })
+      // A transfer also leaves the SOURCE Organisation's cached roster stale.
+      const readLists = () => {
         onSaved(placementOrgId)
-        // S109 Step-7a (Codex): a cross-Org transfer also leaves the SOURCE Organisation's
-        // cached roster stale (it still lists the moved person) → refetch it too.
         if (orgChanged && user.primaryOrgId && user.primaryOrgId !== placementOrgId) {
           onSaved(user.primaryOrgId)
         }
-        onClose()
-      } else {
+      }
+      if (result.ok) {
+        toast({ title: 'Gemt', description: 'Medarbejder opdateret', variant: 'success' })
+        readLists()
+        closeThisOpening()
+      } else if (alive.current) {
         setFormError(result.error)
+      } else {
+        toast({ title: result.error ?? '', variant: 'error' })
+        readLists()
       }
     } finally {
       setSaving(false)
@@ -885,6 +905,7 @@ export function PersonDrawer({
                 today={today}
                 employmentStart={live?.employmentStartInitial ?? ''}
                 onCreated={onProfileCreated}
+                onLateCreate={onLateCreate}
                 onPendingChange={setCreatePending}
               />
 
@@ -1019,7 +1040,7 @@ export function PersonDrawer({
             onMutated={() => onSaved(placementOrgId)}
             onPersonRemoved={() => {
               onSaved(placementOrgId)
-              onClose()
+              closeThisOpening()
             }}
             // S141 / TASK-14107 — B0: the danger section (DangerSection, "Fjern
             // medarbejder fra afgrænsning") shows this person's scheduled

@@ -389,11 +389,15 @@ export function StrukturPanel({
   // layout engine, so this is a test no-op — the asserted signals are the
   // drawer-open + the reveal, never the scroll.
   const [flashPersonId, setFlashPersonId] = useState<string | null>(null)
-  // S123 T2 — monotonic focus-request id: a second focus (a fresh search) before the
-  // first fetchUser settles must WIN, so a slow older request can't apply its result
-  // for the wrong person. Bumped when a focus opens the drawer; the async settle is a
-  // no-op if it no longer matches the current id.
-  const focusReqRef = useRef(0)
+  // One number per opening of the person drawer (K6, ruling 25): it keys the drawer, and a read
+  // that settles for an earlier number changes nothing.
+  const openingRef = useRef(0)
+  const [opening, setOpening] = useState(0)
+  const newOpening = () => {
+    openingRef.current += 1
+    setOpening(openingRef.current)
+    return openingRef.current
+  }
 
   // S123 T2 — search-to-person: reveal the searched person's row IN PLACE (the org
   // stays the selected node — NO re-navigation to their unit) and open their edit
@@ -439,29 +443,9 @@ export function StrukturPanel({
         setLCollapse((prev) => (prev[leaderId] ? { ...prev, [leaderId]: false } : prev))
       }
       setFlashPersonId(focusPersonId)
-      // Open the edit drawer — INLINE openEditPerson's body with the STABLE setters
-      // + fetchUser. openEditPerson (:671) and fetchUser (useAdmin) are recreated
-      // every render; listing them in the deps would re-open/re-fetch in a loop, so
-      // they are intentionally omitted (the eslint-disable below is that trade). The
-      // `reqId` latest-request guard drops a stale settle if a newer focus supersedes
-      // this one (a second search before fetchUser resolves).
-      const reqId = (focusReqRef.current += 1)
-      setEditUser(null)
-      setPersonLoading(true)
-      setPersonDrawer({ mode: 'edit', row })
-      void (async () => {
-        try {
-          const fresh = await fetchUser(row.employeeId)
-          if (focusReqRef.current !== reqId) return // superseded by a newer focus
-          setEditUser(fresh)
-        } catch (err) {
-          if (focusReqRef.current !== reqId) return
-          toast({ title: 'Fejl', description: err instanceof Error ? err.message : String(err), variant: 'error' })
-          setPersonDrawer(null)
-        } finally {
-          if (focusReqRef.current === reqId) setPersonLoading(false)
-        }
-      })()
+      // openEditPerson and fetchUser are recreated every render; listing them in the deps would
+      // re-open in a loop, so they are omitted (the eslint-disable below is that trade).
+      void openEditPerson(row)
     }
     onFocusConsumed?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -881,28 +865,34 @@ export function StrukturPanel({
 
   const openCreatePerson = () => {
     if (selectedNode.kind !== 'unit' || !selectedNode.organisationId) return
+    newOpening()
     setEditUser(null)
+    setPersonLoading(false)
     setPersonDrawer({ mode: 'create', orgId: selectedNode.organisationId, unitId: selectedNode.id })
   }
 
-  const openEditPerson = async (row: RosterRow) => {
+  async function openEditPerson(row: RosterRow) {
+    const mine = newOpening()
     setEditUser(null)
     setPersonLoading(true)
     setPersonDrawer({ mode: 'edit', row })
     try {
       const fresh = await fetchUser(row.employeeId)
-      setEditUser(fresh)
+      if (openingRef.current === mine) setEditUser(fresh)
     } catch (err) {
+      if (openingRef.current !== mine) return
       toast({ title: 'Fejl', description: err instanceof Error ? err.message : String(err), variant: 'error' })
       setPersonDrawer(null)
     } finally {
-      setPersonLoading(false)
+      if (openingRef.current === mine) setPersonLoading(false)
     }
   }
 
   const closePersonDrawer = () => {
+    newOpening()
     setPersonDrawer(null)
     setEditUser(null)
+    setPersonLoading(false)
   }
 
   const onPersonSaved = async (orgId: string | null) => {
@@ -1804,6 +1794,7 @@ export function StrukturPanel({
       {/* ── the gated Person create/edit drawer (TASK-10901/10902) ── */}
       {personDrawer?.mode === 'create' && (
         <PersonDrawer
+          key={opening}
           open
           organizations={organizations}
           forest={forest}
@@ -1815,6 +1806,7 @@ export function StrukturPanel({
       )}
       {personDrawer?.mode === 'edit' && (
         <PersonDrawer
+          key={opening}
           open
           user={editUser}
           loading={personLoading}
