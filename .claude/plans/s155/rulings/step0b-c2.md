@@ -77,3 +77,5 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
 31. **Step 7a, cycle 1, Codex on the pages.** (a) BLOCKER met: every button that reads the month again uses the 15-second limit, "Prøv igen" after a month that kept changing and after a failed load too. If there is no month on
     screen when the limit passes, the page says so and offers the button again; it is never left empty or locked. (b) ADR-033 item 7(e) names the S155 ruling. (c) Not changed: "Sat tilbage" tells what happened when the save was
     refused, and stays true when the person types a new value.
+32. **Step 7a, cycle 2** (Codex BLOCKED on the pages, Fable APPROVED-WITH-WARNINGS). (a) The page's own single retry after another month was answered has the 15-second limit too. (b) A month's notice is uncertain when any of its cells
+    is. Both one line, made by the Orchestrator after `9d1d90c4` was seen red. (c) Accepted: "uvist" may stay longer than needed (QUAL-BF-029). It errs to the careful side, is dismissed by a click and never says that stored hours are missing.
