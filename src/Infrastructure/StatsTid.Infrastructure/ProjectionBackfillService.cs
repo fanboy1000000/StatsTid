@@ -290,6 +290,17 @@ public sealed class ProjectionBackfillService
         WHERE work_time_projection.outbox_id <= EXCLUDED.outbox_id
     ";
 
+    // One hours rebuild at a time in the whole database. Two at once can update the same rows in opposite orders
+    // (40P01), or meet a row the other changed after their snapshot (40001), and a Backend whose rebuild fails does
+    // not start. Two-key advisory locks have a key space of their own, so this never meets the one-key
+    // hashtext('employee-' ...) and organisation locks; the other two-key lock is PayInputsLock's (148, 1).
+    private const string TakeRebuildLockSql = "SELECT pg_advisory_lock(157, 1)";
+    private const string ReleaseRebuildLockSql = "SELECT pg_advisory_unlock(157, 1)";
+
+    // The wait is for another host's whole rebuild, which Npgsql's 30 seconds per command says nothing about.
+    // Bounded all the same: a holder that is stuck then gives a start that fails, not one that hangs in silence.
+    private const int RebuildLockTimeoutSeconds = 600;
+
     public ProjectionBackfillService(
         DbConnectionFactory connectionFactory,
         ILogger<ProjectionBackfillService> logger)
@@ -303,22 +314,52 @@ public sealed class ProjectionBackfillService
 
     /// <summary>
     /// Replays the event log and the unpublished outbox rows into the projection tables. Idempotent.
-    /// Tolerant of empty tables (returns all-zero counters).
+    /// Tolerant of empty tables (returns all-zero counters). Waits for a rebuild that another host is running.
     /// </summary>
     public async Task<ProjectionBackfillResult> RunAsync(CancellationToken ct = default)
     {
         await using var conn = _connectionFactory.Create();
         await conn.OpenAsync(ct);
 
-        // RepeatableRead: a snapshot of `events` + `outbox_events` taken at
-        // the start of the tx — sufficient for a backfill since (a) the LEFT
-        // JOIN is read-only and (b) idempotent ON CONFLICT INSERTs against
-        // the projection are tolerant of concurrent sync writes from the
-        // live POST handlers. SERIALIZABLE would be overkill (no
-        // read-modify-write on rows we're inserting; PRIMARY KEY conflict
-        // resolution is atomic in Postgres regardless of isolation level).
-        await using var tx = await conn.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        try
+        {
+            // Before the transaction: its first statement, the wait included, fixes the snapshot, which would then
+            // be older than what the rebuild waited for has written.
+            await TakeRebuildLockAsync(conn, ct);
+            // RepeatableRead: one snapshot for the read of `events` and the read of `outbox_events`, or a row
+            // published between them is in neither. The price: a projection row that a live save on another,
+            // running Backend changes after the snapshot fails the rebuild with 40001 when it writes that row.
+            await using var tx = await conn.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            return await ReplayAsync(conn, tx, ct);
+        }
+        finally
+        {
+            // Also when taking the lock failed: a wait cancelled as the lock was granted may hold it. Releasing a
+            // lock that is not held only gives a warning in PostgreSQL's log.
+            await ReleaseRebuildLockAsync(conn);
+        }
+    }
 
+    private static async Task TakeRebuildLockAsync(NpgsqlConnection conn, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(TakeRebuildLockSql, conn) { CommandTimeout = RebuildLockTimeoutSeconds };
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>
+    /// The lock belongs to the session, and a pooled connection keeps its session, so closing it is not enough.
+    /// Not cancellable. A connection that broke has lost its session, and the lock with it.
+    /// </summary>
+    private static async Task ReleaseRebuildLockAsync(NpgsqlConnection conn)
+    {
+        if (conn.State != ConnectionState.Open) return;
+        await using var cmd = new NpgsqlCommand(ReleaseRebuildLockSql, conn);
+        await cmd.ExecuteNonQueryAsync(CancellationToken.None);
+    }
+
+    private async Task<ProjectionBackfillResult> ReplayAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
         // Pre-stage the INSERT commands so we don't pay the prepare cost on
         // every row.
         await using var insertTimeCmd = new NpgsqlCommand(InsertTimeSql, conn, tx);
