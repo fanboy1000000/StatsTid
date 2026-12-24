@@ -33,3 +33,19 @@
 20. A tile has three states: first read ("Henter…"), read again (keeps its number), failed (no number). The payroll tile keeps its stricter rule.
 21. "In force today" uses `CopenhagenBusinessDate.Today(timeProvider)`.
 22. The promises without a criterion get one: ruling 3, an unknown OK version on creation, a made-up code in a planned change, a database error that is not about the name, and that a local administrator cannot grant a global role.
+
+## After Step 4, cycle 2 (Codex BLOCKED 1/7/0, Fable APPROVED-WITH-WARNINGS 0/2/3)
+
+23. **A half-saved change is not retried in place** (replaces the retry in ruling 7 and all of B4b's kept versions, baselines and repeated steps). When at least one step was stored and another was not:
+    - the drawer says exactly which steps were stored and which were not, with the reason and the value that was typed for each one not stored;
+    - the fields and "Gem" are locked, and one button, "Hent medarbejderen igen", opens the person again through the ordinary opening, with fresh values and versions;
+    - the lists are read again.
+    When nothing was stored, the drawer stays open with everything typed, as today. A refusal for an old version (412, or the child's-sick-day 409) always needs "Hent medarbejderen igen".
+    Why: no rule about kept versions, dates, carry-forward choices or repeated leader steps is needed, so none can be wrong. The price is that HR types the missing field again, in a rare case.
+24. The naming of stored and not stored steps is mandatory and belongs to 15608, transfers included (the person can have moved although a later step failed; both lists are then read again). A save that ends after its drawer was closed uses the same naming in its message. 15609 is dropped as a task; creating a person follows the same rule in 15608. Cut first, if needed: B2, then the "Genindlæs" button of B5.
+25. The opening's number covers all three writers: "Gem", removal and the approver's section. Held success and held failure are tested for each.
+26. The save itself refuses to send an unread field, even when its value differs or its switch was touched; tested at the save hook. A field read by "Prøv igen" uses its own row's version from that read; the person's version is never moved forward by it.
+27. Agreement code: a positive test at the turn of the version (sent on 31 March 2026 with effect from 1 April, for a code in force only under OK26: accepted) and one for a code that takes effect later (refused).
+28. Another type set to monthly earning gets one booking test with literals, the day before and on the month's last day.
+29. C-8 compares only the same earning model and the same date; under IMMEDIATE the difference between balance and termination is on purpose and tested.
+30. One row for a year-end valuation with the last day inside the year. ADR-030 D1 also records that the rule-engine function is gone.

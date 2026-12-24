@@ -20,3 +20,4 @@
 | Review | Codex | Fable | What changed |
 |---|---|---|---|
 | Requirements, cycle 1 (draft 1) | BLOCKED (3/8/2) | APPROVED-WITH-WARNINGS (0/5/8) | `rulings/orchestrator.md` 4 to 22; draft 2 |
+| Requirements, cycle 2 (draft 2) | BLOCKED (1/7/0) | APPROVED-WITH-WARNINGS (0/2/3) | Rulings 23 to 30: no retry in place after a half-saved change; draft 3 |
