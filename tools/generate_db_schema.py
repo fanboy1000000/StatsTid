@@ -45,7 +45,25 @@ RULE_HEAD = re.compile(
     r"\s*(?:USING\s+\w+\s*)?\(", re.I)
 STATEMENT = re.compile(
     r"\b(?:CREATE\s+(?:(?:GLOBAL|LOCAL|TEMP|TEMPORARY|UNLOGGED|FOREIGN)\s+)*TABLE"
-    r"|CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+INDEX|ALTER\s+TABLE|DROP\s+TABLE|DROP\s+INDEX|EXECUTE)\b", re.I)
+    r"|CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+INDEX|ALTER\s+TABLE|DROP\s+TABLE|DROP\s+INDEX|EXECUTE"
+    r"|DO(?=\s*(?:LANGUAGE\s+(?:\w+|'~*')\s*)?(?:E|U&)?'))\b", re.I)
+
+
+def opens_code(clean: list[str], end: int) -> bool:
+    """True when the dollar quote at `end` follows DO, DO LANGUAGE x or AS: its text is SQL.
+
+    `clean` has the comments before `end` blanked, so only whitespace is stepped over.
+    """
+    words: list[str] = []
+    while len(words) < 3:
+        while end and clean[end - 1].isspace():
+            end -= 1
+        start = end
+        while start and (clean[start - 1].isalnum() or clean[start - 1] in "_'\""):
+            start -= 1
+        words.append("".join(clean[start:end]).upper())
+        end = start
+    return words[0] in ("DO", "AS") or words[1:] == ["LANGUAGE", "DO"]
 
 
 def mask(sql: str) -> tuple[str, str]:
@@ -70,7 +88,7 @@ def mask(sql: str) -> tuple[str, str]:
         if found[0] == "$":
             if bodies and bodies[-1] == found:
                 bodies.pop()
-            elif re.search(r"\b(DO|AS)(\s+LANGUAGE\s+\w+)?\s*$", "".join(clean[max(0, m.start() - 200):m.start()]), re.I):
+            elif opens_code(clean, m.start()):
                 bodies.append(found)
             else:
                 end = sql.find(found, pos)
@@ -417,10 +435,13 @@ def read_schema(sql: str) -> tuple[list[dict], dict[str, list[str]]]:
         verb = " ".join(m[0].upper().split())
         if verb == "ALTER INDEX":
             raise UnreadableRules(f"cannot read a change to an index: {' '.join(text.split())}")
+        elif verb == "DO":
+            raise UnreadableRules(f"cannot read a DO block in single quotes: {' '.join(text.split())[:120]}")
         elif verb == "EXECUTE":
             # What it runs may be anything, also a text that cannot be seen here. None is read,
             # so every one stops, apart from S157's (skipped above).
-            raise UnreadableRules(f"cannot read SQL built at run time: {' '.join(text.split())}")
+            raise UnreadableRules("an EXECUTE it does not read (a trigger, a grant, or SQL built at "
+                                  f"run time): {' '.join(text.split())}")
         elif verb.endswith("TABLE") and verb.startswith("CREATE"):
             head = re.match(r"CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?(\w+)\s*\(", plain, re.I)
             if not head:
@@ -514,6 +535,9 @@ def render(tables: list[dict], indexes: dict[str, list[str]]) -> str:
     for n, t in enumerate(tables, 1):
         out.append(f"| {n} | {t['name']} | {'audit' if t['name'].endswith('_audit') else '--'} |")
     out.append("")
+    for line in out:
+        if "\n" in line or "\r" in line:
+            raise UnreadableRules(f"cannot print a line break inside quoted text: {line!r}")
     return "\n".join(out) + "\n"
 
 
@@ -579,6 +603,13 @@ ALTER TABLE quoted ALTER COLUMN c SET DEFAULT   'L  M';
 CREATE INDEX idx_quoted ON quoted (COALESCE(a,   'N  O')) WHERE a <> 'P  Q';
 """
 
+# DO blocks whose dollar quote stands far from its DO, behind comments.
+GAP = " " * 30 + "--" + "x" * 223 + "\n"
+SELFTEST_SQL += "".join(
+    f"DO{between}$$ BEGIN ALTER TABLE keyed ADD CONSTRAINT {name} CHECK (k1 <> {n}); END $$;\n"
+    for n, (name, between) in enumerate((("keyed_far", GAP), ("keyed_language", f"{GAP}LANGUAGE{GAP}plpgsql{GAP}"),
+                                         ("keyed_quoted_language", " LANGUAGE 'plpgsql' /* */ "))))
+
 # A dated-row segment in S157's shape whose rows name a table that nothing creates.
 SELFTEST_SEGMENT = f"""
 {RULES_BEGIN}
@@ -621,11 +652,20 @@ SELFTEST_STOPS = (
     ("a change to a missing column", "ALTER TABLE periods ALTER COLUMN odd SET NOT NULL;", "has no column odd"),
     ("a change to an index", "ALTER INDEX idx_long RENAME TO odd;", "a change to an index"),
     ("a rule built at run time", "DO $$ BEGIN EXECUTE format('ALTER TABLE %I ADD CHECK (true)', 'periods'); END $$;",
-     "built at run time"),
-    ("a table built at run time", "DO $$ BEGIN EXECUTE 'CREATE TABLE hidden (a INT)'; END $$;", "built at run time"),
-    ("a variable run at run time", "DO $$ BEGIN EXECUTE statement_text; END $$;", "built at run time"),
+     "an EXECUTE it does not read"),
+    ("a table built at run time", "DO $$ BEGIN EXECUTE 'CREATE TABLE hidden (a INT)'; END $$;", "an EXECUTE it does not read"),
+    ("a variable run at run time", "DO $$ BEGIN EXECUTE statement_text; END $$;", "an EXECUTE it does not read"),
     ("a format text run at run time", "DO $$ BEGIN EXECUTE format(template, 'periods'); END $$;",
-     "built at run time"),
+     "an EXECUTE it does not read"),
+    ("a trigger", "CREATE TRIGGER t BEFORE INSERT ON periods FOR EACH ROW EXECUTE FUNCTION f();",
+     "an EXECUTE it does not read (a trigger, a grant, or SQL built at run time)"),
+    ("a grant", "GRANT EXECUTE ON FUNCTION f() TO someone;",
+     "an EXECUTE it does not read (a trigger, a grant, or SQL built at run time)"),
+    ("a single-quoted DO block", "DO 'BEGIN ALTER TABLE periods ADD CHECK (low < 1); END';", "a DO block in single quotes"),
+    ("a single-quoted DO block with a language", "DO LANGUAGE plpgsql E'BEGIN NULL; END';", "a DO block in single quotes"),
+    ("a line break in a printed default", "CREATE TABLE odd (a TEXT DEFAULT 'b\nc');", "a line break inside quoted text"),
+    ("a line break in a printed index", "CREATE INDEX odd ON periods (note) WHERE note <> 'b\nc';",
+     "a line break inside quoted text"),
     ("an open dollar quote", "SELECT $q$odd;", "not closed: $q$odd"),
     ("a table made another way", "CREATE TABLE odd AS SELECT 1;", "cannot read: CREATE TABLE odd"),
     ("a change to an unknown table", "ALTER TABLE odd ADD CHECK (true);", "the table is unknown"),
@@ -713,6 +753,8 @@ def selftest(build) -> list[str]:
         "ADD CONSTRAINT n CHECK (true)", "ADD CONSTRAINT n CHECK (note <> 'R  S\tT')").replace("nowhere", "periods"))
     expect("quoted text in a segment rule is kept",
            "- CONSTRAINT n CHECK (note <> 'R  S\tT')" in segment.splitlines())
+    for n, name in enumerate(("keyed_far", "keyed_language", "keyed_quoted_language")):
+        expect(f"the DO block of {name} is read", only(name, f"CHECK (k1 <> {n})"))
     expect("an index created twice shows once", sum(l.startswith("- `idx_long`") for l in lines) == 1)
     for label, statement, said in SELFTEST_STOPS:
         try:
