@@ -16,7 +16,8 @@ const call = async (path: string, method = 'GET', body?: unknown, headers: Recor
 const putName = (name: string, version: number) =>
   call('/api/admin/users/anna', 'PUT', { displayName: name }, { 'If-Match': `"${version}"` })
 
-describe('personServer', () => {
+// Mutation: the fake accepts an old version (drop the 412), and these fail.
+describe('[S156 GUARD] personServer', () => {
   it('stores a write with the right version, bumps it, and refuses the old one with 412', async () => {
     const first = await putName('Anna B', 5)
     expect(first.status).toBe(200)
