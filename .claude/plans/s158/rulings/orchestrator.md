@@ -31,3 +31,14 @@
 23. **Four more tests stay, since ruling 15's reason fits them too:** `Sprint6SecurityTests` 231, `Sprint7ApprovalTests` 19, `Sprint4ModelTests` 105 and `Sprint14PositionOverrideTests` 151. `Sprint6SecurityTests` 202 goes; `Sprint7ApprovalTests` 19 checks the same defaults. **38 are deleted and ten kept.**
 24. **`.claude/agents/reviewer.md`** changes with the guard, in 15801: verdict, commit and model stand first in the file.
 25. **The length is accepted.** Part E has to show whole lines (ruling 20).
+
+**After the second review (Codex and Fable both APPROVED-WITH-WARNINGS). The requirements stand with these changes, and the plan's review checks them.**
+
+26. **The order in the guard is built, not hoped for.** All local gates are judged first, then the remote is asked, then GitHub. Each network question has its own limit of about 15 seconds and never waits for a password (`GIT_TERMINAL_PROMPT=0`), so the guard itself says "could not ask" inside its 60 seconds. Harness: a changed source file with an unreachable network blocks on the file; a slow answer ends in the note.
+27. **`onFailure: block` is not set for this hook.** The guard sees every shell command, so a fault in it would stop all work (FAIL-009). Ruling 26 removes the known way to time out.
+28. **All three lines are read from the head of the review file:** verdict, model and commit (Fable note 2). The harness has a case with a quoted line further down.
+29. **Three outcomes for master, kept apart** (Codex N1): the remote does not answer: allowed with a note. It answers, and master is not proven to be in K (unknown here, not an ancestor, or git fails on the question): blocked. It answers without a master, or with something unreadable: blocked. The text says "cannot be proven", not "is by definition not in K".
+30. **Criterion 7** says: each case of newly blocked behaviour passes the old guard with the other gates green; a protection that was there before blocks in both (Codex W1).
+31. **Automatic names** cover `_check`, `_pkey` and `_key`; criterion 13 has `wage_type_mappings` as a case (Fable note 1).
+32. **The claim about demo data in CI** is narrowed to what was read, or `docker-compose` is opened and cited (Codex N2). The scan's sentences and number of answers are taken from a real CI log before the step is written (N3, Fable note 4).
+33. Whoever deletes a test reads its body first and says so in the report (N4).
