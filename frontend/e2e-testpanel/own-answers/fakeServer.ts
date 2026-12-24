@@ -104,6 +104,7 @@ export function fakeMonth(year: number, month: number): SkemaMonthData {
     year,
     month,
     daysInMonth: norm.length,
+    monthToken: 'month-token',
     projects: [project],
     absenceTypes: [],
     entries: [],

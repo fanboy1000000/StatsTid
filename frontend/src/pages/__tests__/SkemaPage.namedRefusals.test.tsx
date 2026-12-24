@@ -7,6 +7,7 @@ import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
 import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
+import { MONTH_TOKEN } from '../../test/skemaMonthFixtures'
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -32,7 +33,7 @@ const days = Array.from({ length: 31 }, (_, i) => {
 
 function makeMonth(approval: SkemaMonthData['approval'] = null): SkemaMonthData {
   return {
-    year: 2026, month: 3, daysInMonth: 31, projects: [drift], absenceTypes: [],
+    year: 2026, month: 3, monthToken: MONTH_TOKEN, daysInMonth: 31, projects: [drift], absenceTypes: [],
     entries: [{ date: '2026-03-05', projectCode: 'DRIFT', hours: 3 }], absences: [], approval,
     employeeDeadline: '2026-04-05', managerDeadline: '2026-04-10',
     workTime: [], dailyNorm: days,

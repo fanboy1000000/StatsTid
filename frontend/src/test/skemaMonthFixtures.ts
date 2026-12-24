@@ -4,6 +4,10 @@
  */
 import type { SkemaMonthData } from '../types'
 
+/** The month read's change marker (PLAN-s157 K1). The page only hands it back, so any text will do.
+    The fake server answers its own. */
+export const MONTH_TOKEN = 'month-token'
+
 export type Approval = NonNullable<SkemaMonthData['approval']>
 export type DayRow = SkemaMonthData['days'][number]
 
@@ -44,6 +48,7 @@ export function march({ norm = () => 7.4, worked = [], end = '15:24', row = () =
   return {
     year: 2026,
     month: 3,
+    monthToken: MONTH_TOKEN,
     daysInMonth: 31,
     projects: [PROJECT],
     absenceTypes: [VACATION],

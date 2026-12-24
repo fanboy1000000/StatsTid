@@ -19,9 +19,10 @@ export type SkemaDayRow = components['schemas']['StatsTid.Backend.Api.Contracts.
     dismissible alert; each kind clears on the next success of the same kind. */
 export type SkemaActionErrorKind = 'save' | 'approve' | 'reopen'
 /** How an approval request ended: sent, refused for blank weekdays (with the dialog, or without it
-    because the read for it was retired or overtaken), refused with another validation answer (422),
-    or failed. */
-export type ApprovalAnswer = 'ok' | 'blankDays' | 'blankDaysUnshown' | 'rejected' | 'failed'
+    because the read for it was retired or overtaken, or because that read named a change), refused
+    because the month changed since it was read (409; the caller reads it again), refused with another
+    validation answer (422), or failed. */
+export type ApprovalAnswer = 'ok' | 'blankDays' | 'blankDaysUnshown' | 'blankDaysNamed' | 'monthChanged' | 'rejected' | 'failed'
 
 /** One cell of a save, as the person knows it: `name` is the row and date, `value` what was sent. */
 export interface SaveCell {
@@ -120,7 +121,8 @@ export interface QuotaError extends RuleRefusal {
  * a mid-edit session expiry never discards typed cells).
  */
 export type SaveMonthResult =
-  | { status: 'ok' }
+  /** `days`: the days the save changed, with their absences as stored (PLAN-s157 K2). */
+  | { status: 'ok'; days: components['schemas']['StatsTid.Backend.Api.Contracts.SkemaSavedDay'][] }
   | { status: 'rejected'; httpStatus: number }
   | { status: 'failed'; httpStatus: number; error: string }
 
@@ -277,11 +279,15 @@ interface UseSkemaResult {
   /** S147 fix-up 3 — POST an already classified batch under ITS OWN month envelope. */
   saveBatch: (batch: SaveBatch) => Promise<SaveMonthResult>
   readMonth: (year: number, month: number) => Promise<SkemaMonthData | null>
-  employeeApprove: (periodId: string, acknowledgedBlankDays?: string[]) => Promise<ApprovalAnswer>
+  /** A read made by the page itself becomes the month held, as a load of it would. */
+  adoptMonth: (read: SkemaMonthData) => void
+  /** `monthToken`: the token of the read the page compared; the server refuses a month that no longer
+      fits it (PLAN-s157 K1). */
+  employeeApprove: (periodId: string, acknowledgedBlankDays?: string[], monthToken?: string) => Promise<ApprovalAnswer>
   /** `/api/approval/send` takes {employeeId, year, month} and, on a send that accepts blank
       weekdays, `acknowledgedBlankDays` (PLAN-s154 K1); org, agreement code and OK version are
       resolved by the server (S127). */
-  submitAndApprove: (acknowledgedBlankDays?: string[]) => Promise<ApprovalAnswer>
+  submitAndApprove: (acknowledgedBlankDays?: string[], monthToken?: string) => Promise<ApprovalAnswer>
   reopenPeriod: (periodId: string, version: number, reason?: string) => Promise<void>
 }
 
@@ -449,6 +455,9 @@ export function useSkema(
       load awaits it BEFORE its GET, so a reload can never show values older than a save the
       person has already made (March → April → March). */
   awaitSavesIdle?: (year: number, month: number) => Promise<void>,
+  /** Asked of the read that follows a refusal for blank days: true when the page names a change from
+      it, which is then shown in place of the dialog. */
+  namesOnLoad?: (read: SkemaMonthData) => boolean,
 ): UseSkemaResult {
   const [data, setData] = useState<SkemaMonthData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -563,9 +572,11 @@ export function useSkema(
   )
   const [loadMismatch, setLoadMismatch] = useState(false)
   const awaitSavesIdleRef = useRef(awaitSavesIdle)
+  const namesOnLoadRef = useRef(namesOnLoad)
   useLayoutEffect(() => {
     awaitSavesIdleRef.current = awaitSavesIdle
-  }, [awaitSavesIdle])
+    namesOnLoadRef.current = namesOnLoad
+  }, [awaitSavesIdle, namesOnLoad])
   // A message that names cells lets go of them as they are stored (`letGo`). One that names none
   // clears on a later success of the same kind FOR THE SAME MONTH: a success in another month says
   // nothing about the month that failed. Either is also the person's to dismiss.
@@ -718,6 +729,16 @@ export function useSkema(
     fetchData()
   }, [fetchData, employeeId, year, month])
 
+  const adoptMonth = useCallback((read: SkemaMonthData) => {
+    // A load still in flight was asked for before this read: its answer is dropped.
+    latestDataRequestId.current += 1
+    loadInFlightRef.current = false
+    setLoading(false)
+    setError(null)
+    setStaleMonth(null)
+    setData(read)
+  }, [])
+
   // Backstop: if a load has settled successfully but the data held is NOT the month asked for
   // (a stray reload for another month), load the month that is asked for — once per month, so
   // a server that really answers with another month cannot cause a request loop. Declared after
@@ -770,7 +791,7 @@ export function useSkema(
       })
       if (result.ok) {
         succeedAction('save', batch.year, batch.month, batchDates(batch), new Set(batch.cells?.map((cell) => cell.key)))
-        return { status: 'ok' }
+        return { status: 'ok', days: result.data?.days ?? [] }
       }
       // S73 R4 — a 422 is a server REJECTION (revert-and-resolve), discriminated
       // from every other non-2xx (retry). The 422 body carries one of three
@@ -885,12 +906,15 @@ export function useSkema(
       keep showing the state from before the attempt. */
   const sendFailed = useCallback(
     async (status: number, errorBody: string, y: number, m: number): Promise<ApprovalAnswer> => {
+      // A plain refusal, never "uvist"; the page reads the month and names what changed.
+      if (status === 409 && namedMessage(errorBody, ['month_changed_since_read']) !== null) return 'monthChanged'
       const refusal = parseBlankDaysRefusal(status, errorBody)
       if (refusal) {
         // After the read, so the dialog does not open over a page that is still sending. A read
         // that was retired or overtaken by a newer one of this month opens nothing.
         const read = await fetchData(true)
         if (read.late || read.replaced) return 'blankDaysUnshown'
+        if (read.data && namesOnLoadRef.current?.(read.data)) return 'blankDaysNamed'
         setBlankDays({ refusal, year: y, month: m })
         return 'blankDays'
       }
@@ -939,12 +963,16 @@ export function useSkema(
   )
 
   const employeeApprove = useCallback(
-    async (periodId: string, acknowledgedBlankDays?: string[]): Promise<ApprovalAnswer> => {
+    async (periodId: string, acknowledgedBlankDays?: string[], monthToken?: string): Promise<ApprovalAnswer> => {
       const { year: ay, month: am } = identityRef.current
-      // No body unless blank days are accepted: the route's body is optional (PLAN-s154 K1).
+      // No body when there is nothing to say: the route's body is optional (PLAN-s154 K1).
+      const body = {
+        ...(acknowledgedBlankDays && { acknowledgedBlankDays }),
+        ...(monthToken !== undefined && { monthToken }),
+      }
       const result = await apiClient.post('/api/approval/{periodId}/employee-approve', {
         params: { path: { periodId } },
-        ...(acknowledgedBlankDays && { body: { acknowledgedBlankDays } }),
+        ...(Object.keys(body).length > 0 && { body }),
       })
       if (result.ok) {
         setApprovalValidationError(null)
@@ -982,11 +1010,15 @@ export function useSkema(
    * parse `employeeApprove` uses.
    */
   const submitAndApprove = useCallback(
-    async (acknowledgedBlankDays?: string[]): Promise<ApprovalAnswer> => {
+    async (acknowledgedBlankDays?: string[], monthToken?: string): Promise<ApprovalAnswer> => {
       setApprovalValidationError(null)
 
       const result = await apiClient.post('/api/approval/send', {
-        body: { employeeId, year, month, ...(acknowledgedBlankDays && { acknowledgedBlankDays }) },
+        body: {
+          employeeId, year, month,
+          ...(acknowledgedBlankDays && { acknowledgedBlankDays }),
+          ...(monthToken !== undefined && { monthToken }),
+        },
       })
       if (result.ok) {
         succeedAction('approve', year, month)
@@ -1050,7 +1082,7 @@ export function useSkema(
     [fetchData, failAction, succeedAction, reportActionError]
   )
 
-  return { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, settleDoubt, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
+  return { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, settleDoubt, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, adoptMonth, employeeApprove, submitAndApprove, reopenPeriod }
 }
 
 // ════════════════════════════════════════════════════════════════════════════

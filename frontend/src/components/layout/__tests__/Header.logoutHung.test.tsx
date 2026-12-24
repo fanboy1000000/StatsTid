@@ -23,6 +23,7 @@ import { AuthProvider, useAuth } from '../../../contexts/AuthContext'
 import { Header } from '../Header'
 import { SkemaPage } from '../../../pages/SkemaPage'
 import type { SkemaMonthData } from '../../../types'
+import { MONTH_TOKEN } from '../../../test/skemaMonthFixtures'
 
 const TOKEN_KEY = 'statstid_token'
 const USER_KEY = 'statstid_user'
@@ -68,6 +69,7 @@ function makeMonth(): SkemaMonthData {
   return {
     year: 2026,
     month: 3,
+    monthToken: MONTH_TOKEN,
     daysInMonth: 31,
     projects: [drift],
     absenceTypes: [VACATION],
@@ -119,6 +121,9 @@ let calls: SaveCall[]
 /** Decides, per save as it reaches the server, whether to answer at once or hold. */
 let policy: (call: SaveCall) => Decision
 let sendPosts: string[]
+/** The project hours a save has stored; the month read holds them (PLAN-s157 K3: "Godkend måned"
+    reads the month before it sends). */
+let kept: Map<string, unknown>
 
 function json(body: unknown, status = 200) {
   return { ok: status >= 200 && status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) }
@@ -135,6 +140,7 @@ function answerOf(a: Answer) {
 beforeEach(() => {
   calls = []
   sendPosts = []
+  kept = new Map()
   policy = () => 'hold'
   mockReload.mockReset()
   localStorage.clear()
@@ -143,7 +149,11 @@ beforeEach(() => {
   mockFetch.mockReset()
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    if (url.includes('/api/skema/emp001/month')) return json(makeMonth())
+    if (url.includes('/api/skema/emp001/month')) {
+      const month = makeMonth()
+      const others = month.entries.filter((e) => !kept.has(`${e.projectCode}:${e.date}`))
+      return json({ ...month, entries: [...others, ...kept.values()] })
+    }
     if (url.includes('/api/balance/emp001/summary')) return json(summary)
     if (url.includes('/api/compliance/')) return json({ ruleId: 'EU_WTD', employeeId: 'emp001', success: true, violations: [], warnings: [] })
     if (url.includes('/api/approval/send') && method === 'POST') {
@@ -164,7 +174,10 @@ beforeEach(() => {
             // A request without the stored login is refused as the server refuses it.
             if (auth !== `Bearer ${TOKEN}`) resolve(json({ error: 'unauthorized' }, 401))
             else if (answer === 'network') reject(new TypeError('Failed to fetch'))
-            else resolve(answerOf(answer))
+            else {
+              if (answer === 200) for (const e of call.body.entries ?? []) kept.set(`${e.projectCode}:${e.date}`, e)
+              resolve(answerOf(answer))
+            }
           },
         }
         calls.push(call)
@@ -453,7 +466,9 @@ describe('a save that timed out still counts as outstanding (QUAL-302)', () => {
     const server = mockFetch.getMockImplementation()!
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) =>
       url.includes('/api/skema/emp001/month')
-        ? json({ ...makeMonth(), month: Number(new URL(url, 'http://x').searchParams.get('month')) })
+        ? (url.includes('month=4') // April holds none of March's rows: the press reads it (PLAN-s157 K3)
+          ? json({ ...makeMonth(), month: 4, entries: [], absences: [], workTime: [] })
+          : server(url, init))
         : server(url, init))
     await renderLoaded()
     vi.useFakeTimers()

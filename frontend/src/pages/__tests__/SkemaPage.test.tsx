@@ -56,6 +56,7 @@ import {
 } from '../../hooks/useSkema'
 import type { SkemaMonthData } from '../../types'
 import type { BalanceSummary as BalanceSummaryData } from '../../hooks/useBalanceSummary'
+import { MONTH_TOKEN } from '../../test/skemaMonthFixtures'
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -112,6 +113,7 @@ function makeMonthData(overrides: Partial<SkemaMonthData> = {}): SkemaMonthData 
   return {
     year: 2026,
     month: 3,
+    monthToken: MONTH_TOKEN,
     daysInMonth: 31,
     // The 7201 contract: this user is CONFIGURED, so `projects` is the VISIBLE
     // selection ONLY (= rowPreferences.projects here); the full catalog (incl.
@@ -2700,7 +2702,7 @@ describe('SkemaPage — AC-15: the send 422s surface through the real flow', () 
       typeof c[0] === 'string' && (c[0] as string).includes('/api/approval/send'))
     expect(sendCall).toBeDefined()
     expect(JSON.parse(String((sendCall![1] as RequestInit).body)))
-      .toEqual({ employeeId: 'emp001', year: 2026, month: 3 })
+      .toEqual({ employeeId: 'emp001', year: 2026, month: 3, monthToken: MONTH_TOKEN })
   })
 })
 
@@ -2768,6 +2770,11 @@ describe('SkemaPage — AC-5: opened month = /save month = /approval/send month 
     // 3) THE MONTH SENT TO /save. Edit a cell, then approve — approving flushes any pending
     //    debounced cell save IMMEDIATELY (`flushCellSave`, SkemaPage.tsx) rather than waiting
     //    out the 1s debounce, so no timer advance is needed here.
+    // The month read holds what was saved: the press reads it before it sends (PLAN-s157 K3).
+    saveResponder = () => {
+      monthData = { ...monthData, entries: [...monthData.entries, { date: '2026-03-05', projectCode: 'UDV', hours: 2 }] }
+      return jsonResponse({})
+    }
     const input = screen.getByLabelText('Udvikling dag 5') as HTMLInputElement
     fireEvent.change(input, { target: { value: '2' } })
     fireEvent.blur(input)

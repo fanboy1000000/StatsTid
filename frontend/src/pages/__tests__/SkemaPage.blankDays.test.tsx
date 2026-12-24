@@ -20,6 +20,7 @@ import {
   offFlexScheme,
 } from '../../test/blankDaysFixtures'
 import { approval, march, marchSummary, FRIDAYS, type Approval } from '../../test/skemaMonthFixtures'
+import { MONTH_TOKEN } from '../../test/skemaMonthFixtures'
 import { SkemaPage } from '../SkemaPage'
 import type { SkemaMonthData } from '../../types'
 
@@ -164,7 +165,7 @@ describe('S154 RED the page opens the dialog on a blank-day refusal (A-15, A-16)
     const dialog = await open()
 
     expect(sends).toHaveLength(1)
-    expect(sends[0].body).toEqual({ employeeId: 'emp001', year: 2026, month: 3 })
+    expect(sends[0].body).toEqual({ employeeId: 'emp001', year: 2026, month: 3, monthToken: MONTH_TOKEN })
     expect(listed(dialog)).toHaveLength(4)
     FRIDAYS.forEach((d, i) => expect(listed(dialog)[i]).toMatch(new RegExp(`\\b${d}\\.`)))
     expect(clean(dialog)).toContain('23,7 timer under din norm')
@@ -199,7 +200,7 @@ describe('S154 RED the page opens the dialog on a blank-day refusal (A-15, A-16)
     press()
     await screen.findByRole('dialog')
     expect(sends).toHaveLength(2)
-    expect(sends[1].body).toEqual({ employeeId: 'emp001', year: 2026, month: 3 })
+    expect(sends[1].body).toEqual({ employeeId: 'emp001', year: 2026, month: 3, monthToken: MONTH_TOKEN })
   })
 })
 
@@ -214,7 +215,7 @@ describe('S154 RED "Send alligevel" (A-15, A-16)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(sends).toHaveLength(2)
     expect(sends[1].url).toContain('/api/approval/send')
-    expect(sends[1].body).toEqual({ employeeId: 'emp001', year: 2026, month: 3, acknowledgedBlankDays: FOUR })
+    expect(sends[1].body).toEqual({ employeeId: 'emp001', year: 2026, month: 3, acknowledgedBlankDays: FOUR, monthToken: MONTH_TOKEN })
     expect(monthReads).toBeGreaterThan(reads)
   })
 
@@ -229,7 +230,7 @@ describe('S154 RED "Send alligevel" (A-15, A-16)', () => {
 
       expect(sends.map((s) => s.url.endsWith('/api/approval/per-1/employee-approve'))).toEqual([true, true])
       expect(sends[0].body?.acknowledgedBlankDays).toBeUndefined()
-      expect(sends[1].body).toEqual({ acknowledgedBlankDays: FOUR })
+      expect(sends[1].body).toEqual({ acknowledgedBlankDays: FOUR, monthToken: MONTH_TOKEN })
     },
   )
 
@@ -269,7 +270,7 @@ describe('S154 RED the page keeps its guards across the dialog (A-17, M28)', () 
     replies.push(refuse({ kind: 'allocation', unbalancedDays: [] }))
     press()
     await waitFor(() => expect(sends).toHaveLength(2))
-    expect(sends[1].body).toEqual({ employeeId: 'emp001', year: 2026, month: 4 })
+    expect(sends[1].body).toEqual({ employeeId: 'emp001', year: 2026, month: 4, monthToken: MONTH_TOKEN })
   })
 
   it('a save still out: nothing is sent until it has answered', async () => {

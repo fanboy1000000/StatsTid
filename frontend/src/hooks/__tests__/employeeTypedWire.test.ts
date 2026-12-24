@@ -26,6 +26,7 @@ import { useCompliance, useCompensatoryRest } from '../useCompliance'
 import { useCompensationChoice } from '../useCompensationChoice'
 import { useSkema } from '../useSkema'
 import { putSkemaRowPreferences } from '../../lib/api'
+import type { components } from '../../lib/api-types'
 
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
@@ -142,7 +143,7 @@ describe('useBalanceSummary / useYearOverview — typed reads, exact legacy URLs
           planned: 0, carryoverIn: 3, remaining: 17, entitlementYear: 2025,
           settlement: {
             state: 'PENDING_REVIEW', transferDays: 4, payoutDays: 0, forfeitDays: 1,
-            forfeitPending: true, reviewDisposition: null, claimDispositionDays: null,
+            forfeitPending: true, reviewDisposition: null, claimDispositionDays: null, daysOwed: 0,
           },
         },
       ],
@@ -153,6 +154,7 @@ describe('useBalanceSummary / useYearOverview — typed reads, exact legacy URLs
     await waitFor(() => expect(result.current.data).not.toBeNull())
     expect(calls[0].url).toBe('/api/balance/emp001/summary?year=2026&month=3')
     expect(result.current.data?.entitlements[0].settlement?.state).toBe('PENDING_REVIEW')
+    expect(result.current.data?.entitlements[0].settlement?.daysOwed).toBe(0)
     expect(result.current.data?.overtimeBalance).toBeNull()
   })
 
@@ -317,12 +319,21 @@ const SKEMA_MONTH = {
   boundaryWorkTime: [],
   fullDayNormAtMonthEnd: 7.4,
   consumptionBasis: [],
+  monthToken: 'tok-march',
 }
+
+/** A save's answer (PLAN-s157 K2): a day whose absence counts no vacation days, one that does, and
+    a touched day without absences. */
+const SAVE_DAYS: components['schemas']['StatsTid.Backend.Api.Contracts.SkemaSaveResponse']['days'] = [
+  { date: '2026-03-02', absences: [] },
+  { date: '2026-03-03', absences: [{ date: '2026-03-03', absenceType: 'VACATION', hours: 7.4, feriedage: 1 }] },
+  { date: '2026-03-05', absences: [{ date: '2026-03-05', absenceType: 'VACATION', hours: 3.7, feriedage: null }] },
+]
 
 describe('useSkema — THE GRADUATION: typed month GET + save POST', () => {
   function skemaCalls() {
     return captureCalls((url, method) => {
-      if (method === 'POST' && url.includes('/save')) return { body: { saved: 2 } }
+      if (method === 'POST' && url.includes('/save')) return { body: { saved: 2, days: SAVE_DAYS } }
       return { body: SKEMA_MONTH }
     })
   }
@@ -334,6 +345,26 @@ describe('useSkema — THE GRADUATION: typed month GET + save POST', () => {
     expect(calls[0].url).toBe('/api/skema/emp001/month?year=2026&month=3')
     expect(calls[0].method).toBe('GET')
     expect(result.current.data?.absenceTypes[0].type).toBe('VACATION')
+  })
+
+  // GUARD: the month's token reaches the page as served. Mutation: the hook rebuilds the month
+  // without it.
+  it('S157 GUARD month: monthToken flows through', async () => {
+    skemaCalls()
+    const { result } = renderHook(() => useSkema('emp001', 2026, 3))
+    await waitFor(() => expect(result.current.data).not.toBeNull())
+    expect(result.current.data?.monthToken).toBe('tok-march')
+  })
+
+  it('S157 RED save: the answer\'s days reach the caller, feriedage null and a number', async () => {
+    skemaCalls()
+    const { result } = renderHook(() => useSkema('emp001', 2026, 3))
+    await waitFor(() => expect(result.current.data).not.toBeNull())
+    let outcome: object | undefined
+    await act(async () => {
+      outcome = await result.current.saveMonth([{ rowKey: 'VACATION', date: '2026-03-03', hours: 7.4 }])
+    })
+    expect(outcome).toEqual({ status: 'ok', days: SAVE_DAYS })
   })
 
   // S148 TASK-14841: null/0 cells go out under `cleared` (the body's last key, present only when
@@ -370,7 +401,7 @@ describe('useSkema — THE GRADUATION: typed month GET + save POST', () => {
     expect(Object.keys(post.body as Record<string, unknown>)).toEqual([
       'year', 'month', 'entries', 'absences', 'workTime', 'cleared',
     ])
-    expect(outcome).toEqual({ status: 'ok' })
+    expect(outcome).toMatchObject({ status: 'ok' }) // the days beside it: the row above
   })
 
   it('save with NO rows collapses every list to null (the legacy empty→null pin)', async () => {

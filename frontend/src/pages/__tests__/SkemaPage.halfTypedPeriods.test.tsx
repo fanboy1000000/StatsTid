@@ -7,6 +7,7 @@ import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
 import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
+import { MONTH_TOKEN } from '../../test/skemaMonthFixtures'
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { employeeId: 'emp001', role: 'Employee' }, role: 'Employee', orgId: 'STY01' }),
@@ -32,7 +33,7 @@ function dailyNorm() {
 }
 function makeMonth(): SkemaMonthData {
   return {
-    year: 2026, month: 3, daysInMonth: 31, projects: [], absenceTypes: [], entries: [], absences: [], approval: null,
+    year: 2026, month: 3, monthToken: MONTH_TOKEN, daysInMonth: 31, projects: [], absenceTypes: [], entries: [], absences: [], approval: null,
     employeeDeadline: '2026-04-05', managerDeadline: '2026-04-10', workTime: [{ date: DAY, intervals }],
     dailyNorm: dailyNorm(), rowPreferences: { configured: true, projects: [], absenceTypes: [] },
     catalogs: { projects: [], absenceTypes: [] }, boundaryWorkTime: [], fullDayNormAtMonthEnd: 7.4,

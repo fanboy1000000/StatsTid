@@ -69,6 +69,7 @@ import {
 import { Button } from '../components/ui/Button'
 import { formatMonthLabel } from '../lib/locale'
 import { CLOCK_TIMES, CellRecords, type WriteAnswer } from '../lib/cellRecords'
+import { MonthSeen, dashDate, daysLineText, round4, screenDifferences } from '../lib/monthSeen'
 import { allUnansweredSaves, currentLogin, isPageLocked, loginHolds, registerPageSaves, subscribePageSaves, trackSave, unansweredSaves, worstOutcome, type SaveKind, type SaveOutcome, type SaveReport } from '../lib/pageSaves'
 import { entitlementBalanceLabel } from '../lib/entitlementConstants'
 import { Badge } from '../components/ui/Badge'
@@ -361,6 +362,11 @@ const RESTORE_UNANSWERED_MS = 15_000
     replayed (its outcome is unknown), it just stops holding up everything behind it. */
 const SAVE_QUEUE_WAIT_MS = 15_000
 
+const NOT_SENT = 'Måneden blev ikke sendt til godkendelse: '
+const LOOK_AND_PRESS = 'Se efter, og tryk »Godkend måned« igen.'
+/** The server refused the send because the month is not the one that was read (409). */
+const CHANGED_SINCE_READ = 'Måneden blev ikke sendt, fordi der er ændret i den, siden siden læste den. Se timerne igennem, og tryk »Godkend måned« igen.'
+
 /** A save's answer: `ok` saved, 422 `rejected` refused, anything else failed (PC-4). */
 function outcomeOf(answer: ApprovalAnswer): SaveOutcome {
   return answer === 'ok' ? 'saved' : answer === 'failed' ? 'failed' : 'refused'
@@ -437,7 +443,20 @@ export function SkemaPage() {
   const awaitSavesIdle = useCallback((y: number, m: number) => savesIdleRef.current(y, m), [])
   // Per month ("2026-3"), the saves of earlier pages that outlived the wait before its load.
   const outlivedRef = useRef(new Map<string, ReturnType<typeof unansweredSaves>>())
-  const { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, settleDoubt, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
+  // The last known month and the lines that name a change of vacation days (`lib/monthSeen`, K3).
+  const [seen] = useState(() => new MonthSeen())
+  useSyncExternalStore(seen.subscribe, seen.getVersion)
+  /** The lines as they were when "Godkend måned" was last pressed. */
+  const pressedLinesRef = useRef(new Map<string, number>())
+  // The reload after a blank-days refusal is compared with what was sent: the press sets the
+  // comparison, which answers with the stop to show, or null.
+  const compareSentRef = useRef<(reload: SkemaMonthData) => string | null>(() => null)
+  const reloadStopRef = useRef<string | null>(null)
+  const namesOnLoad = useCallback((reload: SkemaMonthData) => {
+    reloadStopRef.current = compareSentRef.current(reload)
+    return reloadStopRef.current !== null
+  }, [])
+  const { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, settleDoubt, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, adoptMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle, namesOnLoad)
   const { data: balanceData, loading: balanceLoading, error: balanceError, refetch: refetchBalance, refresh: refreshBalance } = useBalanceSummary(employeeId, year, month)
   const { result: complianceResult, loading: complianceLoading, error: complianceError, refetch: refetchCompliance, refresh: refreshCompliance } = useCompliance(employeeId, year, month)
   const balanceChanging = monthChangingMessage(balanceError)
@@ -755,10 +774,13 @@ export function SkemaPage() {
     workTimeAdvancedSeqRef.current = new Map()
     hydrationEpochRef.current += 1
     records.hydrate()
+    if (data) seen.load(data)
     absenceFloorRef.current = roundNoRef.current
     setRoundAbsences(null)
     startRoundWhenSaved() // what waited to be sent again is dropped above
-  }, [data, hydratedFrom, cellsFromData, workIntervalsFromData, records, startRoundWhenSaved])
+  }, [data, hydratedFrom, cellsFromData, workIntervalsFromData, records, seen, startRoundWhenSaved])
+  // A line belongs to the month it was named on: choosing another removes it.
+  useEffect(() => { seen.clearLines() }, [seen, year, month])
 
   // S147 / QUAL-241 fix-up 1 — the edit surfaces are locked while the displayed month and
   // the held `data` disagree. useSkema keeps the PREVIOUS month's data on screen while the
@@ -992,8 +1014,9 @@ export function SkemaPage() {
       or a newer one since the read began, is left to that write's own answer. If the month cannot
       be read, the value is unknown and is not shown. `notStored`: these cells' restoring save was
       answered as not stored. */
-  const readBack = useCallback(async (env: MonthEnv, cells: { rowKey: string; date: string; hours: number | null; isAbsence: boolean }[], notStored: boolean) => {
+  const readBack = useCallback(async (env: MonthEnv, cells: { rowKey: string; date: string; hours: number | null; isAbsence: boolean; posted?: number }[], notStored: boolean) => {
     const epoch = hydrationEpochRef.current
+    const noLaterAnswer = seen.readBegins()
     const marks = cells.map((c) => records.beginRead(`${c.rowKey}:${c.date}`))
     // Bounded: a read that does not answer leaves the value unknown, and "Læs igen" is the way out.
     let month: Awaited<ReturnType<typeof readMonth>> = null
@@ -1021,12 +1044,16 @@ export function SkemaPage() {
     // The same month loaded again is left to that load's own read.
     if (onScreen && epoch !== hydrationEpochRef.current) return
     const confirmed: string[] = []
+    // For the last known month: the days read, and the cells whose posted hours are what is stored.
+    const readDays: string[] = []
+    const posted = new Map<string, number>()
     cells.forEach((c, i) => {
       const key = `${c.rowKey}:${c.date}`
       if (!records.readable(key, marks[i])) return
       if (!answered) { records.lose(key); return }
       settleDoubt(key)
       if (!onScreen) { records.read(key, null); return }
+      readDays.push(c.date)
       if (c.rowKey === CLOCK_TIMES) {
         const found = answered.workTime.find((w) => w.date === c.date)?.intervals ?? []
         const changed = !workTimeDayEquals(found, workIntervalsRef.current.get(c.date) ?? [])
@@ -1043,6 +1070,7 @@ export function SkemaPage() {
         ? answered.absences.find((a) => a.absenceType === c.rowKey && a.date === c.date)?.hours
         : answered.entries.find((e) => (e.projectCode ?? '') === c.rowKey && e.date === c.date)?.hours
       const value = found === 0 ? undefined : found
+      if (c.posted !== undefined && round4(c.posted) === round4(value ?? 0)) posted.set(key, c.posted)
       if (value === undefined) serverCellsRef.current.delete(key)
       else serverCellsRef.current.set(key, value)
       const wanted = c.hours === 0 ? undefined : (c.hours ?? undefined)
@@ -1052,9 +1080,12 @@ export function SkemaPage() {
       records.read(key, notStored && value !== wanted ? 'restore' : value !== shown ? 'replaced' : null)
       if (notStored && value === wanted) confirmed.push(c.date)
     })
+    if (answered && readDays.length > 0) {
+      seen.takeRead(answered, readDays.filter(noLaterAnswer), posted, (key) => localCellsRef.current.get(key))
+    }
     // What was asked for is stored after all: its "Ikke gemt" message goes.
     if (confirmed.length > 0) confirmSaved(env.year, env.month, confirmed)
-  }, [readMonth, records, holds, confirmSaved, settleDoubt, restoreWorkTimeDays, showCells, startRoundWhenSaved])
+  }, [readMonth, records, seen, holds, confirmSaved, settleDoubt, restoreWorkTimeDays, showCells, startRoundWhenSaved])
 
   // A day's clock times have the record of an hours cell (`CLOCK_TIMES`): every edit and every save
   // is a write of it, so a read begun before is dropped and the day is read after the last answer.
@@ -1195,6 +1226,7 @@ export function SkemaPage() {
           else serverWorkIntervalsRef.current.delete(d)
         }
         if (removedSomething) announceRemoval()
+        seen.takeAnswer(seq, env, result.days, new Map(), (key) => localCellsRef.current.get(key))
         // The grid matches the server: a day with no newer unsent change shows the newest save sent
         // after this one that is still outstanding, else server truth (which this save advanced).
         const settled = dates.filter((d) => !workTimeDirtyRef.current.has(d))
@@ -1231,7 +1263,7 @@ export function SkemaPage() {
       startRoundWhenSaved()
     })
     return save
-  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites, noteRequest, startRoundWhenSaved, noteRestored, putBack])
+  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, seen, markClockDirty, answerClockWrites, noteRequest, startRoundWhenSaved, noteRestored, putBack])
 
   /** Fire a workTime save for the given dirty dates (the month on screen; the payload is built
       from the live refs NOW). A day with intervals is posted; a day whose period rows were all
@@ -1440,6 +1472,7 @@ export function SkemaPage() {
           of the save: a flush waits for it too. */
       const settle = (): Promise<SaveOutcome> => {
         const toRead = changes.filter((c) => records.answer(`${c.rowKey}:${c.date}`, c.seq, answer))
+          .map((c) => ({ ...c, posted: c.hours ?? 0 }))
         const outcome = outcomeOf(result.status)
         if (toRead.length === 0) return Promise.resolve(outcome)
         const restores = toRead.filter((c) => c.restore)
@@ -1469,6 +1502,7 @@ export function SkemaPage() {
           else serverCellsRef.current.set(cellKey, sent)
         }
         if (removedSomething) announceRemoval()
+        seen.takeAnswer(seq, env, result.days, new Map(changes.map((c) => [`${c.rowKey}:${c.date}`, c.hours ?? 0])), (key) => localCellsRef.current.get(key))
         return settle()
       }
       if (result.status === 'rejected') {
@@ -1515,7 +1549,7 @@ export function SkemaPage() {
       startRoundWhenSaved()
     })
     return save
-  }, [saveSerial, announceRemoval, records, readBack, pageGone, login, noteRequest, showCells, startRoundWhenSaved, noteRestored, putBack, rows])
+  }, [saveSerial, announceRemoval, records, seen, readBack, pageGone, login, noteRequest, showCells, startRoundWhenSaved, noteRestored, putBack, rows])
 
   const fireCellSave = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const groups = new Map<string, PendingCell[]>()
@@ -2169,6 +2203,7 @@ export function SkemaPage() {
     [rows],
   )
   const notices = new Map(records.notices())
+  // The whole sentence that says why the month was not sent.
   const [approvalBlocked, setApprovalBlocked] = useState<string | null>(null)
 
   const [approving, setApproving] = useState(false)
@@ -2211,6 +2246,7 @@ export function SkemaPage() {
         if (monthMismatch) return 'saved' // S147: never approve the previous month under the new month's title
         clearApprovalValidationError()
         setApprovalBlocked(null)
+        pressedLinesRef.current = seen.mark()
         // Hours that are not settled are never sent for approval. `flushed` is false once a save or
         // the wait for it has failed.
         let flushed = true
@@ -2219,7 +2255,7 @@ export function SkemaPage() {
           return `du skiftede måned, før ${name} blev sendt. Gå tilbage til ${name}, og tryk »Godkend måned« igen.`
         }
         const block = (reason: string): SaveOutcome => {
-          setApprovalBlocked(reason)
+          setApprovalBlocked(NOT_SENT + reason)
           return flushed ? 'refused' : 'failed'
         }
         if (openDayRef.current !== null && unsavedPeriodRef.current) {
@@ -2240,19 +2276,25 @@ export function SkemaPage() {
 
         // Flush any pending debounced saves (cells, then work-time) before approving
         flushed = (await flushCellSave()) && (await flushWorkTimeSave())
-        // The one check before the send. It needs the month's values still held, on a page that was
-        // left too; which month is chosen only matters while there is a page to choose on.
-        const dataMonth = dataMonthRef.current
-        const chosenOther = mountedRef.current && chosenMonthRef.current !== shownMonth
-        if (chosenOther || dataMonth?.year !== year || dataMonth.month !== month) {
-          const name = formatMonthLabel(year, month).toLowerCase()
-          return block(chosenOther
-            ? leftBeforeSent()
-            : `${name} var ikke læst færdig. Tryk »Godkend måned« igen.`)
+        // Whether what is held can still be judged: asked after each wait. It needs the month's values
+        // still held, on a page that was left too; which month is chosen only matters while there is a
+        // page to choose on.
+        const cannotSend = (): string | null => {
+          const dataMonth = dataMonthRef.current
+          const chosenOther = mountedRef.current && chosenMonthRef.current !== shownMonth
+          if (chosenOther || dataMonth?.year !== year || dataMonth.month !== month) {
+            const name = formatMonthLabel(year, month).toLowerCase()
+            return chosenOther
+              ? leftBeforeSent()
+              : `${name} var ikke læst færdig. Tryk »Godkend måned« igen.`
+          }
+          const unsettled = records.unsettledKeys().filter(ofMonth)
+          return unsettled.length > 0
+            ? `det vides endnu ikke, hvad der er gemt i: ${unsettled.map(cellName).join(', ')}. ${RELOAD_HINT}`
+            : null
         }
-        const unsettled = records.unsettledKeys().filter(ofMonth)
-        if (unsettled.length > 0)
-          return block(`det vides endnu ikke, hvad der er gemt i: ${unsettled.map(cellName).join(', ')}. ${RELOAD_HINT}`)
+        const stopped = cannotSend()
+        if (stopped) return block(stopped)
         if (!flushed) return 'failed'
         const now = shownValues()
         const changed = [
@@ -2262,38 +2304,135 @@ export function SkemaPage() {
             .filter((date) => !workTimeDayEquals(pressed.days.get(date) ?? [], now.days.get(date) ?? []))
             .map((date) => `${CLOCK_TIMES}:${date}`),
         ]
-        if (changed.length > 0)
-          return block(`en værdi blev ændret, efter du trykkede, i: ${changed.map(cellName).join(', ')}. Se efter, og tryk »Godkend måned« igen.`)
+        // A value a save changed or refused is told in one stop with whatever the read below finds.
+        const changedNames = changed.map(cellName)
+        const valueChanged = changedNames.length > 0
+          ? `en værdi blev ændret, efter du trykkede, i: ${changedNames.join(', ')}.`
+          : null
         if (!holds()) return 'failed'
+
+        // The month is read again (K3). The wait is not cancelled with the page: a person who has
+        // left it still sends.
+        // A read without a token counts as failed: a send would go unchecked.
+        const readAgain = () => {
+          records.loadBegins()
+          return withinDeadline(readMonth(year, month), null).then((read) => (read?.monthToken ? read : null))
+        }
+        // Everything in which the month read differs from what the person has been shown.
+        const differences = (read: SkemaMonthData, shown: ReturnType<typeof shownValues>, known: MonthSeen) => {
+          const found = screenDifferences(read, shown, sameIntervals)
+          // Changed vacation days are told by their lines; a value back at the first one named loses
+          // its line when the read is taken in, so its cell is named.
+          const days = known.daysChanges(read)
+          const unlined = days.filter(([key, , now]) => !seen.hasLine(key, now)).map(([key]) => key)
+          const readRows = deriveSkemaRowBasis(read).rows
+          const nameOf = (key: string) => {
+            const rowKey = key.slice(0, -11)
+            const label = (rows.find((r) => r.key === rowKey) ?? readRows.find((r) => r.key === rowKey))?.label ?? rowKey
+            return `${label} ${formatShortDate(key.slice(-10))}`
+          }
+          return {
+            places: [
+              ...found.doubled.map((key) => `Der er gemt mere end én registrering i ${nameOf(key)}`),
+              ...[...new Set([...found.cells, ...unlined])].map(nameOf),
+              ...found.times.map((date) => `Arbejdstiden for ${dashDate(date)} er ændret`),
+            ],
+            status: known.statusChange(read),
+            lines: days.length > unlined.length || seen.namedSince(pressedLinesRef.current, unlined)
+              ? ['feriedage (se linjerne)']
+              : [],
+          }
+        }
+        type Found = ReturnType<typeof differences>
+        const listed = (found: Found) => [...found.places, ...(found.status ? [found.status] : []), ...found.lines]
+        // A sent or approved month has no button: its status is said alone, without the call to press,
+        // and whatever else differs is named after it.
+        const lockedText = (read: SkemaMonthData, found: Found, changedToo: string[]): string | null => {
+          if (!found.status || !isPeriodLocked(read.approval?.status)) return null
+          const also = [...new Set([...changedToo, ...found.places, ...found.lines])]
+          return also.length > 0 ? `${found.status}. Det drejer sig om: ${also.join(', ')}.` : found.status
+        }
+        /** The one stop for a read: null when it differs in nothing and no value was changed. */
+        const stopText = (read: SkemaMonthData, found: Found, changedToo: string[], changedSentence: string | null) => {
+          const locked = lockedText(read, found, changedToo)
+          if (locked) return locked
+          const others = listed(found).filter((name) => !changedToo.includes(name))
+          if (changedSentence)
+            return `${NOT_SENT}${changedSentence}${others.length > 0 ? ` Desuden: ${others.join(', ')}.` : ''} ${LOOK_AND_PRESS}`
+          return others.length > 0 ? `${NOT_SENT}${others.join(', ')}. ${LOOK_AND_PRESS}` : null
+        }
 
         setApproving(true)
         try {
+          const read = await readAgain()
+          // Asked before anything of the read is taken in: the login may be another person's by now.
+          if (!holds()) return 'failed'
+          const moved = cannotSend()
+          if (moved) return block(moved)
+          if (!read) {
+            setApprovalBlocked(`${NOT_SENT}${valueChanged ? `${valueChanged} Måneden` : 'måneden'} kunne ikke læses igen. Prøv igen.`)
+            return 'failed'
+          }
+          const stop = stopText(read, differences(read, shownValues(), seen), changedNames, valueChanged)
+          if (stop) {
+            adoptMonth(read) // the screen and the last known month take the month just read
+            setApprovalBlocked(stop)
+            return 'refused'
+          }
+          // What was shown when the month was sent, for the reload after a blank-days refusal.
+          const sentScreen = shownValues()
+          const sentKnown = new MonthSeen()
+          sentKnown.load(read)
+          compareSentRef.current = (reload) => reload.year === year && reload.month === month
+            ? stopText(reload, differences(reload, sentScreen, sentKnown), [], null)
+            : null
           let answer: ApprovalAnswer
-          if (data?.approval?.periodId) {
-            answer = await employeeApprove(data.approval.periodId, acknowledgedBlankDays)
+          if (read.approval?.periodId) {
+            answer = await employeeApprove(read.approval.periodId, acknowledgedBlankDays, read.monthToken)
           } else {
             // S127 / TASK-12707 — the `orgId && agreementCode` guard is GONE with the
             // arguments it guarded. `/api/approval/send` resolves org, agreement code
             // and OK version server-side, so those two auth-context values are no
             // longer inputs — and the guard had become a silent dead end: a missing
             // agreementCode made "Godkend måned" do nothing at all, with no error.
-            answer = await submitAndApprove(acknowledgedBlankDays)
+            answer = await submitAndApprove(acknowledgedBlankDays, read.monthToken)
           }
-          if (answer === 'ok') setSentCount((n) => n + 1)
+          if (answer === 'ok') {
+            seen.clearLines()
+            setSentCount((n) => n + 1)
+          }
+          // The server found the month changed after the read: the load that follows is a stop.
+          if (answer === 'monthChanged') {
+            const after = await readAgain()
+            if (!holds()) return 'failed'
+            const left = cannotSend()
+            if (left) return block(left)
+            let said = CHANGED_SINCE_READ
+            if (after) {
+              const found = differences(after, shownValues(), seen)
+              const names = listed(found)
+              said = lockedText(after, found, [])
+                ?? (names.length > 0 ? `${CHANGED_SINCE_READ} Det drejer sig om: ${names.join(', ')}.` : CHANGED_SINCE_READ)
+              adoptMonth(after)
+            } else if (mountedRef.current) void refetch(true)
+            setApprovalBlocked(said)
+          }
+          // The reload after the refusal for blank days differs from what was sent: no dialog.
+          if (answer === 'blankDaysNamed') setApprovalBlocked(reloadStopRef.current)
           // Refused for blank days after the month was left: no dialog opens, so the page says it.
           if (answer === 'blankDays' && mountedRef.current && chosenMonthRef.current !== shownMonth)
-            setApprovalBlocked(leftBeforeSent())
+            setApprovalBlocked(NOT_SENT + leftBeforeSent())
           // Refused for blank days, and no dialog could be opened for them.
           if (answer === 'blankDaysUnshown' && mountedRef.current)
-            setApprovalBlocked(chosenMonthRef.current !== shownMonth ? leftBeforeSent()
-              : `der er hverdage i ${formatMonthLabel(year, month).toLowerCase()}, hvor der ikke er registreret noget. Tryk »Godkend måned« igen for at se dem.`)
+            setApprovalBlocked(NOT_SENT + (chosenMonthRef.current !== shownMonth ? leftBeforeSent()
+              : `der er hverdage i ${formatMonthLabel(year, month).toLowerCase()}, hvor der ikke er registreret noget. Tryk »Godkend måned« igen for at se dem.`))
           return outcomeOf(answer)
         } finally {
           setApproving(false)
         }
       }))
     },
-    [data, monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy, trackAction, holds, records, year, month, cellName],
+    [monthMismatch, employeeApprove, submitAndApprove, flushCellSave, flushWorkTimeSave, clearApprovalValidationError, withBusy, trackAction, holds, records, seen, readMonth, adoptMonth, refetch, rows, year, month, cellName],
   )
 
   /** "Send alligevel": the same guarded send as the first press, with the dates the dialog showed. */
@@ -2393,9 +2532,20 @@ export function SkemaPage() {
       )}
       {approvalBlocked && (
         <Alert variant="error" onDismiss={() => setApprovalBlocked(null)}>
-          Måneden blev ikke sendt til godkendelse: {approvalBlocked}
+          {approvalBlocked}
         </Alert>
       )}
+      {/* Vacation days changed since they were last seen: each line stays until the month is sent,
+          another month is chosen, or it is closed. */}
+      <div aria-live="polite" className={styles.dayLines}>
+        {seen.lines()
+          .filter((line) => line.date.startsWith(`${year}-${String(month).padStart(2, '0')}-`))
+          .map((line) => (
+            <Alert key={line.key} variant="warning" announce={false} onDismiss={() => seen.dismiss(line.key)}>
+              {daysLineText(line, rows.find((r) => r.key === line.type)?.label ?? line.type)}
+            </Alert>
+          ))}
+      </div>
       {/* Hours cells in doubt (QUAL-312): these stay until the cell is settled or dismissed */}
       {[...new Set([...unknownCells, ...notices.keys()])]
         .filter((key) => key.slice(-10).startsWith(`${year}-${String(month).padStart(2, '0')}-`))
