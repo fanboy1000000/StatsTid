@@ -85,9 +85,9 @@ export class MonthSeen {
     return new Map([...this.named].map(([key, line]) => [key, line.to]))
   }
 
-  /** True when a line has appeared or changed since `mark`. */
-  namedSince(mark: ReadonlyMap<string, number>): boolean {
-    return [...this.named].some(([key, line]) => mark.get(key) !== line.to)
+  /** True when a line has appeared or changed since `mark`, leaving out the cells in `except`. */
+  namedSince(mark: ReadonlyMap<string, number>, except: readonly string[]): boolean {
+    return [...this.named].some(([key, line]) => mark.get(key) !== line.to && !except.includes(key))
   }
 
   /** The cells whose vacation days in `data` (of the month held) differ from the ones known: key, the

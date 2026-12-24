@@ -2321,8 +2321,8 @@ export function SkemaPage() {
         // Everything in which the month read differs from what the person has been shown.
         const differences = (read: SkemaMonthData, shown: ReturnType<typeof shownValues>, known: MonthSeen) => {
           const found = screenDifferences(read, shown, sameIntervals)
-          // Changed vacation days are told by their lines; a value back at the first one named has
-          // none, so its cell is named.
+          // Changed vacation days are told by their lines; a value back at the first one named loses
+          // its line when the read is taken in, so its cell is named.
           const days = known.daysChanges(read)
           const unlined = days.filter(([key, , now]) => !seen.hasLine(key, now)).map(([key]) => key)
           const readRows = deriveSkemaRowBasis(read).rows
@@ -2338,7 +2338,7 @@ export function SkemaPage() {
               ...found.times.map((date) => `Arbejdstiden for ${dashDate(date)} er ændret`),
             ],
             status: known.statusChange(read),
-            lines: days.length > unlined.length || seen.namedSince(pressedLinesRef.current)
+            lines: days.length > unlined.length || seen.namedSince(pressedLinesRef.current, unlined)
               ? ['feriedage (se linjerne)']
               : [],
           }
