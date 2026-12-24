@@ -1,0 +1,172 @@
+// S157 / TASK-15710 (ruling 74, contract K8): "Ret" refused because the new approver would start
+// too early. The server's message and a "Vælg fra {day}" button stand by the person it was about
+// (in the picker while that is open); the press sends the same leader from `earliestDate`.
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { ComponentProps } from 'react'
+import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { renderWithCalendar } from '../../../../test/renderWithCalendar'
+
+vi.mock('../../../../contexts/AuthContext', () => ({ useAuth: () => ({ role: 'LocalHR' }) }))
+const toasts = vi.hoisted(() => ({ toast: vi.fn() }))
+vi.mock('../../../../components/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../components/ui')>()),
+  useToast: () => toasts,
+}))
+const lines = vi.hoisted(() => ({ assignManager: vi.fn() }))
+vi.mock('../../../../hooks/useReportingLines', () => ({ useReportingLines: () => lines }))
+vi.mock('../../../../hooks/useAdmin', () => ({ useOrgUsers: () => ({ fetchUser: vi.fn() }) }))
+
+import { StrukturPanel } from '../StrukturPanel'
+import type { ForestMaoNode } from '../../../../hooks/useForest'
+import type { RosterResponse } from '../../../../hooks/useRoster'
+
+const UNIT = '000000d0-0000-0000-0000-0000000000a1'
+const messageFor = (day: string) => `Den tidligere godkender gælder til ${day}. Vælg den nye fra ${day}.`
+const tooEarly = (earliestDate: string, day: string) => ({
+  ok: false,
+  status: 409,
+  error: 'conflict',
+  body: { error: 'reporting_line_starts_too_early', earliestDate, message: messageFor(day) },
+})
+const ok = { ok: true, data: { version: 9 } }
+
+const forest: ForestMaoNode[] = [{
+  orgId: 'MIN01', orgName: 'Ministerium', orgType: 'MAO', parentOrgId: null, materializedPath: '/MIN01/', memberCount: 3,
+  organisations: [{
+    orgId: 'STY02', orgName: 'Styrelse', orgType: 'ORGANISATION', parentOrgId: 'MIN01', materializedPath: '/MIN01/STY02/',
+    agreementCode: 'HK', okVersion: 'OK24', memberCount: 3, directMemberCount: 0,
+    units: [{
+      unitId: UNIT, organisationId: 'STY02', parentUnitId: null, type: 'kontor', name: 'Kontor', level: 1,
+      version: 1, directMemberCount: 3, memberCount: 3, children: [],
+    }],
+  }],
+}]
+
+type Row = RosterResponse['employees'][number]
+const person = (employeeId: string, displayName: string, leaderIds: string[], over: Partial<Row> = {}): Row => ({
+  employeeId, displayName, position: null, structuralApproverId: 'ext', periodStatus: 'OPEN', outgoingVikar: null,
+  isRoot: false, isOrphan: false, unitId: UNIT, unitName: 'Kontor', leaderIds, primaryReportingLineVersion: 3,
+  scheduledChangeFrom: null, ...over,
+})
+
+function roster(leaderIds: string[], carlVersion = 3): RosterResponse {
+  return {
+    employees: [
+      ...leaderIds.map((id) => person(id, `Leder ${id}`, leaderIds, { structuralApproverId: 'dir' })),
+      person('carl', 'Carl Storm', leaderIds, { primaryReportingLineVersion: carlVersion }),
+      person('dina', 'Dina Dam', leaderIds),
+    ],
+    pendingCountByManager: {},
+    pendingPastDeadlineCountByManager: {},
+    nameResolution: {},
+  }
+}
+
+const props = (rosterData: RosterResponse): ComponentProps<typeof StrukturPanel> => ({
+  forest, selected: { id: UNIT, kind: 'unit', name: 'Kontor', type: 'kontor' },
+  rosterByOrg: { STY02: rosterData }, rosterLoading: false, onLoadRoster: vi.fn(), onNavigate: vi.fn(),
+  canBack: false, canForward: false, onBack: vi.fn(), onForward: vi.fn(), onExpandSync: vi.fn(),
+})
+
+const render = (rosterData: RosterResponse) =>
+  renderWithCalendar('2026-03-20', <StrukturPanel {...props(rosterData)} />)
+
+const button = (day: string) => screen.findByRole('button', { name: `Vælg fra ${day}` })
+const anyButton = () => screen.queryByRole('button', { name: /^Vælg fra/ })
+
+beforeEach(() => {
+  lines.assignManager.mockReset()
+  toasts.toast.mockReset()
+})
+
+describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
+  // Catches: the old "Der findes allerede en godkender" toast; the press sending today, a stale
+  // version, or keeping the message after success.
+  it('one-click: message and button; the press sends the same leader with the current version', async () => {
+    lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026')).mockResolvedValueOnce(ok)
+    const view = render(roster(['jens']))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    const btn = await button('01-04-2026')
+    expect(screen.getByText(messageFor('01-04-2026')).closest('[role="status"]')).not.toBeNull()
+    expect(btn).toHaveAccessibleDescription(messageFor('01-04-2026'))
+    expect(toasts.toast).not.toHaveBeenCalled()
+
+    // The roster is read again before the press: Carl's line now has version 4.
+    view.rerender(<StrukturPanel {...props(roster(['jens'], 4))} />)
+    fireEvent.click(await button('01-04-2026'))
+    await waitFor(() => expect(lines.assignManager).toHaveBeenCalledTimes(2))
+    expect(lines.assignManager).toHaveBeenLastCalledWith(
+      { employeeId: 'carl', managerId: 'jens', effectiveFrom: '2026-04-01' },
+      '"4"',
+    )
+    await waitFor(() => expect(anyButton()).toBeNull())
+  })
+
+  // Catches: one shared refusal for the panel, so that a second person's answer replaces the first.
+  it('each person keeps their own answer and day', async () => {
+    lines.assignManager
+      .mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026'))
+      .mockResolvedValueOnce(tooEarly('2026-05-01', '01-05-2026'))
+      .mockResolvedValueOnce(ok)
+    render(roster(['jens']))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    await button('01-04-2026')
+    fireEvent.click(screen.getByTestId('ret-dina'))
+    await button('01-05-2026')
+    fireEvent.click(await button('01-04-2026'))
+    await waitFor(() => expect(lines.assignManager).toHaveBeenCalledTimes(3))
+    expect(lines.assignManager.mock.calls[2][0]).toEqual(
+      { employeeId: 'carl', managerId: 'jens', effectiveFrom: '2026-04-01' },
+    )
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Vælg fra 01-04-2026' })).toBeNull())
+    expect(screen.getByRole('button', { name: 'Vælg fra 01-05-2026' })).toBeDefined()
+  })
+
+  // Catches: the offer hidden behind the open picker; the press sending the first leader instead
+  // of the chosen one; a picker left open after success.
+  it('picker: the offer is in the dialog and sends the chosen leader', async () => {
+    lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026')).mockResolvedValueOnce(ok)
+    render(roster(['jens', 'trine']))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    fireEvent.change(screen.getByTestId('ret-leader-select'), { target: { value: 'trine' } })
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    const btn = await button('01-04-2026')
+    expect(screen.getByRole('dialog')).toContainElement(btn)
+    expect(screen.queryByTestId('ret-picker-error')).toBeNull()
+    fireEvent.click(btn)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(lines.assignManager).toHaveBeenLastCalledWith(
+      { employeeId: 'carl', managerId: 'trine', effectiveFrom: '2026-04-01' },
+      '"3"',
+    )
+    expect(anyButton()).toBeNull()
+  })
+
+  // Catches: a closed picker taking the offer with it.
+  it('the offer stays by the person when the picker is closed', async () => {
+    lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026'))
+    render(roster(['jens', 'trine']))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    await button('01-04-2026')
+    fireEvent.click(screen.getByRole('button', { name: 'Annuller' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(anyButton()).not.toBeNull()
+  })
+
+  // Catches: the new branch taking every 409; the offer surviving another refusal.
+  it('another 409 shows the old text and no button, also after an offer', async () => {
+    lines.assignManager
+      .mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026'))
+      .mockResolvedValueOnce({ ok: false, status: 409, error: 'conflict', body: { error: 'Cycle' } })
+    render(roster(['jens']))
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    fireEvent.click(await button('01-04-2026'))
+    await waitFor(() => expect(toasts.toast).toHaveBeenCalledWith({
+      title: 'Handlingen mislykkedes',
+      description: 'Der findes allerede en godkender. Genindlæs og prøv igen.',
+      variant: 'error',
+    }))
+    expect(anyButton()).toBeNull()
+  })
+})
