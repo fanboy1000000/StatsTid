@@ -88,3 +88,12 @@
 59. **The two copies of the wage-type table** (`Segmentation/TestFixtures.cs`, `Outbox/ForcedRollbackHarness.cs`) get the new rules in 15701; the comparison with `init.sql` is kept as it is.
 60. **No overlapping test data is removed before its writer is traced** (15701-T2 waits for the census decisions). Seeds with `ON CONFLICT DO NOTHING` without columns are checked for rows that vanish in silence, `EntitlementConfigSeeder` included. The cloud run proves whether `btree_gist` exists in the CI image.
 61. The balance summary's hand-made state (ruling 49) may be RED in CI-1; it is named as hand-made.
+
+## Step 0b, cycle 2 (Fable APPROVED-WITH-WARNINGS 0/1/7). The plan is approved by both lenses.
+
+62. **Rows skipped in silence.** `ON CONFLICT DO NOTHING` without columns now also skips an overlapping row. (a) The census table gets the outcome "a row is missing and no error". (b) 15701 lists every such insert into the eleven tables, in `tests/` and in the product, and compares row counts per test class with and without the rules. (c) The new tests never use that form in their own inserts. (d) Criterion 12 also states the seeded row counts of the eleven tables.
+63. **An existing database must be reseeded;** K6 says so, and the owner is told at the close.
+64. **15701's rules, the two copies of the wage-type table and 15701-T2 merge as one.** `Outbox/ForcedRollbackHarness.cs` belongs to 15701; 15702-T does not touch it.
+65. **`DatedRowRulesTests` runs on the real `init.sql`,** never on `ProfileTestSchema`.
+66. **22a has no case with two stored rows in one cell.** K1's sentence is made exact: the indexes cover SKEMA rows; nothing writes other rows any more. The page's made-up case (ruling 48) stays.
+67. **Known and chosen:** when the person enters the same absence again after somebody else's change, the vacation days that follow from the person's own entry are taken in without a line. It becomes a row in K3's walk.
