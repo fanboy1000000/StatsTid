@@ -53,8 +53,8 @@ public sealed class YearOverviewDifferenceReadsTests : YearOverviewDifferenceBas
     private const int ConfigReadsToday = 3;
     private const int RecordReadsToday = 256;
 
-    /// <summary>Not yet measured: 0 makes the test fail with the count to set here.</summary>
-    private const int DbCommandLimit = 0;
+    /// <summary>Measured at 459fb667: 680 with absence on one day and on sixty.</summary>
+    private const int DbCommandLimit = 680;
 
     /// <summary>Far below what the page needs: only a counter that hears nothing stays under it.</summary>
     private const int DbCommandFloor = 10;

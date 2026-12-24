@@ -56,8 +56,9 @@ public sealed class DayDifference
     /// <param name="leaderPeriodsBefore">For a leader (<see cref="ApprovalReadTier"/>), the employee's periods as read
     /// before any of the hours; null for every other reader.</param>
     /// <remarks>The periods are read again here, after the hours. Every change of a month's status raises its version,
-    /// so for a leader a month with the same period and version in both reads has the hours that were sent; any other
-    /// month is withheld. An employment-record gap on a working day is the caller's to refuse
+    /// and a sent month's hours are locked (<see cref="ApprovalPeriodSaveLock"/>; the legacy status SUBMITTED is writable
+    /// and visible to the leader by ruling), so for a leader a month with the same period and version in both reads has
+    /// the hours that were sent; any other month is withheld. An employment-record gap on a working day is the caller's to refuse
     /// (<see cref="DailyNormCalculator.ComputeRangeAsync"/> throws on it); here such a day has no known norm.</remarks>
     public async Task<IReadOnlyDictionary<int, CountedHours>> ForYearAsync(
         string employeeId,
