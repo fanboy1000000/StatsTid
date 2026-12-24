@@ -796,6 +796,8 @@ public sealed class SkemaCellSupersessionTests : IClassFixture<SkemaCellSuperses
             _harness = await TestFixtures.DockerHarness.StartAsync();
             ConnectionString = _harness.ConnectionString;
             await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(ConnectionString);
+            await ProjectSeed.EnsureAsync(ConnectionString, DefaultOrg, Project);
+            await ProjectSeed.EnsureAsync(ConnectionString, LeaderOrg, Project);
             _factory = new StatsTidWebApplicationFactory(ConnectionString);
             Host = _factory.WithWebHostBuilder(builder =>
                 builder.ConfigureTestServices(services =>

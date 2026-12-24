@@ -10,6 +10,7 @@ using StatsTid.Infrastructure.Outbox;
 using StatsTid.SharedKernel.Security;
 using StatsTid.Tests.Regression.Hosting;
 using StatsTid.Tests.Regression.Segmentation;
+using StatsTid.Tests.Regression.TestSupport;
 
 namespace StatsTid.Tests.Regression.UserAgreementCode;
 
@@ -75,6 +76,7 @@ public sealed class AgreementCodeHttpDeterminismTests : IAsyncLifetime
     {
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
+        await ProjectSeed.EnsureAsync(_harness.ConnectionString, "STY01", "GENERAL");
         _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
         _ = _factory.CreateClient();
     }

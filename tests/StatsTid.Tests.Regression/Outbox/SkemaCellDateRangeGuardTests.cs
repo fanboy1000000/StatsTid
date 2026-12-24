@@ -349,6 +349,7 @@ public sealed class SkemaCellDateRangeGuardTests : IClassFixture<SkemaCellDateRa
             _harness = await TestFixtures.DockerHarness.StartAsync();
             ConnectionString = _harness.ConnectionString;
             await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(ConnectionString);
+            await ProjectSeed.EnsureAsync(ConnectionString, OrgId, Project);
             _factory = new StatsTidWebApplicationFactory(ConnectionString);
             _ = _factory.CreateClient(); // boot the startup seeders now; every case seeds after this
         }
