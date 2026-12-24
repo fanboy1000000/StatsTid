@@ -265,6 +265,40 @@ public sealed class S116OvertimePreApprovalSpecRuntimeTests : IAsyncLifetime
         Assert.Equal("S116 opret-op", root.GetProperty("reason").GetString());
     }
 
+    /// <summary>
+    /// <b>RED</b> (S155 / TASK-15505-T, REF C-4). A pre-approval from and to the same day is created (201) and found
+    /// when that day is asked for, and not when the next day is; an end before the start is still 400.
+    /// <para><b>Red conditions.</b> Today the route refuses <c>periodStart >= periodEnd</c>: "Expected: 201, Actual:
+    /// 400". After the fix the 400 half is held by the mutation "the order check removed" (201 instead).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "RED")]
+    public async Task Create_OneDayPeriod_201_FoundForThatDay_EndBeforeStartStill400()
+    {
+        using var admin = SpecRuntimeTestSupport.CreateGlobalAdminClient(_factory, GlobalAdminId, Mao);
+        using var created = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Post, "/api/overtime/pre-approval",
+            """{ "employeeId": "s116o_e13", "periodStart": "2026-08-14", "periodEnd": "2026-08-14", "maxHours": 3, "reason": "S155 en dag" }"""));
+        var createdBody = await created.Content.ReadAsStringAsync();
+        Assert.Equal(201, (int)created.StatusCode);
+        var id = JsonDocument.Parse(createdBody).RootElement.GetProperty("id").GetGuid();
+
+        var thatDay = JsonDocument.Parse(await GetOkAsync(admin,
+            "/api/overtime/s116o_e13/pre-approvals?periodStart=2026-08-14&periodEnd=2026-08-14")).RootElement;
+        var row = FindById(thatDay, id);
+        Assert.Equal("2026-08-14", row.GetProperty("periodStart").GetString());
+        Assert.Equal("2026-08-14", row.GetProperty("periodEnd").GetString());
+
+        var nextDay = JsonDocument.Parse(await GetOkAsync(admin,
+            "/api/overtime/s116o_e13/pre-approvals?periodStart=2026-08-15&periodEnd=2026-08-15")).RootElement;
+        Assert.DoesNotContain(id, IdsOf(nextDay));
+
+        using var reversed = await admin.SendAsync(SpecRuntimeTestSupport.JsonRequest(
+            HttpMethod.Post, "/api/overtime/pre-approval",
+            """{ "employeeId": "s116o_e13", "periodStart": "2026-08-18", "periodEnd": "2026-08-17", "maxHours": 3, "reason": "S155 omvendt" }"""));
+        Assert.Equal(400, (int)reversed.StatusCode);
+    }
+
     /// <summary>Approve — the 4-field sibling (+approvedBy, populated with the actor).</summary>
     [Fact]
     public async Task Approve_Put200_FourFieldSiblingSchemaMatchesRuntime_ApprovedByPopulated()
@@ -422,7 +456,8 @@ public sealed class S116OvertimePreApprovalSpecRuntimeTests : IAsyncLifetime
                 ('s116o_e3',  's116o_e3',  '$2a$11$fake', 'S116 Fratrådt Medarbejder',   's116o_e3@test.dk',  'S116O01', 'HK', 'OK24', TRUE),
                 ('s116o_e10', 's116o_e10', '$2a$11$fake', 'S116 Liste-op Medarbejder',   's116o_e10@test.dk', 'S116O03', 'HK', 'OK24', TRUE),
                 ('s116o_e11', 's116o_e11', '$2a$11$fake', 'S116 Opret-op Medarbejder',   's116o_e11@test.dk', 'S116O03', 'HK', 'OK24', TRUE),
-                ('s116o_e12', 's116o_e12', '$2a$11$fake', 'S116 Afgør-op Medarbejder',   's116o_e12@test.dk', 'S116O03', 'HK', 'OK24', TRUE)
+                ('s116o_e12', 's116o_e12', '$2a$11$fake', 'S116 Afgør-op Medarbejder',   's116o_e12@test.dk', 'S116O03', 'HK', 'OK24', TRUE),
+                ('s116o_e13', 's116o_e13', '$2a$11$fake', 'S155 En-dags Medarbejder',    's116o_e13@test.dk', 'S116O03', 'HK', 'OK24', TRUE)
             ON CONFLICT DO NOTHING
             """, conn))
         {
@@ -433,6 +468,7 @@ public sealed class S116OvertimePreApprovalSpecRuntimeTests : IAsyncLifetime
                  {
                      ("s116o_e1", "S116O01"), ("s116o_e2", "S116O02"), ("s116o_e3", "S116O01"),
                      ("s116o_e10", "S116O03"), ("s116o_e11", "S116O03"), ("s116o_e12", "S116O03"),
+                     ("s116o_e13", "S116O03"),
                  })
             await RegressionSeed.SeedOrganisationRowAsync(conn, user, org);
     }
