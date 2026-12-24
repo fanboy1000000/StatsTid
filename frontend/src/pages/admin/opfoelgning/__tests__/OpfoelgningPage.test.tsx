@@ -902,3 +902,50 @@ describe('[S156] OpfoelgningPage — a full list that failed is read again when 
     expect(readCount('leaver-final-month-full')).toBe(1)
   })
 })
+
+// ── S156 ruling 66 (a): while "Prøv igen" reads, the failed tiles say "Henter…" and the line
+// stays, its button off, until every read has answered.
+describe('[S156] OpfoelgningPage — while "Prøv igen" reads (ruling 66 a)', () => {
+  const retryButton = () => screen.getByRole('button', { name: 'Prøv igen' })
+
+  // [S156 RED] Red conditions: today the page has no line and no "Prøv igen".
+  it('[S156 RED] tiles say "Henter…", the line stays with its button off until both reads answered', async () => {
+    const reads = installReads()
+    reads.fail('cannot-register')
+    reads.fail('payout-pending')
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText(/2 af 11 kunne ikke hentes\./)
+
+    const releaseCannot = reads.hold('cannot-register')
+    const releasePayout = reads.hold('payout-pending')
+    await user.click(retryButton())
+
+    await expectTileSays('cannot-register', 'Kan ikke registrere tid', 'Henter…')
+    await expectTileSays('payout-pending', 'Udbetaling afventer afstemning', 'Henter…')
+    expect(screen.getByText(/2 af 11 kunne ikke hentes\./)).toBeInTheDocument()
+    expect(retryButton()).toBeDisabled()
+
+    releaseCannot({ count: 1, items: [], today: '2025-09-01' })
+    await waitFor(() => expect(tileCount('cannot-register')).toBe('1'))
+    expect(screen.getByText(/kunne ikke hentes\./)).toBeInTheDocument()
+    expect(retryButton()).toBeDisabled()
+
+    releasePayout({ count: 1, items: [] })
+    await waitFor(() => expect(screen.queryByText(/kunne ikke hentes\./)).toBeNull())
+  })
+
+  // [S156 RED] Same reason. A read that fails again leaves the line, its button on and focused.
+  it('[S156 RED] a read that fails again keeps the line, and the button gets the focus back', async () => {
+    const reads = installReads()
+    reads.fail('cannot-register')
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText(/1 af 11 kunne ikke hentes\./)
+    await user.click(retryButton())
+    await waitFor(() => expect(readCount('cannot-register')).toBe(2))
+    await waitFor(() => expect(retryButton()).toBeEnabled())
+    expect(screen.getByText(/1 af 11 kunne ikke hentes\./)).toBeInTheDocument()
+    expect(retryButton()).toHaveFocus()
+  })
+})

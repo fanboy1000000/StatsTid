@@ -21,9 +21,10 @@
 // (employee x month) scan the full item list is comparatively expensive to
 // produce just to render a tile count, so the initial paint asks for
 // `?summary=true` and the full list is fetched lazily, the first time
-// that tile is opened, and kept (`useLazyFollowUpLoad`): a fetch that landed is not repeated on a
+// that tile is opened, and kept (`useLazyFollowUpLoad`): a fetch that succeeded is not repeated on a
 // leave-and-return, but the cache can be marked stale (`invalidate`, after a leaver-month write) and a
-// fetch cancelled before it landed is retried on the next activation. The other reads are not
+// fetch that failed, or was cancelled before it landed, is retried on the next activation. A tile
+// whose read is pending or failed says so instead of a number. The other reads are not
 // enumerations; the task spec does not ask for summary mode on them, so they
 // are fetched in full on the first paint and reused as both the tile count
 // source and the list content. The payroll-undelivered list changes while the
@@ -35,6 +36,7 @@ import { useHrBackdateWorklist, type BackdateWorklistRow } from '../../../hooks/
 import { useHrFollowUp, type HrPastDeadlineResponse, type HrLeaverFinalMonthResponse } from '../../../hooks/useHrFollowUp'
 import type { ApiResult } from '../../../lib/api'
 import WorklistList from './WorklistList'
+import { ReadFailed } from '../../../components/ui/ReadFailed'
 import {
   PastDeadlineList,
   LeaverFinalMonthList,
@@ -60,13 +62,14 @@ const IDLE = <T,>(): LoadState<T> => ({ loading: true, error: null, data: null }
     fetcher is a `useCallback` with an empty dep array). `reload` lets the
     tiles refresh their counts after a list's write: `WorklistList`'s Resolve,
     and (S147 tidy item 23b) the leaver list's send / approve / reject. Only the
-    latest read's answer is kept: an older one can arrive after it. */
+    latest read's answer is kept: an older one can arrive after it. `error` stays until an answer
+    replaces it, so a read that failed is still known as failed while it is read again. */
 function useFollowUpLoad<T>(fetcher: () => Promise<ApiResult<T>>): Loaded<T> {
   const [state, setState] = useState<LoadState<T>>(IDLE<T>)
   const latestRef = useRef(0)
   const load = useCallback(() => {
     const read = ++latestRef.current
-    setState((s) => ({ ...s, loading: true, error: null }))
+    setState((s) => ({ ...s, loading: true }))
     void fetcher().then((result) => {
       if (read !== latestRef.current) return
       if (result.ok) setState({ loading: false, error: null, data: result.data })
@@ -83,19 +86,20 @@ function useFollowUpLoad<T>(fetcher: () => Promise<ApiResult<T>>): Loaded<T> {
 /** Fetches the first time `active` becomes true and keeps the result — the lazy "full list" fetch
     behind past-deadline and leaver-final-month's summary-first tiles. A fetch that LANDED is not
     repeated on a leave-and-return; `invalidate()` marks the cache stale so the NEXT activation
-    refetches (an open list is never reloaded in place); a fetch cancelled before it landed (leaving
-    the tile mid-fetch, StrictMode's mount-cleanup-mount) is retried on the next activation. */
+    refetches (an open list is never reloaded in place); a fetch that failed, or was cancelled before
+    it landed (leaving the tile mid-fetch, StrictMode's mount-cleanup-mount), is retried on the next
+    activation. */
 function useLazyFollowUpLoad<T>(
   active: boolean,
   fetcher: () => Promise<ApiResult<T>>,
 ): LoadState<T> & { invalidate: () => void; reload: () => void } {
   const [state, setState] = useState<LoadState<T>>({ loading: false, error: null, data: null })
   const [reloads, setReloads] = useState(0)
-  // S147 TIDY-4 fix-up 1 + 2: true while the list still owes a fetch. It starts true, `invalidate` sets
+  // True while the list still owes a fetch. It starts true, `invalidate` sets
   // it (the next ACTIVATION refetches; an open list is never reloaded in place, because the effect only
   // runs when `active` changes), and a fetch that is cancelled before it lands sets it back (cleanup:
   // leaving the tile mid-fetch, or React.StrictMode's mount, cleanup, mount in dev), so the next
-  // activation fetches again instead of leaving the list on "loading". A fetch that landed is never
+  // activation fetches again instead of leaving the list on "loading". A fetch that succeeded is never
   // repeated: the cleanup after a landing leaves the flag false, so a normal click fetches once.
   const needsFetchRef = useRef(true)
   const invalidate = useCallback(() => {
@@ -115,6 +119,7 @@ function useLazyFollowUpLoad<T>(
     void fetcher().then((result) => {
       if (cancelled) return
       landed = true
+      if (!result.ok) needsFetchRef.current = true
       if (result.ok) setState({ loading: false, error: null, data: result.data })
       else setState({ loading: false, error: result.error, data: null })
     })
@@ -302,12 +307,29 @@ export function OpfoelgningPage() {
     return Math.max(0, daysBetween(d.oldestAnchor, d.today))
   }, [payrollUndelivered.data])
 
-  // A failed or pending read must not look like "payroll has received everything".
-  const payrollUndeliveredState = payrollUndelivered.error
-    ? 'Kunne ikke hentes'
-    : payrollUndelivered.loading
-      ? 'Henter…'
-      : undefined
+  // A failed or pending read must not look like "nothing to do". A read that is out again keeps the
+  // tile's number, except after a failure (there is none) and on the payroll tile, whose list changes
+  // while the page is open.
+  const tileState = (read: LoadState<unknown>) =>
+    read.loading && read.data === null ? 'Henter…' : read.error !== null ? 'Kunne ikke hentes' : undefined
+  const payrollUndeliveredState = payrollUndelivered.loading ? 'Henter…' : tileState(payrollUndelivered)
+
+  // One entry per tile.
+  const tileReads = [
+    worklist,
+    pastDeadlineSummary,
+    leaverSummary,
+    approvedNotExported,
+    uncoveredApprovers,
+    cannotRegister,
+    settlementReviews,
+    terminationPayouts,
+    transferAgreements,
+    payoutPending,
+    payrollUndelivered,
+  ]
+  const failedReads = tileReads.filter((read) => read.error !== null)
+  const retryFailedReads = () => failedReads.forEach((read) => read.reload())
 
   const worklistCount = worklist.data?.length ?? 0
 
@@ -318,10 +340,19 @@ export function OpfoelgningPage() {
         Åbne opgaver systemet overlader til HR — én flise pr. proces, med den ældste sag øverst i hver liste.
       </p>
 
+      {failedReads.length > 0 && (
+        <ReadFailed
+          what={`${failedReads.length} af ${tileReads.length}`}
+          onRetry={retryFailedReads}
+          busy={failedReads.some((read) => read.loading)}
+        />
+      )}
+
       <div className={styles.grid} data-testid="opfoelgning-tile-grid">
         <ProcessTile
           title="Bagudrettede rettelser"
           testId="tile-worklist"
+          stateMessage={tileState(worklist)}
           decisionReady={false}
           onOpen={() => openTile('worklist')}
           count={worklistCount}
@@ -332,6 +363,7 @@ export function OpfoelgningPage() {
         <ProcessTile
           title="Forbi frist"
           testId="tile-past-deadline"
+          stateMessage={tileState(pastDeadlineSummary)}
           decisionReady
           onOpen={() => openTile('past-deadline')}
           count={pastDeadlineSummary.data?.employeeLateCount ?? 0}
@@ -344,6 +376,7 @@ export function OpfoelgningPage() {
         <ProcessTile
           title="Sidste måned ved fratrædelse"
           testId="tile-leaver-final-month"
+          stateMessage={tileState(leaverSummary)}
           decisionReady
           onOpen={() => openTile('leaver-final-month')}
           count={leaverSummary.data?.count ?? 0}
@@ -355,6 +388,7 @@ export function OpfoelgningPage() {
         <ProcessTile
           title="Godkendt, ikke eksporteret"
           testId="tile-approved-not-exported"
+          stateMessage={tileState(approvedNotExported)}
           decisionReady
           onOpen={() => openTile('approved-not-exported')}
           count={approvedNotExported.data?.count ?? 0}
@@ -366,6 +400,7 @@ export function OpfoelgningPage() {
         <ProcessTile
           title="Uden godkenderdækning"
           testId="tile-uncovered-approvers"
+          stateMessage={tileState(uncoveredApprovers)}
           decisionReady={false}
           onOpen={() => openTile('uncovered-approvers')}
           count={uncoveredApprovers.data?.orphanCount ?? 0}
@@ -377,6 +412,7 @@ export function OpfoelgningPage() {
         <ProcessTile
           title="Kan ikke registrere tid"
           testId="tile-cannot-register"
+          stateMessage={tileState(cannotRegister)}
           decisionReady={false}
           onOpen={() => openTile('cannot-register')}
           count={cannotRegister.data?.count ?? 0}
@@ -387,6 +423,7 @@ export function OpfoelgningPage() {
         <ProcessTile
           title="Afregninger til gennemgang"
           testId="tile-settlement-reviews"
+          stateMessage={tileState(settlementReviews)}
           decisionReady={false}
           onOpen={() => openTile('settlement-reviews')}
           count={settlementReviews.data?.count ?? 0}
@@ -397,6 +434,7 @@ export function OpfoelgningPage() {
         <ProcessTile
           title="§26-udbetalinger uden anmodning"
           testId="tile-termination-payouts"
+          stateMessage={tileState(terminationPayouts)}
           decisionReady={false}
           onOpen={() => openTile('termination-payouts')}
           count={terminationPayouts.data?.count ?? 0}
@@ -418,6 +456,7 @@ export function OpfoelgningPage() {
             testId="tile-transfer-agreements"
             decisionReady
             onOpen={() => openTile('transfer-agreements')}
+            stateMessage={tileState(transferAgreements)}
             count={transferAgreements.data?.count ?? 0}
             countLabel="mangler aftale"
             oldestLabel={null}
@@ -432,6 +471,7 @@ export function OpfoelgningPage() {
         <ProcessTile
           title="Udbetaling afventer afstemning"
           testId="tile-payout-pending"
+          stateMessage={tileState(payoutPending)}
           decisionReady={false}
           onOpen={() => openTile('payout-pending')}
           count={payoutPending.data?.count ?? 0}
