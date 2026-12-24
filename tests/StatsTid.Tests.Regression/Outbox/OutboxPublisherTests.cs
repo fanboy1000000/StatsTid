@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using StatsTid.Infrastructure;
@@ -450,6 +451,169 @@ public sealed class OutboxPublisherTests : IAsyncLifetime
             "SELECT COUNT(*) FROM events WHERE event_id = @id", verifyConn);
         eventCmd.Parameters.AddWithValue("id", evt.EventId);
         Assert.Equal(0L, Convert.ToInt64(await eventCmd.ExecuteScalarAsync()));
+    }
+
+    // ─── S157 / TASK-15702, criterion 7 (PLAN-s157 K5) ───────────────────────
+
+    /// <summary>
+    /// The event is already in the log while its outbox row is still unpublished (another publisher copied it and this one
+    /// did not see that). One publisher marks the row published with the version the event has, counts no failed attempt
+    /// and logs nothing at Warning or above. A second event at version 2 makes "the next version" (3) differ from the
+    /// existing one (1).
+    ///
+    /// <para>RED. Red conditions: today the duplicate insert aborts the transaction before the lookup (25P02), so the row
+    /// gets a failed attempt: <c>Assert.Equal() Failure: Values differ</c> on attempts, Expected: 0, Actual: 1 (or more).
+    /// Catches M6 (the duplicate row is not marked published).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task EventAlreadyInTheLog_RowIsMarkedPublished_WithoutAFailedAttempt()
+    {
+        var streamId = "test-stream-duplicate";
+        var evt = NewProfileEvent("STY02", "HK", "OK24");
+        await EnqueueAndCommitAsync(streamId, evt);
+        await EnsureStreamAsync(streamId);
+        await InsertStreamEventAsync(streamId, evt.EventId, version: 1);
+        await InsertStreamEventAsync(streamId, Guid.NewGuid(), version: 2);
+
+        var log = new CapturingPublisherLogger();
+        using (var publisher = new OutboxPublisher(_harness.Factory, _context, log))
+        {
+            await publisher.StartAsync(CancellationToken.None);
+            await WaitForCountAsync(
+                "SELECT COUNT(*) FROM outbox_events WHERE stream_id = @s AND (published_at IS NOT NULL OR attempts > 0)",
+                streamId, "the publisher neither published the row nor counted an attempt");
+            await publisher.StopAsync(CancellationToken.None);
+        }
+
+        Assert.Equal(0, await ReadAttemptsAsync(evt.EventId));
+        var (publishedAt, streamVersion) = await ReadOutboxStateAsync(evt.EventId);
+        Assert.NotNull(publishedAt);
+        Assert.Equal(1, streamVersion);
+        Assert.Equal(2L, await CountStreamEventsAsync(streamId));
+        Assert.Empty(log.WarningsAndErrors);
+    }
+
+    /// <summary>
+    /// K5's third row: a clash on another key (stream and version) stays a failure that is counted on the row, and a later
+    /// attempt publishes it. The clash is forced: a second connection locks <c>events</c> against inserts, the publisher is
+    /// seen waiting with "next version = 1" already read, the second connection then takes version 1 itself and commits.
+    /// (<c>session_replication_role = replica</c> skips the foreign-key check, which would otherwise wait for the
+    /// publisher's own lock on the stream row.)
+    ///
+    /// <para>GUARD (passes today). Red conditions, by mutation: <c>ON CONFLICT DO NOTHING</c> without
+    /// <c>(event_id)</c>, with a row that found no event treated as published, swallows the clash:
+    /// attempts Expected: 1, Actual: 0, and the row has no event.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "GUARD")]
+    public async Task ClashOnStreamVersion_IsCountedAsAFailedAttempt_ThenPublished()
+    {
+        var streamId = "test-stream-version-clash";
+        var evt = NewProfileEvent("STY02", "HK", "OK24");
+        await EnqueueAndCommitAsync(streamId, evt);
+        await EnsureStreamAsync(streamId);
+
+        await using var holder = new NpgsqlConnection(_harness.ConnectionString);
+        await holder.OpenAsync();
+        await using var tx = await holder.BeginTransactionAsync();
+        await using (var hold = new NpgsqlCommand(
+            "SET LOCAL session_replication_role = replica; LOCK TABLE events IN SHARE MODE", holder, tx))
+            await hold.ExecuteNonQueryAsync();
+
+        using var publisher = new OutboxPublisher(_harness.Factory, _context, NullLogger<OutboxPublisher>.Instance);
+        await publisher.StartAsync(CancellationToken.None);
+        await WaitForCountAsync(
+            "SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' " +
+            "AND query LIKE '%INSERT INTO events (%' AND @s <> ''",
+            streamId, "the publisher was never seen waiting to insert into events");
+        await InsertStreamEventAsync(streamId, Guid.NewGuid(), version: 1, holder, tx);
+        await tx.CommitAsync();
+        await WaitForOutboxDrainedAsync(streamId, expectedCount: 1, timeoutMs: 15_000);
+        await publisher.StopAsync(CancellationToken.None);
+
+        Assert.Equal(1, await ReadAttemptsAsync(evt.EventId));
+        Assert.Equal(2, await ReadCanonicalEventVersionAsync(evt.EventId));
+    }
+
+    private sealed class CapturingPublisherLogger : ILogger<OutboxPublisher>
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _lines = new();
+        public string[] WarningsAndErrors => _lines.ToArray();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Warning)
+                _lines.Enqueue($"{logLevel}: {formatter(state, exception)} {exception?.Message}");
+        }
+    }
+
+    private async Task EnsureStreamAsync(string streamId)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "INSERT INTO event_streams (stream_id) VALUES (@s) ON CONFLICT (stream_id) DO NOTHING", conn);
+        cmd.Parameters.AddWithValue("s", streamId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task InsertStreamEventAsync(
+        string streamId, Guid eventId, int version, NpgsqlConnection? conn = null, NpgsqlTransaction? tx = null)
+    {
+        await using var own = conn is null ? new NpgsqlConnection(_harness.ConnectionString) : null;
+        if (own is not null) await own.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            INSERT INTO events (event_id, stream_id, stream_version, event_type, data, occurred_at)
+            VALUES (@id, @s, @v, 'LocalAgreementProfileChanged', '{}'::jsonb, NOW())
+            """, conn ?? own, tx);
+        cmd.Parameters.AddWithValue("id", eventId);
+        cmd.Parameters.AddWithValue("s", streamId);
+        cmd.Parameters.AddWithValue("v", version);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task WaitForCountAsync(string sql, string streamId, string message)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (DateTime.UtcNow < deadline)
+        {
+            await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+            await conn.OpenAsync();
+#pragma warning disable CA2100 // the text is a constant of the calling test; the value is a parameter
+            await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
+            cmd.Parameters.AddWithValue("s", streamId);
+            if (Convert.ToInt64(await cmd.ExecuteScalarAsync()) > 0) return;
+            await Task.Delay(100);
+        }
+        Assert.Fail(message);
+    }
+
+    private Task<int> ReadAttemptsAsync(Guid eventId) => ScalarIntAsync(
+        "SELECT attempts FROM outbox_events WHERE event_id = @id", eventId);
+
+    private async Task<int> ScalarIntAsync(string sql, Guid eventId)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+#pragma warning disable CA2100 // the text is a constant of the calling test; the value is a parameter
+        await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
+        cmd.Parameters.AddWithValue("id", eventId);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+    }
+
+    private async Task<long> CountStreamEventsAsync(string streamId)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("SELECT COUNT(*) FROM events WHERE stream_id = @s", conn);
+        cmd.Parameters.AddWithValue("s", streamId);
+        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
     }
 
     // ─── helpers ─────────────────────────────────────────────────────────────
