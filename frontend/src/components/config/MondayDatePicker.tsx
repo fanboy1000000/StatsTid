@@ -95,8 +95,8 @@ export function MondayDatePicker({
     today = useCalendarToday()
   } catch {
     zoneError =
-      'Datoen kan ikke vaelges: denne browser kan ikke bestemme den danske kalenderdag ' +
-      '(tidszonedata for Europe/Copenhagen mangler). Proev en anden browser eller opdater den.'
+      'Datoen kan ikke vælges: denne browser kan ikke bestemme den danske kalenderdag ' +
+      '(tidszonedata for Europe/Copenhagen mangler). Prøv en anden browser eller opdatér den.'
   }
 
   const zoneUnavailable = zoneError !== null
@@ -115,12 +115,12 @@ export function MondayDatePicker({
     // state, so there is nothing to re-validate — and comparing against a missing day would be
     // guessing, which is the one thing this sprint refuses to do with a business date.
     if (pastOrTodayOnly && today !== null && value > today) {
-      setWarning('Datoen kan ikke vaere i fremtiden.')
+      setWarning('Datoen kan ikke være i fremtiden.')
       onChange('')
       return
     }
     if (mondayOnly && parsed.getUTCDay() !== 1) {
-      setWarning('Datoen skal vaere en mandag (krav fra WeeklyNormHours).')
+      setWarning('Datoen skal være en mandag, når den ugentlige norm ændres.')
       onChange('')
       return
     }
@@ -147,14 +147,14 @@ export function MondayDatePicker({
     }
 
     if (pastOrTodayOnly && today !== null && next > today) {
-      setWarning('Datoen kan ikke vaere i fremtiden.')
+      setWarning('Datoen kan ikke være i fremtiden.')
       // Do not propagate the value — keep the previous one.
       return
     }
 
     if (mondayOnly && parsed.getUTCDay() !== 1) {
       // 1 = Monday in JS UTC day-of-week (0 = Sunday).
-      setWarning('Datoen skal vaere en mandag (krav fra WeeklyNormHours).')
+      setWarning('Datoen skal være en mandag, når den ugentlige norm ændres.')
       return
     }
 

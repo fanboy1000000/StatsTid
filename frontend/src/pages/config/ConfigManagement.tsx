@@ -41,7 +41,7 @@ import {
 } from '../../components/ui'
 import { ProfileEditor } from '../../components/config/ProfileEditor'
 import { CustomaryDaysEditor } from '../../components/config/CustomaryDaysEditor'
-import { historySettingLines } from '../../components/config/profileSettingsCopy'
+import { historySettingLines, OVERRIDE_LABELS } from '../../components/config/profileSettingsCopy'
 import styles from './ConfigManagement.module.css'
 
 interface OrgLike {
@@ -185,9 +185,9 @@ export function RowWithDelta({ row, expanded, onToggle }: RowWithDeltaProps) {
               <div><strong>Profil-ID:</strong> {row.profileId}</div>
               <div style={{ marginTop: '0.5rem' }}><strong>Værdier på denne profil:</strong></div>
               <ul style={{ margin: '0.25rem 0 0 1rem' }}>
-                <li>WeeklyNormHours: {valueOrInherit(row.weeklyNormHours)}</li>
-                <li>MaxOvertimeHoursPerPeriod: {valueOrInherit(row.maxOvertimeHoursPerPeriod)}</li>
-                <li>OvertimeRequiresPreApproval: {row.overtimeRequiresPreApproval === null ? '(arvet fra central)' : row.overtimeRequiresPreApproval ? 'Ja' : 'Nej'}</li>
+                <li>{OVERRIDE_LABELS.weeklyNormHours}: {valueOrInherit(row.weeklyNormHours)}</li>
+                <li>{OVERRIDE_LABELS.maxOvertimeHoursPerPeriod}: {valueOrInherit(row.maxOvertimeHoursPerPeriod)}</li>
+                <li>{OVERRIDE_LABELS.overtimeRequiresPreApproval}: {row.overtimeRequiresPreApproval === null ? '(arvet fra central)' : row.overtimeRequiresPreApproval ? 'Ja' : 'Nej'}</li>
                 {historySettingLines(row).map(l => (
                   <li key={l.label}>{l.label}: {l.value}</li>
                 ))}
@@ -357,7 +357,12 @@ export function ConfigManagement() {
       value: 'customs',
       label: 'Kutymefridage',
       content: selectedOrgId ? (
-        <CustomaryDaysEditor key={selectedOrgId} orgId={selectedOrgId} agreementOptions={agreementOptions} />
+        <CustomaryDaysEditor
+          key={selectedOrgId}
+          orgId={selectedOrgId}
+          agreementOptions={agreementOptions}
+          agreements={error !== null ? 'failed' : loading ? 'loading' : 'ok'}
+        />
       ) : (
         <div className={styles.emptyState}>
           Vælg en organisation for at se kutymefridage.
@@ -419,7 +424,8 @@ export function ConfigManagement() {
           : ''}
       </p>
 
-      <Tabs tabs={tabs} defaultValue="profile" />
+      {/* Off while a save is out: leaving the tab would remove the editor its answer is for. */}
+      <Tabs tabs={tabs} defaultValue="profile" disabled={saving} />
     </div>
   )
 }

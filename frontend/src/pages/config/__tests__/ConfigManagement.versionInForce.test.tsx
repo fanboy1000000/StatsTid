@@ -450,8 +450,17 @@ describe('the focus after the profile is read again (ruling 83 f)', () => {
     expect(document.activeElement).not.toBe(heading())
     await user.clear(plusCap())
     await user.type(plusCap(), '30')
+    // Held, so that the read is out long enough to be drawn, as over a network.
+    let releaseRead = () => Promise.resolve()
+    if (status === 200) releaseRead = hold(`GET ${PROFILE('OK26')}`)
     await user.click(saveButton()!)
-    if (status === 412) await user.click(await screen.findByRole('button', { name: 'Genindlæs' }))
+    if (status === 412) {
+      const reread = await screen.findByRole('button', { name: 'Genindlæs' })
+      releaseRead = hold(`GET ${PROFILE('OK26')}`)
+      await user.click(reread)
+    }
+    await screen.findByText('Indlæser profil...')
+    await releaseRead()
     await waitFor(() => expect(document.activeElement).toBe(heading()))
   })
 })

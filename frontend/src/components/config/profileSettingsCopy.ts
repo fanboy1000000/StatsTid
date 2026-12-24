@@ -149,6 +149,19 @@ export function isChoiceMember(m: SettingMember): m is ChoiceMember {
   return m in CHOICE_SPECS
 }
 
+// ── The three values the profile can override, named alike in the editor and the history. ──
+
+export const OVERRIDE_LABELS = {
+  weeklyNormHours: 'Ugentlig normtimer',
+  maxOvertimeHoursPerPeriod: 'Maks. overarbejde pr periode',
+  overtimeRequiresPreApproval: 'Overarbejde kræver forhåndsgodkendelse',
+}
+
+export const NORM_MODELS = [
+  { value: 'WEEKLY_HOURS', label: 'Ugentlige timer' },
+  { value: 'ANNUAL_ACTIVITY', label: 'Årlig aktivitet' },
+]
+
 // ── The history row. ──
 
 /** The nine new lines under a closed profile's three legacy values, in screen order. */

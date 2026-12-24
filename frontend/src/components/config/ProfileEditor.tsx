@@ -28,8 +28,8 @@
 // SCOPE: basic functional only. No visual polish — Phase 5 owns that. The
 // component intentionally uses `useState` only; no global state, no form
 // library.
-import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, Alert, FormField, Input, Checkbox, Radio, Label } from '../ui'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button, Card, Alert, ReadFailed, FormField, Input, Checkbox, Radio, Label } from '../ui'
 import {
   saveProfile,
   type ConfigConstraint,
@@ -38,7 +38,7 @@ import {
 } from '../../hooks/useConfig'
 import type { ProfileSaveRequest } from '../../api/profileApi'
 import { MondayDatePicker } from './MondayDatePicker'
-import { formatDaLongDate } from '../../pages/admin/opfoelgning/followUpFormat'
+import { formatDaLongDate } from '../../lib/locale'
 import {
   CAP_LABELS,
   CARD_HEADING,
@@ -48,6 +48,8 @@ import {
   D8B_LABEL,
   FIELDS_BEFORE_OFFICE_HOURS,
   KONTORTID_HINT,
+  NORM_MODELS,
+  OVERRIDE_LABELS,
   OFFICE_HOURS_LEGEND,
   OFFICE_HOURS_MEMBERS,
   WEEKDAYS,
@@ -77,12 +79,12 @@ type OverridableNumberField = 'weeklyNormHours' | 'maxOvertimeHoursPerPeriod'
 type OverridableBoolField = 'overtimeRequiresPreApproval'
 
 const OVERRIDABLE_NUMBER_FIELDS: { key: OverridableNumberField; label: string; backendName: string; note?: string }[] = [
-  { key: 'weeklyNormHours',           label: 'Ugentlig normtimer',         backendName: 'WeeklyNormHours' },
-  { key: 'maxOvertimeHoursPerPeriod', label: 'Maks. overarbejde pr periode', backendName: 'MaxOvertimeHoursPerPeriod', note: NOT_IN_PAY_NOTE },
+  { key: 'weeklyNormHours',           label: OVERRIDE_LABELS.weeklyNormHours, backendName: 'WeeklyNormHours' },
+  { key: 'maxOvertimeHoursPerPeriod', label: OVERRIDE_LABELS.maxOvertimeHoursPerPeriod, backendName: 'MaxOvertimeHoursPerPeriod', note: NOT_IN_PAY_NOTE },
 ]
 
 const OVERRIDABLE_BOOL_FIELDS: { key: OverridableBoolField; label: string; backendName: string; note?: string }[] = [
-  { key: 'overtimeRequiresPreApproval', label: 'Overarbejde kræver forhåndsgodkendelse', backendName: 'OvertimeRequiresPreApproval', note: NOT_IN_PAY_NOTE },
+  { key: 'overtimeRequiresPreApproval', label: OVERRIDE_LABELS.overtimeRequiresPreApproval, backendName: 'OvertimeRequiresPreApproval', note: NOT_IN_PAY_NOTE },
 ]
 
 // Read-only central fields: the members of the constraints row that cannot be overridden.
@@ -197,6 +199,20 @@ export function ProfileEditor({
   const [staleConflict, setStaleConflict] = useState<{ expected?: number; actual?: number } | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, ProfileFieldError>>({})
 
+  // After a save, "Genindlæs" or "Prøv igen" the editor is replaced while it reads, which drops
+  // the focus. It goes to the heading when the read ends, unless something else has taken it.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const focusHeading = useRef(false)
+  useEffect(() => {
+    if (loading || !focusHeading.current) return
+    focusHeading.current = false
+    if (document.activeElement === document.body) headingRef.current?.focus()
+  }, [loading])
+  function reload() {
+    focusHeading.current = true
+    onSaved()
+  }
+
   // Reset draft when the loaded profile changes (e.g. after a save → refresh).
   useEffect(() => {
     setState(initialState)
@@ -280,7 +296,7 @@ export function ProfileEditor({
 
     try {
       await saveProfile(orgId, agreementCode, okVersion, body, etag)
-      onSaved()
+      reload()
     } catch (err) {
       const e = err as Error & {
         status?: number
@@ -330,11 +346,23 @@ export function ProfileEditor({
     }
   }
 
+  const heading = (
+    <h2 ref={headingRef} tabIndex={-1} style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>
+      {orgLabel}
+    </h2>
+  )
+
+  // Before the loading return, so that "Prøv igen" stays on screen while it reads again.
+  if (loadError) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        {heading}
+        <ReadFailed what="Den lokale profil" onRetry={reload} busy={loading} />
+      </div>
+    )
+  }
   if (loading) {
     return <div style={{ padding: '1rem' }}>Indlæser profil...</div>
-  }
-  if (loadError) {
-    return <Alert variant="error">{loadError}</Alert>
   }
 
   return (
@@ -342,7 +370,7 @@ export function ProfileEditor({
       <Card>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
           <div>
-            <div style={{ fontWeight: 600 }}>{orgLabel}</div>
+            {heading}
             <div style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>
               {agreementCode} / {okVersion}
             </div>
@@ -377,7 +405,7 @@ export function ProfileEditor({
             </>
           )}
           <div style={{ marginTop: '0.5rem' }}>
-            <Button variant="secondary" size="sm" onClick={onSaved}>Genindlæs</Button>
+            <Button variant="secondary" size="sm" onClick={reload}>Genindlæs</Button>
           </div>
         </Alert>
       )}
@@ -402,14 +430,12 @@ export function ProfileEditor({
             {/* Always mounted, so a screen reader announces the lines when the date changes. */}
             <div aria-live="polite">
               {effectiveFrom !== '' && effectiveFrom < today && (
-                <>
-                  <p style={noteStyle}>
-                    Ændringen gælder fra {formatDaLongDate(effectiveFrom)}, også for måneder der allerede er godkendt eller sendt til løn.
-                  </p>
-                  {effectiveFrom === profile?.effectiveFrom && (
-                    <p style={noteStyle}>Den nuværende periode rettes; der startes ikke en ny.</p>
-                  )}
-                </>
+                <p style={noteStyle}>
+                  Ændringen gælder fra {formatDaLongDate(effectiveFrom)}, også for måneder der allerede er godkendt eller sendt til løn.
+                </p>
+              )}
+              {effectiveFrom !== '' && effectiveFrom === profile?.effectiveFrom && (
+                <p style={noteStyle}>Den nuværende periode rettes; der startes ikke en ny.</p>
               )}
             </div>
           </FormField>
@@ -504,7 +530,7 @@ export function ProfileEditor({
             {READ_ONLY_FIELDS.map(spec => (
               <div key={spec.key} style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border)', padding: '0.25rem 0' }}>
                 <span style={{ color: 'var(--color-text-secondary)' }}>{spec.label}</span>
-                <span>{formatCentralValue(centralConfig[spec.key])}</span>
+                <span>{formatCentralValue(spec.key, centralConfig[spec.key])}</span>
               </div>
             ))}
           </div>
@@ -894,7 +920,8 @@ function readCentralBool(cfg: ConfigConstraint | null, _key: OverridableBoolFiel
   return null
 }
 
-function formatCentralValue(value: unknown): string {
+function formatCentralValue(key: keyof ConfigConstraint, value: unknown): string {
+  if (key === 'normModel') return NORM_MODELS.find(m => m.value === value)?.label ?? String(value)
   if (value === null || value === undefined) return '—'
   if (typeof value === 'boolean') return value ? 'Ja' : 'Nej'
   return String(value)

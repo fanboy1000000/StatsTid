@@ -94,9 +94,7 @@ export type ConfigConstraint =
  * compare to a 412 body's `expectedVersion`/`actualVersion`. Both are null
  * when no profile exists; the next save must use If-None-Match: *.
  *
- * shortcut(pending): a late answer for earlier arguments is not dropped here, so a caller
- * whose arguments can change must remount on them (ConfigManagement keys its tabs); upgrade
- * when a caller cannot remount.
+ * Only the latest read's answer is kept.
  *
  * S22 / ADR-018 D7 wire-format change: pre-S22 the ETag carried the profile
  * UUID; post-S22 it carries the integer `version`. The hook contract is
@@ -112,18 +110,22 @@ export function useCurrentProfile(
   const [version, setVersion] = useState<number | null>(null)
   const [loading, setLoading] = useState(Boolean(orgId && agreementCode && okVersion))
   const [error, setError] = useState<string | null>(null)
+  const latestReadRef = useRef(0)
 
   const refresh = useCallback(async () => {
+    const read = ++latestReadRef.current
     if (!orgId || !agreementCode || !okVersion) {
       setProfile(null)
       setEtag(null)
       setVersion(null)
       return
     }
+    // A failure stays on screen while the read is out again (ReadFailed).
     setLoading(true)
-    setError(null)
     const result = await getCurrentProfile(orgId, agreementCode, okVersion)
+    if (read !== latestReadRef.current) return
     if (result.ok) {
+      setError(null)
       setProfile(result.profile)
       setEtag(result.etag)
       setVersion(parseVersionFromETag(result.etag))
@@ -143,7 +145,7 @@ export function useCurrentProfile(
 
 /**
  * Loads the closed-predecessor history for a (org, agreement, OkVersion) tuple.
- * Backend orders most-recently-closed first. Late answers: as for useCurrentProfile.
+ * Backend orders most-recently-closed first. Only the latest read's answer is kept.
  */
 export function useProfileHistory(
   orgId: string,
@@ -153,8 +155,10 @@ export function useProfileHistory(
   const [history, setHistory] = useState<LocalAgreementProfile[]>([])
   const [loading, setLoading] = useState(Boolean(orgId && agreementCode && okVersion))
   const [error, setError] = useState<string | null>(null)
+  const latestReadRef = useRef(0)
 
   const refresh = useCallback(async () => {
+    const read = ++latestReadRef.current
     if (!orgId || !agreementCode || !okVersion) {
       setHistory([])
       return
@@ -162,6 +166,7 @@ export function useProfileHistory(
     setLoading(true)
     setError(null)
     const result = await getProfileHistory(orgId, agreementCode, okVersion)
+    if (read !== latestReadRef.current) return
     if (result.ok) {
       setHistory(result.history)
     } else {
