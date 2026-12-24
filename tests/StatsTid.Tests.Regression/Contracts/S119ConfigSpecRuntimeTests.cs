@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
 using StatsTid.Auth;
 using StatsTid.SharedKernel.Security;
@@ -13,7 +14,7 @@ namespace StatsTid.Tests.Regression.Contracts;
 /// <summary>
 /// S119 / TASK-11902 — the per-route spec≡runtime gate for the org-CONFIG read/visibility
 /// surface drained in retrofit Pass 6 (TASK-11900): constraints GET (bare array, the
-/// 11-member <c>ConfigConstraintResponse</c>), effective-config GET /{orgId} (the 12-member
+/// 23-member <c>ConfigConstraintResponse</c>), effective-config GET /{orgId} (the 12-member
 /// <c>EffectiveConfigResponse</c> SIBLING — the two hand-maintained inline copies became TWO
 /// separate records, shapes deliberately NOT merged), absence-types GET (the 2-member rows
 /// off the hard-coded C# dict — and the binder-REQUIRED-but-dead <c>agreementCode</c>/
@@ -22,9 +23,9 @@ namespace StatsTid.Tests.Regression.Contracts;
 ///
 /// <para><b>The two-sibling pin (the fact-sheet drift-risk closure):</b> constraints rows and
 /// the effective-config object share 11 fields but are DISTINCT wire shapes (bare-array rows
-/// with no <c>orgId</c> vs an object root WITH <c>orgId</c>). Each is exact-key-set-pinned
-/// independently, and the sibling relation itself is asserted (effective = constraints + the
-/// <c>orgId</c> echo) — a future "merge the copies" wire change goes RED in both directions.</para>
+/// with no <c>orgId</c>, which also carry the in-force flag and the central values, vs an object
+/// root WITH <c>orgId</c>). Each is exact-key-set-pinned independently, and the sibling relation
+/// itself is asserted (effective = the shared 11 + the <c>orgId</c> echo).</para>
 ///
 /// <para><b>Per-op policy pins (the S119 P7 map):</b> the three reads are
 /// <c>EmployeeOrAbove</c> — driven here by a plain EMPLOYEE client (positive floor pin);
@@ -48,10 +49,10 @@ public sealed class S119ConfigSpecRuntimeTests : IAsyncLifetime
     private const string EffectiveOrg = "S119CFG1";
     private const string AbsenceOrg = "S119CFG2";
 
-    /// <summary>The EXACT 11 camelCase members of <c>ConfigConstraintResponse</c> (bare-array rows).</summary>
+    /// <summary>The 11 members the constraints rows and the effective-config object share.</summary>
     // S148 C-7: kind F (CI, Docker; not run locally). The retired flex carryover key is no longer served; on the code before C-7 the response still serves it, so the exact-key-set assertion fails (the extra key is named).
     // S150 TASK-15041 (RQ-j): kind F (CI, Docker; not run locally). The retired central flex cap is no longer served; on the code before TASK-15041 the response still serves the flex cap, so the exact-key-set assertion fails (the extra key is named).
-    private static readonly string[] ConstraintKeys =
+    private static readonly string[] SharedKeys =
     {
         "agreementCode", "okVersion", "weeklyNormHours",
         "hasOvertime", "hasMerarbejde",
@@ -59,10 +60,19 @@ public sealed class S119ConfigSpecRuntimeTests : IAsyncLifetime
         "onCallDutyEnabled", "onCallDutyRate",
     };
 
+    /// <summary>The EXACT 23 members of <c>ConfigConstraintResponse</c> (S156 contract K3): the shared 11,
+    /// <c>inForceToday</c> and the 11 central values, typed as in the agreement list.</summary>
+    private static readonly string[] ConstraintKeys = SharedKeys.Concat(new[]
+    {
+        "inForceToday", "normModel", "annualNormHours",
+        "eveningStart", "eveningEnd", "nightStart", "nightEnd", "eveningRate", "nightRate",
+        "weekendSaturdayRate", "weekendSundayRate", "holidayRate",
+    }).ToArray();
+
     /// <summary>The EXACT 12 members of the <c>EffectiveConfigResponse</c> SIBLING —
     /// <c>orgId</c> + the 11 shared fields (shapes NOT merged; the sibling-record rule).</summary>
     private static readonly string[] EffectiveKeys =
-        new[] { "orgId" }.Concat(ConstraintKeys).ToArray();
+        new[] { "orgId" }.Concat(SharedKeys).ToArray();
 
     /// <summary>The EXACT 2 members of <c>AbsenceTypeResponse</c>.</summary>
     private static readonly string[] AbsenceTypeKeys = { "type", "label" };
@@ -92,16 +102,19 @@ public sealed class S119ConfigSpecRuntimeTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
-    //  Op 1 — GET /api/config/constraints (bare array; the 11-member sibling).
+    //  Op 1 — GET /api/config/constraints (bare array; the 23-member sibling).
     // ════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>The DB-backed central constraint reference (ADR-014): the matcher walks EVERY
-    /// row of the bare array against the declared 11-member record; the boot/init ACTIVE
+    /// row of the bare array against the declared 23-member record; the boot/init ACTIVE
     /// AC/OK24 row is byte-asserted (exact key set — no <c>orgId</c> on this sibling) with
     /// decimal fidelity off the seed values. Driven by the EMPLOYEE client — the
     /// EmployeeOrAbove read floor pinned positively.</summary>
+    /// <remarks><b>RED (S156, B-14).</b> Red conditions (today): the row has no <c>inForceToday</c>
+    /// ("constraints row lacks inForceToday").</remarks>
     [Fact]
-    public async Task Constraints_Get200_BareArray_ThirteenMemberRowsExact()
+    [Trait("S156", "RED")]
+    public async Task Constraints_Get200_BareArray_TwentyThreeMemberRowsExact()
     {
         using var employee = EmployeeClient(EffectiveOrg);
         var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
@@ -113,11 +126,89 @@ public sealed class S119ConfigSpecRuntimeTests : IAsyncLifetime
         Assert.True(rows.GetArrayLength() >= 3); // at least the AC/HK/PROSA ACTIVE seeds
 
         var row = FindByAgreement(rows, "AC", "OK24");
-        S118ContractAssert.AssertExactKeySet(row, ConstraintKeys, "constraints row (11-member sibling)");
+        Assert.True(row.TryGetProperty("inForceToday", out _), "constraints row lacks inForceToday");
+        S118ContractAssert.AssertExactKeySet(row, ConstraintKeys, "constraints row (23-member sibling)");
         Assert.Equal(37.0m, row.GetProperty("weeklyNormHours").GetDecimal());
         Assert.False(row.GetProperty("hasOvertime").GetBoolean());
         Assert.True(row.GetProperty("hasMerarbejde").GetBoolean());
         Assert.Equal(0.33m, row.GetProperty("onCallDutyRate").GetDecimal());
+    }
+
+    /// <summary>
+    /// <b>RED.</b> B-14 and ruling 21: <c>inForceToday</c> marks the version the DANISH date resolves to. 31 March 2026
+    /// (noon) marks OK24, 1 April marks OK26, and 31 March 22:30 UTC (00:30 on 1 April in Denmark) marks OK26.
+    /// <b>Red conditions</b> (today): "constraints row lacks inForceToday". Mutation M14 (the UTC day decides): the 22:30
+    /// instant marks OK24.
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task Constraints_InForceToday_FollowsTheDanishDate()
+    {
+        var instants = new (DateTimeOffset Instant, string InForce)[]
+        {
+            (new DateTimeOffset(2026, 3, 31, 10, 0, 0, TimeSpan.Zero), "OK24"),
+            (new DateTimeOffset(2026, 3, 31, 22, 30, 0, TimeSpan.Zero), "OK26"),
+            (new DateTimeOffset(2026, 4, 1, 10, 0, 0, TimeSpan.Zero), "OK26"),
+        };
+
+        foreach (var (instant, inForce) in instants)
+        {
+            using var host = _factory.WithFixedInstant(instant);
+            using var employee = EmployeeClient(EffectiveOrg, host);
+            var rows = await GetConstraintsAsync(employee);
+
+            var versions = rows.EnumerateArray().Select(r => r.GetProperty("okVersion").GetString()).ToHashSet();
+            Assert.Contains("OK24", versions);
+            Assert.Contains("OK26", versions);
+            foreach (var row in rows.EnumerateArray())
+            {
+                Assert.True(row.TryGetProperty("inForceToday", out var flag), "constraints row lacks inForceToday");
+                var version = row.GetProperty("okVersion").GetString();
+                Assert.True(flag.GetBoolean() == (version == inForce),
+                    $"at {instant:O} the {row.GetProperty("agreementCode").GetString()} {version} row says inForceToday={flag.GetBoolean()}; {inForce} is in force");
+            }
+        }
+    }
+
+    /// <summary>
+    /// <b>RED.</b> K3 and B-15: the 11 central values are the stored ones, typed as in the agreement list. The AC/OK24 row
+    /// is given distinct values first, so a swapped mapping (evening for night, Saturday for Sunday) shows.
+    /// <b>Red conditions</b> (today): "constraints row lacks normModel".
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task Constraints_CarryTheCentralValues()
+    {
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """
+                UPDATE agreement_configs SET
+                    norm_model = 'ANNUAL_ACTIVITY', annual_norm_hours = 1680,
+                    evening_start = 18, evening_end = 22, night_start = 21, night_end = 5,
+                    evening_rate = 1.11, night_rate = 1.22, weekend_saturday_rate = 1.33,
+                    weekend_sunday_rate = 1.44, holiday_rate = 1.55
+                WHERE agreement_code = 'AC' AND ok_version = 'OK24' AND status = 'ACTIVE'
+                """, conn);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+        using var employee = EmployeeClient(EffectiveOrg);
+
+        var row = FindByAgreement(await GetConstraintsAsync(employee), "AC", "OK24");
+
+        Assert.True(row.TryGetProperty("normModel", out var normModel), "constraints row lacks normModel");
+        Assert.Equal("ANNUAL_ACTIVITY", normModel.GetString());
+        Assert.Equal(1680m, row.GetProperty("annualNormHours").GetDecimal());
+        Assert.Equal(18, row.GetProperty("eveningStart").GetInt32());
+        Assert.Equal(22, row.GetProperty("eveningEnd").GetInt32());
+        Assert.Equal(21, row.GetProperty("nightStart").GetInt32());
+        Assert.Equal(5, row.GetProperty("nightEnd").GetInt32());
+        Assert.Equal(1.11m, row.GetProperty("eveningRate").GetDecimal());
+        Assert.Equal(1.22m, row.GetProperty("nightRate").GetDecimal());
+        Assert.Equal(1.33m, row.GetProperty("weekendSaturdayRate").GetDecimal());
+        Assert.Equal(1.44m, row.GetProperty("weekendSundayRate").GetDecimal());
+        Assert.Equal(1.55m, row.GetProperty("holidayRate").GetDecimal());
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
@@ -126,9 +217,9 @@ public sealed class S119ConfigSpecRuntimeTests : IAsyncLifetime
 
     /// <summary>The merged effective-config object: matcher + the EXACT 13-member key set,
     /// the <c>orgId</c> echo, and THE SIBLING RELATION itself — the effective key set is
-    /// PROVABLY constraints-keys + <c>orgId</c> and nothing else, so a future merge of the two
+    /// PROVABLY the shared keys + <c>orgId</c> and nothing else, so a future merge of the two
     /// hand-maintained shapes (the drift risk the two records closed) is RED here AND in
-    /// <see cref="Constraints_Get200_BareArray_ThirteenMemberRowsExact"/>. Values resolve from
+    /// <see cref="Constraints_Get200_BareArray_TwentyThreeMemberRowsExact"/>. Values resolve from
     /// the central ACTIVE AC/OK24 config (no local profile exists for the S119 org).
     /// EMPLOYEE-driven (EmployeeOrAbove read floor, org-scope covered).</summary>
     [Fact]
@@ -147,9 +238,9 @@ public sealed class S119ConfigSpecRuntimeTests : IAsyncLifetime
         Assert.Equal("OK24", root.GetProperty("okVersion").GetString());
         Assert.Equal(37.0m, root.GetProperty("weeklyNormHours").GetDecimal()); // central value, no local override
 
-        // The sibling relation pinned structurally: effective = constraints + orgId, exactly.
-        Assert.Equal(ConstraintKeys.Length + 1, EffectiveKeys.Length);
-        Assert.Equal(ConstraintKeys, EffectiveKeys.Skip(1).ToArray());
+        // The sibling relation pinned structurally: effective = the shared fields + orgId, exactly.
+        Assert.Equal(SharedKeys.Length + 1, EffectiveKeys.Length);
+        Assert.Equal(SharedKeys, EffectiveKeys.Skip(1).ToArray());
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
@@ -288,9 +379,9 @@ public sealed class S119ConfigSpecRuntimeTests : IAsyncLifetime
     /// the positive EmployeeOrAbove floor actor AND the 403 actor for the LocalAdmin write.
     /// Mirrors the Support helper's JWT minting (Support consumed AS-IS; the S117 ActorClient
     /// precedent).</summary>
-    private HttpClient EmployeeClient(string orgId)
+    private HttpClient EmployeeClient(string orgId, WebApplicationFactory<Program>? host = null)
     {
-        var client = _factory.CreateClient();
+        var client = (host ?? _factory).CreateClient();
         var tokenService = new JwtTokenService(new JwtSettings
         {
             Issuer = "statstid",
@@ -322,6 +413,14 @@ public sealed class S119ConfigSpecRuntimeTests : IAsyncLifetime
             ON CONFLICT DO NOTHING
             """, conn);
         await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<JsonElement> GetConstraintsAsync(HttpClient client)
+    {
+        using var response = await client.SendAsync(
+            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Get, "/api/config/constraints"));
+        Assert.Equal(200, (int)response.StatusCode);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
     }
 
     private static JsonElement FindByAgreement(JsonElement array, string agreementCode, string okVersion)
