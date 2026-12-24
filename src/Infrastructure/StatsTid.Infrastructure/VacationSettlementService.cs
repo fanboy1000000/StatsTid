@@ -306,15 +306,17 @@ public sealed class VacationSettlementService
                 return SettlementOutcome.NotDueUnderLock();
             }
 
-            // The year that holds the last day is settled as TERMINATION only (R6). The poller can have
-            // chosen YEAR_END for it before the last day was recorded; a YEAR_END row would show a debt as
-            // 0 and could not be waived. Not due here: the next poll enumerates the leaver again and
-            // chooses TERMINATION. The same rule as IsTerminationDueUnderLock's year match.
-            if (ResolveTerminationFerieaar(leaverEndDate) == entitlementYear)
+            // YEAR_END is never due for the year that holds the last day, nor for any later year. The
+            // poller can have chosen it before the last day was recorded.
+            // - The year holding the last day is settled as TERMINATION only (R6): a YEAR_END row would
+            //   show a debt as 0 and could not be waived. The next poll chooses TERMINATION.
+            // - A later year has no employment in it: a row would ask HR to review 0 earned days. The
+            //   next poll does not ask for it (SettlementCloseService.ResolveLeaverTupleTrigger).
+            if (entitlementYear >= ResolveTerminationFerieaar(leaverEndDate))
             {
                 _logger.LogDebug(
                     "Vacation settlement NotDue (YEAR_END) for {EmployeeId}/{Type}/{Year}: the year holds the " +
-                    "last day {EndDate} and is settled as TERMINATION.",
+                    "last day {EndDate} (settled as TERMINATION) or starts after it.",
                     employeeId, entitlementType, entitlementYear, leaverEndDate);
                 return SettlementOutcome.NotDueUnderLock();
             }
