@@ -169,7 +169,7 @@ describe('useSkema — dropped-save notices persist (S147 TASK-14720)', () => {
     failNextPost('offline')
     await act(async () => { await result.current.saveBatch(batch(3, 5)) })
     expect(result.current.droppedSaves).toEqual([
-      { year: 2026, month: 3, dates: ['2026-03-03', '2026-03-05'], message: 'offline' },
+      { year: 2026, month: 3, dates: ['2026-03-03', '2026-03-05'], message: 'serveren svarede med en fejl' },
     ])
     expect(result.current.actionError).toBeNull()
 

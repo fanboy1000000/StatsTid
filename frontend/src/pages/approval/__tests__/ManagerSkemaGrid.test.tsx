@@ -14,9 +14,12 @@
 // does around it. `useCalendarToday`'s own throw-outside-provider contract is already pinned at
 // the context level (`contexts/__tests__/CalendarContext.test.tsx`) — not repeated here.
 import { describe, it, expect, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import { storeTestLogin } from '../../../test/login'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
 import { ManagerSkemaGrid } from '../ManagerSkemaGrid'
 import type { SkemaMonthData } from '../../../types'
+import { approval, march, FRIDAYS, WEEKDAYS } from '../../../test/skemaMonthFixtures'
 
 // A minimal but SPEC-SHAPED month fixture (every `SkemaMonthResponse` member present) — empty
 // rows are irrelevant to what this test proves (the header's "today" highlight, which renders
@@ -43,15 +46,19 @@ const stable = vi.hoisted(() => {
     minimumRest: [],
     days: [],
   }
-  return { data: monthData, loading: false, error: null }
+  return { data: monthData, loading: false, error: null, real: false }
 })
 
 // Keep the real `deriveSkemaRowBasis` export callable (ManagerSkemaGrid imports it alongside the
-// hook) — stub ONLY `useSkema`, mirroring `SkemaPageParamInit.test.tsx`'s established pattern.
-vi.mock('../../../hooks/useSkema', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../hooks/useSkema')>()),
-  useSkema: () => stable,
-}))
+// hook) — stub ONLY `useSkema`, mirroring `SkemaPageParamInit.test.tsx`'s established pattern. A case
+// that reads a month over the network sets `real`.
+vi.mock('../../../hooks/useSkema', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../hooks/useSkema')>()
+  return {
+    ...actual,
+    useSkema: (...args: Parameters<typeof actual.useSkema>) => (stable.real ? actual.useSkema(...args) : stable),
+  }
+})
 
 describe('ManagerSkemaGrid — the nested SkemaGrid highlights the calendar context\'s "today" (S143)', () => {
   it('renders inline with no calendar-context wrapper of its own, yet the nested grid still highlights the INJECTED "today"', () => {
@@ -118,6 +125,41 @@ describe('ManagerSkemaGrid — the served day rows (W2d)', () => {
       expect(container.textContent).toContain('Ferie 3. marts: gemt 7,4 t, medregnet 7 t, fordi dagen ikke har plads til mere.')
     } finally {
       stable.data = original
+    }
+  })
+})
+
+// S154 RED TASK-15410-T (ruling step4-c1 24; REF A5): the leader's grid shows the total payroll records,
+// so the accepted blank days carry their difference there too. Red on the base: the blank Fridays are ''
+// and the total is +26,6.
+describe('ManagerSkemaGrid — the accepted blank days of a sent month (S154)', () => {
+  // Over the real hook and a mocked network, so it holds wherever the served list is applied.
+  it('shows -5,9 on each blank Friday and +3,0 for the month (REF A4)', async () => {
+    const served = march({
+      norm: () => 5.92,
+      worked: WEEKDAYS.filter((d) => !FRIDAYS.includes(d)),
+      approval: approval('EMPLOYEE_APPROVED', FRIDAYS),
+    })
+    storeTestLogin()
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => served,
+      text: async () => JSON.stringify(served),
+    })))
+    stable.real = true
+    try {
+      const { container } = renderWithCalendar('2026-03-31', <ManagerSkemaGrid employeeId="emp001" year={2026} month={3} />)
+      await screen.findByRole('table')
+      const cells = Array.from(container.querySelectorAll('tbody tr'))
+        .find((r) => r.querySelector('td')?.textContent?.startsWith('Diff. fra normtid'))!
+        .querySelectorAll('td')
+      for (const d of FRIDAYS) expect(cells[d].textContent).toBe('-5,9')
+      expect(cells[cells.length - 1].textContent).toBe('+3,0')
+    } finally {
+      stable.real = false
+      vi.unstubAllGlobals()
     }
   })
 })
