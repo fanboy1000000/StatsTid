@@ -820,7 +820,10 @@ public static class SkemaEndpoints
                     // ── S0-4 — the minimum rest in force per day (RR-7, ruling 17) ──
                     MinimumRest: minimumRest,
                     // ── S150 P-3 — each day's planned hours, customary day and flex membership ──
-                    Days: days));
+                    Days: days,
+                    // The rows served above, before anything is dropped from them, and the month served beside them.
+                    MonthToken: StatsTid.Backend.Api.Services.MonthContent.From(
+                        entriesRows, absencesRows, workTimeRows, period).Token()));
             }
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<SkemaMonthResponse>(StatusCodes.Status200OK) // S120 / TASK-12000
@@ -2727,6 +2730,7 @@ public static class SkemaEndpoints
 
             var streamId = $"employee-{employeeId}";
             var savedCount = 0;
+            IReadOnlyList<SkemaSavedDay> savedDays = [];
 
             // ── S27 TASK-2706 atomic outer transaction (ADR-018 D3 + D12) ──
             // All TimeEntryRegistered + AbsenceRegistered + EntitlementBalanceAdjusted
@@ -3780,6 +3784,20 @@ public static class SkemaEndpoints
                             new[] { (reportType, reportYear) }, ct);
                     }
 
+                    // The answer's days: the touched days' absences as this save leaves them, read after its last
+                    // write (it may have revalued rows it did not post) and still under the lock, so no other save
+                    // is in them.
+                    if (touchedDates.Count > 0)
+                    {
+                        var storedAbsences = (await absenceProjectionRepo.GetByEmployeeAndDateRangeAsync(
+                            conn, tx, employeeId, touchedDates.Min, touchedDates.Max, ct)).ToLookup(r => r.Date);
+                        savedDays = touchedDates
+                            .Select(date => new SkemaSavedDay(date, storedAbsences[date]
+                                .Select(r => new SkemaSavedAbsence(r.Date, r.AbsenceType, r.Hours, r.Feriedage))
+                                .ToList()))
+                            .ToList();
+                    }
+
                     await tx.CommitAsync(ct);
                 }
                 catch
@@ -3819,10 +3837,8 @@ public static class SkemaEndpoints
                 return Results.Json(ex.Body, statusCode: 422);
             }
 
-            // S120 / TASK-12000 — named record (BYTE-IDENTICAL wire JSON). Response-shaping
-            // ONLY — the in-tx event/outbox/projection emits above are byte-untouched (P3
-            // fence); the 422/400/409 error fan stays untyped (S120 Explicit exclusions).
-            return Results.Ok(new SkemaSaveResponse(Saved: savedCount));
+            // The 422/400/409 error fan stays untyped (S120 Explicit exclusions).
+            return Results.Ok(new SkemaSaveResponse(Saved: savedCount, Days: savedDays));
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<SkemaSaveResponse>(StatusCodes.Status200OK); // S120 / TASK-12000
 

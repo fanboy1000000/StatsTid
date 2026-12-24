@@ -161,7 +161,7 @@ public sealed record SkemaCatalogs(
     IReadOnlyList<SkemaAbsenceTypeRow> AbsenceTypes);
 
 /// <summary>The GET /api/skema/{employeeId}/month 200 body — the composite monthly spreadsheet
-/// payload (19 top-level members). <paramref name="FullDayNormAtMonthEnd"/> is the nullable R10
+/// payload (20 top-level members). <paramref name="FullDayNormAtMonthEnd"/> is the nullable R10
 /// scalar; <paramref name="Approval"/> is the nullable-complex member (S117 wrapper).
 /// <paramref name="Days"/> is one <see cref="SkemaDayRow"/> per day of the month (S150 P-3).
 /// <paramref name="MinimumRest"/> is the minimum rest (<c>MinimumRestHours</c>) of the agreement
@@ -169,7 +169,9 @@ public sealed record SkemaCatalogs(
 /// own dated record: the screen's instant rest warning judges each work end by the value of its own date
 /// (S0-4, RR-7), and a finding can fall on the next month's first day but never before the month.
 /// <c>hours</c> is null where no dated record covers the day, and on <c>monthEnd + 1</c> also where no
-/// configuration is in force yet.</summary>
+/// configuration is in force yet. <paramref name="MonthToken"/> is the fingerprint of the content served
+/// (<see cref="StatsTid.Backend.Api.Services.MonthContent"/>), never null; a send that carries it back is refused when
+/// the month has changed since.</summary>
 public sealed record SkemaMonthResponse(
     int Year,
     int Month,
@@ -189,9 +191,26 @@ public sealed record SkemaMonthResponse(
     decimal? FullDayNormAtMonthEnd,
     IReadOnlyList<SkemaDayHoursRow> ConsumptionBasis,
     IReadOnlyList<SkemaDayHoursRow> MinimumRest,
-    IReadOnlyList<SkemaDayRow> Days);
+    IReadOnlyList<SkemaDayRow> Days,
+    string MonthToken);
 
-/// <summary>The POST /api/skema/{employeeId}/save 200 receipt — <c>{ saved }</c>, the count of
-/// emitted events (entries + work-time days + absences).</summary>
+/// <summary>The POST /api/skema/{employeeId}/save 200 receipt. <paramref name="Saved"/> is the count of
+/// emitted registration events (entries + work-time days + absences). <paramref name="Days"/> is the days this save
+/// changed, ascending, each once, and empty when it changed nothing: the save can revalue an absence it did not post,
+/// and the page must learn of it from the save itself.</summary>
 public sealed record SkemaSaveResponse(
-    int Saved);
+    int Saved,
+    IReadOnlyList<SkemaSavedDay> Days);
+
+/// <summary>One day a save changed, with every absence stored on it after the save; an empty list when none is.</summary>
+public sealed record SkemaSavedDay(
+    DateOnly Date,
+    IReadOnlyList<SkemaSavedAbsence> Absences);
+
+/// <summary>One stored absence of a <see cref="SkemaSavedDay"/>. <paramref name="Feriedage"/> is the recorded
+/// vacation days (ADR-032), null as on <see cref="SkemaAbsenceRow"/>.</summary>
+public sealed record SkemaSavedAbsence(
+    DateOnly Date,
+    string AbsenceType,
+    decimal Hours,
+    decimal? Feriedage);
