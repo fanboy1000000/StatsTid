@@ -40,7 +40,7 @@ namespace StatsTid.Backend.Api.Endpoints;
 /// <b>Self-target exclusion:</b> nobody reverses their own settlement, in either mode
 /// (<see cref="OwnSettlementRefusal"/>, 403 right after the access check, before body and headers).
 /// For a reversal that corrects the end date this also keeps a person from reinstating themselves
-/// through this second lifecycle writer; the service re-checks that case as defense-in-depth.
+/// through this second lifecycle writer. The service re-checks both modes as defense-in-depth.
 /// </para>
 ///
 /// <para>
