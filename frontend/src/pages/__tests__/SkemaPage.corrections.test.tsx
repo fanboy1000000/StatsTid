@@ -35,7 +35,7 @@ const sendButton = () => screen.getByRole('button', { name: 'Godkend måned' })
 const said = () => alerts().join(' | ')
 /** The cells an alert lists under `label`. */
 function listed(label: 'Ikke gemt' | 'Sat tilbage') {
-  return [...said().matchAll(new RegExp(`${label}: (.*?)(?: og \\d+ mere)?\\.(?= |$|\\|)`, 'g'))]
+  return [...said().matchAll(new RegExp(`${label}: (.*?)(?: og \\d+ mere)?\\.(?= [A-ZÆØÅ]|[^ 0-9]|$| \\|)`, 'g'))]
     .map((m) => m[1]).join('; ')
 }
 
