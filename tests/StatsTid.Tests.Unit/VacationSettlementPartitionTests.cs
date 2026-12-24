@@ -142,7 +142,7 @@ public sealed class VacationSettlementPartitionTests
 
     /// <summary>
     /// ADR-031: VACATION day-count is part-time-fraction-INDEPENDENT. The snapshot's <c>Earned</c>
-    /// is the already-flat day basis (the service computes it with the 1.0 fraction), so a half-
+    /// is the already-flat day basis (the service computes it with no fraction), so a half-
     /// timer's closed-year snapshot carries the SAME 25/5 numbers as a full-timer's — and therefore
     /// the SAME partition (under_cap=5, over_cap=20). This pins that the partition does not re-apply
     /// any fraction (there is no fraction in the snapshot to re-apply).
