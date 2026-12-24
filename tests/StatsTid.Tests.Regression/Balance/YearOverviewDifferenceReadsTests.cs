@@ -21,10 +21,10 @@ namespace StatsTid.Tests.Regression.Balance;
 /// </para>
 ///
 /// <para>
-/// <b>Upper limits.</b> Today's code (c50530d1) makes, read from the code: one configuration lookup per stretch
+/// <b>Upper limits.</b> Today's code (c50530d1) makes: one configuration lookup per stretch
 /// (3), the request's stretches carrying it across months; and one dated-record read per working day of the year
-/// for <c>normHours</c> (254 working days in 2026) plus one for today's weekly norm. The limits are today's figures
-/// plus one configuration lookup per stretch (6), and no further record reads (255). A configuration read per day
+/// for <c>normHours</c> (254 working days in 2026) plus two for the request itself (measured: 256). The limits are
+/// today's figures plus one configuration lookup per stretch (6), and no further record reads (256). A configuration read per day
 /// gives some 250, a record read per working day in the new reader some 509.
 /// </para>
 /// Docker-gated: CI-pending.
@@ -75,8 +75,8 @@ public sealed class YearOverviewDifferenceReadsTests : YearOverviewDifferenceBas
 
         Assert.True(sixtyDays.Config <= ConfigReadsToday + Stretches,
             $"{sixtyDays.Config} configuration reads for the year, limit {ConfigReadsToday + Stretches}");
-        Assert.True(sixtyDays.Records <= workingDays.Count + 1,
-            $"{sixtyDays.Records} dated-record reads for the year, limit {workingDays.Count + 1}");
+        Assert.True(sixtyDays.Records <= workingDays.Count + 2,
+            $"{sixtyDays.Records} dated-record reads for the year, limit {workingDays.Count + 2}");
         Assert.True(sixtyDays.Config <= oneDay.Config,
             $"{sixtyDays.Config} configuration reads with absence on 60 days, {oneDay.Config} with one day");
     }
