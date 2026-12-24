@@ -935,8 +935,10 @@ describe('[S156] OpfoelgningPage — while "Prøv igen" reads (ruling 66 a)', ()
     await waitFor(() => expect(screen.queryByText(/kunne ikke hentes\./)).toBeNull())
   })
 
-  // [S156 RED] Same reason. A read that fails again leaves the line, its button on and focused.
-  it('[S156 RED] a read that fails again keeps the line, and the button gets the focus back', async () => {
+  // [S156 RED] Same reason. A read that fails again leaves the line, not remounted, so its button
+  // still has the focus. jsdom does not take the focus from a disabled button, so this does not
+  // test that `ReadFailed` gives it back.
+  it('[S156 RED] a read that fails again keeps the line and its button, not remounted', async () => {
     const reads = installReads()
     reads.fail('cannot-register')
     const user = userEvent.setup()
