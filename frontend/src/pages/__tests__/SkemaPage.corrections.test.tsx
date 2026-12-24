@@ -919,3 +919,76 @@ describe('S155 29: a sending that waits for a read that never answers', () => {
     expect(figuresRead(mark)).toEqual([1, 1])
   })
 })
+
+// Ruling 30: a value that may have been stored stays "uvist" when it is sent again and refused.
+const DRIFT_ON_3 = 'Drift & support, 3. marts'
+/** The hours sent for 3 March, save by save. */
+const sent3 = () => server.saves.flatMap((s) => s.entries ?? []).filter((e) => e.date === '2026-03-03').map((e) => e.hours)
+/** Sends what a failed save left waiting. */
+async function sendAgain() {
+  await press('Godkend måned')
+  await advance(1000)
+}
+
+describe('S155 30: the same value again does not settle what may be stored', () => {
+  // RED on 4a7d2cc7: "Ikke gemt" is said. Deliberate error: the newer word on a cell replaces the
+  // earlier one, its doubt included.
+  it('500 then 503: the message on screen stays "uvist"', async () => {
+    await openMarch()
+    server.next.save = [failed(500), failed(503)]
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+
+    await sendAgain()
+
+    expect(sent3()).toEqual([7.5, 7.5])
+    expect(listed('Det drejer sig om')).toContain(DRIFT_ON_3)
+    expect(listed('Ikke gemt')).not.toContain(DRIFT_ON_3)
+  })
+
+  // RED. Deliberate error: the same, in the notice of a month.
+  it('500 then 422 after a change of month: the notice stays "uvist", with the newest reason', async () => {
+    await openMarch()
+    server.next.save = [failed(500), failed(422, { error: 'nope' })]
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+
+    await go('Næste') // sends it again
+    await advance(1000)
+
+    expect(sent3()).toEqual([7.5, 7.5])
+    expect(listed('Det drejer sig om')).toContain(DRIFT_ON_3)
+    expect(listed('Ikke gemt')).not.toContain(DRIFT_ON_3)
+    expect(said()).toMatch(TURNED_DOWN)
+  })
+
+  // GUARD. Deliberate error: the doubt is kept by cell, whatever the value.
+  it('500, then another value refused: "Ikke gemt" is said of the new one', async () => {
+    await openMarch()
+    server.next.save = [failed(500), failed(422, { error: 'nope' })]
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+
+    await typeAndSave(DRIFT3, '8')
+    await advance(500)
+
+    expect(sent3()).toEqual([7.5, 8])
+    expect(listed('Ikke gemt')).toContain(`${DRIFT_ON_3}, 8,00`)
+    expect(listed('Det drejer sig om')).not.toContain(DRIFT_ON_3)
+  })
+
+  // GUARD. Deliberate error: a stored save does not let go of a cell that is "uvist".
+  it('500, 503, then stored: the message goes', async () => {
+    await openMarch()
+    server.next.save = [failed(500), failed(503)]
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+    await sendAgain()
+    expect(said()).toContain(DRIFT_ON_3)
+
+    await sendAgain()
+
+    expect(sent3()).toEqual([7.5, 7.5, 7.5])
+    expect(said()).not.toContain('Kunne ikke gemme')
+  })
+})
