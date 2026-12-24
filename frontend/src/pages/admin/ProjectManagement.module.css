@@ -30,6 +30,17 @@
   margin-bottom: var(--space-3);
 }
 
+.reading {
+  position: relative;
+  height: 0;
+}
+
+.readingSpinner {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
 .retry {
   margin-top: var(--space-2);
 }

@@ -122,14 +122,26 @@ export function useProjects(orgId: string): UseProjectsResult {
 
   // Answers as soon as the write is answered or given up on; the list is then read on its own.
   const write = useCallback(
-    async (send: () => Promise<ApiResult<unknown>>, refused: string, what: string) => {
+    async (
+      send: () => Promise<ApiResult<unknown>>,
+      refused: string,
+      what: string,
+      // Applies a confirmed change to the list, so that it holds also if the read fails.
+      stored?: () => void
+    ) => {
       setWriteError(null)
       const sent = send()
       const unanswered: ApiResult<unknown> = { ok: false, status: 0, error: '' }
       const result = await withinDeadline(sent, unanswered)
       // A later answer only makes the list true.
-      if (result === unanswered) void sent.then(() => fetchProjects(true))
+      if (result === unanswered) {
+        void sent.then((late) => {
+          if (late.ok) stored?.()
+          void fetchProjects(true)
+        })
+      }
       if (result.ok) {
+        stored?.()
         void fetchProjects()
         return true
       }
@@ -178,7 +190,8 @@ export function useProjects(orgId: string): UseProjectsResult {
             params: { path: { orgId, projectId } },
           }),
         'Projektet kunne ikke deaktiveres.',
-        'projektet blev deaktiveret'
+        'projektet blev deaktiveret',
+        () => setProjects((list) => list.filter((p) => p.projectId !== projectId))
       ),
     [orgId, write]
   )

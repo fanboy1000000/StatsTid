@@ -368,8 +368,11 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
       )}
 
       {projects.length > 0 && loading && (
-        <div className={styles.loadingContainer}>
-          <Spinner />
+        // Takes no room, so the table stays where it is.
+        <div className={styles.reading}>
+          <div className={styles.readingSpinner}>
+            <Spinner />
+          </div>
         </div>
       )}
 

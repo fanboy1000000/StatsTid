@@ -906,3 +906,44 @@ describe('ProjectManagement: after the write, the list is read on its own', () =
     expect(button('Prøv igen')).toBeEnabled()
   })
 })
+
+// ── a confirmed deactivation removes the row itself (Step 5a, cycle 3) ──
+
+describe('ProjectManagement: a deactivated project is gone before the list is read', () => {
+  // Red conditions: the row stays, editable, because the read that would remove it never succeeds.
+  it('[S154 RED] 204, then a failing read, and the row is gone', async () => {
+    let broken = false
+    const { user } = await openList({ list: () => (broken ? { status: 500, text: '' } : json(rows1)) })
+    broken = true
+    await confirmDeactivate(user)
+    await screen.findByText('Projekterne kunne ikke hentes.')
+    expect(screen.queryByText('Systemudvikling')).toBeNull()
+    expect(screen.getByText('Drift og support')).toBeDefined() // control
+  })
+
+  it('[S154 RED] a deactivation confirmed after 15 seconds removes the row although the read fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let broken = false
+      serve({ list: () => (broken ? { status: 500, text: '' } : json(rows1)) })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      render(<ProjectManagement />)
+      await screen.findByText('Systemudvikling')
+      const release = holdWrites()
+      await confirmDeactivate(user)
+      await pass(15_500)
+      expect(screen.getByText('Systemudvikling')).toBeDefined() // control: not yet confirmed
+      broken = true
+      release()
+      await pass(100)
+      expect(screen.queryByText('Systemudvikling')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // jsdom lays nothing out, so the stylesheet is read. Red: the spinner takes room above the table.
+  it('[S154 RED] the spinner of a re-read takes no room', () => {
+    expect(pageCss.match(/\.reading\s*\{[^}]*\}/)?.[0]).toContain('height: 0;')
+  })
+})
