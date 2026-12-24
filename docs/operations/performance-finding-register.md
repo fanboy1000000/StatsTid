@@ -41,6 +41,7 @@ window away from being unrecoverable.
 | F13 | A configuration write that re-derives holds one `employee-` lock per covered employee for its whole transaction (the publish, the local profile, the four override writes, and since TASK-15051 the customs writer): every covered employee's Skema save waits for it, and above PostgreSQL's lock-table size the write fails outright (S150, TASK-15004) | **OPEN — registered, revisit** (TASK-15004's declared shortcut, registered at its merge; Medium, R-5a-49). Upgrade before any dataset above about 10,000 covered employees per write, or when CI shows the wait. See below |
 | F14 | A customary-day write holds the exclusive pay-inputs lock for its whole transaction: since TASK-15051 it re-derives every covered employee's bookings on the days whose custom changes, one employee at a time with about thirty statements per re-derived booking day, so payroll and every dated writer wait for the whole write (S150, TASK-15011; re-scoped at TASK-15051's merge) | **OPEN — registered, revisit** (R-5a-73; R-5a-151 item 1). The hand-off's per-day reads are retired (set-based since TASK-15051). **Measured:** 1.0-1.5 s for the demo world's 1,925 covered employees; 60 s for 3,251 employees with 6,459 booking days re-derived. **Medium.** Upgrade before one write can re-derive about 3,000 booking days (about 30 s, F9's cliff), or with F12's upgrade. See below |
 | F15 | The holiday calendar rebuilds a year's holidays on every `IsHoliday` call: about 45 % of the monthly core's time and most of its allocations (S150, TASK-15030) | **OPEN — registered, revisit** (measured, not fixed: small against one HTTP round trip per month). Upgrade: a per-year cache or a precomputed lookup, when a bulk recalculation is timed. See below |
+| F16 | The year overview reads the employment record once per working day: 512 of the 680 database commands of one page load (S155, TASK-15507) | **OPEN — registered, revisit** (older than S155, counted there). See below |
 
 ---
 
@@ -517,6 +518,18 @@ passes 3 hours, or at S149's refinement if stage 1 adds a comparable number of D
 - the core costs about **11.2 µs** per employee-month for a plain month and **14.9 µs** for a typical one, and `IsHoliday` is about **45 %** of that, with about 140 to 170 MB of garbage per 10,000 evaluations.
 
 **Disposition: registered, revisit.** It is about half the core's time but small against the one HTTP round trip payroll makes per employee-month, so it is not fixed in S150. Upgrade: cache each year's holiday set (or precompute a lookup) inside the calendar, keeping `DanishCalendar` the one holiday authority; take it when a bulk recalculation (a whole organisation's months) is timed and the core shows in the profile.
+
+## F16 — the year overview's employment-record read per working day (S155, recorded 2026-12-24)
+
+**What it is.** `DailyNormCalculator.ComputeRangeAsync` asks for the employment record day by day. A year has about 255
+working days, and each read makes two database commands.
+
+**Size.** Measured by `YearOverviewDifferenceReadsTests` on a private PostgreSQL 16: 256 reads and 680 commands for a whole
+year, the same with 1 and with 60 days of absence. S155's own calculation reads the records in three commands
+(`DatedRecordTimeline`) and adds none per day. The time was not measured apart; F10 has the page's time.
+
+**Disposition: registered, revisit.** Upgrade: let the norm loop take its records from the same timeline; the page then makes
+about 170 commands. The test's limits of 256 and 680 go down with it.
 
 ## Standing convention
 

@@ -41,3 +41,25 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
     HR's row shows the server's own sentence on a 400, as Teamoversigt does. The time zone helper gets a test. The silent cut at 1000 characters is accepted for now and goes to the backlog.
 23. **15509, the old test R3/B1** (`SkemaPage.test.tsx:938`) expected hours on a deactivated project to have no row and to count as hidden. K1 says the opposite; the expectation is changed to K1. The sums it guards are unchanged.
 24. **15509's two deviations are accepted:** a round waits while a row change runs, since that action reads the month itself; and a month answer that comes after 15 seconds is dropped whole (K7 says "may").
+25. **15509 after cycle 1 (both lenses BLOCKED).** Fixed now, each with a test seen red first. The aim: no typed hour is lost in silence, and no old figure stands as if it were right.
+    a. **"Læs måneden igen" and "Prøv igen"** (every button that reads the month again) send what is typed and waiting before they read, as a change of month does. Hours and clock times.
+    b. **A save left over from an earlier visit** starts a round when it settles, like any other save. The `shortcut(QUAL-330)` goes.
+    c. **A withdrawal's read** starts an owed round when it ends.
+    d. **Two dropped saves in one notice:** if either may have been stored, the notice says so (never "ikke gemt" for it). Both orders.
+    e. **Every refused save names its cells** (quota, full day, day cap too), and "sat tilbage" is said only of cells that show the stored value again. The rule's own sentence stays; its fixed "Registreringen blev derfor sat tilbage" goes.
+    f. **`skema_project_unknown`** joins `DANISH_SAVE_REFUSALS`: the server's sentence is shown (K1).
+    g. **A sending refused for blank days** whose read is retired or overtaken says that the month was not sent, and why.
+    h. **Keyboard focus** goes to a named place when either new button's message disappears.
+    i. **A save that waits to be sent again** while a round is owed: the page says the figures may be old (K7's first sentence).
+    j. **After leaving the page** no new read is started and no timer is left.
+    k. **The day panel and closed projects:** the server serves only active chosen projects, so this needs a project closed after the month was read; f covers it. No filter, unless a case is shown with the server's real answers.
+    Not now: `SkemaPage.tsx`'s size (the round as a hook of its own), the "medregnet" marks, the button's size in a browser (QUAL-BF-025's pass). To the backlog.
+26. **15509 after cycle 2 (Codex BLOCKED, Fable APPROVED-WITH-WARNINGS).** Fixed now, tests first:
+    a. **"Prøv igen" on the figures** never starts a round by itself: it marks one as owed and uses the same gate as every save, which counts an earlier visit's saves too. While a save is out, the line stays.
+    b. **A refusal's message lets go of a cell** when a later save of that cell is stored, one at a time; with no cell left it goes. The same for rule alerts, the save message and the month notice.
+    c. **At a change of month** a rule alert becomes a notice of its own month, as the save message does. At a change of person nothing stays.
+    d. **No timer after leaving** covers the read of single cells too, and its counter is put back whatever happens.
+    e. **Focus moves to the month title** only when the button that disappeared had it. A person working in the grid is not moved.
+    f. **"Sat tilbage" for clock times** leaves out a day whose stored value is unknown, as for hours.
+    `frontend/src/lib/pageSaves.ts` is accepted in 15509's files.
+27. **15509, a second refusal of the same kind** joins the first in the same message: the newest reason, and every cell of both that is not stored since. The two tests in `497fb963` stand.
