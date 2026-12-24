@@ -649,6 +649,28 @@ internal static class TestFixtures
             CREATE UNIQUE INDEX IF NOT EXISTS idx_wtm_natural_key_history
                 ON wage_type_mappings (time_type, ok_version, agreement_code, position, effective_from);
 
+            -- The dated-row rules of init.sql, last segment. After the unique indexes, as there: PostgreSQL
+            -- checks the older index first, and a clash of start days must answer 23505. Guarded, because
+            -- both copies of this table can be applied to one database.
+            CREATE EXTENSION IF NOT EXISTS btree_gist;
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                               WHERE conrelid = 'wage_type_mappings'::regclass
+                                 AND conname = 'wage_type_mappings_end_not_before_start') THEN
+                    ALTER TABLE wage_type_mappings ADD CONSTRAINT wage_type_mappings_end_not_before_start
+                        CHECK (effective_to IS NULL OR effective_to >= effective_from);
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                               WHERE conrelid = 'wage_type_mappings'::regclass
+                                 AND conname = 'wage_type_mappings_no_overlap') THEN
+                    ALTER TABLE wage_type_mappings ADD CONSTRAINT wage_type_mappings_no_overlap
+                        EXCLUDE USING gist (time_type WITH =, ok_version WITH =, agreement_code WITH =, position WITH =,
+                                            daterange(effective_from, effective_to, '[)') WITH &&);
+                END IF;
+            END
+            $$;
+
             -- S146 R-24: the outbox table, so a store built with an OutboxServiceContext can enqueue here.
             -- In S146 the segment manifest moves onto the transactional outbox (written to outbox_events in
             -- one transaction, copied into events by the publisher later); the facts that run on this

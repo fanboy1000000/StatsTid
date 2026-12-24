@@ -5597,3 +5597,84 @@ BEGIN
 END
 $$;
 -- S146-FLEX-LEDGER-SEGMENT-END
+
+-- =========================================================================
+-- One day, one answer (S157 / QUAL-325): the database refuses two rows that
+-- cover the same day for the same key, and a row that ends before it starts.
+--
+--   {table}_end_not_before_start : effective_to >= effective_from. Equal dates
+--     are allowed: such a row covers no days and is how a row is retired.
+--   {table}_no_overlap : intervals are end-exclusive (ADR-018 D8), NULL = open.
+--     A row that covers no days overlaps nothing.
+--
+-- customary_days keeps its stricter customary_days_valid_to_check and has two
+-- overlap rules, because a row is either one date or a yearly month and day and
+-- NULL never equals NULL in such a rule. '*' stands in for "all agreements", so
+-- a row for all and a row for one agreement may cover the same day.
+--
+-- Placed LAST, so every unique index above is older than the overlap rule of
+-- its table: PostgreSQL checks indexes in the order they were created, and a
+-- clash of start days must keep answering 23505, not 23P01.
+--
+-- Idempotent: a rule is added only if pg_constraint lacks it.
+-- A DATABASE MADE BEFORE THESE RULES MUST BE RESEEDED, not upgraded with this
+-- file: it holds overlapping rows, and the file stops at the first one.
+-- =========================================================================
+-- S157-DATED-ROW-RULES-SEGMENT-BEGIN
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT * FROM (VALUES
+            ('employee_profiles',                'employee_id WITH =', ''),
+            ('user_agreement_codes',             'user_id WITH =', ''),
+            ('user_organisations',               'user_id WITH =', ''),
+            ('local_agreement_profiles',         'org_id WITH =, agreement_code WITH =, ok_version WITH =', ''),
+            ('wage_type_mappings',               'time_type WITH =, ok_version WITH =, agreement_code WITH =, position WITH =', ''),
+            ('entitlement_configs',              'entitlement_type WITH =, agreement_code WITH =, ok_version WITH =', ''),
+            ('role_config_overrides',            'employment_category WITH =, agreement_code WITH =, ok_version WITH =', ''),
+            ('employee_entitlement_eligibility', 'employee_id WITH =, entitlement_type WITH =', ''),
+            ('employee_hr_facts',                'employee_id WITH =', 'WHERE (status = ''ACTIVE'')'),
+            ('reporting_lines',                  'employee_id WITH =, relationship WITH =', '')
+        ) AS t(table_name, key_columns, condition)
+    LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                       WHERE conrelid = r.table_name::regclass
+                         AND conname = r.table_name || '_end_not_before_start') THEN
+            EXECUTE format(
+                'ALTER TABLE %I ADD CONSTRAINT %I CHECK (effective_to IS NULL OR effective_to >= effective_from)',
+                r.table_name, r.table_name || '_end_not_before_start');
+        END IF;
+
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                       WHERE conrelid = r.table_name::regclass
+                         AND conname = r.table_name || '_no_overlap') THEN
+            EXECUTE format(
+                'ALTER TABLE %I ADD CONSTRAINT %I EXCLUDE USING gist (%s, daterange(effective_from, effective_to, ''[)'') WITH &&) %s',
+                r.table_name, r.table_name || '_no_overlap', r.key_columns, r.condition);
+        END IF;
+    END LOOP;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'customary_days'::regclass
+                     AND conname = 'customary_days_single_no_overlap') THEN
+        ALTER TABLE customary_days ADD CONSTRAINT customary_days_single_no_overlap
+            EXCLUDE USING gist (org_id WITH =, (COALESCE(agreement_code, '*')) WITH =, single_date WITH =,
+                                daterange(valid_from, valid_to, '[)') WITH &&)
+            WHERE (status = 'ACTIVE' AND single_date IS NOT NULL);
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conrelid = 'customary_days'::regclass
+                     AND conname = 'customary_days_recurring_no_overlap') THEN
+        ALTER TABLE customary_days ADD CONSTRAINT customary_days_recurring_no_overlap
+            EXCLUDE USING gist (org_id WITH =, (COALESCE(agreement_code, '*')) WITH =, recurring_month WITH =, recurring_day WITH =,
+                                daterange(valid_from, valid_to, '[)') WITH &&)
+            WHERE (status = 'ACTIVE' AND single_date IS NULL);
+    END IF;
+END
+$$;
+-- S157-DATED-ROW-RULES-SEGMENT-END
