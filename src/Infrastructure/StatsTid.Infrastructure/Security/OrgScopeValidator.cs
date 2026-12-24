@@ -252,7 +252,7 @@ public sealed class OrgScopeValidator
     /// subject as belt and braces; since TASK-14725 fix-up 1 this overload, too, treats a subject past
     /// the grace by date as switched off, so "from that day" no longer waits for Step A on either
     /// layer); the Skema month view's HR tier, through <c>ApprovalReadTier.ClassifyMonthViewTierIncludingTerminatedAsync</c>
-    /// (that view only; the shared <c>IsLeaderTierReadAsync</c> stays on the active-only overload); and the
+    /// (that view and the year overview; the shared <c>IsLeaderTierReadAsync</c> stays on the active-only overload); and the
     /// Payroll host's <c>/calculate-and-export</c> (<c>roleFloor</c> LocalAdmin). Each is bounded AFTER this
     /// gate to a month that holds an employed day (ADR-040 D3's date-free refusal), and the three decision
     /// endpoints take the terminated-inclusive tree-lock overload

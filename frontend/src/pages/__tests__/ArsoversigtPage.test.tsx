@@ -49,10 +49,10 @@ function makeOverview(overrides: Partial<YearOverview> = {}): YearOverview {
     const monthOneBased = i + 1
     if (i <= 2) {
       // Jan, Feb, Mar — faktisk
-      return { month: monthOneBased, workedHours: 150.2, normHours: 147.9, diff: i === 1 ? -3.5 : 2.3 }
+      return { month: monthOneBased, workedHours: 150.2, normHours: 147.9, diff: i === 1 ? -3.5 : 2.3, creditedAbsenceHours: i === 1 ? 7.4 : 0 }
     }
     // Apr..Dec — future: diff null
-    return { month: monthOneBased, workedHours: 0, normHours: 140, diff: null }
+    return { month: monthOneBased, workedHours: 0, normHours: 140, diff: null, creditedAbsenceHours: null }
   })
 
   return {
@@ -306,7 +306,7 @@ describe('ArsoversigtPage — cell rules (server-today authority)', () => {
   it('renders normHours: null months as an em-dash', () => {
     const ov = makeOverview()
     // Make Apr a null-norm future month.
-    ov.months[3] = { month: 4, workedHours: 0, normHours: null, diff: null }
+    ov.months[3] = { month: 4, workedHours: 0, normHours: null, diff: null, creditedAbsenceHours: null }
     mockUseYearOverview.mockReturnValue(overviewHook(ov))
     renderPage()
     const arbCells = rowCells('Arbejdstid')

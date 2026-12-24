@@ -304,7 +304,7 @@ public static class SkemaEndpoints
             // (TASK-12403/12404 and the Step-7a Codex BLOCKER) lives on ApprovalReadTier.
             //
             // S147 / TASK-14713 (QUAL-230 T5b; BC-P15; owner OQ-2: HR only from day 6) — THIS view
-            // classifies through the TERMINATED-INCLUSIVE twin, used by no other read (an R9c entry),
+            // classifies through the TERMINATED-INCLUSIVE twin, which the year overview uses too (R9c entries),
             // so HR can open a switched-off leaver's final month. For an active employee it gives the
             // same tiers as the shared IsLeaderTierReadAsync (unchanged, and still used by the
             // breakdown, balance and compliance reads). It also says whether the HR check itself
