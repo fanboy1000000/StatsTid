@@ -785,7 +785,6 @@ export function SkemaPage() {
   const heldByRegistry = useSyncExternalStore(subscribePageSaves, isPageLocked)
   // A month that was sent but not read since: the page still holds its state from before the send.
   const unread = sentUnread && sentUnread.employeeId === employeeId && sentUnread.year === year && sentUnread.month === month ? sentUnread : null
-  // Read again without an answer. A month sent and unread says so in the footer instead.
   // A rule's alert belongs to the month of the save it refused: once that month has left the
   // screen, or a refusal of another month takes its place, it is that month's notice.
   const ruleAlertsRef = useRef<(RuleRefusal | null)[]>([])
@@ -809,6 +808,7 @@ export function SkemaPage() {
     move(2, absenceCapError, formatAbsenceCapError, clearAbsenceCapError)
   }, [year, month, data, quotaError, absenceRuleError, absenceCapError, addDroppedSave, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError])
   // The read of the chosen month got no answer in time.
+  // Read again without an answer. A month sent and unread says so in the footer instead.
   const readStale = !unread && staleMonth?.employeeId === employeeId && staleMonth.year === year && staleMonth.month === month
   const figuresOld = figuresHeld || (roundFailed?.year === year && roundFailed.month === month)
   // When one of these two messages goes, the focus its button held moves to the month's title.
