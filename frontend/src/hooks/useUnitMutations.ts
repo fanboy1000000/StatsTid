@@ -88,8 +88,9 @@ const fail = (status: number, context: MutationContext): UnitMutationResult => (
 /** A delete's 409 is not about the deleted unit's name: a child's name clashes one level up, or the
     units changed meanwhile. The server's Danish `message` says which. */
 function deleteClashMessage(body: unknown): string {
-  const message = (body as { message?: unknown } | undefined)?.message
-  return typeof message === 'string' ? message : 'Noget gik galt. Prøv igen.'
+  return typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string'
+    ? body.message
+    : 'Noget gik galt. Prøv igen.'
 }
 
 export interface CreateUnitInput {
