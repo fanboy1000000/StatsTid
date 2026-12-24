@@ -38,7 +38,7 @@ namespace StatsTid.Tests.Regression.Settlement;
 /// </list>
 ///
 /// <para>Fixed clock 2026-03-05 (PAT-008 derived host); end date 2026-02-28 ⇒ R6 ferieår 2025,
-/// crystallized 12.5 (the SettlementReversalTests anchor set). Seeded VACATION config: quota 25,
+/// crystallized 12.48 (the SettlementReversalTests anchor set; the hand-rolled rows below keep 12.5). Seeded VACATION config: quota 25,
 /// reset_month 9, carryover_max 5.</para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -102,7 +102,7 @@ public sealed class TerminationPayoutRequestEndpointTests : IAsyncLifetime
         Assert.True(body.GetProperty("requestId").GetInt64() > 0);
         Assert.Equal("OPEN", body.GetProperty("state").GetString());
         Assert.Equal(1, body.GetProperty("settlementSequence").GetInt32());
-        Assert.Equal(12.5m, body.GetProperty("crystallizedDays").GetDecimal());
+        Assert.Equal(12.48m, body.GetProperty("crystallizedDays").GetDecimal());
         Assert.Equal(EndDate.ToString("yyyy-MM-dd"), body.GetProperty("settlementBoundaryDate").GetString());
         Assert.Equal(1L, body.GetProperty("version").GetInt64());
 
@@ -124,7 +124,7 @@ public sealed class TerminationPayoutRequestEndpointTests : IAsyncLifetime
             Assert.Equal(VacationType, root.GetProperty("entitlementType").GetString());
             Assert.Equal(EndDateFerieaar, root.GetProperty("entitlementYear").GetInt32());
             Assert.Equal(1, root.GetProperty("settlementSequence").GetInt32());
-            Assert.Equal(12.5m, root.GetProperty("crystallizedDays").GetDecimal());
+            Assert.Equal(12.48m, root.GetProperty("crystallizedDays").GetDecimal());
             Assert.Equal(EndDate.ToString("yyyy-MM-dd"), root.GetProperty("settlementBoundaryDate").GetString());
             Assert.Equal(RequestDate.ToString("yyyy-MM-dd"), root.GetProperty("requestDate").GetString());
             Assert.Equal("anmodning modtaget pr. mail", root.GetProperty("evidenceNote").GetString());
@@ -483,7 +483,7 @@ public sealed class TerminationPayoutRequestEndpointTests : IAsyncLifetime
     }
 
     /// <summary>The standard subject: a DEACTIVATED leaver with a REAL settled TERMINATION row
-    /// (sequence 1, version 1; snapshot crystallized 12.5, boundary = the end date) produced by
+    /// (sequence 1, version 1; snapshot crystallized 12.48, boundary = the end date) produced by
     /// the actual settlement pass — the snapshot is the production shape, not a hand-rolled one.</summary>
     private async Task<string> SeedSettledTerminationAsync()
     {

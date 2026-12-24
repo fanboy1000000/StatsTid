@@ -3,41 +3,15 @@ using System.Text.RegularExpressions;
 namespace StatsTid.Tests.Unit.ArchitectureConstraints;
 
 /// <summary>
-/// S61 / TASK-6101 — single-source guard for the Danish monthly-accrual earned-to-date
-/// formula (Ferieloven <em>samtidighedsferie</em>, ADR-030).
+/// Single-source guard for the vacation-accrual formula (ADR-030; the rates of S156, QUAL-308).
 ///
 /// <para>
-/// The formula body lives in the dependency-free SharedKernel leaf
+/// The formula lives in the dependency-free SharedKernel leaf
 /// <c>StatsTid.SharedKernel.Calendar.AccrualMath</c>, because the Backend may not reference the
-/// RuleEngine assembly (PAT-005 keeps the validate-entitlement boundary HTTP-only). Every caller
-/// delegates and the math exists in exactly one place.
-/// </para>
-///
-/// <para>
-/// This test is the forward-looking drift-detection layer that keeps the formula from
-/// re-triplicating. It uses the file-text source-scan idiom of
-/// <see cref="PlannerBypassGuardTests"/> (walk to the repo root, enumerate <c>src/**/*.cs</c>,
-/// regex over the source text), but tuned to ignore XML-doc comment lines so a prose
-/// description of the formula in a caller's comments is not mistaken
-/// for an executable re-implementation.
-/// </para>
-///
-/// <para><b>What "the formula" means here (two executable fingerprints):</b></para>
-/// <list type="bullet">
-///   <item><description>The cumulative-earning arithmetic
-///   <c>... * monthsElapsed / 12m</c> — the literal <c>/ 12m</c> decimal divide that turns an
-///   elapsed-month count into a fractional ferieår share. This is the load-bearing line of
-///   <see cref="StatsTid.SharedKernel.Calendar.AccrualMath.EarnedToDate"/>.</description></item>
-///   <item><description>An executable <c>MonthIndex(</c> method/declaration — the absolute
-///   month-ordinal helper the formula uses to count elapsed months across year boundaries.
-///   </description></item>
-/// </list>
-///
-/// <para>
-/// If a private <c>EarnedToDate</c>/<c>MonthIndex</c> mirror were reintroduced into
-/// any Backend endpoint, that file's executable text would contain
-/// <c>/ 12m</c> and/or an executable <c>MonthIndex(</c>, the per-fingerprint count would exceed
-/// one, and the corresponding assertion below would fail naming the offending file(s).
+/// RuleEngine assembly (PAT-005). The fingerprints are its rates: <c>2.08m</c> (a whole vacation month),
+/// <c>0.07m</c> (a day of a part month) and <c>0.42m</c> (a month of the other types). No other executable
+/// line under <c>src</c> may hold one of them, and AccrualMath must hold all three: a pasted copy turns
+/// the guard red, and so does an AccrualMath without them. Comment lines are stripped before matching.
 /// </para>
 /// </summary>
 public class AccrualMathSingleSourceTests
@@ -46,66 +20,52 @@ public class AccrualMathSingleSourceTests
     private const string CanonicalRelativePath =
         "src/SharedKernel/StatsTid.SharedKernel/Calendar/AccrualMath.cs";
 
-    /// <summary>
-    /// The cumulative-earning divide. <c>/ 12m</c> (decimal literal divide by 12) is specific to
-    /// the accrual share calc — it does not appear incidentally elsewhere in the formula body.
-    /// Matched against comment-stripped source so the <c>&lt;c&gt;… / 12&lt;/c&gt;</c> doc text
-    /// (which has no <c>m</c> suffix anyway) cannot trip it.
-    /// </summary>
-    private static readonly Regex EarnedDividePattern =
-        new(@"/\s*12m\b", RegexOptions.Compiled);
+    private static Regex Rate(string literal) =>
+        new(@"(?<![\d.])" + Regex.Escape(literal) + @"[mM]\b", RegexOptions.Compiled);
 
-    /// <summary>
-    /// An EXECUTABLE <c>MonthIndex(</c> — a call or declaration, i.e. the identifier immediately
-    /// followed by an open paren. The Backend endpoints mention the word "MonthIndex" only in a
-    /// prose comment ("the Backend-local EarnedToDate/MonthIndex mirror was removed"), which is
-    /// stripped before matching and also lacks the trailing paren.
-    /// </summary>
     private static readonly Regex MonthIndexCallPattern =
         new(@"\bMonthIndex\s*\(", RegexOptions.Compiled);
 
     /// <summary>
-    /// The executable earned-to-date arithmetic (the <c>/ 12m</c> ferieår-share divide) appears
-    /// in exactly one file: <see cref="CanonicalRelativePath"/>. Any other <c>src/**/*.cs</c>
-    /// hit means the formula was copied back out of the SharedKernel — a re-triplication that
-    /// breaks the S61 single-source invariant.
+    /// Each rate appears in executable text in exactly one file, AccrualMath. Red conditions: today no
+    /// file holds a rate ("Found 0 occurrence(s)"). GUARD half once green: M8 (a copy of the formula in
+    /// BalanceEndpoints.cs) makes two hits.
     /// </summary>
-    [Fact]
-    public void EarnedToDateArithmetic_LivesOnlyInAccrualMath()
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData("2.08")]
+    [InlineData("0.07")]
+    [InlineData("0.42")]
+    public void EachRate_LivesOnlyInAccrualMath(string literal)
     {
-        var hits = ScanSrcForExecutablePattern(EarnedDividePattern);
+        var hits = ScanSrcForExecutablePattern(Rate(literal));
 
         Assert.True(
             hits.Count == 1 && AreEqualPath(hits[0], CanonicalRelativePath),
-            BuildFailureMessage(
-                "the earned-to-date arithmetic ('... * monthsElapsed / 12m')", hits));
+            BuildFailureMessage($"the accrual rate {literal}m", hits));
     }
 
     /// <summary>
-    /// An executable <c>MonthIndex(</c> (call or declaration) appears in exactly one file:
-    /// <see cref="CanonicalRelativePath"/>. Reintroducing a Backend/RuleEngine-local
-    /// <c>MonthIndex</c> helper to power a re-declared <c>EarnedToDate</c> would add a second hit
-    /// and fail this assertion.
+    /// The month-ordinal helper of the old formula has no copy outside AccrualMath. GUARD: passes today.
+    /// Mutation: a second <c>MonthIndex(</c> in any other file under <c>src</c>.
     /// </summary>
     [Fact]
-    public void ExecutableMonthIndex_LivesOnlyInAccrualMath()
+    [Trait("S156", "GUARD")]
+    public void ExecutableMonthIndex_LivesNowhereElse()
     {
         var hits = ScanSrcForExecutablePattern(MonthIndexCallPattern);
 
         Assert.True(
-            hits.Count == 1 && AreEqualPath(hits[0], CanonicalRelativePath),
+            hits.All(h => AreEqualPath(h, CanonicalRelativePath)),
             BuildFailureMessage("an executable MonthIndex(...)", hits));
     }
 
     /// <summary>
-    /// The delegators carry NONE of the executable formula.
-    /// Both Backend endpoints (Balance + Skema) must only DELEGATE — their executable text may
-    /// not contain the <c>/ 12m</c> divide nor an executable <c>MonthIndex(</c>. This is the
-    /// direct anti-property: it fails the instant a private <c>EarnedToDate</c> body is pasted
-    /// back into any of these former mirror sites, even if some unrelated future file legitimately
-    /// hosts a second copy (which the per-fingerprint counts above would catch separately).
+    /// The two Backend endpoints only DELEGATE: none of the rates in their executable text. GUARD: passes
+    /// today. Mutation: M8, a copy of the formula pasted into BalanceEndpoints.cs.
     /// </summary>
     [Theory]
+    [Trait("S156", "GUARD")]
     [InlineData("src/Backend/StatsTid.Backend.Api/Endpoints/BalanceEndpoints.cs")]
     [InlineData("src/Backend/StatsTid.Backend.Api/Endpoints/SkemaEndpoints.cs")]
     public void FormerMirrorSites_OnlyDelegate_NoFormulaBody(string relativePath)
@@ -117,35 +77,12 @@ public class AccrualMathSingleSourceTests
 
         var executableText = StripComments(File.ReadAllText(absolute));
 
-        Assert.False(EarnedDividePattern.IsMatch(executableText),
-            $"'{relativePath}' contains the earned-to-date arithmetic ('/ 12m'). After S61/TASK-6101 " +
-            "this file must DELEGATE to StatsTid.SharedKernel.Calendar.AccrualMath, not re-declare the " +
-            "formula. Remove the local copy and call AccrualMath.EarnedToDate.");
-        Assert.False(MonthIndexCallPattern.IsMatch(executableText),
-            $"'{relativePath}' contains an executable MonthIndex(...). The month-ordinal helper lives " +
-            "only inside AccrualMath; this file must not re-introduce it.");
-    }
-
-    /// <summary>
-    /// Sanity guard against the single-source assertions silently passing because the canonical
-    /// file lost the formula (e.g. an accidental gut of AccrualMath). If AccrualMath stops being
-    /// the home of BOTH fingerprints, fail loudly so the count-of-one tests above can't pass
-    /// vacuously (zero hits everywhere).
-    /// </summary>
-    [Fact]
-    public void AccrualMath_StillHostsTheFormula()
-    {
-        var repoRoot = LocateRepoRoot();
-        var absolute = Path.Combine(repoRoot, CanonicalRelativePath.Replace('/', Path.DirectorySeparatorChar));
-        Assert.True(File.Exists(absolute),
-            $"Canonical formula home '{CanonicalRelativePath}' not found. Update CanonicalRelativePath.");
-
-        var executableText = StripComments(File.ReadAllText(absolute));
-        Assert.True(EarnedDividePattern.IsMatch(executableText),
-            "AccrualMath.cs no longer contains the '/ 12m' earned-to-date arithmetic — the single " +
-            "source of truth was gutted. The single-source guards would pass vacuously; restore the formula.");
-        Assert.True(MonthIndexCallPattern.IsMatch(executableText),
-            "AccrualMath.cs no longer contains an executable MonthIndex(...) — restore the month-ordinal helper.");
+        foreach (var literal in new[] { "2.08", "0.07", "0.42" })
+        {
+            Assert.False(Rate(literal).IsMatch(executableText),
+                $"'{relativePath}' contains the accrual rate {literal}m. This file must DELEGATE to " +
+                "StatsTid.SharedKernel.Calendar.AccrualMath.EarnedToDate, not re-declare the formula.");
+        }
     }
 
     // ── helpers ──
@@ -206,10 +143,10 @@ public class AccrualMathSingleSourceTests
     private static string BuildFailureMessage(string what, IReadOnlyList<string> hits)
     {
         var found = hits.Count == 0
-            ? "(no file matched — the formula may have been removed entirely)"
+            ? "(no file matched: the formula is not there)"
             : string.Join(Environment.NewLine, hits.Select(h => $"  - {h}"));
         return
-            $"S61/TASK-6101 single-source invariant: {what} must exist in EXACTLY one file " +
+            $"Single-source invariant: {what} must exist in EXACTLY one file " +
             $"('{CanonicalRelativePath}'). Found {hits.Count} occurrence(s) under src/:{Environment.NewLine}{found}" +
             $"{Environment.NewLine}If a former mirror (Balance / Skema endpoints) re-declared the " +
             "formula, delete the local copy and delegate to AccrualMath.EarnedToDate. If a NEW legitimate home is " +

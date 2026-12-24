@@ -286,23 +286,15 @@ public sealed class YearOverviewTests : IAsyncLifetime
         var marchAfholdt = vacation.GetProperty("afholdt").EnumerateArray().ToList()[2].GetDecimal();
         Assert.Equal(0.5m, marchAfholdt);
 
-        // saldo[2] = EarnedToDate(asOf=2025-03-31) + carryoverIn(0) − cumulativeAfholdt(this type)
+        // saldo[2] = earned at 2025-03-31 + carryoverIn(0) − cumulativeAfholdt(this type)
         // cumulativeAfholdt in ferieår 2024 through March-end = 0.5
         var marchSaldo = vacation.GetProperty("saldo").EnumerateArray().ToList()[2].GetDecimal();
 
         // The saldo without any absence for the same employee (same quota, month-end asOf):
-        // earned at 2025-03-31 for ferieår 2024 (started 2024-09-01) = 25 × 7/12 ≈ 14.58.
-        // saldo = 14.58 − 0.5 = 14.08 approximately. The IMPORTANT assertion is that saldo
-        // dropped by exactly 0.5 relative to an absence-free baseline.
-        // We verify the drop by checking afholdt = 0.5 implies saldo < unconstrained baseline.
-        // Direct formula: saldo = earned + carryover - cumulativeAfholdt for the ferieår.
-        // cumulativeAfholdt through March = 0.5 (only absence is March 3.7h).
-        // Computed via the REAL AccrualMath at the closed-over month-end (no test-local replica).
-        var expectedSaldo = ExpectedMonthlyAccrualSaldo(
-            entitlementType: "VACATION",
-            annualQuota: 25m, ferieaarStart: new DateOnly(2024, 9, 1), employmentStart: null,
-            monthEnd: new DateOnly(2025, 3, 31), carryoverIn: 0m, cumulativeAfholdt: 0.5m);
-        Assert.Equal(expectedSaldo, marchSaldo);
+        // earned at 2025-03-31 for ferieår 2024 (started 2024-09-01) = 7 whole months × 2.08 = 14.56.
+        // cumulativeAfholdt through March = 0.5 (only absence is March 3.7h); saldo = 14.56 − 0.5.
+        // A literal, not a call to AccrualMath: at least one saldo row is worked out by hand.
+        Assert.Equal(14.06m, marchSaldo);
     }
 
     /// <summary>
@@ -508,7 +500,7 @@ public sealed class YearOverviewTests : IAsyncLifetime
         // Ferieår 2024 side (months Jan–Aug of 2025 calendar year, indexes 0–7).
         // Mar (index 2): cumulative afholdt in ferieår 2024 through 2025-03-31 = 1.0.
         // earnedToDate at 2025-03-31 for ferieår 2024 (start 2024-09-01, quota 25, null employment) =
-        //   25 × 7/12 ≈ 14.58.
+        //   7 × 2.08 = 14.56.
         var marSaldo = saldoArray[2]; // March = index 2
         var expectedMarSaldo = ExpectedMonthlyAccrualSaldo(
             entitlementType: "VACATION",
@@ -602,7 +594,7 @@ public sealed class YearOverviewTests : IAsyncLifetime
     ///   accrual): for the selected year 2025 the closed accrual year whose 30-Apr boundary falls in
     ///   2025 is 2023 (boundary 2025-04-30), accrual start 2023-01-01, earnedAtBoundary = full 12
     ///   months = 5; raw = 5 − 0 = 5; expiring = max(0, 5 − 0) = <b>5</b>. (The expiring VALUE is
-    ///   boundary-date-invariant: EarnedToDate clamps at 12 months, so the D11 geometry change keeps
+    ///   boundary-date-invariant: EarnedToDate counts at most 12 months, so the D11 geometry change keeps
     ///   the value 5; only the closed accrual year + boundary date move.)</description></item>
     ///   <item><description><b>CARE_DAY</b> (quota 2, IMMEDIATE, resetMonth 1, carryoverMax 0):
     ///   closed boundary ferieår = 2025 (calendar), IMMEDIATE ⇒ earnedAtBoundary = full quota = 2;
@@ -625,7 +617,7 @@ public sealed class YearOverviewTests : IAsyncLifetime
             .GetProperty("expiring").GetDecimal();
         // S80 / TASK-8001 (D11): SPECIAL_HOLIDAY's closed accrual year for selected-year 2025 is 2023
         // (calendar accrual, boundary 30 Apr 2025). The expiring VALUE is unchanged (5) because
-        // EarnedToDate clamps at 12 months — the geometry change moves the dates, not the value.
+        // EarnedToDate counts at most 12 months — the geometry change moves the dates, not the value.
         var expectedSh = ExpectedExpiring(
             entitlementType: "SPECIAL_HOLIDAY",
             annualQuota: 5m, closedFerieaarStart: new DateOnly(2023, 1, 1), employmentStart: null,
@@ -736,26 +728,13 @@ public sealed class YearOverviewTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>S80 / TASK-8001 (BLOCKER 1) — the mid-ferieår-hire VACATION earned-at-boundary MUST use the
-    /// ACCRUAL-window END (31 Aug), NOT the §21 31-Dec settlement boundary.</b>
+    /// <b>Mid-ferieår-hire VACATION expiring</b> (S80 / TASK-8001). Hired 1 January 2025 in ferieår 2024
+    /// (Sep 2024 – Aug 2025): January to August are eight whole months, 8 × 2.08 = 16.64;
+    /// expiring = 16.64 − cap 5 = <b>11.64</b>. The method counts only the twelve months from the
+    /// ferieår start, so a later as-of (the §21 boundary, 31 December) reads the same 16.64; this row
+    /// does not separate the two dates.
     ///
-    /// <para>This is the discriminating regression for the BLOCKER-1 fix. A VACATION employee hired
-    /// MID-ferieår (1 Jan 2025; ferieår 2024 = Sep 2024 – Aug 2025) accrues from
-    /// <c>max(ferieaarStart, employmentStart) = 1 Jan 2025</c>. The earned-at-boundary projection that
-    /// feeds <c>expiring</c> reads <see cref="AccrualMath.EarnedToDate"/> at the closed ferieår's
-    /// model boundary:</para>
-    /// <list type="bullet">
-    ///   <item><description><b>CORRECT (post-fix, AccrualEnd = 31 Aug 2025):</b> months elapsed Jan→Aug
-    ///   = 8 ⇒ earned = 25 × 8/12 ≈ 16,67. expiring = max(0, 16,67 − cap 5) = <b>11,67</b>.</description></item>
-    ///   <item><description><b>WRONG (pre-fix, Boundary = 31 Dec 2025):</b> EarnedToDate clamps elapsed
-    ///   months at 12 (Jan→Dec = 12) ⇒ earned = full 25. expiring = max(0, 25 − 5) = <b>20</b> — the
-    ///   over-count.</description></item>
-    /// </list>
-    /// <para>The two predictions DIFFER (11,67 ≠ 20), so this test is RED on the pre-fix
-    /// <c>boundaryDate = closedPeriod.Boundary</c> code (commit 2ddd6b5) and GREEN on the
-    /// <c>closedPeriod.AccrualEnd</c> fix. A full-ferieår employee (null employment start) would yield
-    /// 12 months at BOTH dates — which is exactly why every existing expiring test (all
-    /// <c>employmentStart: null</c>) was blind to this regression (the 398/398 coverage gap).</para>
+    /// <para>Red conditions: today's code counts quota × months ÷ 12: "Expected: 11.64, Actual: 11.67".</para>
     /// </summary>
     [Fact]
     public async Task Expiring_MidFerieaarHireVacation_UsesAccrualEnd_NotSettlementBoundary()
@@ -764,9 +743,8 @@ public sealed class YearOverviewTests : IAsyncLifetime
         await RegressionSeed.SeedEmployeeAsync(
             _harness.ConnectionString, employeeId, Emp001OrgId, "AC", "OK24");
 
-        // Mid-ferieår hire: 1 Jan 2025 falls INSIDE ferieår 2024 (Sep 2024 – Aug 2025). Accrual
-        // begins at max(2024-09-01, 2025-01-01) = 2025-01-01 ⇒ 8 months earned by the 31-Aug-2025
-        // accrual end, 12 (clamped) by the 31-Dec-2025 §21 boundary.
+        // Mid-ferieår hire: 1 Jan 2025 falls INSIDE ferieår 2024 (Sep 2024 – Aug 2025) ⇒ 8 whole
+        // months earned by the 31-Aug-2025 accrual end.
         await SetEmploymentStartDateAsync(employeeId, new DateOnly(2025, 1, 1));
 
         // Closed boundary ferieår for selected year 2025 = ferieår 2024 → entitlement_year 2024.
@@ -779,26 +757,8 @@ public sealed class YearOverviewTests : IAsyncLifetime
 
         var expiring = GetCategory(body, "VACATION").GetProperty("expiring").GetDecimal();
 
-        // CORRECT (post-fix): earned at the ACCRUAL END (31 Aug 2025) = 25 × 8/12; expiring = that − 5.
-        var expectedCorrect = ExpectedExpiring(
-            entitlementType: "VACATION",
-            annualQuota: 25m, closedFerieaarStart: new DateOnly(2024, 9, 1),
-            employmentStart: new DateOnly(2025, 1, 1),
-            boundaryDate: new DateOnly(2025, 8, 31),   // AccrualEnd, NOT the 31-Dec §21 Boundary
-            carryoverIn: 0m, used: 0m, planned: 0m, carryoverMax: 5m);
-
-        // WRONG (pre-fix): earned at the §21 31-Dec-2025 Boundary clamps to the full 12 months = 25.
-        var wrongAtSettlementBoundary = ExpectedExpiring(
-            entitlementType: "VACATION",
-            annualQuota: 25m, closedFerieaarStart: new DateOnly(2024, 9, 1),
-            employmentStart: new DateOnly(2025, 1, 1),
-            boundaryDate: new DateOnly(2025, 12, 31),  // the pre-fix asOf — over-counts
-            carryoverIn: 0m, used: 0m, planned: 0m, carryoverMax: 5m);
-
-        Assert.Equal(Math.Round(25m * 8 / 12m - 5m, 2), expectedCorrect); // sanity: 8/12 − cap = 11,67
-        Assert.Equal(20m, wrongAtSettlementBoundary);                     // sanity: the pre-fix 25 − 5
-        Assert.NotEqual(expectedCorrect, wrongAtSettlementBoundary);      // the two paths DIVERGE
-        Assert.Equal(expectedCorrect, expiring);                         // endpoint uses AccrualEnd
+        // 8 × 2.08 = 16.64, less the carryover cap 5.
+        Assert.Equal(11.64m, expiring);
     }
 
     /// <summary>
@@ -1123,7 +1083,7 @@ public sealed class YearOverviewTests : IAsyncLifetime
         // ── Entitlement-config anchoring (unchanged behavior, now asserted on exact values) ──
         // VACATION ferieår for Jan–Aug 2026 = ferieår 2025 (start 2025-09-01 → OkVersion OK24).
         // No absences, no carryover, full-time. Jan saldo = EarnedToDate at 2026-01-31 for ferieår
-        // 2025 (5 months: Sep,Oct,Nov,Dec,Jan) = 25 × 5/12, via the REAL AccrualMath.
+        // 2025 (5 months: Sep,Oct,Nov,Dec,Jan), via the REAL AccrualMath (wiring only).
         var vacation = GetCategory(body, "VACATION");
         var janSaldo = vacation.GetProperty("saldo").EnumerateArray().ToList()[0].GetDecimal();
         var expectedJanSaldo = ExpectedMonthlyAccrualSaldo(
@@ -1374,12 +1334,12 @@ public sealed class YearOverviewTests : IAsyncLifetime
     /// <list type="bullet">
     ///   <item><description><b>Post-fix:</b> the Jan-2026 saldo (ferieår 2025) resolves the agreement
     ///   at 2025-09-01 = PIN_DATED_AC, the dated read HITS the seeded PIN_DATED_AC row (quota 40), and
-    ///   the saldo is EarnedToDate(40, …) = 40 × 5/12 = <b>16.67</b>.</description></item>
+    ///   the saldo is 5 whole months × 2.08 × 40/25 = <b>16.64</b>.</description></item>
     ///   <item><description><b>Pre-fix (todayAgreementCode = AC for every ferieår):</b> the same slot
-    ///   would read <c>(VACATION, AC, OK24)</c> (quota 25) ⇒ 25 × 5/12 = 10.42 — a DIFFERENT value.
-    ///   The exact-equality assertion on 16.67 fails under the pre-fix behavior.</description></item>
+    ///   would read <c>(VACATION, AC, OK24)</c> (quota 25) ⇒ 5 × 2.08 = 10.40 — a DIFFERENT value.
+    ///   The exact-equality assertion on 16.64 fails under the pre-fix behavior.</description></item>
     ///   <item><description>The LATER ferieår (Dec-2026 saldo) resolves the agreement at 2026-09-01 = AC
-    ///   (quota 25) ⇒ EarnedToDate(25, …) = 25 × 4/12 = <b>8.33</b> — confirming the current ferieår
+    ///   (quota 25) ⇒ 4 × 2.08 = <b>8.32</b> — confirming the current ferieår
     ///   still reflects the NEW agreement.</description></item>
     /// </list>
     /// Expiring for 2026 (closed boundary ferieår = 2025, start 2025-09-01, boundary 2026-08-31)
@@ -1431,36 +1391,36 @@ public sealed class YearOverviewTests : IAsyncLifetime
         var saldo = vacation.GetProperty("saldo").EnumerateArray().ToList();
 
         // ── EARLIER ferieår 2025 (Jan 2026, index 0): valued against PIN_DATED_AC (quota 40). ──
-        // earned = EarnedToDate(VACATION, 40, 2025-09-01, null, 2026-01-31, null) = 40 × 5/12 = 16.6667 → 16.67.
+        // earned = 5 whole months (Sep..Jan) × 2.08 × 40/25 = 16.64.
         var janSaldo = saldo[0].GetDecimal();
         var expectedJanSaldo = ExpectedMonthlyAccrualSaldo(
             entitlementType: "VACATION",
             annualQuota: pinQuota, ferieaarStart: new DateOnly(2025, 9, 1),
             employmentStart: null, monthEnd: new DateOnly(2026, 1, 31),
             carryoverIn: 0m, cumulativeAfholdt: 0m);
-        Assert.Equal(16.67m, expectedJanSaldo);   // sanity: PIN_DATED_AC quota → 16.67
+        Assert.Equal(16.64m, expectedJanSaldo);   // sanity: PIN_DATED_AC quota → 16.64
         Assert.Equal(expectedJanSaldo, janSaldo);  // endpoint valued the earlier ferieår at PIN_DATED_AC
 
         // Pre-fix-fails guard: today's-agreement (AC, quota 25) would have produced a DIFFERENT
-        // value (10.42). Asserting they differ proves the assertion above is genuinely
+        // value (10.40). Asserting they differ proves the assertion above is genuinely
         // discriminating (not a value both code paths happen to agree on).
         var preFixWouldBe = ExpectedMonthlyAccrualSaldo(
             entitlementType: "VACATION",
             annualQuota: 25m, ferieaarStart: new DateOnly(2025, 9, 1),
             employmentStart: null, monthEnd: new DateOnly(2026, 1, 31),
             carryoverIn: 0m, cumulativeAfholdt: 0m);
-        Assert.Equal(10.42m, preFixWouldBe);
+        Assert.Equal(10.40m, preFixWouldBe);
         Assert.NotEqual(preFixWouldBe, janSaldo);
 
         // ── LATER ferieår 2026 (Dec 2026, index 11): valued against AC (quota 25, the NEW agreement). ──
-        // earned = EarnedToDate(VACATION, 25, 2026-09-01, null, 2026-12-31, null) = 25 × 4/12 = 8.3333 → 8.33.
+        // earned = 4 whole months (Sep..Dec) × 2.08 = 8.32.
         var decSaldo = saldo[11].GetDecimal();
         var expectedDecSaldo = ExpectedMonthlyAccrualSaldo(
             entitlementType: "VACATION",
             annualQuota: 25m, ferieaarStart: new DateOnly(2026, 9, 1),
             employmentStart: null, monthEnd: new DateOnly(2026, 12, 31),
             carryoverIn: 0m, cumulativeAfholdt: 0m);
-        Assert.Equal(8.33m, expectedDecSaldo);    // sanity: AC quota → 8.33
+        Assert.Equal(8.32m, expectedDecSaldo);    // sanity: AC quota → 8.32
         Assert.Equal(expectedDecSaldo, decSaldo);  // current ferieår reflects the NEW agreement
 
         // ── Expiring for 2026: closed boundary ferieår 2025 anchors at PIN_DATED_AC. ──
@@ -1624,13 +1584,12 @@ public sealed class YearOverviewTests : IAsyncLifetime
     ///   config), so the C2-1 block resolves the agreement at 2026-01-01 = PIN_DATED_AC (≠ today's
     ///   PIN_C21_NOCONF) and adopts the open PIN_DATED_AC VACATION config (quota 40). The Jan-2026
     ///   slot (ferieår 2025, ferieaarStart 2025-09-01) then resolves its dated config under
-    ///   PIN_DATED_AC and the saldo is EarnedToDate(VACATION, 40, 2025-09-01, null, 2026-01-31, null) =
-    ///   40 × 5/12 = <b>16.67</b> (NOT null).</description></item>
+    ///   PIN_DATED_AC and the saldo is 5 whole months × 2.08 × 40/25 = <b>16.64</b> (NOT null).</description></item>
     ///   <item><description><b>Pre-fix:</b> liveConfig null ⇒ the handler took the graceful empty
     ///   branch IMMEDIATELY for VACATION ⇒ <c>saldo</c> = 12 JSON nulls ⇒ <c>saldo[0]</c> would be
     ///   NULL. The <c>Assert.NotNull</c> below (saldo[0] is a JSON number, not null) is ITSELF the
     ///   pre-fix-fails discriminator: under the pre-fix behavior it would be JSON null and both the
-    ///   NotNull guard and the exact-16.67 equality fail.</description></item>
+    ///   NotNull guard and the exact-16.64 equality fail.</description></item>
     /// </list>
     /// </para>
     ///
@@ -1712,14 +1671,14 @@ public sealed class YearOverviewTests : IAsyncLifetime
         Assert.Equal(JsonValueKind.Number, janSaldoElement.ValueKind); // pre-fix: would be Null
 
         // (a) EXACT value via the REAL AccrualMath under the PIN_DATED_AC quota (40):
-        // earned = EarnedToDate(VACATION, 40, 2025-09-01, null, 2026-01-31, null) = 40 × 5/12 = 16.6667 → 16.67.
+        // earned = 5 whole months (Sep..Jan) × 2.08 × 40/25 = 16.64.
         var janSaldo = janSaldoElement.GetDecimal();
         var expectedJanSaldo = ExpectedMonthlyAccrualSaldo(
             entitlementType: "VACATION",
             annualQuota: pinQuota, ferieaarStart: new DateOnly(2025, 9, 1),
             employmentStart: null, monthEnd: new DateOnly(2026, 1, 31),
             carryoverIn: 0m, cumulativeAfholdt: 0m);
-        Assert.Equal(16.67m, expectedJanSaldo);    // sanity: PIN_DATED_AC quota → 16.67
+        Assert.Equal(16.64m, expectedJanSaldo);    // sanity: PIN_DATED_AC quota → 16.64
         Assert.Equal(expectedJanSaldo, janSaldo);   // VACATION valued against the historical agreement
 
         // ── (c) The OTHER three categories — NO PIN_DATED_AC config seeded for them — STILL take the
@@ -1857,6 +1816,43 @@ public sealed class YearOverviewTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════
+    // Vacation by the day (C-5): the yearly table on literal figures.
+    // ════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// C-5 (QUAL-360), the yearly table. Hired 1 July 2025: December 2025 and April 2026 belong to
+    /// accrual year 2024 (before the hire) ⇒ 0; May 2026 opens accrual year 2025, July to December,
+    /// 6 × 0.42 = 2.52. Vacation in May 2026 is 9 whole months × 2.08 = 18.72, a different figure.
+    ///
+    /// <para>Red conditions: today's code counts the months from the hire date whatever the accrual
+    /// year: December 2025 "Expected: 0, Actual: 2.50"; April 2026 "Actual: 4.17"; May 2026
+    /// "Actual: 4.58".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task SpecialHolidayHiredJuly2025_YearlyTable_ZeroBeforeMay2026_Then2Point52()
+    {
+        var employeeId = await CreateEmployeeAsync(Emp001OrgId, "AC", "OK24");
+        await RegressionSeed.SeedEmployeeAsync(
+            _harness.ConnectionString, employeeId, Emp001OrgId, "AC", "OK24");
+        await SetEmploymentStartDateAsync(employeeId, new DateOnly(2025, 7, 1));
+
+        var client = MakeFixedTodayClient(EmployeeBearerToken(employeeId, Emp001OrgId));
+        var year2025 = await GetYearOverviewAsync(client, employeeId, 2025);
+        var year2026 = await GetYearOverviewAsync(client, employeeId, 2026);
+
+        var special2025 = GetCategory(year2025, "SPECIAL_HOLIDAY").GetProperty("saldo").EnumerateArray().ToList();
+        var special2026 = GetCategory(year2026, "SPECIAL_HOLIDAY").GetProperty("saldo").EnumerateArray().ToList();
+        var vacation2026 = GetCategory(year2026, "VACATION").GetProperty("saldo").EnumerateArray().ToList();
+
+        Assert.Multiple(
+            () => Assert.Equal(0m, special2025[11].GetDecimal()),
+            () => Assert.Equal(0m, special2026[3].GetDecimal()),
+            () => Assert.Equal(2.52m, special2026[4].GetDecimal()),
+            () => Assert.Equal(18.72m, vacation2026[4].GetDecimal()));
+    }
+
+    // ════════════════════════════════════════════════════════════════════════
     // Helpers — HTTP clients with fixed TimeProvider.
     // ════════════════════════════════════════════════════════════════════════
 
@@ -1925,6 +1921,8 @@ public sealed class YearOverviewTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
+    /// WIRING ONLY (it calls the method under test, so it passes whatever the formula is; the literal
+    /// rows in this class are what pin the numbers).
     /// Expected end-of-month <c>saldo[m]</c> for a MONTHLY_ACCRUAL type, computed the EXACT way
     /// the endpoint does (BalanceEndpoints.cs:722-728):
     /// <c>Math.Round(AccrualMath.EarnedToDate(type, quota, ferieaarStart, employmentStart, monthEnd, null)
@@ -1942,7 +1940,7 @@ public sealed class YearOverviewTests : IAsyncLifetime
             + carryoverIn - cumulativeAfholdt, 2);
 
     /// <summary>
-    /// Expected <c>expiring</c> (ADR-030 D9 as amended — period-end disposition projection) for a
+    /// WIRING ONLY, as above. Expected <c>expiring</c> (ADR-030 D9 as amended — period-end disposition projection) for a
     /// MONTHLY_ACCRUAL type, computed the EXACT way the endpoint does (BalanceEndpoints.cs):
     /// <c>Math.Round(Math.Max(0, (earnedAtBoundary + carryoverIn − used − planned) − carryoverMax),
     ///   2)</c> — the amount BEYOND the carryover cap (the complement of the old capped-transferable),

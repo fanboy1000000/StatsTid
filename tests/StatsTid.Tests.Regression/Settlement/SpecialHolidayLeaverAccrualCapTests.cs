@@ -12,32 +12,15 @@ using StatsTid.Tests.Regression.TestSupport;
 namespace StatsTid.Tests.Regression.Settlement;
 
 /// <summary>
-/// S137 / TASK-13703 — OWNER RULING 2026-08-26 (OQ-1a): the SPECIAL_HOLIDAY leaver over-count
-/// (VacationSettlementService "site 8"). RED-on-old provenance for the Orchestrator's record.
+/// The SPECIAL_HOLIDAY (særlige feriedage) leaver end-cap on the settlement's §15 stk.2/§17 godtgørelse
+/// close (ADR-040 D9, owner ruling OQ-1a of S137): earned stops at the last employed day. Særlige
+/// feriedage are earned by calendar year, 0.42 a month (S156, QUAL-308).
 ///
 /// <para>
-/// <b>The defect (plain language).</b> Særlige feriedage (SPECIAL_HOLIDAY, 5 days/yr) accrue
-/// monthly over the calendar year. The §15 stk.2/§17 godtgørelse close valued "earned" at the
-/// accrual END (31 Dec) for every employee — so an employee whose last day was 30 Jun was credited
-/// the full 5 days instead of the 6/12 they actually earned. The owner ruled this a DELIBERATE
-/// settlement-value change on the ADR-033 rails: the employee's end date now caps the accrual
-/// (ADR-040 D9) inside <c>AccrualMath.EarnedToDate</c>.
-/// </para>
-///
-/// <para>
-/// <b>Why a fixed clock.</b> The S80 BLOCKER-1 guard in <c>SettleAsync</c> fails a SPECIAL_HOLIDAY
-/// tuple CLOSED when the end date has already PASSED (<c>end &lt; today</c> — the R12 termination
-/// non-goal), so the reachable over-count case is an end date recorded but not yet passed at settle
-/// time. The direct <c>SettleAsync</c> drive (the <see cref="SpecialHolidaySettlementTests"/> shape)
-/// under a <see cref="FixedTimeProvider"/> pinned ON the end date (<c>end &lt; today</c> is false)
-/// reaches the godtgørelse path deterministically. The passed-end-date fail-closed behaviour is
-/// re-pinned here too so the two are visibly distinct.
-/// </para>
-///
-/// <para>
-/// <b>RED-on-old.</b> <see cref="MidYearLeaver_EarnedCapsAtLeaveDate_Payout2Point5_Not5"/> asserts
-/// <c>earned == 2.5</c> (5 × 6/12); against the pre-S137 code the SAME test observes
-/// <c>earned == 5.0</c> (12/12 to 31 Dec) and fails — the old (wrong) value is stated inline.
+/// <b>Why a fixed clock.</b> The S80 guard in <c>SettleAsync</c> fails a SPECIAL_HOLIDAY tuple CLOSED when
+/// the end date has already PASSED (<c>end &lt; today</c>), so the reachable case is an end date recorded
+/// but not yet passed at settle time. The drive runs under a <see cref="FixedTimeProvider"/> pinned ON the
+/// end date. The passed-end-date behaviour is pinned here too so the two are visibly distinct.
 /// </para>
 /// </summary>
 [Trait("Category", "Docker")]
@@ -67,21 +50,17 @@ public sealed class SpecialHolidayLeaverAccrualCapTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // The owner-ruled fix — RED on the pre-S137 code.
+    // The end-cap: earned stops at the last employed day.
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Mid-year leaver: last employed day 30 Jun 2021, settle accrual year 2021 with the clock ON
-    /// the end date (not yet a "passed" leaver). Earned = 5 × 6/12 = <b>2.5</b> (Jan..Jun), used 0,
-    /// planned 0 ⇒ godtgørelse payout 2.5, SETTLED, forfeit 0.
-    ///
-    /// <para><b>RED-on-old:</b> the pre-S137 line
-    /// <c>EarnedToDate(quota, 1.0m, accrualStart, employmentStart, period.AccrualEnd)</c> valued
-    /// earned to 31 Dec 2021 ⇒ <b>5.0</b> — this assertion would have observed <c>5.0m</c> for
-    /// <c>PayoutDays</c> and the snapshot's <c>earned</c>, and failed.</para>
+    /// Mid-year leaver: last employed day 30 Jun 2021, settled with the clock ON the end date. Earned =
+    /// 6 whole months (Jan..Jun) x 0.42 = <b>2.52</b>, used 0, planned 0 ⇒ godtgørelse payout 2.52,
+    /// SETTLED, forfeit 0. Vacation's formula on a quota of 5 would give 2.50, so a swapped type is seen
+    /// (ruling 62).
     /// </summary>
     [Fact]
-    public async Task MidYearLeaver_EarnedCapsAtLeaveDate_Payout2Point5_Not5()
+    public async Task MidYearLeaver_EarnedCapsAtLeaveDate_Payout2Point52_Not5()
     {
         var employeeId = await SeedEmployeeAsync();
         var leaveDate = new DateOnly(AccrualYear, 6, 30);
@@ -92,22 +71,22 @@ public sealed class SpecialHolidayLeaverAccrualCapTests : IAsyncLifetime
 
         Assert.True(outcome.DidSettle);
         Assert.NotNull(outcome.Partition);
-        Assert.Equal(2.5m, outcome.Partition!.PayoutDays);     // old code: 5.0m
+        Assert.Equal(2.52m, outcome.Partition!.PayoutDays);
         Assert.Equal(0m, outcome.Partition.ForfeitDays);
         Assert.Equal(0m, outcome.Partition.TransferDays);
         Assert.Equal("SETTLED", outcome.Row!.SettlementState);
 
         var row = await ReadActiveSettlementAsync(employeeId, AccrualYear);
         Assert.NotNull(row);
-        Assert.Equal(2.5m, row!.Value.Payout);
+        Assert.Equal(2.52m, row!.Value.Payout);
         using var snap = JsonDocument.Parse(row.Value.SnapshotJson);
-        Assert.Equal(2.5m, snap.RootElement.GetProperty("earned").GetDecimal()); // old code: 5.0m
+        Assert.Equal(2.52m, snap.RootElement.GetProperty("earned").GetDecimal());
         Assert.Equal(0m, snap.RootElement.GetProperty("used").GetDecimal());
     }
 
     /// <summary>
     /// The cap composes with mid-year HIRE pro-ration: hired 1 Mar 2021, left 31 Aug 2021 ⇒
-    /// Mar..Aug = 6 months ⇒ 2.5 (the old code: Mar..Dec = 10 months ⇒ 4.1667).
+    /// Mar..Aug = 6 whole months x 0.42 = 2.52.
     /// </summary>
     [Fact]
     public async Task MidYearHireAndLeaver_EarnedIsHireToLeaveMonths()
@@ -119,7 +98,7 @@ public sealed class SpecialHolidayLeaverAccrualCapTests : IAsyncLifetime
         var outcome = await SettleAsync(host, employeeId, AccrualYear);
 
         Assert.True(outcome.DidSettle);
-        Assert.Equal(2.5m, outcome.Partition!.PayoutDays); // old code: round(5 × 10/12, 2) = 4.17
+        Assert.Equal(2.52m, outcome.Partition!.PayoutDays);
     }
 
     // ════════════════════════════════════════════════════════════════════════
