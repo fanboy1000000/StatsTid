@@ -240,6 +240,8 @@ interface UseSkemaResult {
   confirmSaved: (year: number, month: number, dates: string[]) => void
   /** These cells of a refused save show the stored value again (`cells` is the batch's own list). */
   noteRestored: (keys: string[]) => void
+  /** The cell was read: what an earlier save left in doubt about it is settled. */
+  settleDoubt: (key: string) => void
   /** A load answered with the wrong month even after the one automatic retry (recoverable via refetch). */
   loadMismatch: boolean
   clearActionError: () => void
@@ -504,18 +506,34 @@ export function useSkema(
     [],
   )
 
+  // Per cell, the sent values that may be stored: sent again and refused or failed, such a value
+  // is still in doubt. A stored save of the cell or a read of it settles that.
+  const doubtsRef = useRef(new Map<string, Set<string>>())
+  useEffect(() => {
+    doubtsRef.current.clear()
+  }, [employeeId])
+  const settleDoubt = useCallback((key: string) => { doubtsRef.current.delete(key) }, [])
+  /** The cells of a failed save, each marked if its value may be stored, by this attempt or an
+      earlier one. */
+  const markDoubts = useCallback((sent?: SaveCell[], uncertain?: boolean) => sent?.map((c): SaveCell => {
+    const values = doubtsRef.current.get(c.key) ?? new Set<string>()
+    if (uncertain) doubtsRef.current.set(c.key, values.add(c.value))
+    return { ...c, uncertain: values.has(c.value) || undefined }
+  }), [])
+
   const failAction = useCallback(
     (kind: SkemaActionErrorKind, message: string, y: number, m: number, dates?: string[], dropped?: boolean, uncertain?: boolean, sent?: SaveCell[]) => {
-      const cells = sent?.map((c) => ({ ...c, uncertain, told: { message } }))
+      const cells = markDoubts(sent, uncertain)?.map((c) => ({ ...c, told: { message } }))
+      const maybe = uncertain || cells?.some((c) => c.uncertain)
       const here = identityRef.current
       // A save the page has DROPPED (the data it was sent under has since been replaced, or its
       // month has left the screen) is never resent: it gets a persistent notice of its own
       // instead of the one clearable slot.
       if (kind === 'save' && dates && dates.length > 0 && (dropped || here.year !== y || here.month !== m)) {
-        addDroppedSave({ kind, message, year: y, month: m, dates, cells, uncertain })
+        addDroppedSave({ kind, message, year: y, month: m, dates, cells, uncertain: maybe })
         return
       }
-      const next: SkemaActionError = { kind, message, year: y, month: m, dates, cells, ...(uncertain && { uncertain }) }
+      const next: SkemaActionError = { kind, message, year: y, month: m, dates, cells, ...(maybe && { uncertain: true }) }
       // An earlier save message of the month is kept in the new one; of a cell both name, the newer
       // word is the only one.
       setActionError((prev) =>
@@ -523,7 +541,7 @@ export function useSkema(
           ? joinSaves(prev, next)
           : next)
     },
-    [addDroppedSave],
+    [addDroppedSave, markDoubts],
   )
   const actionErrorRef = useRef(actionError)
   useLayoutEffect(() => {
@@ -559,6 +577,7 @@ export function useSkema(
         return prev.year === y && prev.month === m ? null : prev
       })
       if (kind !== 'save') return
+      for (const key of stored) settleDoubt(key)
       // A notice that names no cell goes only when this success covers EVERY day it lists.
       const covered = new Set(coveredDates)
       setDroppedSaves((prev) =>
@@ -664,6 +683,8 @@ export function useSkema(
     const replaced = newestReadRef.current.get(key) !== requestId
     if (result === null) {
       // Retired: the answer, when it comes, is not used. The person's typing is theirs from here.
+      // A month that is not on screen is not read again unasked: the page offers the button.
+      backstopTriedRef.current = `${emp}:${y}-${m}`
       if (requestId === latestDataRequestId.current) {
         loadInFlightRef.current = false
         setLoading(false)
@@ -758,7 +779,7 @@ export function useSkema(
       if (result.status === 422) {
         try {
           const body = JSON.parse(result.error)
-          const refused422 = { cells: batch.cells, year: batch.year, month: batch.month }
+          const refused422 = { cells: markDoubts(batch.cells), year: batch.year, month: batch.month }
           if (body.absenceType && body.remaining !== undefined && body.requested !== undefined) {
             const next: QuotaError = {
               ...refused422,
@@ -818,7 +839,7 @@ export function useSkema(
       failAction('save', saveRefusal(result.status, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.(), mayBeStored(result.status), batch.cells)
       return { status: 'failed', httpStatus: result.status, error: result.error }
     },
-    [employeeId, failAction, succeedAction]
+    [employeeId, failAction, succeedAction, markDoubts]
   )
 
   const saveMonth = useCallback(
@@ -1029,7 +1050,7 @@ export function useSkema(
     [fetchData, failAction, succeedAction, reportActionError]
   )
 
-  return { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
+  return { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, settleDoubt, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
 }
 
 // ════════════════════════════════════════════════════════════════════════════

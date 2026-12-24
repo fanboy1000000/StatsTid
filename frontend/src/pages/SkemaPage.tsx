@@ -437,7 +437,7 @@ export function SkemaPage() {
   const awaitSavesIdle = useCallback((y: number, m: number) => savesIdleRef.current(y, m), [])
   // Per month ("2026-3"), the saves of earlier pages that outlived the wait before its load.
   const outlivedRef = useRef(new Map<string, ReturnType<typeof unansweredSaves>>())
-  const { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
+  const { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, settleDoubt, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
   const { data: balanceData, loading: balanceLoading, error: balanceError, refetch: refetchBalance, refresh: refreshBalance } = useBalanceSummary(employeeId, year, month)
   const { result: complianceResult, loading: complianceLoading, error: complianceError, refetch: refetchCompliance, refresh: refreshCompliance } = useCompliance(employeeId, year, month)
   const balanceChanging = monthChangingMessage(balanceError)
@@ -808,6 +808,7 @@ export function SkemaPage() {
     move(1, absenceRuleError, (r) => formatAbsenceRuleError(r, (t) => data?.absenceTypes.find((x) => x.type === t)?.label ?? t), clearAbsenceRuleError)
     move(2, absenceCapError, formatAbsenceCapError, clearAbsenceCapError)
   }, [year, month, data, quotaError, absenceRuleError, absenceCapError, addDroppedSave, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError])
+  // The read of the chosen month got no answer in time.
   const readStale = !unread && staleMonth?.employeeId === employeeId && staleMonth.year === year && staleMonth.month === month
   const figuresOld = figuresHeld || (roundFailed?.year === year && roundFailed.month === month)
   // When one of these two messages goes, the focus its button held moves to the month's title.
@@ -1003,8 +1004,10 @@ export function SkemaPage() {
         // its limit. Either way the value is read or unknown, and the save answered.
         const ended = new AbortController()
         const leave = () => { if (![...actionsRef.current.values()].includes('approve')) ended.abort() }
-        goneRef.current.signal.addEventListener('abort', leave, { once: true })
+        const left = goneRef.current.signal
+        left.addEventListener('abort', leave, { once: true })
         month = await withinDeadline(readMonth(env.year, env.month), null, ended.signal)
+          .finally(() => left.removeEventListener('abort', leave))
       }
     } finally {
       readBacksRef.current -= 1
@@ -1022,6 +1025,7 @@ export function SkemaPage() {
       const key = `${c.rowKey}:${c.date}`
       if (!records.readable(key, marks[i])) return
       if (!answered) { records.lose(key); return }
+      settleDoubt(key)
       if (!onScreen) { records.read(key, null); return }
       if (c.rowKey === CLOCK_TIMES) {
         const found = answered.workTime.find((w) => w.date === c.date)?.intervals ?? []
@@ -1050,7 +1054,7 @@ export function SkemaPage() {
     })
     // What was asked for is stored after all: its "Ikke gemt" message goes.
     if (confirmed.length > 0) confirmSaved(env.year, env.month, confirmed)
-  }, [readMonth, records, holds, confirmSaved, restoreWorkTimeDays, showCells, startRoundWhenSaved])
+  }, [readMonth, records, holds, confirmSaved, settleDoubt, restoreWorkTimeDays, showCells, startRoundWhenSaved])
 
   // A day's clock times have the record of an hours cell (`CLOCK_TIMES`): every edit and every save
   // is a write of it, so a read begun before is dropped and the day is read after the last answer.
@@ -1776,9 +1780,9 @@ export function SkemaPage() {
 
   /** For a button that reads the month again: what is typed and waiting is sent first, so that the
       read, which is ordered after it, does not replace it. */
-  const sendThenRead = useCallback((limited?: boolean) => {
+  const sendThenRead = useCallback(() => {
     firePendingNow()
-    return refetch(limited)
+    return refetch(true)
   }, [firePendingNow, refetch])
 
   /** "Prøv igen" for the figures: a round is owed, and starts like any other once what waits is
@@ -2326,6 +2330,15 @@ export function SkemaPage() {
     </Alert>
   )
   if (error && !data) return loadFailed
+  // No answer in time and no month to show: said, with the button, never an empty page.
+  if (readStale && !data) {
+    return (
+      <Alert variant="error">
+        Kunne ikke indlæse skema.
+        <Button variant="ghost" size="sm" onClick={() => void sendThenRead()}>Prøv igen</Button>
+      </Alert>
+    )
+  }
 
   return (
     <div className={styles.page}>
@@ -2333,10 +2346,10 @@ export function SkemaPage() {
           (locked by monthMismatch); say so instead of leaving a silently read-only grid.
           `error` means a failed load and nothing else (action failures are `actionError`). */}
       {error && data && loadFailed}
-      {readStale && (
+      {readStale && !monthMismatch && (
         <Alert variant="error">
           Måneden kunne ikke læses igen. Den på skærmen kan være gammel.
-          <Button variant="ghost" size="sm" onClick={() => void sendThenRead(true)} {...trackFocus}>Læs måneden igen</Button>
+          <Button variant="ghost" size="sm" onClick={() => void sendThenRead()} {...trackFocus}>Læs måneden igen</Button>
         </Alert>
       )}
       {/* S147 fix-up 2 — a failed save / approve / send / reopen: its own dismissible alert,
@@ -2565,7 +2578,7 @@ export function SkemaPage() {
           sentUnread={unread !== null}
           unreadFailed={unread?.failed ?? false}
           onReadAgain={async () => {
-            await sendThenRead(true)
+            await sendThenRead()
             // The button goes with the message; the status takes the focus it held.
             setSentCount((n) => n + 1)
           }}
