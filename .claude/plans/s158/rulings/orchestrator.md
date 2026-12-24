@@ -25,3 +25,9 @@
 20. **Part E** shows the full new text of every line, E6 above all. E6's role table keeps that a local leader's right follows from being the assigned approver. The note at 149 keeps its date and ADR-035. **E7's "weekly" and E8 are put to the owner as changes of a requirement,** apart from the rest. For E8 Fable's wording is used (set per agreement; today 2 and 3 days).
 21. Fable's notes 5, 6 and 8 are taken in. Codex 11: what was not opened is marked as such.
 22. **Scope and cut order stand.** Codex 9: criteria 5, 9 and 18 are sharpened as they say.
+
+**On draft 2's points.**
+
+23. **Four more tests stay, since ruling 15's reason fits them too:** `Sprint6SecurityTests` 231, `Sprint7ApprovalTests` 19, `Sprint4ModelTests` 105 and `Sprint14PositionOverrideTests` 151. `Sprint6SecurityTests` 202 goes; `Sprint7ApprovalTests` 19 checks the same defaults. **38 are deleted and ten kept.**
+24. **`.claude/agents/reviewer.md`** changes with the guard, in 15801: verdict, commit and model stand first in the file.
+25. **The length is accepted.** Part E has to show whole lines (ruling 20).
