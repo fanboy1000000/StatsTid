@@ -54,3 +54,11 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
     j. **After leaving the page** no new read is started and no timer is left.
     k. **The day panel and closed projects:** the server serves only active chosen projects, so this needs a project closed after the month was read; f covers it. No filter, unless a case is shown with the server's real answers.
     Not now: `SkemaPage.tsx`'s size (the round as a hook of its own), the "medregnet" marks, the button's size in a browser (QUAL-BF-025's pass). To the backlog.
+26. **15509 after cycle 2 (Codex BLOCKED, Fable APPROVED-WITH-WARNINGS).** Fixed now, tests first:
+    a. **"Prøv igen" on the figures** never starts a round by itself: it marks one as owed and uses the same gate as every save, which counts an earlier visit's saves too. While a save is out, the line stays.
+    b. **A refusal's message lets go of a cell** when a later save of that cell is stored, one at a time; with no cell left it goes. The same for rule alerts, the save message and the month notice.
+    c. **At a change of month** a rule alert becomes a notice of its own month, as the save message does. At a change of person nothing stays.
+    d. **No timer after leaving** covers the read of single cells too, and its counter is put back whatever happens.
+    e. **Focus moves to the month title** only when the button that disappeared had it. A person working in the grid is not moved.
+    f. **"Sat tilbage" for clock times** leaves out a day whose stored value is unknown, as for hours.
+    `frontend/src/lib/pageSaves.ts` is accepted in 15509's files.
