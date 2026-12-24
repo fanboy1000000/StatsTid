@@ -137,6 +137,10 @@ public static class VacationSettlementEndpoints
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
+            if (OwnSettlementRefusal.RefuseIfOwn(
+                    loggerFactory, actor, employeeId, isCreate ? "POST /api/vacation-transfer-agreements/{employeeId}" : "PUT /api/vacation-transfer-agreements/{employeeId}") is { } ownRefusal)
+                return ownRefusal;
+
             // Guard 1 (legal scope) — VACATION-only.
             if (!string.Equals(body.EntitlementType, VacationType, StringComparison.Ordinal))
             {
@@ -417,6 +421,10 @@ public static class VacationSettlementEndpoints
                 actor, employeeId, StatsTidRoles.LocalHR, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+
+            if (OwnSettlementRefusal.RefuseIfOwn(
+                    loggerFactory, actor, employeeId, "POST /api/vacation-settlements/{employeeId}/{entitlementType}/{entitlementYear}/resolve") is { } ownRefusal)
+                return ownRefusal;
 
             var disposition = (body.Disposition ?? string.Empty).Trim().ToUpperInvariant();
 
@@ -1089,9 +1097,10 @@ public static class VacationSettlementEndpoints
                 // Atomic-outbox emit + audit_projection (same tx; mirrors VacationSettlementService.EmitAsync).
                 var streamId = $"employee-{employeeId}";
                 var outboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, forfeitEvent, ct);
+                // ActorPrimaryOrgId = the OPERATOR's org; ResolvedTargetOrgId = the employee's.
                 var auditCtx = new AuditProjectionContext(
                     ActorId: actorId,
-                    ActorPrimaryOrgId: primaryOrgId,
+                    ActorPrimaryOrgId: actor.OrgId,
                     CorrelationId: forfeitEvent.CorrelationId,
                     OccurredAt: new DateTimeOffset(DateTime.SpecifyKind(forfeitEvent.OccurredAt, DateTimeKind.Utc)),
                     ResolvedTargetOrgId: primaryOrgId);
@@ -1243,6 +1252,10 @@ public static class VacationSettlementEndpoints
                 actor, employeeId, StatsTidRoles.LocalHR, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+
+            if (OwnSettlementRefusal.RefuseIfOwn(
+                    loggerFactory, actor, employeeId, "POST /api/vacation-settlements/{employeeId}/{entitlementType}/{entitlementYear}/reconcile-payout") is { } ownRefusal)
+                return ownRefusal;
 
             // Admin-strict If-Match — the CAS token (ADR-019 D2).
             if (!EtagHeaderHelper.TryParseIfMatch(context.Request, out var expectedVersion, out var headerError))

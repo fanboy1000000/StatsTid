@@ -1053,6 +1053,55 @@ public sealed class SettlementReversalTests : IAsyncLifetime
         return Convert.ToInt64(await cmd.ExecuteScalarAsync()) > 0;
     }
 
+    // ════════════════════════════════════════════════════════════════════════
+    // SEC-065 — the service itself refuses a reversal of one's own settlement (the route refuses
+    // first, so only a direct call reaches this).
+    // ════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// S155 (SEC-065): the actor is the employee, no end-date correction, a bare reversal and a re-settling one: both
+    /// refused as <c>SelfTarget</c> with nothing written. The same command from an operator then succeeds, so it was
+    /// valid apart from who sent it.
+    /// <para><b>Guard.</b> Mutation: the refusal limited to commands with an end-date correction
+    /// (<c>command.HasEndDateCorrection &amp;&amp;</c>) lets both through: <c>Assert.False(own.Succeeded)</c> fails.</para>
+    /// </summary>
+    [Theory]
+    [InlineData(SettlementReversalMode.Bare)]
+    [InlineData(SettlementReversalMode.ReverseAndSupersede)]
+    [Trait("S155", "GUARD")]
+    public async Task OwnSettlement_NoEndDateCorrection_RefusedAsSelfTarget_NothingWritten(SettlementReversalMode mode)
+    {
+        var (settle, reversal) = BootFixedClockServices(Clock);
+        var employeeId = await SeedEmployeeAsync();
+        await MarkLeaverAsync(employeeId, EndDate);
+        Assert.True((await SettleInOwnTxAsync(settle, employeeId, EndDateFerieaar, Termination)).DidSettle);
+        await SeedOpenRequestAsync(employeeId, EndDateFerieaar, settlementSequence: 1);
+
+        SettlementReversalCommand CommandBy(string actorId) => BareCommand(employeeId, EndDateFerieaar, expectedVersion: 1) with
+        {
+            Mode = mode,
+            SupersedeGoLiveFloor = mode == SettlementReversalMode.ReverseAndSupersede ? NarrowGoLive : null,
+            ActorId = actorId,
+        };
+        async Task<(RowState, (string State, long Version)?, long, long, long, long)> TrailAsync() => (
+            await ReadRowAsync(employeeId, EndDateFerieaar, 1),
+            await ReadRequestAsync(employeeId, EndDateFerieaar, 1),
+            await CountAsync("vacation_settlements", "employee_id = @e", ("e", employeeId)),
+            await CountAsync("vacation_settlement_audit", "employee_id = @e", ("e", employeeId)),
+            await CountAsync("audit_projection", "target_resource_id = @e", ("e", employeeId)),
+            await CountAsync("outbox_events", "stream_id = 'employee-' || @e", ("e", employeeId)));
+        var before = await TrailAsync();
+
+        var own = await reversal.ReverseAsync(CommandBy(employeeId));
+
+        Assert.False(own.Succeeded);
+        Assert.Equal(SettlementReversalFailure.SelfTarget, own.Failure);
+        Assert.Equal(before, await TrailAsync());
+
+        var other = await reversal.ReverseAsync(CommandBy(OperatorId));
+        Assert.True(other.Succeeded, $"the operator's same command must succeed: {other.Failure} {other.FailureReason}");
+    }
+
     // ─────────────────────────────── drives / boots ───────────────────────────────
 
     private SettlementReversalCommand BareCommand(
