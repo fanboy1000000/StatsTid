@@ -2078,8 +2078,8 @@ public static class ApprovalEndpoints
                 if (isEmployee)
                 {
                     loggerFactory.CreateLogger(typeof(ApprovalEndpoints)).LogWarning(
-                        "Access denied: actor {ActorId} with the Employee role on period {PeriodId} of {EmployeeId} (reopen)",
-                        actor.ActorId, periodId, period.EmployeeId);
+                        "Access denied: actor {ActorId} with the Employee role on period {PeriodId} of {EmployeeId} (reopen) CorrelationId={CorrelationId}",
+                        actor.ActorId, periodId, period.EmployeeId, actor.CorrelationId);
                     return Results.Json(new { error = "Access denied", reason = "Employee can only access own data" }, statusCode: 403);
                 }
 

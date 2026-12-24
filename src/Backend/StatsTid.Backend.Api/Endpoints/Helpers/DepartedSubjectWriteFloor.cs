@@ -38,10 +38,11 @@ namespace StatsTid.Backend.Api.Endpoints.Helpers;
 /// <para><b>Where it runs</b> — exactly the closed list of writes an Employee token can reach (R-24),
 /// each after its own access check and subject read, with the handler's single Copenhagen date
 /// (PAT-028): the Skema save (advisory pre-check and in-lock re-check),
-/// the send command shared by send and employee-approve, the reopen's Employee arm, the row-preferences
-/// PUT and the compensation-choice PUT. Every other write needs LeaderOrAbove or HROrAbove and reaches
-/// a person's own record only through org scope, where TASK-14703's departed-self clause in
-/// <c>OrgScopeValidator</c> applies. The two retired project-selection routes are gone (R-23).</para>
+/// the send command shared by send and employee-approve, the reopening of one's own month, the
+/// row-preferences PUT and the compensation-choice PUT. The reopening of one's own month runs here in
+/// every role: whose month it is decides its path, so no role reaches its own month through the
+/// validator there. Every other write needs LeaderOrAbove or HROrAbove and reaches a person's own record
+/// only through org scope, where TASK-14703's departed-self clause in <c>OrgScopeValidator</c> applies. The two retired project-selection routes are gone (R-23).</para>
 ///
 /// <para><b>The response — the body follows the clause that fired</b> (S147 fix-up 1, Orchestrator
 /// ruling), so a given rule says the same thing on every route (<see cref="ReasonFor"/>):</para>
