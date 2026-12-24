@@ -1,4 +1,4 @@
-// S156 15608-T — a date earlier than today, and the planned change (K6, rulings 38, 39, 45, 40).
+// S156 15608-T — a date earlier than today, and the planned change (K6, rulings 38, 39, 45).
 // B-9c is replaced by the two ticks.
 //
 // Red conditions, on the code before 15608: there are no ticks and no line on part-time and
