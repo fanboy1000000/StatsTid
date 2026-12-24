@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Npgsql;
 using StatsTid.Tests.Regression.Hosting;
 using static StatsTid.Tests.Regression.Config.GapFill;
@@ -108,6 +109,148 @@ public sealed class WageTypeMappingBlankCodeTests : IClassFixture<GapFillHostFix
 
         Assert.Equal(PostgresErrorCodes.CheckViolation, refused.SqlState);
         Assert.Equal("wage_type_mappings", refused.TableName);
+    }
+
+    // ── S156 / B-23: a mapping's three lookup keys ──
+
+    private const string KeyMissingText = "Angiv tidstype, overenskomst og OK-version. Felterne må ikke være tomme.";
+    private const string PostRoute = "POST", PutRoute = "PUT", FillRoute = "GAPFILL";
+
+    /// <summary>Every route, key and way of being blank (<c>null</c> is an explicit JSON null).</summary>
+    public static TheoryData<string, string, string?> BlankKeys()
+    {
+        var data = new TheoryData<string, string, string?>();
+        foreach (var route in new[] { PostRoute, PutRoute, FillRoute })
+            foreach (var key in new[] { "timeType", "agreementCode", "okVersion" })
+                foreach (var value in new[] { null, "", "   " })
+                    data.Add(route, key, value);
+        return data;
+    }
+
+    /// <summary>
+    /// B-23 (K3 "Payroll code"): a time type, agreement or OK version that is null, empty or only spaces is refused with 422
+    /// <c>mapping_key_missing</c> on create, change and gap-fill, and nothing is stored: no mapping row, event, audit row or
+    /// audit projection. Each case uses its own position, so a blank key stored by one case cannot collide with the next.
+    /// <para><b>Red conditions</b> (today's answer). POST and GAPFILL with "" or spaces: "expected 422, got 201". PUT with ""
+    /// or spaces: "expected 422, got 404" (no row has that key). All three routes with null: "expected 422, got 500" (the
+    /// null reaches the write lock as a parameter without a value).</para>
+    /// </summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [MemberData(nameof(BlankKeys))]
+    public async Task ABlankKey_Is422_AndStoresNothing(string route, string key, string? value)
+    {
+        var body = KeyBody(route);
+        body[key] = value;
+        var before = await StoredAsync();
+
+        var (status, text) = await SendAsync(route, body, ifMatch: true);
+
+        Assert.True(status == 422, $"expected 422, got {status}: {text}");
+        using var json = JsonDocument.Parse(text);
+        Assert.Equal("mapping_key_missing", json.RootElement.GetProperty("error").GetString());
+        Assert.Equal(KeyMissingText, json.RootElement.GetProperty("message").GetString());
+        Assert.Equal(before, await StoredAsync());
+    }
+
+    /// <summary>
+    /// K3: the key check comes before the 428, so a change without If-Match and with a blank key is told about the key.
+    /// <para><b>Red conditions.</b> Today: "expected 422, got 428".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task Change_WithABlankKey_AndNoIfMatch_Is422_NotPreconditionRequired()
+    {
+        var body = KeyBody(PutRoute);
+        body["timeType"] = "";
+
+        var (status, text) = await SendAsync(PutRoute, body, ifMatch: false);
+
+        Assert.True(status == 422, $"expected 422, got {status}: {text}");
+        using var json = JsonDocument.Parse(text);
+        Assert.Equal("mapping_key_missing", json.RootElement.GetProperty("error").GetString());
+    }
+
+    /// <summary>
+    /// K3: the key check comes after the 422 for dates. A date of tomorrow (a gap-fill starting today) with a blank key is
+    /// answered about the date.
+    /// <para><b>Red conditions</b> (GUARD, passes today). Mutation: move the blank-key check above the date check; the
+    /// <c>error</c> becomes <c>mapping_key_missing</c>.</para>
+    /// </summary>
+    [Theory]
+    [Trait("S156", "GUARD")]
+    [InlineData(PostRoute, "effective_from must equal today (same-day-only edits permitted in S29)")]
+    [InlineData(PutRoute, "effective_from must equal today (same-day-only edits permitted in S29)")]
+    [InlineData(FillRoute, "gap_fill_dates_invalid")]
+    public async Task AWrongDate_IsAnsweredBeforeABlankKey(string route, string dateError)
+    {
+        var body = KeyBody(route);
+        body["timeType"] = "";
+        body["effectiveFrom"] = Iso(route == FillRoute ? Today : Today.AddDays(1));
+
+        var (status, text) = await SendAsync(route, body, ifMatch: true);
+
+        Assert.True(status == 422, $"expected 422, got {status}: {text}");
+        using var json = JsonDocument.Parse(text);
+        Assert.Equal(dateError, json.RootElement.GetProperty("error").GetString());
+    }
+
+    /// <summary>A body that the route accepts, with keys and a position no other test uses.</summary>
+    private static Dictionary<string, object?> KeyBody(string route)
+    {
+        var body = FillBody(NewTimeType("KEY"), Today.AddDays(-30), Today.AddDays(-20), position: NewTimeType("POS"));
+        if (route != FillRoute)
+        {
+            body.Remove("effectiveFrom");
+            body.Remove("effectiveTo");
+        }
+        return body;
+    }
+
+    /// <summary>A test host hands an unhandled error to the caller as an exception or as a 500; both read as 500 here.</summary>
+    private async Task<(int Status, string Text)> SendAsync(string route, Dictionary<string, object?> body, bool ifMatch)
+    {
+        using var request = new HttpRequestMessage(
+            route == PutRoute ? HttpMethod.Put : HttpMethod.Post,
+            route == FillRoute ? GapFill.Route : CreateRoute)
+        {
+            Content = JsonContent.Create(body),
+        };
+        if (route == PutRoute && ifMatch)
+            request.Headers.IfMatch.Add(new EntityTagHeaderValue("\"1\""));
+        try
+        {
+            using var response = await _fx.Client.SendAsync(request);
+            return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+        catch (Exception ex)
+        {
+            return (500, ex.ToString());
+        }
+    }
+
+    /// <summary>Everything a write of a mapping leaves behind, in the whole database.</summary>
+    private async Task<IReadOnlyList<string>> StoredAsync()
+    {
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT 'mapping ' || to_jsonb(m)::text FROM wage_type_mappings m
+            UNION ALL
+            SELECT 'event ' || o.event_id || ' ' || o.event_payload::text
+            FROM outbox_events o WHERE o.event_type LIKE 'WageTypeMapping%'
+            UNION ALL
+            SELECT 'audit ' || to_jsonb(a)::text FROM wage_type_mapping_audit a
+            UNION ALL
+            SELECT 'projection ' || to_jsonb(p)::text FROM audit_projection p WHERE p.event_type LIKE 'WageTypeMapping%'
+            ORDER BY 1
+            """, conn);
+        var lines = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            lines.Add(reader.GetString(0));
+        return lines;
     }
 
     /// <summary>A new database on the fixture's server, built from <c>init.sql</c> alone.</summary>

@@ -183,8 +183,8 @@ public class EntitlementPeriodResolverTests
 
         var asOfNov = new DateOnly(2023, 11, 30); // 11 elapsed accrual months (Jan..Nov)
         var earned = AccrualMath.EarnedToDate(
-            annualQuota: 5m, partTimeFraction: 1.0m,
-            ferieaarStart: period.AccrualStart, employmentStart: null, asOf: asOfNov);
+            entitlementType: "SPECIAL_HOLIDAY", annualQuota: 5m,
+            accrualYearStart: period.AccrualStart, employmentStart: null, asOf: asOfNov, employmentEnd: null);
 
         Assert.Equal(5m * 11 / 12m, earned);          // ≈ 4.58, the calendar-anchored accrual
         Assert.NotEqual(5m * 3 / 12m, earned);        // NOT the old Sep-anchored 3-month figure
@@ -195,7 +195,7 @@ public class EntitlementPeriodResolverTests
     {
         // By 31 Dec of the accrual year all 12 months have elapsed ⇒ the full 5 days.
         var period = EntitlementPeriodResolver.ResolveForYear("SPECIAL_HOLIDAY", 1, 2023);
-        var earned = AccrualMath.EarnedToDate(5m, 1.0m, period.AccrualStart, null, new DateOnly(2023, 12, 31));
+        var earned = AccrualMath.EarnedToDate("SPECIAL_HOLIDAY", 5m, period.AccrualStart, null, new DateOnly(2023, 12, 31), employmentEnd: null);
         Assert.Equal(5m, earned);
     }
 }

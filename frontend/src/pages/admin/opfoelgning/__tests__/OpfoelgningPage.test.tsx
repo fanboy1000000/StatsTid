@@ -571,3 +571,383 @@ describe('OpfoelgningPage — read-only lists (owner ruling OQ-4)', () => {
     expect(list.querySelector('form')).toBeNull()
   })
 })
+
+// ── S156 TASK-15605 (QUAL-322; REF B-1 to B-3, contract K4) ───────────────────
+// A read that has not landed, or failed, never looks like "nothing to do". The
+// expected texts come from K4. Each test drives the whole page through `fetch`;
+// `reads` puts one read in "held" or "failed" and leaves the others answering.
+
+type FakeResponse = ReturnType<typeof jsonResponse>
+
+const failedResponse = () => ({
+  ok: false,
+  status: 500,
+  headers: new Headers(),
+  json: async () => ({ error: 'boom' }),
+  text: async () => JSON.stringify({ error: 'boom' }),
+})
+
+const TILES = [
+  { key: 'worklist', title: 'Bagudrettede rettelser' },
+  { key: 'past-deadline', title: 'Forbi frist' },
+  { key: 'leaver-final-month', title: 'Sidste måned ved fratrædelse' },
+  { key: 'approved-not-exported', title: 'Godkendt, ikke eksporteret' },
+  { key: 'uncovered-approvers', title: 'Uden godkenderdækning' },
+  { key: 'cannot-register', title: 'Kan ikke registrere tid' },
+  { key: 'settlement-reviews', title: 'Afregninger til gennemgang' },
+  { key: 'termination-payouts', title: '§26-udbetalinger uden anmodning' },
+  { key: 'transfer-agreements', title: '§21 — femte ferieuge' },
+  { key: 'payout-pending', title: 'Udbetaling afventer afstemning' },
+  { key: 'payroll-undelivered', title: 'Ikke modtaget af løn' },
+]
+
+/** Which read a request is: the tile's key, `<key>-full` for the two lazy lists, or null for a write. */
+function readKey(url: string): string | null {
+  const [path] = url.split('?')
+  if (path.endsWith('/api/hr/backdate-worklist')) return 'worklist'
+  if (path.endsWith('/api/vacation-settlements/payout-pending')) return 'payout-pending'
+  if (path.endsWith('/termination-payouts-unrequested')) return 'termination-payouts'
+  if (path.endsWith('/transfer-agreements-needed')) return 'transfer-agreements'
+  const followUp = /\/api\/hr\/follow-up\/([a-z-]+)$/.exec(path)
+  if (!followUp) return null
+  const key = followUp[1]
+  const isLazy = key === 'past-deadline' || key === 'leaver-final-month'
+  return isLazy && !url.includes('summary=true') ? `${key}-full` : key
+}
+
+const SUBMITTED_LEAVER = {
+  ...leaverFullResponse,
+  items: [{ ...leaverFullResponse.items[0], periodStatus: 'SUBMITTED', periodId: 'p-leaver', lastManagerDay: '2025-08-18', firstHrOnlyDay: '2025-08-19' }],
+}
+const SETTLED_ROW = { ...worklistRows[0], kind: 'SETTLED_YEAR', year: null, month: null, exportId: null, entitlementType: 'VACATION', entitlementYear: 2024 }
+
+function installReads(overrides: { worklist?: unknown; leaverFull?: unknown } = {}) {
+  installFetchMock(transferAgreementsOpen, { leaverFull: overrides.leaverFull ?? SUBMITTED_LEAVER })
+  const base = mockFetch.getMockImplementation()!
+  const special = new Map<string, () => Promise<unknown>>()
+  if (overrides.worklist) special.set('worklist', async () => jsonResponse(overrides.worklist))
+  mockFetch.mockImplementation(async (url: string, init?: unknown) => {
+    if (url.endsWith('/approve')) return jsonResponse({ periodId: 'p-leaver', status: 'APPROVED' })
+    if (url.endsWith('/resolve')) return jsonResponse({ worklistId: 'w1', resolution: 'DISMISSED' })
+    const key = readKey(url)
+    const answer = key === null ? undefined : special.get(key)
+    return answer ? answer() : base(url, init)
+  })
+  return {
+    fail: (key: string) => special.set(key, async () => failedResponse()),
+    answer: (key: string, body: unknown) => special.set(key, async () => jsonResponse(body)),
+    normal: (key: string) => special.delete(key),
+    /** Holds the read until the returned function is called with the body to answer with. */
+    hold: (key: string) => {
+      let release: (body: unknown) => void = () => {}
+      const gate = new Promise<FakeResponse>((resolve) => { release = (body) => resolve(jsonResponse(body)) })
+      special.set(key, () => gate)
+      return release
+    },
+  }
+}
+
+const readCount = (key: string) => mockFetch.mock.calls.filter(([u]) => readKey(String(u)) === key).length
+const tileCount = (key: string) => screen.queryByTestId(`tile-${key}-count`)?.textContent
+
+/** The tile says `message` and shows no number, no second count and no "oldest". The title is
+    removed before looking for digits, because two titles hold a section number. */
+async function expectTileSays(key: string, title: string, message: string) {
+  const tile = screen.getByTestId(`tile-${key}`)
+  await waitFor(() => expect(tile).toHaveTextContent(message))
+  expect((tile.textContent ?? '').replace(title, '')).not.toMatch(/\d/)
+  expect(screen.queryByTestId(`tile-${key}-count`)).toBeNull()
+  expect(screen.queryByTestId(`tile-${key}-secondary`)).toBeNull()
+  expect(screen.queryByTestId(`tile-${key}-oldest`)).toBeNull()
+}
+
+/** Waits until a read other than `key`'s has landed, so the page has had its answers. */
+async function othersLanded(key: string) {
+  const other = key === 'worklist' ? 'payroll-undelivered' : 'worklist'
+  await waitFor(() => expect(tileCount(other)).toBe('1'))
+}
+
+describe('[S156] OpfoelgningPage — a tile never shows 0 for a read it does not have (B-1)', () => {
+  // [S156 RED] Red conditions: today only the payroll tile has a pending state; the other ten show
+  // their count element ("0") while the read is out, so "Henter…" is never found.
+  it.each(TILES.filter((t) => t.key !== 'payroll-undelivered'))(
+    '[S156 RED] $key: a first read under way shows "Henter…" and no number',
+    async ({ key, title }) => {
+      const reads = installReads()
+      reads.hold(key)
+      renderPage()
+      await othersLanded(key)
+      await expectTileSays(key, title, 'Henter…')
+    },
+  )
+
+  // [S156 GUARD] Mutation: drop the payroll tile's pending message.
+  it('[S156 GUARD] payroll-undelivered: a first read under way shows "Henter…" and no number', async () => {
+    const reads = installReads()
+    reads.hold('payroll-undelivered')
+    renderPage()
+    await othersLanded('payroll-undelivered')
+    await expectTileSays('payroll-undelivered', 'Ikke modtaget af løn', 'Henter…')
+  })
+
+  // [S156 RED] Red conditions: a failed read leaves `data` null and ten tiles show "0"; "Kunne ikke
+  // hentes" is never found.
+  it.each(TILES.filter((t) => t.key !== 'payroll-undelivered'))(
+    '[S156 RED] $key: a failed read shows "Kunne ikke hentes" and no number',
+    async ({ key, title }) => {
+      const reads = installReads()
+      reads.fail(key)
+      renderPage()
+      await othersLanded(key)
+      await expectTileSays(key, title, 'Kunne ikke hentes')
+    },
+  )
+
+  // [S156 GUARD] Mutation: drop the payroll tile's error message.
+  it('[S156 GUARD] payroll-undelivered: a failed read shows "Kunne ikke hentes" and no number', async () => {
+    const reads = installReads()
+    reads.fail('payroll-undelivered')
+    renderPage()
+    await othersLanded('payroll-undelivered')
+    await expectTileSays('payroll-undelivered', 'Ikke modtaget af løn', 'Kunne ikke hentes')
+  })
+})
+
+/** Opens the worklist and dismisses its one row; the page then reads the worklist again. */
+async function resolveWorklistRow(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByTestId('worklist-resolve-open-w1'))
+  await user.type(screen.getByTestId('worklist-reason-w1'), 'Håndteret')
+  await user.click(screen.getByTestId('worklist-dismiss-w1'))
+}
+
+const APPROVE_LEAVER = 'list-leaver-final-month-approve-e3-2025-8'
+
+describe('[S156] OpfoelgningPage — a re-read that fails takes the old number away (B-1)', () => {
+  // [S156 RED] Red conditions: the failed re-read sets `data` to null and the tile shows "0".
+  it('[S156 RED] worklist, after a resolve', async () => {
+    const reads = installReads({ worklist: [SETTLED_ROW] })
+    const user = userEvent.setup()
+    renderPage('worklist')
+    await waitFor(() => expect(tileCount('worklist')).toBe('1'))
+    await screen.findByTestId('worklist-resolve-open-w1')
+    reads.fail('worklist')
+    await resolveWorklistRow(user)
+    await expectTileSays('worklist', 'Bagudrettede rettelser', 'Kunne ikke hentes')
+  })
+
+  // [S156 RED] Same reason as above; the three tiles a leaver-month approval reads again.
+  it.each([
+    { key: 'leaver-final-month', title: 'Sidste måned ved fratrædelse', before: '1' },
+    { key: 'approved-not-exported', title: 'Godkendt, ikke eksporteret', before: '1' },
+    { key: 'past-deadline', title: 'Forbi frist', before: '3' },
+  ])('[S156 RED] $key, after a leaver month is approved', async ({ key, title, before }) => {
+    const reads = installReads()
+    const user = userEvent.setup()
+    renderPage('leaver-final-month')
+    await screen.findByTestId(APPROVE_LEAVER)
+    await waitFor(() => expect(tileCount(key)).toBe(before))
+    reads.fail(key)
+    await user.click(screen.getByTestId(APPROVE_LEAVER))
+    await expectTileSays(key, title, 'Kunne ikke hentes')
+  })
+
+  // [S156 GUARD] Mutation: keep the payroll tile's old number after a failed re-read.
+  it('[S156 GUARD] payroll-undelivered, when its list is opened', async () => {
+    const reads = installReads()
+    const user = userEvent.setup()
+    renderPage()
+    await waitFor(() => expect(tileCount('payroll-undelivered')).toBe('1'))
+    reads.fail('payroll-undelivered')
+    await user.click(screen.getByTestId('tile-payroll-undelivered'))
+    await expectTileSays('payroll-undelivered', 'Ikke modtaget af løn', 'Kunne ikke hentes')
+  })
+})
+
+describe('[S156] OpfoelgningPage — a re-read keeps the number (B-1a)', () => {
+  // [S156 GUARD] Mutation: a tile says "Henter…" whenever its read is out, not only on the first one.
+  it('[S156 GUARD] the worklist tile shows 4 while it is read again, then the new number', async () => {
+    const four = ['w1', 'w2', 'w3', 'w4'].map((worklistId) => ({ ...SETTLED_ROW, worklistId }))
+    const reads = installReads({ worklist: four })
+    const user = userEvent.setup()
+    renderPage('worklist')
+    await waitFor(() => expect(tileCount('worklist')).toBe('4'))
+    await screen.findByTestId('worklist-resolve-open-w1')
+    const before = readCount('worklist')
+    const release = reads.hold('worklist')
+    await resolveWorklistRow(user)
+    // The list and the page each read again; both are held.
+    await waitFor(() => expect(readCount('worklist')).toBeGreaterThan(before))
+    expect(tileCount('worklist')).toBe('4')
+    release(four.slice(1))
+    await waitFor(() => expect(tileCount('worklist')).toBe('3'))
+  })
+
+  // [S156 GUARD] Same mutation.
+  it.each([
+    { key: 'leaver-final-month', four: { ...leaverSummaryResponse, count: 4 }, next: { ...leaverSummaryResponse, count: 3 }, value: (b: { count: number }) => b.count },
+    { key: 'approved-not-exported', four: { ...notExportedResponse, count: 4 }, next: { ...notExportedResponse, count: 5 }, value: (b: { count: number }) => b.count },
+    { key: 'past-deadline', four: { ...pastDeadlineSummaryResponse, employeeLateCount: 4 }, next: { ...pastDeadlineSummaryResponse, employeeLateCount: 3 }, value: (b: { employeeLateCount: number }) => b.employeeLateCount },
+  ])('[S156 GUARD] the $key tile shows 4 while it is read again, then the new number', async ({ key, four, next }) => {
+    const reads = installReads()
+    reads.answer(key, four)
+    const user = userEvent.setup()
+    renderPage('leaver-final-month')
+    await screen.findByTestId(APPROVE_LEAVER)
+    await waitFor(() => expect(tileCount(key)).toBe('4'))
+    const before = readCount(key)
+    const release = reads.hold(key)
+    await user.click(screen.getByTestId(APPROVE_LEAVER))
+    await waitFor(() => expect(readCount(key)).toBe(before + 1))
+    expect(tileCount(key)).toBe('4')
+    release(next)
+    const expected = key === 'approved-not-exported' ? '5' : '3'
+    await waitFor(() => expect(tileCount(key)).toBe(expected))
+  })
+
+  // [S156 GUARD] Mutation: let the payroll tile keep its number while it is read again (S153's rule).
+  it('[S156 GUARD] the payroll tile shows "Henter…" instead while it is read again', async () => {
+    const reads = installReads()
+    reads.answer('payroll-undelivered', { ...payrollUndeliveredResponse, count: 4 })
+    const user = userEvent.setup()
+    renderPage()
+    await waitFor(() => expect(tileCount('payroll-undelivered')).toBe('4'))
+    const release = reads.hold('payroll-undelivered')
+    await user.click(screen.getByTestId('tile-payroll-undelivered'))
+    await expectTileSays('payroll-undelivered', 'Ikke modtaget af løn', 'Henter…')
+    release({ ...payrollUndeliveredResponse, count: 5 })
+    await waitFor(() => expect(tileCount('payroll-undelivered')).toBe('5'))
+  })
+})
+
+describe('[S156] OpfoelgningPage — "Prøv igen" above the tiles (B-2)', () => {
+  // [S156 RED] Red conditions: the page has no line about failed reads; "2 af 11 kunne ikke hentes."
+  // is not found.
+  it('[S156 RED] with two failed reads it says so and reads those two and no other', async () => {
+    const reads = installReads()
+    reads.fail('cannot-register')
+    reads.fail('payroll-undelivered')
+    const user = userEvent.setup()
+    renderPage()
+    const line = await screen.findByText(/2 af 11 kunne ikke hentes\./)
+    const grid = screen.getByTestId('opfoelgning-tile-grid')
+    expect(line.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    reads.normal('cannot-register')
+    reads.normal('payroll-undelivered')
+    const keys = [...TILES.map((t) => t.key), 'past-deadline-full', 'leaver-final-month-full']
+    const before = Object.fromEntries(keys.map((k) => [k, readCount(k)]))
+    await user.click(screen.getByRole('button', { name: 'Prøv igen' }))
+
+    await waitFor(() => expect(tileCount('cannot-register')).toBe('1'))
+    await waitFor(() => expect(tileCount('payroll-undelivered')).toBe('1'))
+    const after = Object.fromEntries(keys.map((k) => [k, readCount(k)]))
+    expect(after).toEqual({ ...before, 'cannot-register': before['cannot-register'] + 1, 'payroll-undelivered': before['payroll-undelivered'] + 1 })
+    expect(screen.queryByText(/kunne ikke hentes\./)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Prøv igen' })).toBeNull()
+  })
+
+  // [S156 GUARD] The control for the test above. Mutation: show the line when nothing failed.
+  it('[S156 GUARD] with every read answered there is no such line and no "Prøv igen"', async () => {
+    installReads()
+    renderPage()
+    await waitFor(() => expect(tileCount('payroll-undelivered')).toBe('1'))
+    expect(screen.queryByText(/kunne ikke hentes/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Prøv igen' })).toBeNull()
+  })
+})
+
+describe('[S156] OpfoelgningPage — a full list that failed is read again when reopened (B-3)', () => {
+  // [S156 RED] Red conditions: a failed fetch counts as landed, so reopening fetches nothing and the
+  // full read count stays 1.
+  it('[S156 RED] past-deadline: leave for another list and come back', async () => {
+    const reads = installReads()
+    reads.fail('past-deadline-full')
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByTestId('tile-past-deadline'))
+    await screen.findByTestId('list-past-deadline-error')
+    reads.normal('past-deadline-full')
+    await user.click(screen.getByTestId('tile-payout-pending'))
+    await user.click(screen.getByTestId('tile-past-deadline'))
+    await waitFor(() => expect(readCount('past-deadline-full')).toBe(2))
+    expect(await within(screen.getByTestId('list-past-deadline')).findByText('Anna And')).toBeInTheDocument()
+  })
+
+  // [S156 RED] Same reason.
+  it('[S156 RED] leaver-final-month: close the list and open it again', async () => {
+    const reads = installReads()
+    reads.fail('leaver-final-month-full')
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByTestId('tile-leaver-final-month'))
+    await screen.findByTestId('list-leaver-final-month-error')
+    reads.normal('leaver-final-month-full')
+    await user.click(screen.getByTestId('tile-leaver-final-month'))
+    await user.click(screen.getByTestId('tile-leaver-final-month'))
+    await waitFor(() => expect(readCount('leaver-final-month-full')).toBe(2))
+    expect(await screen.findByTestId(APPROVE_LEAVER)).toBeInTheDocument()
+  })
+
+  // [S156 GUARD] The second half of B-3 for the leaver list (past-deadline has one above).
+  // Mutation: fetch the full list at every opening.
+  it('[S156 GUARD] a leaver list that succeeded is not read again when reopened', async () => {
+    installReads()
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByTestId('tile-leaver-final-month'))
+    await screen.findByTestId(APPROVE_LEAVER)
+    await user.click(screen.getByTestId('tile-leaver-final-month'))
+    await user.click(screen.getByTestId('tile-leaver-final-month'))
+    await screen.findByTestId(APPROVE_LEAVER)
+    expect(readCount('leaver-final-month-full')).toBe(1)
+  })
+})
+
+// ── S156 ruling 66 (a): while "Prøv igen" reads, the failed tiles say "Henter…" and the line
+// stays, its button off, until every read has answered.
+describe('[S156] OpfoelgningPage — while "Prøv igen" reads (ruling 66 a)', () => {
+  const retryButton = () => screen.getByRole('button', { name: 'Prøv igen' })
+
+  // [S156 RED] Red conditions: today the page has no line and no "Prøv igen".
+  it('[S156 RED] tiles say "Henter…", the line stays with its button off until both reads answered', async () => {
+    const reads = installReads()
+    reads.fail('cannot-register')
+    reads.fail('payout-pending')
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText(/2 af 11 kunne ikke hentes\./)
+
+    const releaseCannot = reads.hold('cannot-register')
+    const releasePayout = reads.hold('payout-pending')
+    await user.click(retryButton())
+
+    await expectTileSays('cannot-register', 'Kan ikke registrere tid', 'Henter…')
+    await expectTileSays('payout-pending', 'Udbetaling afventer afstemning', 'Henter…')
+    expect(screen.getByText(/2 af 11 kunne ikke hentes\./)).toBeInTheDocument()
+    expect(retryButton()).toBeDisabled()
+
+    releaseCannot({ count: 1, items: [], today: '2025-09-01' })
+    await waitFor(() => expect(tileCount('cannot-register')).toBe('1'))
+    expect(screen.getByText(/kunne ikke hentes\./)).toBeInTheDocument()
+    expect(retryButton()).toBeDisabled()
+
+    releasePayout({ count: 1, items: [] })
+    await waitFor(() => expect(screen.queryByText(/kunne ikke hentes\./)).toBeNull())
+  })
+
+  // [S156 RED] Same reason. A read that fails again leaves the line, not remounted, so its button
+  // still has the focus. jsdom does not take the focus from a disabled button, so this does not
+  // test that `ReadFailed` gives it back.
+  it('[S156 RED] a read that fails again keeps the line and its button, not remounted', async () => {
+    const reads = installReads()
+    reads.fail('cannot-register')
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText(/1 af 11 kunne ikke hentes\./)
+    await user.click(retryButton())
+    await waitFor(() => expect(readCount('cannot-register')).toBe(2))
+    await waitFor(() => expect(retryButton()).toBeEnabled())
+    expect(screen.getByText(/1 af 11 kunne ikke hentes\./)).toBeInTheDocument()
+    expect(retryButton()).toHaveFocus()
+  })
+})

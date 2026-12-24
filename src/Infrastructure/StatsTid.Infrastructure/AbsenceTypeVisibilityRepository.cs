@@ -36,22 +36,31 @@ public sealed class AbsenceTypeVisibilityRepository
         return results;
     }
 
-    public async Task SetVisibilityAsync(
+    /// <summary>
+    /// Stores the choice in the caller's transaction and says whether it changed anything; the caller
+    /// writes the event and its audit row only when it did. The statement itself decides: a stored row
+    /// is compared under its row lock, so of two equal writes at once only one answers true. A type
+    /// without a row is visible, so showing it stores nothing.
+    /// </summary>
+    public async Task<bool> SetVisibilityAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
         string orgId, string absenceType, bool isHidden, string actorId, CancellationToken ct = default)
     {
-        await using var conn = _connectionFactory.Create();
-        await conn.OpenAsync(ct);
         await using var cmd = new NpgsqlCommand(
             """
-            INSERT INTO absence_type_visibility (org_id, absence_type, is_hidden, set_by, set_at)
-            VALUES (@orgId, @absenceType, @isHidden, @setBy, NOW())
+            INSERT INTO absence_type_visibility AS stored (org_id, absence_type, is_hidden, set_by, set_at)
+            SELECT @orgId, @absenceType, @isHidden, @setBy, NOW()
+            WHERE @isHidden OR EXISTS (
+                SELECT 1 FROM absence_type_visibility
+                WHERE org_id = @orgId AND absence_type = @absenceType)
             ON CONFLICT (org_id, absence_type)
-            DO UPDATE SET is_hidden = @isHidden, set_by = @setBy, set_at = NOW()
-            """, conn);
+            DO UPDATE SET is_hidden = EXCLUDED.is_hidden, set_by = EXCLUDED.set_by, set_at = EXCLUDED.set_at
+            WHERE stored.is_hidden <> EXCLUDED.is_hidden
+            """, conn, tx);
         cmd.Parameters.AddWithValue("orgId", orgId);
         cmd.Parameters.AddWithValue("absenceType", absenceType);
         cmd.Parameters.AddWithValue("isHidden", isHidden);
         cmd.Parameters.AddWithValue("setBy", actorId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct) == 1;
     }
 }

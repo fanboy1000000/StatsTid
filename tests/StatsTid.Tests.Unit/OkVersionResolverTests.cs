@@ -56,4 +56,21 @@ public class OkVersionResolverTests
         Assert.Single(versions);
         Assert.Equal("OK24", versions[0].Version);
     }
+
+    /// <summary>
+    /// S156 / TASK-15604 (REF B-19b, plan contract K3): creation refuses an OK version the resolver does
+    /// not know. <b>Red conditions</b> (GATE: does not compile before 15604, <c>IsKnown</c> is new). Named
+    /// mutation: <c>IsKnown</c> answers true for every text, so the "OK99" and empty rows fail with
+    /// <c>Assert.Equal() Failure</c>, expected False, actual True.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "GATE")]
+    [InlineData("OK24", true)]
+    [InlineData("OK26", true)]
+    [InlineData("OK99", false)]
+    [InlineData("", false)]
+    public void IsKnown_IsTrueOnlyForTheVersionsTheResolverHasPeriodsFor(string okVersion, bool expected)
+    {
+        Assert.Equal(expected, OkVersionResolver.IsKnown(okVersion));
+    }
 }

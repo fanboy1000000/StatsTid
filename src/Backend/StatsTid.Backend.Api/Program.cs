@@ -460,6 +460,8 @@ builder.Services.AddSingleton<IAuditProjectionMapper<ProjectRenamed>, ProjectRen
 builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(ProjectRenamed), nameof(ProjectRenamed)));
 builder.Services.AddSingleton<IAuditProjectionMapper<ProjectDeactivated>, ProjectDeactivatedAuditMapper>();
 builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(ProjectDeactivated), nameof(ProjectDeactivated)));
+builder.Services.AddSingleton<IAuditProjectionMapper<AbsenceTypeVisibilityChanged>, AbsenceTypeVisibilityChangedAuditMapper>();
+builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(AbsenceTypeVisibilityChanged), nameof(AbsenceTypeVisibilityChanged)));
 
 // ── Services ──
 builder.Services.AddSingleton<ConfigResolutionService>();

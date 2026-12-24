@@ -156,6 +156,7 @@ The future Test #1 (catalog ↔ DI registrations ↔ EventSerializer parity) par
 | `ReportingLineSuperseded` | TENANT_TARGETED | event `OrganisationId` | `reporting_line_id` | `{reportingLineId, employeeId, previousManagerId, newManagerId?, organisationId, effectiveFrom, effectiveTo}` | interface | S154 |
 | `ReportingLineBulkImported` | TENANT_TARGETED | event `OrganisationId` | `batch_id` | `{batchId, organisationId, lineCount, source}` (one per import, beside a row for each person moved) | interface | S154 |
 | `ProjectCreated` | TENANT_TARGETED | event `OrgId` | `project_id` | `{projectId, projectCode, nameBefore, nameAfter}` (`nameBefore` is left out: there is none) | interface | S154 |
+| `AbsenceTypeVisibilityChanged` | TENANT_TARGETED | event `OrgId` | `absence_type` | `{orgId, absenceType, isHidden}` | interface | S156 |
 | `ProjectRenamed` | TENANT_TARGETED | event `OrgId` | `project_id` | `{projectId, projectCode, nameBefore, nameAfter}` | interface | S154 |
 | `ProjectDeactivated` | TENANT_TARGETED | event `OrgId` | `project_id` | `{projectId, projectCode, nameBefore, nameAfter}` (the two names are the same) | interface | S154 |
 

@@ -22,9 +22,9 @@
 // the OpenAPI path key — no hand-written `<T>` and no `as` (lint-enforced).
 //
 // Each call resolves a non-throwing `UnitMutationResult` carrying a Danish,
-// user-facing message for the real failure statuses (412 stale / 409 dup-name /
-// 422 parent- or member-validation / 403 / 404) so the drawer/dialog can surface
-// them inline.
+// user-facing message for the real failure statuses (412 stale / 409 dup-name,
+// for a delete the server's own message / 422 parent- or member-validation /
+// 403 / 404) so the drawer/dialog can surface them inline.
 
 import { useCallback } from 'react'
 import { apiClient, apiFetchWithEtag } from '../lib/api'
@@ -46,7 +46,7 @@ export interface AssignUnitResult extends UnitMutationResult {
   version: number | null
 }
 
-type MutationContext = 'create' | 'rename' | 'move' | 'delete' | 'leader' | 'assign'
+type MutationContext = 'create' | 'rename' | 'move' | 'delete' | 'leader' | 'removeLeader' | 'assign'
 
 const success = (): UnitMutationResult => ({ ok: true, status: 0, error: '' })
 
@@ -63,9 +63,11 @@ function messageFor(status: number, context: MutationContext): string {
     case 403:
       return 'Du har ikke rettigheder til denne handling.'
     case 404:
-      return 'Enheden findes ikke længere. Genindlæs siden.'
+      return context === 'removeLeader'
+        ? 'Medarbejderen er ikke længere leder af enheden.'
+        : 'Enheden findes ikke længere. Genindlæs siden.'
     case 422:
-      return context === 'leader'
+      return context === 'leader' || context === 'removeLeader'
         ? 'En leder skal være medarbejder i den enhed, vedkommende leder.'
         : context === 'assign'
           ? 'Den valgte placering er ugyldig (enheden er slettet eller hører til en anden organisation).'
@@ -82,6 +84,14 @@ const fail = (status: number, context: MutationContext): UnitMutationResult => (
   status,
   error: messageFor(status, context),
 })
+
+/** A delete's 409 is not about the deleted unit's name: a child's name clashes one level up, or the
+    units changed meanwhile. The server's Danish `message` says which. */
+function deleteClashMessage(body: unknown): string {
+  return typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string'
+    ? body.message
+    : 'Noget gik galt. Prøv igen.'
+}
 
 export interface CreateUnitInput {
   organisationId: string
@@ -139,7 +149,10 @@ export function useUnitMutations() {
         params: { path: { id: unitId } },
         ifMatch: formatVersionAsIfMatch(version),
       })
-      return result.ok ? success() : fail(result.status, 'delete')
+      if (result.ok) return success()
+      return result.status === 409
+        ? { ok: false, status: 409, error: deleteClashMessage(result.body) }
+        : fail(result.status, 'delete')
     },
     [],
   )
@@ -160,7 +173,7 @@ export function useUnitMutations() {
       const result = await apiClient.delete('/api/admin/units/{id}/leaders/{userId}', {
         params: { path: { id: unitId, userId } },
       })
-      return result.ok ? success() : fail(result.status, 'leader')
+      return result.ok ? success() : fail(result.status, 'removeLeader')
     },
     [],
   )

@@ -500,23 +500,10 @@ public sealed class UserAgreementCodeRepository
         // 3. Route on the locked snapshot (pure); match the anchor back by start date.
         //    S141: the router no longer has a future-dating branch, so there is no post-route
         //    re-check here either — the second of B3's two sites in this file.
-        var decision = TemporalWriteRouter.Decide(
-            timeline.Select(r => new TemporalInterval(r.EffectiveFrom, r.EffectiveTo)),
-            req.EffectiveFrom, today);
-        var anchor = decision.Anchor is { } anchorInterval
-            ? timeline.Single(r => r.EffectiveFrom == anchorInterval.From)
-            : null;
+        var (decision, anchor) = Route(timeline, req.EffectiveFrom, today);
 
         // 4. Same-values no-op — against the COVERING row, inside the lock, after If-Match.
-        //
-        // S138 Step-5a (Codex WARNING, absorbed): the no-op MUST NOT swallow a zero-width
-        // reopen. After a same-day create + soft-delete the anchor is a `[from, from)` row
-        // covering NO dates; recreating at that date with the SAME agreement code still has
-        // real work to do — re-extend the row (the router's ReopensZeroWidthAnchor decision,
-        // ADR-020 D2 Case C). Equality is about VALUES; this branch is about COVERAGE.
-        if (anchor is not null
-            && !decision.ReopensZeroWidthAnchor
-            && string.Equals(anchor.AgreementCode, req.AgreementCode, StringComparison.Ordinal))
+        if (anchor is not null && ChangesNothing(decision, anchor, req.AgreementCode))
         {
             return new SaveUserAgreementCodeResult(anchor.AssignmentId, anchor.Version, SaveUserAgreementCodeOutcome.NoOp)
             {
@@ -561,6 +548,44 @@ public sealed class UserAgreementCodeRepository
             NewAgreementCodeCache = cache.NewValue,
         };
     }
+
+    /// <summary>
+    /// Whether <see cref="SupersedeAndCreateAsync"/> would write anything for this code and date: the same lock,
+    /// routing and same-values rule, without the write. For a caller that must decide something before the write.
+    /// The timeline rows are locked for the rest of the caller's transaction, so the answer holds until then.
+    /// </summary>
+    public async Task<bool> WouldChangeAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string userId, string agreementCode, DateOnly effectiveFrom, CancellationToken ct = default)
+    {
+        var timeline = await LockTimelineAsync(conn, tx, userId, ct);
+        var (decision, anchor) = Route(timeline, effectiveFrom, Today());
+        return anchor is null || !ChangesNothing(decision, anchor, agreementCode);
+    }
+
+    /// <summary>Routes a date on the locked timeline (pure) and matches the anchor back by its start date.</summary>
+    private static (TemporalWriteDecision Decision, UserAgreementCodeRowPreImage? Anchor) Route(
+        IReadOnlyList<UserAgreementCodeRowPreImage> timeline, DateOnly effectiveFrom, DateOnly today)
+    {
+        var decision = TemporalWriteRouter.Decide(
+            timeline.Select(r => new TemporalInterval(r.EffectiveFrom, r.EffectiveTo)),
+            effectiveFrom, today);
+        var anchor = decision.Anchor is { } anchorInterval
+            ? timeline.Single(r => r.EffectiveFrom == anchorInterval.From)
+            : null;
+        return (decision, anchor);
+    }
+
+    /// <summary>
+    /// The same-values rule: the covering row already has the code. It must not swallow a zero-width reopen:
+    /// after a same-day create and soft-delete the anchor is a <c>[from, from)</c> row covering no dates, and
+    /// writing the same code there still has to extend it (<see cref="TemporalWriteDecision.ReopensZeroWidthAnchor"/>,
+    /// ADR-020 D2 Case C).
+    /// </summary>
+    private static bool ChangesNothing(
+        TemporalWriteDecision decision, UserAgreementCodeRowPreImage anchor, string agreementCode) =>
+        !decision.ReopensZeroWidthAnchor
+        && string.Equals(anchor.AgreementCode, agreementCode, StringComparison.Ordinal);
 
     // ------------------------------------------------------------------
     // Private helpers — the S138 timeline lock, the four case executors, the row primitives

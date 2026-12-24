@@ -2044,8 +2044,8 @@ public static class SkemaEndpoints
                         // earns the same NUMBER of vacation days as a full-timer). ADR-031 supersedes
                         // ADR-030 D8's per-month piecewise fraction weighting, so the S62
                         // fraction-history fetch + its belt-and-suspenders empty-history 422 are gone.
-                        // The 1.0m literal below is the DELIBERATE identity fraction (the day-count
-                        // never scales by fraction). The surviving fail-closed guard is the ANCHOR
+                        // EarnedToDate takes no fraction (the day-count never scales by it).
+                        // The surviving fail-closed guard is the ANCHOR
                         // profile-missing 422 above (driven by GetByEmployeeIdAtAsync under
                         // fractionMatters, which stays TRUE for these types via isMonthlyAccrual) —
                         // an accrual-window guard, not a fraction guard (ADR-031 D4; ADR-023 D3 Skema
@@ -2055,13 +2055,13 @@ public static class SkemaEndpoints
                         {
                             // earned + stillAccruable == accruable over the whole ferieår ==
                             // EarnedToDate at the ferieår's last day (forskud over the whole ferieår;
-                            // manager approval IS the §7 forskudsferie agreement). With the identity
-                            // 1.0 fraction this equals the FLAT annual quota for a whole-ferieår hire
+                            // manager approval IS the §7 forskudsferie agreement). With no
+                            // fraction in it, this equals the FLAT annual quota for a whole-ferieår hire
                             // and the months-elapsed pro-rated amount for a mid-ferieår hire (D6).
                             var ferieaarEnd = entitlementYearStart.AddYears(1).AddDays(-1);
                             accruableCap = AccrualMath.EarnedToDate(
-                                config.AnnualQuota, 1.0m, entitlementYearStart,
-                                user.EmploymentStartDate, ferieaarEnd);
+                                entitlementType, config.AnnualQuota, entitlementYearStart,
+                                user.EmploymentStartDate, ferieaarEnd, employmentEnd: null);
                         }
                         else
                         {
@@ -2072,7 +2072,7 @@ public static class SkemaEndpoints
                             // the Balance reads; idempotent here post-Increment-1 (bookings are
                             // window-gated, so firstAbsenceDate <= end whenever this runs).
                             accruableCap = AccrualMath.EarnedToDate(
-                                config.AnnualQuota, 1.0m, entitlementYearStart,
+                                entitlementType, config.AnnualQuota, entitlementYearStart,
                                 user.EmploymentStartDate, firstAbsenceDate, user.EmploymentEndDate);
                         }
 

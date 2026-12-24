@@ -107,7 +107,14 @@ function buildTiles(data: YearOverview): TileSpec[] {
       sub: t.flexBalance !== null && flexMonth !== null ? `afregnet flexsaldo pr. ${flexMonth}` : 'afregnet flexsaldo',
       emptyText: NO_SETTLED_MONTH,
     },
-    { label: BALANCE_LABELS.VACATION, value: t.ferieRemaining, kind: 'hoursFirstDays', sub: 'saldo' },
+    {
+      label: BALANCE_LABELS.VACATION,
+      value: t.ferieRemaining,
+      kind: 'hoursFirstDays',
+      // S156 rulings 14 and 49: earned counts to the end of the month under way, and all vacation
+      // registered in the vacation year is subtracted, so a minus is not by itself a debt.
+      sub: 'Optjent med denne måned minus al registreret ferie',
+    },
     { label: BALANCE_LABELS.CARE_DAY, value: t.careDayRemaining, kind: 'daysOnly', sub: 'saldo' },
   ]
   // Owner OQ-1: show NOTHING for ineligible entitlements — omit the tile entirely
@@ -410,7 +417,8 @@ function CategoryGroup({ category, cellClass, fullDayNorm }: CategoryGroupProps)
 
       <tr className={`${styles.row} ${styles.rowSub}`}>
         <th scope="row" className={styles.labelCell}>
-          Saldo
+          Saldo{' '}
+          <span className={styles.labelNote}>ved månedens udgang</span>
         </th>
         {category.saldo.map((v, i) => (
           <td key={i} className={cellClass(i)}>

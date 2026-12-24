@@ -128,6 +128,8 @@ public static class WageTypeMappingEndpoints
 
             if (string.IsNullOrWhiteSpace(body.WageType))
                 return WageTypeMissing();
+            if (HasBlankKey(body.TimeType, body.AgreementCode, body.OkVersion))
+                return MappingKeyMissing();
 
             var position = body.Position ?? "";
             var streamId = $"wage-type-mapping-{body.AgreementCode}-{body.OkVersion}-{body.TimeType}";
@@ -414,6 +416,8 @@ public static class WageTypeMappingEndpoints
 
             if (string.IsNullOrWhiteSpace(body.WageType))
                 return WageTypeMissing();
+            if (HasBlankKey(body.TimeType, body.AgreementCode, body.OkVersion))
+                return MappingKeyMissing();
 
             // 2. Parse If-Match (admin-strict mode — rejects If-None-Match: *).
             //    Missing or malformed → 428 Precondition Required with the helper's hint.
@@ -724,6 +728,8 @@ public static class WageTypeMappingEndpoints
 
             if (string.IsNullOrWhiteSpace(body.WageType))
                 return WageTypeMissing();
+            if (HasBlankKey(body.TimeType, body.AgreementCode, body.OkVersion))
+                return MappingKeyMissing();
 
             var position = body.Position ?? "";
 
@@ -862,6 +868,21 @@ public static class WageTypeMappingEndpoints
     {
         error = "wage_type_missing",
         message = "Angiv en lønart. Feltet må ikke være tomt.",
+    });
+
+    /// <summary>
+    /// Payroll looks a code up by these three, so a mapping with a blank one is never found. The values can be null:
+    /// <c>required</c> refuses a field that is left out, not one sent as null.
+    /// </summary>
+    private static bool HasBlankKey(string? timeType, string? agreementCode, string? okVersion) =>
+        string.IsNullOrWhiteSpace(timeType)
+        || string.IsNullOrWhiteSpace(agreementCode)
+        || string.IsNullOrWhiteSpace(okVersion);
+
+    private static IResult MappingKeyMissing() => Results.UnprocessableEntity(new
+    {
+        error = "mapping_key_missing",
+        message = "Angiv tidstype, overenskomst og OK-version. Felterne må ikke være tomme.",
     });
 
     // ── Response Mapping ──
