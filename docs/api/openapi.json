@@ -10946,6 +10946,7 @@
       "StatsTid.Backend.Api.Contracts.SettlementDispositionInfo": {
         "required": [
           "claimDispositionDays",
+          "daysOwed",
           "forfeitDays",
           "forfeitPending",
           "payoutDays",
@@ -10993,6 +10994,10 @@
             "type": "number",
             "format": "double",
             "nullable": true
+          },
+          "daysOwed": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -11342,6 +11347,7 @@
           "managerDeadline",
           "minimumRest",
           "month",
+          "monthToken",
           "projects",
           "rowPreferences",
           "workTime",
@@ -11448,6 +11454,9 @@
             "items": {
               "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.SkemaDayRow"
             }
+          },
+          "monthToken": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -11505,6 +11514,7 @@
       },
       "StatsTid.Backend.Api.Contracts.SkemaSaveResponse": {
         "required": [
+          "days",
           "saved"
         ],
         "type": "object",
@@ -11512,6 +11522,60 @@
           "saved": {
             "type": "integer",
             "format": "int32"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.SkemaSavedDay"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.SkemaSavedAbsence": {
+        "required": [
+          "absenceType",
+          "date",
+          "feriedage",
+          "hours"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "absenceType": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "number",
+            "format": "double"
+          },
+          "feriedage": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.SkemaSavedDay": {
+        "required": [
+          "absences",
+          "date"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "absences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.SkemaSavedAbsence"
+            }
           }
         },
         "additionalProperties": false
@@ -13423,6 +13487,10 @@
               "format": "date"
             },
             "nullable": true
+          },
+          "monthToken": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -13474,6 +13542,10 @@
               "type": "string",
               "format": "date"
             },
+            "nullable": true
+          },
+          "monthToken": {
+            "type": "string",
             "nullable": true
           }
         },

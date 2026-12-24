@@ -7249,6 +7249,8 @@ export interface components {
             reviewDisposition: "FORFEIT" | "DEFER" | "MODREGNING" | "WAIVED" | "FERIEHINDRING" | null;
             /** Format: double */
             claimDispositionDays: number | null;
+            /** Format: double */
+            daysOwed: number;
         };
         "StatsTid.Backend.Api.Contracts.SettlementReversalResponse": {
             employeeId: string;
@@ -7366,6 +7368,7 @@ export interface components {
             consumptionBasis: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaDayHoursRow"][];
             minimumRest: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaDayHoursRow"][];
             days: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaDayRow"][];
+            monthToken: string;
         };
         "StatsTid.Backend.Api.Contracts.SkemaRowPreferenceAbsenceRow": {
             type: string;
@@ -7382,6 +7385,21 @@ export interface components {
         "StatsTid.Backend.Api.Contracts.SkemaSaveResponse": {
             /** Format: int32 */
             saved: number;
+            days: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaSavedDay"][];
+        };
+        "StatsTid.Backend.Api.Contracts.SkemaSavedAbsence": {
+            /** Format: date */
+            date: string;
+            absenceType: string;
+            /** Format: double */
+            hours: number;
+            /** Format: double */
+            feriedage: number | null;
+        };
+        "StatsTid.Backend.Api.Contracts.SkemaSavedDay": {
+            /** Format: date */
+            date: string;
+            absences: components["schemas"]["StatsTid.Backend.Api.Contracts.SkemaSavedAbsence"][];
         };
         "StatsTid.Backend.Api.Contracts.SkemaWorkIntervalRow": {
             start: string;
@@ -7931,6 +7949,7 @@ export interface components {
         };
         "StatsTid.Backend.Api.Endpoints.ApprovalEndpoints.EmployeeApproveRequest": {
             acknowledgedBlankDays?: string[] | null;
+            monthToken?: string | null;
         };
         "StatsTid.Backend.Api.Endpoints.ApprovalEndpoints.RejectPeriodRequest": {
             reason: string;
@@ -7945,6 +7964,7 @@ export interface components {
             /** Format: int32 */
             month: number;
             acknowledgedBlankDays?: string[] | null;
+            monthToken?: string | null;
         };
         "StatsTid.Backend.Api.Endpoints.AssignUserUnitRequest": {
             /** Format: uuid */
