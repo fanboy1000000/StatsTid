@@ -60,3 +60,9 @@
 36. A held save answered half and half after its drawer was closed gets its own row: the message names stored, refused and not tried, and both lists are read again.
 37. A step is never named as stored when the server could not store it. A cleared e-mail is such a case; the plan finds the smallest honest answer.
 38. The backdated agreement code: the plan settles it in the server's code. If a date moved back for one field also moves an unchanged agreement code back, only the fields HR changed are sent with the date, and the case gets a test.
+
+## On the plan (draft 1)
+
+39. The two ticks in K6 are approved, off by default. Without them HR would lose a real correction: the present agreement or part-time began earlier than recorded. They replace B-9c.
+40. The shared request for part-time and position is registered (QUAL-366); the drawer says so.
+41. The scope crossings are allowed: `rule-engine` changes the calls of the method in Backend and Infrastructure (15602, 15609), `backend-infrastructure` changes `OkVersionResolver.cs` (15604).
