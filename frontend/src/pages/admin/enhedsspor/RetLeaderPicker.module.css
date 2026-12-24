@@ -84,3 +84,7 @@
   border: var(--border-width) solid var(--color-error);
   border-radius: var(--border-radius);
 }
+
+.dialog:focus {
+  outline: none;
+}

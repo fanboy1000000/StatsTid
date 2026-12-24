@@ -52,7 +52,7 @@ import { UnitDeleteConfirm, UnitDrawer, UnitMoveDialog } from './UnitDrawer'
 import { useOrgMutations } from '../../../hooks/useOrgMutations'
 import { OrgCreateDialog, OrgDeleteDialog, OrgMoveDialog, OrgRenameDialog } from './OrgStructureDialogs'
 import { PersonDrawer, type ReopenRequest } from './PersonDrawer'
-import { RetLeaderPicker, type RetLeaderOption } from './RetLeaderPicker'
+import { RetLeaderPicker } from './RetLeaderPicker'
 import { orgsFromForest } from './personDrawerData'
 import { useReportingLines } from '../../../hooks/useReportingLines'
 import { formatVersionAsIfMatch } from '../../../lib/etag'
@@ -352,9 +352,7 @@ export function StrukturPanel({
   // ── SPRINT-109 / TASK-10903 — cross-unit "Ret" picker state. Opened only when a
   // cross-unit-exception member's OWN unit has MORE THAN ONE peer leader (the
   // one-leader case is one-click; the picker NEVER auto-picks an arbitrary first).
-  const [retPicker, setRetPicker] = useState<
-    { row: RosterRow; unitName: string | null; leaders: RetLeaderOption[] } | null
-  >(null)
+  const [retPicker, setRetPicker] = useState<{ row: RosterRow; unitName: string | null } | null>(null)
   // The error in the open dialog: only ever set for the person the dialog is open for (ruling 102).
   const [retError, setRetError] = useState<string | null>(null)
   // Whom the dialog is open for, as it is when an answer arrives and not as it was at the send.
@@ -415,7 +413,8 @@ export function StrukturPanel({
   const roster = organisationId ? rosterByOrg[organisationId] : undefined
   const rosterIndex = useMemo(() => buildRosterIndex(roster), [roster])
 
-  // An offer is gone when the person's line is no longer the one it answered (ruling 95).
+  // An offer is gone when the person's line is no longer the one it answered (ruling 95), or its
+  // leader is no longer one of the person's choices (ruling 108).
   useEffect(() => {
     setTooEarlyByPerson((all) => {
       const kept = Object.entries(all).filter(([employeeId, offer]) => {
@@ -423,7 +422,8 @@ export function StrukturPanel({
         return (
           !row ||
           (row.primaryReportingLineVersion === offer.lineVersion &&
-            row.structuralApproverId === offer.lineApproverId)
+            row.structuralApproverId === offer.lineApproverId &&
+            row.leaderIds.includes(offer.managerId))
         )
       })
       return kept.length === Object.keys(all).length ? all : Object.fromEntries(kept)
@@ -1092,15 +1092,11 @@ export function StrukturPanel({
   }
 
   const onRetClick = (row: RosterRow) => {
-    const leaders: RetLeaderOption[] = row.leaderIds.map((id) => ({ id, name: resolveName(id) }))
-    if (leaders.length === 1) {
-      void submitRet(row, leaders[0].id)
+    if (row.leaderIds.length === 1) {
+      void submitRet(row, row.leaderIds[0])
     } else {
-      // An offer for someone who no longer leads the unit cannot be shown beside the choice.
-      const offered = tooEarlyByPerson[row.employeeId]?.managerId
-      if (offered && !row.leaderIds.includes(offered)) dropOtherOffer(row.employeeId, leaders[0]?.id ?? '')
       setRetError(null)
-      setRetPicker({ row, unitName: row.unitName, leaders })
+      setRetPicker({ row, unitName: row.unitName })
     }
   }
 
@@ -1497,7 +1493,8 @@ export function StrukturPanel({
         </div>
       )}
 
-      <div className={styles.srOnly} role="status">
+      {/* `aria-live` is spelled out so that an open dialog does not hide the region. */}
+      <div className={styles.srOnly} role="status" aria-live="polite">
         {announced.map(({ row, message }) => (
           <p key={row.employeeId}>
             {`${row.displayName}: ${message}`}
@@ -1995,9 +1992,12 @@ export function StrukturPanel({
       {/* ── the cross-unit "Ret" leader picker (TASK-10903; multiple peer leaders) ── */}
       {retPicker && (
         <RetLeaderPicker
+          key={retPicker.row.employeeId}
           personName={retPicker.row.displayName}
           unitName={retPicker.unitName}
-          leaders={retPicker.leaders}
+          leaders={(rosterIndex.rowById.get(retPicker.row.employeeId)?.leaderIds ?? retPicker.row.leaderIds).map(
+            (id) => ({ id, name: resolveName(id) }),
+          )}
           busy={retSending.has(retPicker.row.employeeId)}
           initialLeaderId={
             retSending.get(retPicker.row.employeeId) ?? tooEarlyByPerson[retPicker.row.employeeId]?.managerId

@@ -11,8 +11,13 @@
 // Presentational: the host (StrukturPanel) owns the action state, fires the
 // reporting-line POST, and surfaces the real errors (412 stale / 409 / 422) inline
 // via the `error` prop, and the too-early offer via `notice`. Square corners, hairline borders, IBM Plex Sans — tokens.
+//
+// The host keys it by person, so a choice never carries over to the next one. It is built on the
+// Radix dialog that `ui/Dialog` wraps, not on `ui/Dialog` itself, whose title, close cross and
+// centred panel are another look.
 
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Button } from '../../../components/ui'
 import styles from './RetLeaderPicker.module.css'
 
@@ -26,7 +31,7 @@ interface RetLeaderPickerProps {
   personName: string
   /** The member's own unit name (null = Organisation-homed). */
   unitName: string | null
-  /** The unit's OWN leaders — the ONLY valid targets (never an arbitrary pick). */
+  /** The unit's OWN leaders as they are now — the ONLY valid targets (never an arbitrary pick). */
   leaders: RetLeaderOption[]
   busy: boolean
   /** The leader already sent or refused for this person; else the first. */
@@ -53,65 +58,88 @@ export function RetLeaderPicker({
   const [managerId, setManagerId] = useState<string>(
     leaders.some((l) => l.id === initialLeaderId) ? initialLeaderId! : leaders[0]?.id ?? '',
   )
+  // The list can change under the open picker: a leader who left it is neither shown nor sent.
+  const chosen = leaders.some((l) => l.id === managerId) ? managerId : ''
+  // Opened by state, so Radix has no trigger to give the focus back to: what had it at the opening.
+  const [opener] = useState(() => document.activeElement)
+  const dialogRef = useRef<HTMLDivElement>(null)
 
   return (
-    <div className={styles.scrim} role="presentation" onClick={onClose} data-testid="ret-picker-scrim">
-      <div
-        className={styles.dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Ret leder"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className={styles.dialogHead}>Ret leder</div>
-        <div className={styles.dialogBody}>
-          <p className={styles.dialogText}>
-            Vælg en leder i {unitName ? <strong>{unitName}</strong> : 'enheden'} som{' '}
-            <strong>{personName}</strong> skal referere til.
-          </p>
-          <label className={styles.dialogLabel} htmlFor="ret-leader-select">
-            Nærmeste leder
-          </label>
-          <select
-            id="ret-leader-select"
-            data-testid="ret-leader-select"
-            className={styles.dialogSelect}
-            value={managerId}
-            disabled={busy}
-            onChange={(e) => {
-              setManagerId(e.target.value)
-              onSelect(e.target.value)
+    <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className={styles.scrim} data-testid="ret-picker-scrim">
+          <DialogPrimitive.Content
+            ref={dialogRef}
+            className={styles.dialog}
+            aria-modal="true"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
             }}
           >
-            {leaders.map((l) => (
-              <option key={l.id} value={l.id} data-testid={`ret-leader-option-${l.id}`}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-          {error && (
-            <div className={styles.error} role="alert" data-testid="ret-picker-error">
-              {error}
+            <DialogPrimitive.Title asChild>
+              <div className={styles.dialogHead}>Ret leder</div>
+            </DialogPrimitive.Title>
+            <div className={styles.dialogBody}>
+              <DialogPrimitive.Description className={styles.dialogText}>
+                Vælg en leder i {unitName ? <strong>{unitName}</strong> : 'enheden'} som{' '}
+                <strong>{personName}</strong> skal referere til.
+              </DialogPrimitive.Description>
+              <label className={styles.dialogLabel} htmlFor="ret-leader-select">
+                Nærmeste leder
+              </label>
+              <select
+                id="ret-leader-select"
+                data-testid="ret-leader-select"
+                className={styles.dialogSelect}
+                value={chosen}
+                disabled={busy}
+                onChange={(e) => {
+                  setManagerId(e.target.value)
+                  onSelect(e.target.value)
+                }}
+              >
+                {!chosen && (
+                  <option value="" disabled>
+                    Vælg en leder
+                  </option>
+                )}
+                {leaders.map((l) => (
+                  <option key={l.id} value={l.id} data-testid={`ret-leader-option-${l.id}`}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+              {error && (
+                <div className={styles.error} role="alert" data-testid="ret-picker-error">
+                  {error}
+                </div>
+              )}
+              {notice}
+              <div className={styles.dialogFooter}>
+                <Button type="button" variant="ghost" size="md" onClick={onClose}>
+                  Annuller
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  data-testid="ret-leader-submit"
+                  disabled={busy || !chosen}
+                  onClick={() => {
+                    if (!chosen) return
+                    // The send disables this button, and a browser drops the focus of a disabled one.
+                    dialogRef.current?.focus()
+                    onSubmit(chosen)
+                  }}
+                >
+                  {busy ? 'Retter…' : 'Ret'}
+                </Button>
+              </div>
             </div>
-          )}
-          {notice}
-          <div className={styles.dialogFooter}>
-            <Button type="button" variant="ghost" size="md" onClick={onClose}>
-              Annuller
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              data-testid="ret-leader-submit"
-              disabled={busy || !managerId}
-              onClick={() => managerId && onSubmit(managerId)}
-            >
-              {busy ? 'Retter…' : 'Ret'}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Overlay>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   )
 }
