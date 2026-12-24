@@ -1,4 +1,9 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using StatsTid.Infrastructure;
+using StatsTid.SharedKernel.Interfaces;
+using StatsTid.SharedKernel.Models;
 using StatsTid.Tests.Regression.Approval;
 using StatsTid.Tests.Regression.Contracts;
 using Xunit;
@@ -129,6 +134,174 @@ public sealed class YearOverviewDifferenceGateTests : YearOverviewDifferenceBase
             AssertFigures(hr[index], 0.60m, 7.40m);
             AssertFigures(self[index], 0.60m, 7.40m);
             AssertFigures(leader[index], null, null);
+        }
+    }
+
+    /// <summary>
+    /// HR reading a switched-off person (ended 31 March) sees both figures of an unsent month.
+    /// <para><b>Mutation</b>: in the endpoint, the tier taken from <c>IsLeaderTierReadAsync</c> (which treats HR as a
+    /// leader for a switched-off person): both figures null.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "GATE")]
+    public async Task HrReadsASwitchedOffPersonsUnsentMonth_BothFiguresAreThere()
+    {
+        const string emp = "t15507_g_left";
+        var org = await SeedOrgAndEmployeeAsync(emp);
+        await WorkDayAsync(emp, D(3, 3), "16:00", 8.00m);
+        await InsertAbsenceAsync(emp, D(3, 4), "VACATION", 7.4m);
+        await ExecAsync("UPDATE users SET employment_end_date = @d, is_active = FALSE WHERE user_id = @e",
+            ("d", D(3, 31)), ("e", emp));
+
+        using var hrClient = HrClient(HostAt(), "t15507_g_left_hr", org);
+        var march = (await MonthsAsync(hrClient, emp))[2];
+
+        AssertFigures(march, 0.60m, 7.40m);
+    }
+
+    /// <summary>
+    /// A rejected month's recorded blank day does not count, for the employee either. April is sent with Thursday 9
+    /// April blank and May is rejected with Thursday 7 May recorded blank; each holds 8.00 h on one day. April is
+    /// +0.60 - 7.40 = -6.80 (the control: an accepted blank day counts), May +0.60.
+    /// <para><b>Mutation</b>: the blank days taken from any period whatever its status: May -6.80.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "GATE")]
+    public async Task RejectedMonthsBlankDay_DoesNotCountForTheEmployee()
+    {
+        const string emp = "t15507_g_rej";
+        var org = await SeedOrgAndEmployeeAsync(emp);
+        await WorkDayAsync(emp, D(4, 8), "16:00", 8.00m);
+        await WorkDayAsync(emp, D(5, 6), "16:00", 8.00m);
+        await SeedPeriodAsync(emp, org, 4, "EMPLOYEE_APPROVED", D(4, 9));
+        await SeedPeriodAsync(emp, org, 5, "REJECTED", D(5, 7));
+
+        var months = await OwnMonthsAsync(emp, org);
+
+        AssertFigures(months[3], -6.80m, 0m);
+        AssertFigures(months[4], 0.60m, 0m);
+    }
+
+    /// <summary>
+    /// Ruling 19: a month reopened and edited while a leader's page is read is withheld from the leader.
+    /// <para><b>Mutation</b>: the periods read only once, before the hours: March shows the figures of the hours as
+    /// they stood.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "GATE")]
+    public async Task MonthReopenedAndEditedDuringALeadersRead_IsWithheld()
+    {
+        const string emp = "t15507_g_reopen";
+        var org = await SeedTwoMonthsAsync(emp, marchStatus: "EMPLOYEE_APPROVED");
+
+        await AssertMarchWithheldWhenChangedDuringTheReadAsync(emp, org, async () =>
+        {
+            await ExecAsync(
+                "UPDATE approval_periods SET status = 'DRAFT', version = version + 1 WHERE employee_id = @e AND period_start = @s",
+                ("e", emp), ("s", D(3, 1)));
+            await EditMarchHoursAsync(emp);
+        });
+    }
+
+    /// <summary>
+    /// Ruling 19: a month saved and sent while a leader's page is read is withheld, because the hours in hand are
+    /// from before the save.
+    /// <para><b>Red conditions</b> on a single read after the hours: March "Expected: null, Actual: 0.60".</para>
+    /// <para><b>Mutation</b>: the comparison of the two reads left out: the same text.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "GATE")]
+    public async Task MonthSavedAndSentDuringALeadersRead_IsWithheld()
+    {
+        const string emp = "t15507_g_send";
+        var org = await SeedTwoMonthsAsync(emp, marchStatus: null);
+
+        await AssertMarchWithheldWhenChangedDuringTheReadAsync(emp, org, async () =>
+        {
+            await EditMarchHoursAsync(emp);
+            await SeedPeriodAsync(emp, org, 3, "EMPLOYEE_APPROVED");
+        });
+    }
+
+    /// <summary>
+    /// Ruling 19: a sent month reopened, edited and sent again while a leader's page is read is sent in both reads;
+    /// its version differs, so it is withheld.
+    /// <para><b>Mutation</b>: only "sent in both reads" compared, not the version: March "Expected: null,
+    /// Actual: 0.60".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "GATE")]
+    public async Task MonthReopenedAndSentAgainDuringALeadersRead_IsWithheld()
+    {
+        const string emp = "t15507_g_resend";
+        var org = await SeedTwoMonthsAsync(emp, marchStatus: "EMPLOYEE_APPROVED");
+
+        await AssertMarchWithheldWhenChangedDuringTheReadAsync(emp, org, async () =>
+        {
+            await EditMarchHoursAsync(emp);
+            await ExecAsync(
+                "UPDATE approval_periods SET version = version + 2 WHERE employee_id = @e AND period_start = @s",
+                ("e", emp), ("s", D(3, 1)));
+        });
+    }
+
+    /// <summary>March and April, each 8.00 h on one day (+0.60). April is sent and never changes: the control.</summary>
+    private async Task<string> SeedTwoMonthsAsync(string emp, string? marchStatus)
+    {
+        var org = await SeedOrgAndEmployeeAsync(emp);
+        await WorkDayAsync(emp, D(3, 3), "16:00", 8.00m);
+        await WorkDayAsync(emp, D(4, 8), "16:00", 8.00m);
+        if (marchStatus is not null)
+            await SeedPeriodAsync(emp, org, 3, marchStatus);
+        await SeedPeriodAsync(emp, org, 4, "EMPLOYEE_APPROVED");
+        return org;
+    }
+
+    private Task EditMarchHoursAsync(string emp) => ExecAsync(
+        "UPDATE work_time_projection SET intervals = '[{\"start\":\"08:00\",\"end\":\"18:00\"}]'::jsonb WHERE employee_id = @e AND date = @d",
+        ("e", emp), ("d", D(3, 3)));
+
+    /// <summary>
+    /// A leader reads the year while <paramref name="change"/> runs once in the middle of the request: at the dated
+    /// record read of 2 January, which the norm makes after the hours are read and before the periods are read again.
+    /// </summary>
+    private async Task AssertMarchWithheldWhenChangedDuringTheReadAsync(string emp, string org, Func<Task> change)
+    {
+        var hook = new Hook(change);
+        var host = HostAt().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<IEmploymentProfileResolver>(sp =>
+                new HookResolver(ActivatorUtilities.CreateInstance<EmploymentProfileResolver>(sp), hook))));
+        using var leaderClient = S120ContractAssert.LeaderClient(host, emp + "_ldr", org);
+
+        var months = await MonthsAsync(leaderClient, emp);
+
+        Assert.True(hook.Ran, "the change never ran: the request made no dated-record read for 2 January");
+        AssertFigures(months[2], null, null);
+        AssertFigures(months[3], 0.60m, 0m);
+    }
+
+    private sealed class Hook(Func<Task> change)
+    {
+        private int _fired;
+        public bool Ran { get; private set; }
+
+        public async Task RunOnceAsync()
+        {
+            if (Interlocked.Exchange(ref _fired, 1) != 0)
+                return;
+            await change().WaitAsync(TimeSpan.FromSeconds(30)); // a change that blocks fails the test
+            Ran = true;
+        }
+    }
+
+    private sealed class HookResolver(IEmploymentProfileResolver inner, Hook hook) : IEmploymentProfileResolver
+    {
+        public async Task<EmploymentProfile?> GetByEmployeeIdAtAsync(
+            string employeeId, DateOnly asOfDate, CancellationToken ct = default)
+        {
+            if (asOfDate == D(1, 2))
+                await hook.RunOnceAsync();
+            return await inner.GetByEmployeeIdAtAsync(employeeId, asOfDate, ct);
         }
     }
 

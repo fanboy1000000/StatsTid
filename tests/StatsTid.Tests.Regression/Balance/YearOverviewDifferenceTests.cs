@@ -225,7 +225,7 @@ public sealed class YearOverviewDifferenceTests : YearOverviewDifferenceBase
     /// <summary>
     /// A-2, the server's figure: -9.80 for the March month of the class table; worked and norm are unchanged.
     /// <para><b>Red conditions.</b> Today: "Expected: -9.80, Actual: -37.40".</para>
-    /// <para><b>Mutations on the finished code.</b> M21 days off the scheme counted: -6.80. M22 absence counted
+    /// <para><b>Mutations on the finished code.</b> M21 days off the scheme counted: -8.00. M22 absence counted
     /// without the room in the day: -3.10. M23 a closure day with nothing registered left out: -2.40.</para>
     /// </summary>
     [Fact]
@@ -285,9 +285,11 @@ public sealed class YearOverviewDifferenceTests : YearOverviewDifferenceBase
     /// <summary>
     /// A-4. A person who starts on Wednesday 15 July 2026 and has 8.00 h that day and 7.40 h the next: July shows
     /// +0.60, the sum of the known days, though days before the start have no norm. June, wholly before the start,
-    /// shows nothing.
+    /// shows nothing. Clock time stored on Tuesday 14 July, the day before the start, has no known norm: it is
+    /// worked (23.40 in all) and is not in the difference.
     /// <para><b>Red conditions.</b> Today one day without a norm blanks the month: July "Expected: 0.60,
     /// Actual: null".</para>
+    /// <para><b>Mutation</b>: in <c>DayDifference</c>, the skip of a working day with no record removed: July 8.60.</para>
     /// </summary>
     [Fact]
     [Trait("S155", "RED")]
@@ -298,11 +300,16 @@ public sealed class YearOverviewDifferenceTests : YearOverviewDifferenceBase
         await ExecAsync("UPDATE users SET employment_start_date = @d WHERE user_id = @e", ("d", D(7, 15)), ("e", emp));
         await WorkDayAsync(emp, D(7, 15), "16:00", 8.00m);
         await WorkDayAsync(emp, D(7, 16), "15:24", 7.40m);
+        await ExecAsync(
+            """
+            INSERT INTO work_time_projection (employee_id, date, intervals, occurred_at, actor_id, actor_role, outbox_id)
+            VALUES (@e, @d, '[{"start":"08:00","end":"16:00"}]'::jsonb, NOW(), 'test-seed', 'Employee', -1)
+            """, ("e", emp), ("d", D(7, 14)));
 
         var months = await OwnMonthsAsync(emp, org);
 
         Assert.Equal((decimal?)0.60m, Number(months[6], "diff"));
-        Assert.Equal((decimal?)15.40m, Number(months[6], "workedHours"));
+        Assert.Equal((decimal?)23.40m, Number(months[6], "workedHours"));
         Assert.Null(Number(months[6], "normHours"));
         Assert.Null(Number(months[5], "diff"));
     }

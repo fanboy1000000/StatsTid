@@ -28,7 +28,7 @@ public sealed class YearOverviewEngineParityTests : YearOverviewDifferenceBase
 
     /// <summary>
     /// GUARD: payroll's flex movement for the month is -9.80.
-    /// <para><b>Mutation</b>: in <c>FlexBalanceRule.Settle</c>, days off the flex scheme counted: -6.80.</para>
+    /// <para><b>Mutation</b>: in <c>FlexBalanceRule.Settle</c>, days off the flex scheme counted: -8.00.</para>
     /// </summary>
     [Fact]
     [Trait("S155", "GUARD")]
