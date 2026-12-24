@@ -137,25 +137,65 @@ public sealed class VacationByDaySettlementTests : IClassFixture<VacationByDayDa
     }
 
     /// <summary>
-    /// C-7e, the path a person meets. A leaver's earlier year, still open when the last day (15 March
-    /// 2026) has passed, is valued at its end (31 August 2026) and parked for HR: earned 13.53, not 25,
-    /// and 13.53 flagged. Nothing is paid out.
-    /// <para>Red conditions: today the valuation does not pass the last day, so it counts the whole year:
-    /// Expected: (13.53, 13.53) Actual: (25, 25). M6 (the last day left out of this valuation) does the
-    /// same.</para>
+    /// Ruling 81. The year that holds the last day (15 March 2026) is never settled as YEAR_END, also when
+    /// the poller chose YEAR_END before the last day was recorded: nothing is due, no row, no event. The
+    /// next poll asks for TERMINATION, where a debt is shown and can be waived. Earned 13.53 (6 x 2.08 = 12.48,
+    /// plus 15 x 0.07 = 1.05), 20 days used: 13.53 - 20 = -6.47, so 6.47 flagged for review and nothing paid out.
+    /// <para>Red conditions: without the check under the lock the YEAR_END pass writes a review row with the
+    /// debt shown as 0, so the first assertion reads Expected: True Actual: False.</para>
     /// </summary>
     [Fact]
     [Trait("S156", "RED")]
-    public async Task C7e_LeaversYearValuedAtItsEnd_Stores13Point53_NotTheFullYear()
+    public async Task C7e_LeavingYearAskedAsYearEnd_IsNotDue_ThenTerminationShowsTheDebtOf6Point47()
     {
         using var host = _db.Host(new DateOnly(2027, 1, 15));
         var employeeId = await _db.SeedEmployeeAsync("s156_c7e");
+        // 20 weekdays: Monday 5 January to Friday 30 January 2026.
+        var used = Enumerable.Range(0, 26).Select(i => new DateOnly(2026, 1, 5).AddDays(i))
+            .Where(d => d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)).ToArray();
+        Assert.Equal(20, used.Length);
+        await _db.SeedVacationDaysAsync(employeeId, used);
+        await _db.SeedUsedAsync(employeeId, Ferieaar, 20m);
         await _db.MarkLeaverAsync(employeeId, new DateOnly(2026, 3, 15));
 
-        Assert.True((await _db.SettleAsync(host, employeeId, Vacation, Ferieaar, YearEnd)).DidSettle);
+        var yearEnd = await _db.SettleAsync(host, employeeId, Vacation, Ferieaar, YearEnd);
+
+        Assert.True(yearEnd.NotDue);
+        Assert.False(yearEnd.DidSettle);
+        Assert.Null(await _db.ReadRowAsync(employeeId, Vacation, Ferieaar));
+        foreach (var type in new[]
+            { "SettlementManualReviewFlagged", "TerminationSettled", "VacationAutoPaidOut", "VacationCarryoverExecuted" })
+            Assert.Empty(await _db.ReadEventsAsync(employeeId, type));
+
+        Assert.True((await _db.SettleAsync(host, employeeId, Vacation, Ferieaar, Termination)).DidSettle);
 
         var row = (await _db.ReadRowAsync(employeeId, Vacation, Ferieaar))!;
-        Assert.Equal((13.53m, 13.53m), (row.Number("earned"), row.Forfeit));
+        Assert.Equal((13.53m, 6.47m), (row.Number("earned"), row.Forfeit));
+        Assert.Equal("PENDING_REVIEW", row.State);
+        Assert.Equal((0m, 0m), (row.Payout, row.Number("crystallizedDays")));
+        Assert.Equal(NewBasis, row.Text("crystallizationBasis"));
+        Assert.Single(await _db.ReadEventsAsync(employeeId, "SettlementManualReviewFlagged"));
+    }
+
+    /// <summary>
+    /// Ruling 81's other half: an earlier year of the same leaver is still settled as YEAR_END. Last day
+    /// 15 March 2026; the year 1 September 2024 to 31 August 2025 was worked in full: 25 earned, all 25 to
+    /// HR's review, nothing paid out.
+    /// <para>GUARD: passes before the check. Mutation: the check answers "not due" for every year of a
+    /// leaver, or compares with the calendar year of the last day minus two.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task LeaversEarlierYear_IsStillSettledAsYearEnd_ForReview()
+    {
+        using var host = _db.Host(new DateOnly(2027, 1, 15));
+        var employeeId = await _db.SeedEmployeeAsync("s156_c7ep");
+        await _db.MarkLeaverAsync(employeeId, new DateOnly(2026, 3, 15));
+
+        Assert.True((await _db.SettleAsync(host, employeeId, Vacation, Ferieaar - 1, YearEnd)).DidSettle);
+
+        var row = (await _db.ReadRowAsync(employeeId, Vacation, Ferieaar - 1))!;
+        Assert.Equal((25m, 25m), (row.Number("earned"), row.Forfeit));
         Assert.Equal("PENDING_REVIEW", row.State);
         Assert.Equal(0m, row.Payout);
         Assert.Null(row.Text("crystallizationBasis"));
