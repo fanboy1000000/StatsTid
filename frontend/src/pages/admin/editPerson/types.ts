@@ -70,11 +70,8 @@ export interface CreateCredentials {
 }
 
 /**
- * Per-section save outcome. `idle` = not attempted (e.g. unchanged, or skipped
- * because no row/version was captured); `committed` = the PUT succeeded;
- * `failed` = the PUT failed (the message is the honest Danish/server text). The
- * orchestrator stamps these AFTER each independent PUT so a later failure leaves
- * the earlier commits visible (partial-failure honesty — NOT a silent half-save).
+ * A section's save state, which the section components can show. The drawer passes `idle`: what
+ * became of a save is told in one message (`saveMessages.ts`).
  */
 export type SectionSaveStatus = 'idle' | 'committed' | 'failed'
 
