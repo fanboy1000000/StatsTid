@@ -27,3 +27,7 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
     It reads nothing, writes nothing and says nothing about a person or a settlement, so no access rule rests on it. K4 gets this exception; reading bodies by hand on five doors would be a pattern of its own for no gain. `docs/SECURITY.md` says it at the merge.
 15. **A-5's limit for employment records is 256**, not 255: measured on the code before 15507 (the run on `37d7c765`), where 255 came from reading. The rule is unchanged: no more than today.
 16. **15504's tests** (Codex): an export that lands while the reopening waits, on both paths, and the two warnings. **15502's tests** (Fable): the new overtime text, and a middle manager's approver removed.
+17. **CI-1 is the merged wave**, not the RED tests alone. Every RED test was seen red for its stated reason on the private database (15503-T, 15504-T, 15507-T; 15501-T and 15502-T beside the merge),
+    and the code is reviewed. A cloud run of tests that must fail would add nothing. 15505 is reviewed with 15502 and merges with it. Merge order: 15506, 15511, 15501, 15503, 15504, 15502.
+    Deliberate errors run on the merged code, one from each task per round: their tests are disjoint.
+18. **15501's evidence column** (Fable): M4 is caught by the small host and on the database; M7 and M8 on the database only.
