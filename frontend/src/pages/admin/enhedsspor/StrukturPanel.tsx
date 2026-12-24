@@ -355,7 +355,13 @@ export function StrukturPanel({
   const [retPicker, setRetPicker] = useState<
     { row: RosterRow; unitName: string | null; leaders: RetLeaderOption[] } | null
   >(null)
+  // The error in the open dialog: only ever set for the person the dialog is open for (ruling 102).
   const [retError, setRetError] = useState<string | null>(null)
+  // Whom the dialog is open for, as it is when an answer arrives and not as it was at the send.
+  const retPickerFor = useRef<string | null>(null)
+  useEffect(() => {
+    retPickerFor.current = retPicker?.row.employeeId ?? null
+  }, [retPicker])
   // Ruling 74: per person, the leader refused as too early, with the server's answer and the line it
   // was answered for. The offer stands in the picker while that is open for the person, else under
   // the person's row.
@@ -1012,7 +1018,13 @@ export function StrukturPanel({
     const row = rosterIndex.rowById.get(opened.employeeId) ?? opened
     if (retSendingRef.current.has(row.employeeId)) return
     dropOtherOffer(row.employeeId, managerId)
-    setRetError(null)
+    const dialogIsTheirs = () => retPickerFor.current === row.employeeId
+    // A failure stands in the person's own dialog, else it is a toast that names them.
+    const tellFailure = (msg: string) => {
+      if (dialogIsTheirs()) setRetError(msg)
+      else toast({ title: 'Handlingen mislykkedes', description: `${row.displayName}: ${msg}`, variant: 'error' })
+    }
+    if (dialogIsTheirs()) setRetError(null)
     // OQ-12: confined to this action — reuses the SAME "Handlingen mislykkedes" surface this
     // handler already has for a rejected reassignment, rather than a page-blanking throw.
     if (from === null) {
@@ -1020,8 +1032,7 @@ export function StrukturPanel({
         zoneError ??
         'Dags dato kan ikke bestemmes: denne browser kan ikke bestemme den danske kalenderdag ' +
           '(tidszonedata for Europe/Copenhagen mangler). Prøv en anden browser eller opdater den.'
-      setRetError(msg)
-      if (!retPicker) toast({ title: 'Handlingen mislykkedes', description: msg, variant: 'error' })
+      tellFailure(msg)
       return
     }
     const ifMatch =
@@ -1051,20 +1062,17 @@ export function StrukturPanel({
       return next
     })
     if (result.ok) {
-      setRetPicker(null)
-      setRetError(null)
+      if (dialogIsTheirs()) setRetError(null)
+      setRetPicker((open) => (open?.row.employeeId === row.employeeId ? null : open))
       toast({
         title: 'Leder rettet',
-        description: 'Medarbejderen refererer nu til en leder i egen enhed.',
+        description: `${row.displayName} refererer nu til ${resolveName(managerId)} i egen enhed.`,
         variant: 'success',
       })
       await onMutated?.(organisationId)
     } else if (!tooEarly) {
-      const msg = retMessageFor(result.status)
-      setRetError(msg)
-      // The one-click path has no inline surface → surface via toast; the picker
-      // shows the message inline (and stays open for a retry).
-      if (!retPicker) toast({ title: 'Handlingen mislykkedes', description: msg, variant: 'error' })
+      // The dialog stays open for a retry.
+      tellFailure(retMessageFor(result.status))
     }
   }
 
@@ -1084,7 +1092,6 @@ export function StrukturPanel({
   }
 
   const onRetClick = (row: RosterRow) => {
-    setRetError(null)
     const leaders: RetLeaderOption[] = row.leaderIds.map((id) => ({ id, name: resolveName(id) }))
     if (leaders.length === 1) {
       void submitRet(row, leaders[0].id)
@@ -1092,6 +1099,7 @@ export function StrukturPanel({
       // An offer for someone who no longer leads the unit cannot be shown beside the choice.
       const offered = tooEarlyByPerson[row.employeeId]?.managerId
       if (offered && !row.leaderIds.includes(offered)) dropOtherOffer(row.employeeId, leaders[0]?.id ?? '')
+      setRetError(null)
       setRetPicker({ row, unitName: row.unitName, leaders })
     }
   }
