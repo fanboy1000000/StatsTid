@@ -65,8 +65,8 @@ public sealed class OwnSettlementFixture : IAsyncLifetime
 /// such a settlement, record an agreement to carry days over (create or edit), mark a payout as reconciled, and request a payout for
 /// somebody who has left. None of these may be done on one's own record: a second administrator does it. The refusal is 403
 /// <c>{ error: "Access denied", reason }</c>, comes right after the access check and before any body or header check, writes nothing
-/// and logs one warning naming the clause <c>own-settlement</c>. A person who has left gets the departed sentence instead, on every
-/// door. Each refusal has a control: another HR user, sending the same request on the same person, is not refused by this check.
+/// and logs one warning naming the clause <c>own-settlement</c>. A person who has left gets the departed sentence instead (a deactivated person
+/// on the two agreement doors: "Target employee not found"). Each refusal has a control: another HR user, sending the same request on the same person, is not refused by this check.
 /// </para>
 ///
 /// <para>
@@ -258,7 +258,7 @@ public sealed class OwnSettlementRefusalTests : IClassFixture<OwnSettlementFixtu
     /// A person who has left, acting on their own record with a still-valid token, gets the departed sentence and one
     /// <c>departed-self</c> warning, never the settlement one. The reversal, decision, reconciliation and payout request are tried
     /// by a deactivated person; the agreement doors by a person past their last day but not yet deactivated (the deactivated case is
-    /// <see cref="DeactivatedSelf_AgreementDoors_DepartedSentence"/>). Another HR user is not refused.
+    /// <see cref="DeactivatedSelf_AgreementDoors_TargetNotFound"/>). Another HR user is not refused.
     /// <para><b>Guard.</b> Mutation: the own-settlement check placed before the access check gives the settlement sentence and an
     /// <c>own-settlement</c> warning.</para>
     /// </summary>
@@ -284,22 +284,23 @@ public sealed class OwnSettlementRefusalTests : IClassFixture<OwnSettlementFixtu
     }
 
     /// <summary>
-    /// K4 "a departed person therefore gets the departed sentence on every door", for a DEACTIVATED person on the two agreement
-    /// doors. No control through this door: nobody records an agreement for a deactivated person, which this criterion does not
-    /// change; the control for these doors is the grace row of <see cref="DepartedSelf_DepartedSentence_AnotherHrNotRefused"/>.
-    /// <para><b>Red conditions.</b> The agreement doors use the access check that reads active people only, so the reason is
-    /// "Target employee not found" and no <c>departed-self</c> warning is logged.</para>
+    /// A DEACTIVATED person on their own record through the two agreement doors keeps 403 "Target employee not found": those doors'
+    /// access check reads active people only, and the S155 ruling (step0b-c2, 8) leaves it so. No settlement warning. No control
+    /// through these doors, which refuse every HR user for a deactivated person; the grace rows of
+    /// <see cref="DepartedSelf_DepartedSentence_AnotherHrNotRefused"/> are the departed case with one.
+    /// <para><b>Guard.</b> Mutation: the own-settlement check placed before the access check gives the settlement sentence.</para>
     /// </summary>
     [Theory]
     [InlineData(Door.TransferPost)]
     [InlineData(Door.TransferPut)]
-    [Trait("S155", "RED")]
-    public async Task DeactivatedSelf_AgreementDoors_DepartedSentence(Door door)
+    [Trait("S155", "GUARD")]
+    public async Task DeactivatedSelf_AgreementDoors_TargetNotFound(Door door)
     {
         var person = await ArrangeAsync(door, Standing.Deactivated);
         var ownWarnings = Warnings(OwnClause);
 
-        await AssertRefusedAsync(person.Id, Request(door, person), person.Id, StatsTidRoles.LocalHR, DepartedReason, DepartedClause);
+        await AssertRefusedBodyAsync(
+            person.Id, Request(door, person), person.Id, StatsTidRoles.LocalHR, OrgId, "Target employee not found");
         Assert.Equal(ownWarnings, Warnings(OwnClause));
     }
 
