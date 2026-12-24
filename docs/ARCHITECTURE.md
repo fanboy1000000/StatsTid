@@ -96,7 +96,7 @@ HTTP gateway for the frontend. Endpoint groups organized by domain. The table is
 
 | Group | Responsibility |
 |-------|----------------|
-| `AuthEndpoints` | Login. There is no refresh: a token lasts 8 hours |
+| `AuthEndpoints` | Login. There is no refresh: a token lasts 8 hours by default |
 | `TimeEndpoints` | Reads only; hours are saved through `SkemaEndpoints` |
 | `AdminEndpoints` | Org, user, role management (18 routes) |
 | `ApprovalEndpoints` | Two-step period approval ([ADR-012](knowledge-base/decisions/ADR-012-two-step-approval-flow.md)) |

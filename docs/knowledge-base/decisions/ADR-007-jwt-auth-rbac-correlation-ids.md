@@ -1,5 +1,7 @@
 # [ADR-007] JWT auth with RBAC and correlation IDs
 
+> **Corrected S158, 2026-12-24, TASK-15805 (QUAL-329) to what is built:** five roles instead of four, and how a route names its policy. The context and rationale are left as they were written.
+
 | Field | Value |
 |-------|-------|
 | **ID** | ADR-007 |
