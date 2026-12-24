@@ -46,10 +46,11 @@ public sealed class RoleAssignmentGrantRevokeEndpointTests : IAsyncLifetime
     private const string TargetEmp = "t85_target_emp";   // STY01 — the role-grant target
     private const string LocalAdminActor = "t85_ladmin"; // STY01 LocalAdmin (the attacker in escalation A/B)
     private const string GlobalAdminActor = "t85_gadmin"; // GLOBAL GlobalAdmin (legitimate global grants)
+    private const string TargetEmpSty02 = "t85_target_sty02"; // own Organisation STY02 — audit-projection case
 
     private const string OrgStorelse = "STY01";
 
-    private static readonly string[] AllUsers = { TargetEmp, LocalAdminActor, GlobalAdminActor };
+    private static readonly string[] AllUsers = { TargetEmp, LocalAdminActor, GlobalAdminActor, TargetEmpSty02 };
 
     public async Task InitializeAsync()
     {
@@ -183,6 +184,44 @@ public sealed class RoleAssignmentGrantRevokeEndpointTests : IAsyncLifetime
         Assert.Equal("REVOKED", action);
         Assert.Equal(LocalAdminActor, actorId);
         Assert.Equal(StatsTidRoles.LocalAdmin, actorRole);
+    }
+
+    /// <summary>
+    /// The <c>audit_projection</c> row of a grant and of a revoke (ADR-026): event type, the organisation
+    /// it belongs to, who did it, and the actor's own organisation. The three organisations differ: the
+    /// actor's (MIN01), the role's (STY01) and the affected user's own (STY02). The row belongs to the
+    /// affected user's organisation.
+    /// <para><b>Red conditions</b> (GUARD, passes today; proven by mutation of the grant and revoke
+    /// routes in AdminEndpoints.cs): the row is targeted at the role's organisation or at the actor's, or
+    /// carries another actor than the signed-in one.</para>
+    /// </summary>
+    [Fact]
+    public async Task GrantAndRevoke_AuditProjectionRows_BelongToTargetsOrg_AndNameTheActor()
+    {
+        var client = GlobalAdminClient(); // home MIN01
+
+        var grantRsp = await client.PostAsJsonAsync("/api/admin/roles/grant", new
+        {
+            userId = TargetEmpSty02,
+            roleId = "LOCAL_LEADER",
+            orgId = OrgStorelse,
+            scopeType = "ORG_ONLY",
+        });
+        Assert.Equal(HttpStatusCode.Created, grantRsp.StatusCode);
+        var assignmentId = (await grantRsp.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("assignmentId").GetGuid();
+
+        Assert.Equal(
+            ("RoleAssignmentGranted", "STY02", GlobalAdminActor, "MIN01"),
+            await ReadProjectionRowAsync("RoleAssignmentGranted", assignmentId));
+
+        var revokeRsp = await client.PostAsJsonAsync(
+            "/api/admin/roles/revoke", new { assignmentId, reason = "test-revoke" });
+        Assert.Equal(HttpStatusCode.OK, revokeRsp.StatusCode);
+
+        Assert.Equal(
+            ("RoleAssignmentRevoked", "STY02", GlobalAdminActor, "MIN01"),
+            await ReadProjectionRowAsync("RoleAssignmentRevoked", assignmentId));
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
@@ -496,13 +535,15 @@ public sealed class RoleAssignmentGrantRevokeEndpointTests : IAsyncLifetime
             VALUES
                 (@emp,    @emp,    '$2a$11$fake', 'T85 Target',  't85_target@test.dk', @org, 'AC', 'OK24', TRUE),
                 (@ladmin, @ladmin, '$2a$11$fake', 'T85 LAdmin',  't85_ladmin@test.dk', @org, 'AC', 'OK24', TRUE),
-                (@gadmin, @gadmin, '$2a$11$fake', 'T85 GAdmin',  't85_gadmin@test.dk', 'MIN01', 'AC', 'OK24', TRUE)
+                (@gadmin, @gadmin, '$2a$11$fake', 'T85 GAdmin',  't85_gadmin@test.dk', 'MIN01', 'AC', 'OK24', TRUE),
+                (@sty02,  @sty02,  '$2a$11$fake', 'T85 STY02',   't85_sty02@test.dk',  'STY02', 'AC', 'OK24', TRUE)
             ON CONFLICT DO NOTHING
             """, conn))
         {
             cmd.Parameters.AddWithValue("emp", TargetEmp);
             cmd.Parameters.AddWithValue("ladmin", LocalAdminActor);
             cmd.Parameters.AddWithValue("gadmin", GlobalAdminActor);
+            cmd.Parameters.AddWithValue("sty02", TargetEmpSty02);
             cmd.Parameters.AddWithValue("org", OrgStorelse);
             await cmd.ExecuteNonQueryAsync();
         }
@@ -554,6 +595,31 @@ public sealed class RoleAssignmentGrantRevokeEndpointTests : IAsyncLifetime
         await using var reader = await cmd.ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync(), "role_assignment_audit row not found");
         return (reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3));
+    }
+
+    /// <summary>The one <c>audit_projection</c> row of this event type for this assignment.</summary>
+    private async Task<(string EventType, string? TargetOrgId, string? ActorId, string? ActorOrgId)>
+        ReadProjectionRowAsync(string eventType, Guid assignmentId)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT event_type, target_org_id, actor_id, actor_primary_org_id
+            FROM audit_projection
+            WHERE event_type = @type AND details->>'assignmentId' = @id
+            """, conn);
+        cmd.Parameters.AddWithValue("type", eventType);
+        cmd.Parameters.AddWithValue("id", assignmentId.ToString());
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), $"no audit_projection row for {eventType}");
+        var row = (
+            reader.GetString(0),
+            reader.IsDBNull(1) ? null : reader.GetString(1),
+            reader.IsDBNull(2) ? null : reader.GetString(2),
+            reader.IsDBNull(3) ? null : reader.GetString(3));
+        Assert.False(await reader.ReadAsync(), $"more than one audit_projection row for {eventType}");
+        return row;
     }
 
     private async Task<int> CountAssignmentsAsync(string userId)

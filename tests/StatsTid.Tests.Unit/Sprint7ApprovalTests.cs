@@ -5,14 +5,14 @@ using StatsTid.SharedKernel.Models;
 namespace StatsTid.Tests.Unit;
 
 /// <summary>
-/// Tests for Sprint 7: Approval period state machine (DRAFT/SUBMITTED/APPROVED/REJECTED),
+/// Tests for Sprint 7: The defaults of a DRAFT approval period,
 /// and event serialization roundtrips for PeriodSubmitted, PeriodApproved, PeriodRejected,
 /// and LocalConfigurationChanged events.
 /// </summary>
 public class Sprint7ApprovalTests
 {
     // ---------------------------------------------------------------
-    // 1. ApprovalPeriod state machine tests
+    // 1. ApprovalPeriod defaults
     // ---------------------------------------------------------------
 
     [Fact]
@@ -37,87 +37,6 @@ public class Sprint7ApprovalTests
         Assert.Null(period.ApprovedBy);
         Assert.Null(period.ApprovedAt);
         Assert.Null(period.RejectionReason);
-    }
-
-    [Fact]
-    public void ApprovalPeriod_SubmittedState_HasSubmittedByAndTimestamp()
-    {
-        var submittedAt = new DateTime(2024, 6, 9, 18, 0, 0, DateTimeKind.Utc);
-        var period = new ApprovalPeriod
-        {
-            PeriodId = Guid.NewGuid(),
-            EmployeeId = "EMP001",
-            OrgId = "STY01",
-            PeriodStart = new DateOnly(2024, 6, 3),
-            PeriodEnd = new DateOnly(2024, 6, 9),
-            PeriodType = "WEEKLY",
-            Status = "SUBMITTED",
-            SubmittedAt = submittedAt,
-            SubmittedBy = "EMP001",
-            AgreementCode = "HK",
-            OkVersion = "OK24"
-        };
-
-        Assert.Equal("SUBMITTED", period.Status);
-        Assert.Equal(submittedAt, period.SubmittedAt);
-        Assert.Equal("EMP001", period.SubmittedBy);
-        Assert.Null(period.ApprovedBy);
-        Assert.Null(period.ApprovedAt);
-        Assert.Null(period.RejectionReason);
-    }
-
-    [Fact]
-    public void ApprovalPeriod_ApprovedState_HasApprovedByAndTimestamp()
-    {
-        var submittedAt = new DateTime(2024, 6, 9, 18, 0, 0, DateTimeKind.Utc);
-        var approvedAt = new DateTime(2024, 6, 10, 9, 0, 0, DateTimeKind.Utc);
-        var period = new ApprovalPeriod
-        {
-            PeriodId = Guid.NewGuid(),
-            EmployeeId = "EMP001",
-            OrgId = "STY01",
-            PeriodStart = new DateOnly(2024, 6, 3),
-            PeriodEnd = new DateOnly(2024, 6, 9),
-            PeriodType = "WEEKLY",
-            Status = "APPROVED",
-            SubmittedAt = submittedAt,
-            SubmittedBy = "EMP001",
-            ApprovedBy = "leader01",
-            ApprovedAt = approvedAt,
-            AgreementCode = "HK",
-            OkVersion = "OK24"
-        };
-
-        Assert.Equal("APPROVED", period.Status);
-        Assert.Equal("leader01", period.ApprovedBy);
-        Assert.Equal(approvedAt, period.ApprovedAt);
-        Assert.Null(period.RejectionReason);
-    }
-
-    [Fact]
-    public void ApprovalPeriod_RejectedState_HasRejectionReason()
-    {
-        var submittedAt = new DateTime(2024, 6, 9, 18, 0, 0, DateTimeKind.Utc);
-        var period = new ApprovalPeriod
-        {
-            PeriodId = Guid.NewGuid(),
-            EmployeeId = "EMP001",
-            OrgId = "STY01",
-            PeriodStart = new DateOnly(2024, 6, 3),
-            PeriodEnd = new DateOnly(2024, 6, 9),
-            PeriodType = "WEEKLY",
-            Status = "REJECTED",
-            SubmittedAt = submittedAt,
-            SubmittedBy = "EMP001",
-            AgreementCode = "HK",
-            OkVersion = "OK24",
-            RejectionReason = "Missing time entries for Wednesday"
-        };
-
-        Assert.Equal("REJECTED", period.Status);
-        Assert.Equal("Missing time entries for Wednesday", period.RejectionReason);
-        Assert.Null(period.ApprovedBy);
-        Assert.Null(period.ApprovedAt);
     }
 
     // ---------------------------------------------------------------

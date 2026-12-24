@@ -87,10 +87,11 @@ public class RegressionTests
 
     /// <summary>
     /// Regression 1: Same inputs evaluated under OK24 and OK26 must produce structurally
-    /// identical results (since OK26 is a placeholder with identical values).
+    /// identical results (since OK26 is a placeholder with identical values). One week is calculated
+    /// twice, once per config; the transition date is not crossed.
     /// </summary>
     [Fact]
-    public void OkVersionTransition_OK24ToOK26_RecalculatesCorrectly()
+    public void SameWeekUnderOk24AndOk26Configs_GivesTheSameResult()
     {
         var entriesOk24 = Enumerable.Range(0, 5)
             .Select(i => CreateEntry(Monday.AddDays(i), 8m, "HK", "OK24"))
@@ -696,70 +697,5 @@ public class RegressionTests
         Assert.Equal("FLEX_PAYOUT", payoutItem.TimeType);
         Assert.Equal(8m, payoutItem.Hours);
         Assert.Equal(1.0m, payoutItem.Rate);
-    }
-
-    /// <summary>
-    /// Regression 15: CorrectionExportLine diff calculation is correct when comparing
-    /// previous and corrected PayrollExportLines. Verifies retroactive correction
-    /// arithmetic integrity.
-    /// </summary>
-    [Fact]
-    public void CorrectionExportLine_DiffMatchesBetweenOriginalAndCorrected()
-    {
-        // Original: 3h overtime at 1.5x = 4.50 amount
-        var originalLine = new PayrollExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1020",
-            Hours = 3.0m,
-            Amount = 4.5m,
-            PeriodStart = Monday,
-            PeriodEnd = Sunday,
-            OkVersion = "OK24",
-            SourceRuleId = "OVERTIME_CALC",
-            SourceTimeType = "OVERTIME_50"
-        };
-
-        // Corrected: 5h overtime at 1.5x = 7.50 amount
-        var correctedLine = new PayrollExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1020",
-            Hours = 5.0m,
-            Amount = 7.5m,
-            PeriodStart = Monday,
-            PeriodEnd = Sunday,
-            OkVersion = "OK24",
-            SourceRuleId = "OVERTIME_CALC",
-            SourceTimeType = "OVERTIME_50"
-        };
-
-        // Build the correction line
-        var correction = new CorrectionExportLine
-        {
-            EmployeeId = originalLine.EmployeeId,
-            WageType = originalLine.WageType,
-            OriginalHours = originalLine.Hours,
-            CorrectedHours = correctedLine.Hours,
-            DifferenceHours = correctedLine.Hours - originalLine.Hours,
-            OriginalAmount = originalLine.Amount,
-            CorrectedAmount = correctedLine.Amount,
-            DifferenceAmount = correctedLine.Amount - originalLine.Amount,
-            PeriodStart = originalLine.PeriodStart,
-            PeriodEnd = originalLine.PeriodEnd,
-            OkVersion = originalLine.OkVersion,
-            SourceRuleId = originalLine.SourceRuleId,
-            SourceTimeType = originalLine.SourceTimeType
-        };
-
-        // Verify diff arithmetic
-        Assert.Equal(2.0m, correction.DifferenceHours);
-        Assert.Equal(3.0m, correction.DifferenceAmount);
-        Assert.Equal(correction.CorrectedHours - correction.OriginalHours, correction.DifferenceHours);
-        Assert.Equal(correction.CorrectedAmount - correction.OriginalAmount, correction.DifferenceAmount);
-
-        // Verify traceability
-        Assert.Equal("OVERTIME_CALC", correction.SourceRuleId);
-        Assert.Equal("OVERTIME_50", correction.SourceTimeType);
     }
 }

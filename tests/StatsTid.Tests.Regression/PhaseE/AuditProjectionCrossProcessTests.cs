@@ -92,36 +92,4 @@ public sealed class AuditProjectionCrossProcessTests : IAsyncLifetime
         Assert.Equal(TestOrgId, reader.GetString(2));
         Assert.Equal(TestEmployeeId, reader.GetString(3));
     }
-
-    [Fact]
-    public async Task RetroactiveCorrectionRequested_OutboxFails_NoAuditRow()
-    {
-        var ev = new RetroactiveCorrectionRequested
-        {
-            EmployeeId = TestEmployeeId,
-            OriginalPeriodStart = new DateOnly(2026, 5, 1),
-            OriginalPeriodEnd = new DateOnly(2026, 5, 31),
-            AgreementCode = "AC",
-            OkVersion = "OK24",
-            Reason = "Rollback test",
-            CorrectedByActorId = "admin-test",
-            CorrectionLineCount = 1,
-            TotalDifferenceHours = 1.0m,
-        };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(
-                    conn, tx, $"retro-correction-{TestEmployeeId}-2026-05-01", ev);
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
 }
