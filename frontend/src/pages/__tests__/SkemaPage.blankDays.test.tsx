@@ -307,7 +307,7 @@ describe('S154 RED the page keeps its guards across the dialog (A-17, M28)', () 
 
     expect(sends).toHaveLength(1)
     expect(await screen.findByText(
-      'Kunne ikke gemme (marts 2026): serveren svarede med en fejl. Det er uvist, om ændringerne blev gemt. Dage: 5. marts.',
+      /^Kunne ikke gemme \(marts 2026\): serveren svarede med en fejl\. Det er uvist, om ændringerne blev gemt\. Det drejer sig om: Drift & support, 5\. marts/,
     )).toBeInTheDocument()
     expect(told()).not.toMatch(/boom/)
   })
