@@ -75,11 +75,12 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
     private static readonly string[] SummaryOvertimeKeys =
         { "accumulated", "paidOut", "afspadseringUsed", "remaining", "compensationModel" };
 
-    /// <summary>The shared EXACT 7-key <c>SettlementDispositionInfo</c> (ONE record ×3 sites).</summary>
+    /// <summary>The shared EXACT 8-key <c>SettlementDispositionInfo</c> (ONE record ×3 sites; <c>daysOwed</c>
+    /// is S157 K9).</summary>
     private static readonly string[] DispositionKeys =
     {
         "state", "transferDays", "payoutDays", "forfeitDays",
-        "forfeitPending", "reviewDisposition", "claimDispositionDays",
+        "forfeitPending", "reviewDisposition", "claimDispositionDays", "daysOwed",
     };
 
     /// <summary>The EXACT 4 members of the series envelope.</summary>
@@ -390,7 +391,7 @@ public sealed class S120BalanceSpecRuntimeTests : IAsyncLifetime
     /// <summary>The CONFIGURED rows (byte-faithful — NOT part of the delta) with the
     /// list-nested wrapper's BOTH branches (application #3): the settled closed ferieår 2021
     /// (the REAL YEAR_END settle) makes viewing 2022 serve the VACATION category's
-    /// <c>settlement</c> POPULATED — the exact 7-key disposition, matcher-recursed through the
+    /// <c>settlement</c> POPULATED — the exact 8-key disposition, matcher-recursed through the
     /// wrapper, with <c>expiring</c> pinned to the recorded §34 bucket (0) — while the
     /// calendar categories' closed year 2022 is unsettled ⇒ <c>settlement</c> NULL in the SAME
     /// response. The served <c>today</c> is byte-pinned to the FixedTimeProvider date (the
