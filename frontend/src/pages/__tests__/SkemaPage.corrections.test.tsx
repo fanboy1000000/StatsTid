@@ -11,8 +11,9 @@ import { SkemaPage } from '../SkemaPage'
 import { CalendarTestProvider, renderWithCalendar } from '../../test/renderWithCalendar'
 import { storeTestLogin } from '../../test/login'
 import { fourFridays } from '../../test/blankDaysFixtures'
+import { march } from '../../test/skemaMonthFixtures'
 import {
-  advance, alerts, card, cell, failed, go, openMarch, press, startServer, type, typeAndSave,
+  advance, alerts, card, cell, failed, go, ok, openMarch, press, startServer, type, typeAndSave,
   type FakeServer, type Kind,
 } from '../../test/skemaPageServer'
 
@@ -1036,5 +1037,70 @@ describe('S155 RED 31a: "Prøv igen" with no answer releases the page after 15 s
     fireEvent.click(readAgain()!)
     await advance(1000)
     expect(cell(DRIFT3)).toBeInTheDocument()
+  })
+})
+
+// Sprint review, cycle 2: the page's own one retry, after a load that answered another month, is
+// bounded like the button's read.
+describe('S155 RED 31a: the retry after another month was answered has the same limit', () => {
+  // Today the page stays "Indlæser…". Deliberate error: the backstop reads without the limit.
+  it('month changing, "Prøv igen" answers April, the retry gets no answer: the page is released', async () => {
+    server.next.month = [CHANGING()]
+    vi.useFakeTimers()
+    reopenMarch()
+    await advance(1000)
+    server.next.month = [ok({ ...march(), month: 4 })]
+    let asked = 0
+    server.hold('month', () => ++asked > 1) // the button's read answers, the retry does not
+    await press('Prøv igen')
+    expect(server.heldOf('month')).toHaveLength(1)
+
+    await advance(16_000)
+
+    expect(screen.queryByText('Indlæser…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Indlæser skema...')).not.toBeInTheDocument()
+    expect(said()).toMatch(NO_ANSWER)
+    expect(readAgain()).toBeInTheDocument()
+    server.release('month')
+    fireEvent.click(readAgain()!)
+    await advance(1000)
+    const saves = server.saves.length
+    await typeAndSave(DRIFT3, '4')
+    expect(server.saves).toHaveLength(saves + 1)
+  })
+})
+
+// Sprint review, cycle 2: the doubt is the cell's, also when its earlier message has been dismissed
+// before the same value is refused.
+describe('S155 RED 30: a dismissed message does not settle what may be stored', () => {
+  // Today the notice says "Ændringerne er ikke gemt". Deliberate error: the notice takes "uncertain"
+  // from the message alone, not from its cells.
+  it('500, dismissed, then refused for quota after a change of month: the notice is "uvist"', async () => {
+    const FERIE_3 = 'Ferie, 3. marts'
+    await openMarch()
+    server.next.save = [failed(500), QUOTA]
+    await typeAndSave(VACATION3, '7,4')
+    await advance(500)
+    // The server did store it, though it answered 500.
+    server.march = {
+      ...server.march,
+      absences: [{ date: '2026-03-03', absenceType: 'VACATION', hours: 7.4, feriedage: 1, creditedHours: 7.4 }],
+    }
+    const alert = screen.getAllByRole('alert').find((a) => /Kunne ikke gemme/.test(a.textContent ?? ''))!
+    fireEvent.click(within(alert).getByRole('button', { name: 'Luk besked' }))
+    expect(said()).not.toContain(FERIE_3)
+
+    await go('Næste') // sends it again
+    await advance(1000)
+    await go('Forrige')
+    await advance(1000)
+
+    expect(server.saves.flatMap((s) => s.absences ?? []).map((a) => [a.date, a.hours]))
+      .toEqual([['2026-03-03', 7.4], ['2026-03-03', 7.4]])
+    expect(said()).toContain(FERIE_3)
+    expect(said()).not.toContain('Ændringerne er ikke gemt')
+    expect(listed('Ikke gemt')).not.toContain(FERIE_3)
+    expect(said()).toMatch(UVIST)
+    expect(listed('Det drejer sig om')).toContain(FERIE_3)
   })
 })
