@@ -255,8 +255,9 @@ public sealed class SettlementReversalEndpointTests : IAsyncLifetime
     {
         var app = BootGoLiveHost();
         var hrActor = await SeedSettledTerminationAsync(app);
-        // Reactivate so the actor variant is ACTIVE (the rule is actor-state-independent).
-        await ExecAsync("UPDATE users SET is_active = TRUE WHERE user_id = @id", ("id", hrActor));
+        // Employed again: switched on, with a last day that has not come. A last day in the past makes them
+        // departed by date, and the departed sentence answers first.
+        await ExecAsync("UPDATE users SET is_active = TRUE, employment_end_date = DATE '2099-12-31' WHERE user_id = @id", ("id", hrActor));
         var selfClient = ClientWith(app, HrToken(hrActor, CoveringOrg));
 
         var rsp = await PostReversalAsync(selfClient, hrActor, new

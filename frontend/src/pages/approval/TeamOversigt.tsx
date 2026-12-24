@@ -116,6 +116,12 @@ function daDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString('da-DK', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+/** "5. april" for a date without a time (`yyyy-MM-dd`): read and written as UTC, so the device's
+ *  time zone cannot move the day. */
+function daDayMonth(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString('da-DK', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+}
+
 type FilterKey = 'alle' | 'afventer' | 'godkendt' | 'advarsel'
 type SortKey = 'navn' | 'status' | 'norm' | 'flex'
 type SortDir = 'asc' | 'desc'
@@ -486,7 +492,7 @@ function TeamRowDetail({
         <div className={styles.detailFooter}>
           <div className={styles.detailStatusLine}>
             {meta.isPending ? (
-              `Indsendt ${daDate(row.submittedAt)} · lederfrist 10. ${formatMonthLabel(year, month).toLowerCase()}`
+              `Indsendt ${daDate(row.submittedAt)} · lederfrist ${daDayMonth(row.managerDeadline)}`
             ) : row.status === 'APPROVED' ? (
               `Godkendt ${daDate(row.decisionAt)}`
             ) : row.status === 'REJECTED' ? (
@@ -824,10 +830,10 @@ export function TeamOversigt() {
     }
   }
 
-  // ── Reject (kit Radix Dialog, optional reason) ─────────────────────────────
+  // ── Reject (kit Radix Dialog, required reason) ─────────────────────────────
   const openReject = (row: TeamOverviewRow) => {
     setRejectTarget(row)
-    setRejectReason(row.rejectionReason ?? '')
+    setRejectReason('')
     setRejecting(false)
   }
   const closeReject = () => {
@@ -1276,7 +1282,7 @@ export function TeamOversigt() {
         )}
       </div>
 
-      {/* Reject dialog (kit Radix Dialog, optional reason) */}
+      {/* Reject dialog (kit Radix Dialog, required reason) */}
       <Dialog
         open={rejectTarget !== null}
         onOpenChange={next => { if (!next) closeReject() }}
@@ -1290,17 +1296,22 @@ export function TeamOversigt() {
         {rejectTarget && (
           <>
             <label className={styles.dialogLabel} htmlFor="reject-reason">
-              Begrundelse <span className={styles.dialogLabelOptional}>(valgfri)</span>
+              Begrundelse
             </label>
             <textarea
               id="reject-reason"
               className={styles.dialogTextarea}
               rows={3}
+              maxLength={1000}
               value={rejectReason}
               onChange={e => setRejectReason(e.target.value)}
               placeholder="Skriv en kort begrundelse til medarbejderen…"
+              required
+              aria-required="true"
+              aria-describedby="reject-reason-hint"
               autoFocus
             />
+            <p id="reject-reason-hint" className={styles.dialogHint}>En begrundelse er påkrævet.</p>
             <div className={styles.dialogActions}>
               <button type="button" className={styles.cancelBtn} onClick={closeReject}>
                 Annullér
@@ -1309,7 +1320,7 @@ export function TeamOversigt() {
                 type="button"
                 className={styles.confirmRejectBtn}
                 onClick={handleReject}
-                disabled={rejecting}
+                disabled={rejecting || !rejectReason.trim()}
               >
                 {rejecting ? 'Afviser…' : 'Afvis måned'}
               </button>

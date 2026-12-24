@@ -213,7 +213,7 @@ export function ApproverSection({
         result.status === 412
           ? 'Ledelseslinjen er ændret af en anden. Genindlæs og prøv igen.'
           : result.status === 409
-            ? 'Personen er øverst i linjen og kan ikke fjernes som godkender.'
+            ? 'Personens oplysninger er ændret imens. Genindlæs og prøv igen.'
             : `Kunne ikke fjerne godkender (HTTP ${result.status}).`
       toast({ title: 'Handling mislykkedes', description: msg, variant: 'error' })
     }

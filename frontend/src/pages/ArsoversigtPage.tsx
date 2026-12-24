@@ -324,6 +324,22 @@ export function ArsoversigtPage() {
               </tr>
               <tr className={`${styles.row} ${styles.rowSub}`}>
                 <th scope="row" className={styles.labelCell}>
+                  Fravær medregnet
+                </th>
+                {data.months.map((mo, i) => (
+                  // Hours counted for absence and customary days (K6). Null (future month, nothing
+                  // that counts, or withheld from a leader) is a dash; 0 is a figure.
+                  <td key={i} className={cellClass(i)}>
+                    {mo.creditedAbsenceHours != null ? (
+                      formatDanishNumber(mo.creditedAbsenceHours)
+                    ) : (
+                      <span className={styles.dash}>{EM_DASH}</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+              <tr className={`${styles.row} ${styles.rowSub}`}>
+                <th scope="row" className={styles.labelCell}>
                   Diff. fra norm
                 </th>
                 {data.months.map((mo, i) => {

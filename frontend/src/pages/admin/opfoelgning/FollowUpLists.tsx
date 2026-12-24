@@ -181,7 +181,7 @@ export function PastDeadlineList({
 /** A refusal in Danish. `apiClient` hands a failure back as { status, error } where `error` is
     the RAW response text, so it is parsed here (never rendered raw). The four-eyes 403 carries an
     English `reason` (`ApprovalSenderGuard.DenialReason`); the 422 `month_outside_employment_period`
-    carries a Danish `message`; a 409 names the month's status in its `error` sentence. Anything
+    and a 400 carry a Danish `message`; a 409 names the month's status in its `error` sentence. Anything
     else gets a plain Danish sentence. The send's blank-day 422 opens `BlankDaysDialog`; one the page
     cannot read gets the general 422 sentence, since its `message` announces a list of days. */
 export function leaverRefusalText(status: number, rawError: string | undefined): string {
@@ -199,6 +199,7 @@ export function leaverRefusalText(status: number, rawError: string | undefined):
     }
     return 'Du har ikke adgang til at udføre handlingen på denne måned.'
   }
+  if (status === 400 && typeof b.message === 'string' && b.message) return b.message
   if (status === 422) {
     if (b.kind !== 'coverage' && typeof b.message === 'string' && b.message) return b.message
     return 'Måneden kan ikke sendes endnu: der mangler registreringer eller fordeling. Åbn måneden for at se detaljerne.'
@@ -389,12 +390,17 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
             <Textarea
               id={`${testId}-reason-${key}`}
               rows={2}
-              placeholder="Begrundelse (valgfri)"
+              placeholder="Begrundelse"
+              maxLength={1000}
+              required
+              aria-required="true"
+              aria-describedby={`${testId}-reason-hint-${key}`}
               aria-label={`Begrundelse for afvisning af ${item.displayName}`}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
-            <Button size="sm" variant="danger" disabled={busy || version === null} onClick={reject} data-testid={`${testId}-reject-confirm-${key}`}>
+            <span id={`${testId}-reason-hint-${key}`} className={styles.reasonHint}>En begrundelse er påkrævet.</span>
+            <Button size="sm" variant="danger" disabled={busy || version === null || !reason.trim()} onClick={reject} data-testid={`${testId}-reject-confirm-${key}`}>
               Bekræft afvisning
             </Button>
           </div>

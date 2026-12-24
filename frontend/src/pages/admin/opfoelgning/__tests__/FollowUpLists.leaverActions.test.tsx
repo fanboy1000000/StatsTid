@@ -147,6 +147,18 @@ describe('LeaverFinalMonthList row actions', () => {
     expect(out).not.toHaveTextContent('ændret af en anden')
   })
 
+  // Step-5a ruling 22. Red conditions: before it, a 400 read "Handlingen mislykkedes. Prøv igen.".
+  it("shows the server's own sentence for a refused reason (400)", async () => {
+    api.post.mockResolvedValue(refusal(400, { error: 'reason_required', message: 'Skriv en begrundelse.' }))
+    renderList([item()])
+    fireEvent.click(screen.getByTestId(id('reject')))
+    fireEvent.change(screen.getByLabelText('Begrundelse for afvisning af Mette Leaver'), { target: { value: 'x' } })
+    fireEvent.click(screen.getByTestId(id('reject-confirm')))
+    const out = await screen.findByTestId(id('outcome'))
+    expect(out).toHaveTextContent('Skriv en begrundelse.')
+    expect(out).not.toHaveTextContent('{')
+  })
+
   it('send posts the employee and month, then the row takes the returned status', async () => {
     api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'EMPLOYEE_APPROVED', version: 3 } })
     api.post.mockResolvedValueOnce({ ok: true, data: { periodId: PID, status: 'APPROVED' } })

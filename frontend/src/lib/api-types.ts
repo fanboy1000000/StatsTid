@@ -7725,6 +7725,8 @@ export interface components {
             normHours: number | null;
             /** Format: double */
             diff: number | null;
+            /** Format: double */
+            creditedAbsenceHours: number | null;
         };
         "StatsTid.Backend.Api.Contracts.YearOverviewResponse": {
             employeeId: string;

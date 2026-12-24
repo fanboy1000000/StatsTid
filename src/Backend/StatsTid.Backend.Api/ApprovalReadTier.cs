@@ -64,7 +64,8 @@ internal static class ApprovalReadTier
 
     /// <summary>
     /// S147 / TASK-14713 (QUAL-230 T5b; refinement BC-P15) — the TERMINATED-INCLUSIVE twin of
-    /// <see cref="IsLeaderTierReadAsync"/>, used ONLY by the Skema month view (an R9c entry).
+    /// <see cref="IsLeaderTierReadAsync"/>, used by the two reads that also show HR a switched-off employee: the
+    /// Skema month view and the year overview (R9c entries).
     ///
     /// <para><b>Why a second method and not a change to the first.</b> From the sixth day after a
     /// leaver's last working day the leaver job switches them off, and only HR may finish their final
@@ -72,7 +73,8 @@ internal static class ApprovalReadTier
     /// classifies HR through the ACTIVE-only validator, so for a switched-off employee HR fell to the
     /// leader tier and was refused. Changing the shared method would also widen the three other reads
     /// that call it (the allocation breakdown, the balance summary and compliance), which are outside
-    /// this ruling; so the widening lives here, for the one view that needs it.</para>
+    /// this ruling; so the widening lives here. The year overview needs it for the same reason: HR reads it for a
+    /// switched-off employee and must not be classified as a leader there.</para>
     ///
     /// <para><b>The rule.</b> Identical to <see cref="IsLeaderTierReadAsync"/> — the same self
     /// short-circuit in the same place, the same LocalHR floor — except that the HR check runs through
