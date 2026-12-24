@@ -1,14 +1,14 @@
 # PLAN: Sprint 157, what is stored stays right
 
-*Draft 1, 2026-12-24, by the `planner` (Opus 5.6). It carries out `.claude/plans/s157/refinement/REFINEMENT-s157-r3.md` ("REF") with rulings 1 to 38 in `.claude/plans/s157/rulings/orchestrator.md`. Rulings win over REF. Criterion numbers are REF's. Nothing was built or run for this plan; "(unproven)" marks what only a run can settle.*
+*Draft 2, 2026-12-24, by the `planner` (Opus 5.6). It carries out `.claude/plans/s157/refinement/REFINEMENT-s157-r3.md` ("REF") with rulings 1 to 56 in `.claude/plans/s157/rulings/orchestrator.md`. Rulings win over REF. Criterion numbers are REF's. Nothing was built or run for this plan; "(unproven)" marks what only a run can settle.*
 
 | | |
 |---|---|
-| **Status** | Draft 1, for Step 0b. Ruling 38: the review also checks ruling 36, on contract K3 as written here |
+| **Status** | Draft 2, for Step 0b cycle 2. The census may run during the review (ruling 44): a trial, never merged. The sprint log records this, and that this file is what was reviewed |
 | **Base commit** | `324a81c5`, S156's close. Also the Step 7a base. Work continues on `s157-w0` (`695a7d8d` or later; no code differs) |
 | **Orchestrator model** | Opus 5.6 seat, never switched. Drafts: `planner`. Review and rulings on Fable 5.2, the floor. `backend-infrastructure` on Opus; `ux`, `test-qa`, `constraint-validator` on Sonnet. External lens: Codex |
 | **Owner's answers awaited** | S156's Question 1 (the month that is not over): only 15610. REF's question 1 (days owed from an earlier year): only 15706. One at a time |
-| **Size** | 8 code tasks and 7 test tasks, plus the two that wait. No new table, column, route or event. 22 new database rules. Three answers change: the month read, the save, the balance |
+| **Size** | 8 code tasks and 8 test tasks, plus the two that wait. No new table, column, route or event. 22 new database rules. Three answers change: the month read, the save, the balance |
 | **CI** | The census, CI-1, CI-2, CI-3 on K, the close push |
 
 ## Plain-language summary
@@ -27,8 +27,8 @@ After S157, five things hold that do not hold today:
 
 1. Each task in its own worktree from `s157-w0`. **The brief names the sha. It must hold the merges under "Must hold" in the ledger, and the agent checks that first.** At most six agents at a time. Builds share one lock.
 2. No file has two owners at the same time.
-3. **Tests first.** A `-T` task is written from REF and "Contracts" by an agent that has not seen the code change. The implementer continues on that branch, and the pair merges as one. 15708 is small and writes its own.
-4. An implementer never changes an expected value, only constructors and test-host wiring.
+3. **Tests first.** Each server `-T` makes two commits: RED and GUARD first, which is what CI-1 takes; GATE second, in files of its own. A `-T` task is written from REF and "Contracts" by an agent that has not seen the code change. The implementer continues on that branch, and the pair merges as one. 15708 is small and writes its own.
+4. An implementer never changes an expected value, only constructors and test-host wiring. In 15701 too: `test-qa` rewrites the values (15701-T2, ruling 51).
 5. A code task may start when its `-T` is committed. It merges after CI-1 is read; page-only pairs may merge when their red run is recorded locally.
 6. A contract changes only by ruling.
 
@@ -60,7 +60,7 @@ The text is these lines, each ended by `\n`, in this order. Within a section the
 | `A\|{date}\|={type}\|{hours}\|{days}` | One per absence row | The type escaped the same way. No vacation days: `-` |
 | `W\|{date}\|{from}-{to};{from}-{to}` | One per day with periods | `HH:mm:ss`, in stored order. A period `WorkClock.TryReadInterval` cannot read: `?`, the escaped start, `~`, the escaped end |
 
-Dates `yyyy-MM-dd`. Numbers rounded to four decimals, away from zero, written `0.0000`, invariant. Rows with 0 hours and days without periods are left out. Not in the token: an entry's activity type and its start and end time (ruling 34).
+Dates `yyyy-MM-dd`. Numbers rounded to four decimals, away from zero, written `0.0000`, invariant. Rows with 0 hours and days without periods are left out. **One row per cell.** The database allows one current row per cell (`docker/postgres/init.sql:3438`, `:3442`), and nothing writes the old additive rows any more. K3 says what the page does if there are two all the same. Not in the token: an entry's activity type and its start and end time (ruling 34).
 
 **Two adapters, one function.** The month read passes the rows it answers with (`E/SkemaEndpoints.cs:459`, `:470`, `:477`) and `stamp.Month` (`:674`): the very rows shown. They are read on separate connections, so a save in the middle can give a mixed month; its token then does not match, and the send answers 409. The send passes the rows it reads under the person's lock (`E/ApprovalEndpoints.cs:2677`, `:2679`, `:2692`) and `existing` (`:2420`).
 
@@ -81,43 +81,74 @@ Dates `yyyy-MM-dd`. Numbers rounded to four decimals, away from zero, written `0
 
 ```csharp
 public sealed record SkemaSaveResponse(int Saved, IReadOnlyList<SkemaSavedDay> Days);
-public sealed record SkemaSavedDay(DateOnly Date, IReadOnlyList<SkemaEntryRow> Entries,
-    IReadOnlyList<SkemaSavedAbsence> Absences, IReadOnlyList<SkemaWorkIntervalRow> WorkTime);
+public sealed record SkemaSavedDay(DateOnly Date, IReadOnlyList<SkemaSavedAbsence> Absences);
 public sealed record SkemaSavedAbsence(DateOnly Date, string AbsenceType, decimal Hours, decimal? Feriedage);
 ```
 
-- Entries and clock times use the month read's own types (`B/Contracts/SkemaResponses.cs:41`, `:62`). The absence row is a new, smaller one: the month read's (`:53`) also has credited hours, which are worked out and not stored.
-- `days`: the days this save changed (`touchedDates`, `E/SkemaEndpoints.cs:3209-3215`), ascending, each once. A day whose last value was removed is there with empty lists. A clear of nothing touches nothing. Nothing touched: `[]`.
+- Absences only: the page uses nothing else (ruling 43).
+- `days`: the days this save changed (`touchedDates`, `E/SkemaEndpoints.cs:3209-3215`), ascending, each once. A day without absences is there with an empty list. A clear of nothing touches nothing. Nothing touched: `[]`.
 - Read in the save's own transaction, after its last write and before the commit.
 
 ### K3. The page (15705)
 
-**What the page remembers.** The *last known month*: for each absence (date and type) its hours and vacation days, and the month's status and version. It lives in `SkemaPage.tsx`; `cellRecords.ts` is not changed.
+**What the page remembers.** The *last known month*: for each absence (date and type) its hours and vacation days, and the month's status and version. It lives in `SkemaPage.tsx`; `cellRecords.ts` is not changed. The first load of a month sets it in silence. After that it changes only by Table A, by Table B or after a stop. The read for the vacation cards (`setRoundAbsences`) never changes it.
 
-**Taking in stored days.** One function is used for a save's answer, for the read-back of an unsure save, and for every later load of a month already on the page. The first load of a month sets everything in silence. For each absence on the days concerned:
+**"To name"** is to show the line "Feriedage for … er ændret fra … til …". It stays until the month is sent, the person changes month, or closes it. One line per date and type: "fra" is the first value named, "til" the newest; back to the first value, the line goes. No value and 0 are equal, and so are a missing row and 0 days.
 
-| The stored row, against the page | The page |
+**Table A: a save's answer.** The page keeps the list of cells *that very save* posted or cleared, with the hours it posted. For each absence in the answer's days, or known on those days, the first row that fits:
+
+| The stored row | The page |
 |---|---|
-| Its hours differ from the screen | Takes nothing. The read before the send will name it |
-| Hours as last known, vacation days not | **Names it at once**, then takes the new value. It does not matter who changed it |
-| Anything else (new, or its hours were changed here) | Takes it |
-| Gone, and the cell is empty | Forgets it |
+| 1. Its hours are not those on the screen (a missing row counts as 0) | Takes nothing. The press will name it |
+| 2. The cell is in this save's list, and the hours posted are not the hours last known | The person's own change: takes the row whole, in silence |
+| 3. Its vacation days are not those last known | **Names it**, then takes the row whole. Also for a cell in the list whose hours stayed the same: then the days are news |
+| 4. Anything else | Takes the row whole, in silence |
 
-The read for the vacation cards (`setRoundAbsences`) never changes the last known month.
+- **An answer is not used at all** if the save was sent before the latest load of the month, or if the answer to a later save has already been taken in for that day. Skipping is always safe: the press compares with a new read.
+- **The read-back of an unsure save** is Table A with that save's list, on that save's days. First its own cells get the stored hours on the screen, as today (`readBack`, `F/pages/SkemaPage.tsx:995`). If the stored hours are not the ones that save posted, the cell counts as not in the list.
 
-**The line that names a change** stays until the month is sent, the person changes month, or closes it. One line per date and type: "fra" is the first value named, "til" the newest; back to the first value, the line goes. No value and 0 are equal.
+**Table B: a later load of the month already held** (a change of preferences, a refused send, reopening). The screen is replaced as a whole.
 
-**The press.** The send waits for the page's saves as today. Then, between `F/pages/SkemaPage.tsx:2269` and `:2271`, for the ordinary button and for "Send alligevel":
+| The stored row | The page |
+|---|---|
+| Its vacation days are not those last known, **whatever its hours are** | **Names it** |
+| Anything else | No line |
+| *Then, for all rows* | Screen and last known month take the whole stored month, status and version too |
 
-1. **A line that appeared after the press began stops this press.** Nobody has had time to read it.
-2. Read the month (`readMonth`). Not readable in time: stop.
-3. Compare hours and clock times with **the screen**, and vacation days, status and version with **the last known month**.
-4. Different: show the stored month, name every difference, send nothing. The next press starts again.
-5. Equal: send with that read's `monthToken` and its period id.
+**The press,** for the ordinary button and for "Send alligevel". The send waits for the page's saves as today. Then, between `F/pages/SkemaPage.tsx:2269` and `:2271`:
+
+1. Read the month (`readMonth`). Not readable in time: stop.
+2. Compare hours and clock times with **the screen**, and vacation days, status and version with **the last known month**. Two rows in one cell always count as a difference.
+3. **Any difference, or a line that appeared or changed after the press began: stop.** One stop names everything found, so that no second stop is needed for the same news.
+4. No difference and no new line: send, with that read's `monthToken` and its period id.
+
+**After a stop,** the month just read becomes the page's month by Table B. Everything named is now both on the screen and last known, so the next press compares equal unless something new has happened. Vacation days are told in their lines; the stop's own text names cells, clock times and status, and says "feriedage (se linjerne)" when there are such lines.
+
+**Two rows in one cell** (ruling 48): the page sends nothing and names the cell, at every press, because it can show only one of them. The database forbids it, so this is only a safeguard.
+
+**The 409** `month_changed_since_read` is a plain refusal, never "uvist". The load that follows is handled as a stop: the screen before it is compared with the month loaded, and the differences are named with the 409's text. **The answer about blank days** also loads the month. If that load names anything, the dialog does not open; the lines are shown instead.
 
 **Equal means:** a missing cell, an empty one and 0 are the same. Numbers are rounded to four decimals, half away from zero, on the number *as written*, not on its binary value. Clock times: `workTimeDayEquals`.
 
-**The 409** `month_changed_since_read` is a plain refusal, never "uvist". The page loads the month again, and that load names its differences by the table above.
+**Walked through by hand.** Start: 7.4 hours of vacation, 1 day, unless said. "K" is the last known month, written hours/days.
+
+| What happens | Outcome | Presses |
+|---|---|---|
+| Somebody else makes 1 day 2. The person saves working time that day | A3 names "1 til 2", K 7.4/2. The press finds no difference. If the save was part of the press, the line is new and stops it | 1, or 2 |
+| Somebody else makes it 8 hours, 2 days. A load. The person saves working time | B names "1 til 2"; screen 8, K 8/2. The save's answer is A4. Sent, and the line was there before the press | 1 |
+| The person changes the absence to 3.7 hours | A2: K 3.7/0.5 in silence, because the days follow from the person's own hours | 1 |
+| A lost save of 7 on a **project** cell. Read back as 8, then the 7 lands | The read has 7, the screen 8: stop, the cell is named, the screen shows 7. The next read is equal | 2 |
+| A lost save of 3.7 on a **vacation** cell. Read back as 7.4/1, then the 3.7 lands | Stop: the cell is named, B names "1 til 0,5", K 3.7/0.5. The next read is equal, with no new line | 2 |
+| Two saves of the vacation cell, 7 then 6; stored 6 then 7; answered in reverse | The answer 6 is A2. The answer 7 belongs to an earlier save and is skipped. The read has 7, the screen 6: stop, named, K takes 7. The next is equal. On a project cell the same without days | 2 |
+| The same two saves, stored 7 then 6 | The answer 6 is A2, the answer 7 is skipped. The read has 6 | 1 |
+| Working time saved twice; somebody else makes 1 day 2 in between; the second answer comes first | The second is A3 and names "1 til 2". The first, still with 1 day, is skipped | 1, or 2 |
+| The month is sent and rejected meanwhile | The status differs: stop, "Måneden er afvist", K takes status and version. The next press sends the rejected month again | 2 |
+| Working time saved, the answer lost, and somebody else made 1 day 2 | The read-back is A3 and names "1 til 2". Before the press: sent at once. During it: stop | 1, or 2 |
+| The answer to the own 3.7 arrives after a load that did not have it yet | Skipped. The read has 3.7, the screen 7.4: stop, named, K 3.7/0.5 | 2 |
+| Own 3.7 stored, then 5 typed and refused, so the screen goes back to 3.7. The answer 3.7 came while 5 was on the screen | A1 took nothing. The read has 3.7/0.5 against K 7.4/1: stop, "1 til 0,5". An extra stop, and true | 2 |
+| The same, then somebody else makes it 2 days, and the person saves working time | The hours are the screen's, but the cell is not in this save's list: A3 names "1 til 2", K 3.7/2 | 1, or 2 |
+
+No row sends content that was neither typed here, nor on the screen, nor named. None needs a third press, unless something new happens between the presses.
 
 **Danish sentences.** Numbers with a comma, at most four decimals, no trailing zeros.
 
@@ -129,15 +160,11 @@ The read for the vacation cards (`setRoundAbsences`) never changes the last know
 | Hours | The cell's name as today (`cellName`) |
 | Status | "Måneden er afvist" · "Måneden er allerede sendt" · "Måneden er godkendt" · "Måneden er genåbnet" |
 | Same status, new version | "Måneden er ændret imens" |
+| Two rows in one cell | "Der er gemt mere end én registrering i {cell}" |
+| Vacation days, in the stop's text | "feriedage (se linjerne)" |
 | The stop | "Måneden blev ikke sendt til godkendelse: {differences}. Se efter, og tryk »Godkend måned« igen." |
 | Not readable | "Måneden blev ikke sendt til godkendelse: måneden kunne ikke læses igen. Prøv igen." |
 | The 409 | "Måneden blev ikke sendt, fordi der er ændret i den, siden siden læste den. Se timerne igennem, og tryk »Godkend måned« igen." |
-
-**Three decisions here go a little beyond the rulings and are for Step 0b:**
-
-- *Point 1 of the press.* Without it, the press's own save can bring the news and the same press sends the month a moment later. The price: working time that itself revalues a vacation row stops one press.
-- *A later load names changes too.* Otherwise a change of preferences would take them in unseen.
-- *Hours are compared with the screen only.* Ruling 23 can be read as "with both". The last known hours are already behind the screen when a second save is refused, and a comparison with them would stop a good month.
 
 ### K4. The rebuilds (15702)
 
@@ -192,7 +219,7 @@ No other key column can be null in `init.sql` today. Every unique index of today
 
 ### K7. The shared 409 (15708)
 
-New `B/Http/DatedRowOverlapMiddleware.cs`, built like `ConfigLookupRefusalMiddleware` and registered right after it (`B/Program.cs:672`, by the Orchestrator). It catches a `PostgresException` with SqlState 23P01 while the answer has not started. Everything else passes untouched.
+New `B/Http/DatedRowOverlapMiddleware.cs`, built like `ConfigLookupRefusalMiddleware` and registered right after it (`B/Program.cs:672`, by the Orchestrator). It catches a `PostgresException` with SqlState 23P01 while the answer has not started. Everything else passes untouched. **A route with a catch-all of its own never lets the error out.** 15708 therefore searches for catch-alls around every write to the eleven tables and lists them, with file and line. The import's is repaired in 15703; any other is reported, and the Orchestrator decides who takes it.
 
 ```json
 { "error": "dated_row_overlaps",
@@ -233,9 +260,11 @@ public static class VacationDebt
 
 | | `state` | Shown | `forfeitDays` | `forfeitPending` | `daysOwed` |
 |---|---|---|---|---|---|
-| A debt of 2, waiting | PENDING_REVIEW | −2 in the summary (`E/BalanceEndpoints.cs:422`) and on the tile (`:1385`); 0 about to lapse in a closed year (`:1298`) | 0 | false | 2 |
+| A debt of 2, waiting | PENDING_REVIEW | In the year overview: −2 on the tile (`E/BalanceEndpoints.cs:1385`); 0 about to lapse in a closed year (`:1298`) | 0 | false | 2 |
 | The same, waived | SETTLED | 0, with 2 waived, as today | as today | false | 0 |
 | No debt | as today | as today | as today | as today | 0 |
+
+**The balance summary** does not answer for a deactivated person, and a leaver's debt row exists only once the person is deactivated. `:422` gets the same rule all the same, as a guard, and is tested on a state made by hand (ruling 49).
 
 A snapshot that cannot be read: the answer of today, and one Error line. No page reads `forfeitPending`, so no page changes.
 
@@ -254,19 +283,30 @@ A snapshot that cannot be read: the answer of today, and one Error line. No page
 
 | Task, role | What, and files it owns | Criteria | Must hold (besides its own `-T`) | Size |
 |---|---|---|---|---|
-| **15701** `backend-infrastructure` | **First the census** (below). Then K6 in `init.sql`, with the test repairs the census decided: `R/Infrastructure/DatedRecordTimelineParityTests.cs` and every felled test not owned by another task. The writer census in its report | 8 to 12, 16 | 15703, 15708 | L |
-| **15702** `backend-infrastructure` | K4, K5. `I/ProjectionBackfillService.cs`, `I/AuditProjectionBackfillService.cs`, `I/Outbox/OutboxPublisher.cs`, `tools/ProjectionBackfill/`. **The lock-to-commit traces come first**; a route that lets go early, or takes no lock, stops the task | 1 to 7, 4a | – | M |
+| **15701** `backend-infrastructure`, extended to `docker/postgres/init.sql` (rulings 6, 42, 55) | **First the census** (below). Then K6 in `init.sql`. In tests only wiring. The writer census in its report | 8 to 12, 16 | 15703, 15708, 15701-T2 | L |
+| **15702** `backend-infrastructure`, extended to `tools/ProjectionBackfill/` (ruling 55) | K4, K5. `I/ProjectionBackfillService.cs`, `I/AuditProjectionBackfillService.cs`, `I/Outbox/OutboxPublisher.cs`, `tools/ProjectionBackfill/`. **The lock-to-commit traces come first**; a route that lets go early, or takes no lock, stops the task | 1 to 7, 4a | – | M |
 | **15703** `backend-infrastructure` | K8. `E/ReportingLineEndpoints.cs`, `I/ReportingLineRepository.cs` | 13 to 15 | – | S |
 | **15704** `backend-infrastructure` | K1, K2. `B/Services/MonthToken.cs`; `E/SkemaEndpoints.cs`, `E/ApprovalEndpoints.cs`; `B/Contracts/SkemaResponses.cs` | 18, 21, 22, 22a, 24; server halves of 17c and 23 | – | M |
 | **15705** `ux` | K3. `F/pages/SkemaPage.tsx`, `F/hooks/useSkema.ts` (both sends, `:945` and `:988`) | 17 to 17d, 18 to 20a, 23, 25 | 15704, the types commit | M |
 | **15707** `backend-infrastructure` | K10. `E/AdminEndpoints.cs`, `E/Helpers/AgreementCodeInForceCheck.cs`; `I/OrganizationRepository.cs` only if `LockActiveByIdAsync` (`:54`) is not enough | 30 to 33 | – | S |
-| **15708** `backend-infrastructure` | K7, with its own test. Two new files | K7 | – | XS |
-| **15709** `backend-infrastructure`, extended into `SK/Calendar/`, cross-domain authorized | K9. `SK/Calendar/VacationDebt.cs`, `I/VacationSettlementService.cs` (`CrystallizeTermination` only), `E/BalanceEndpoints.cs`, `B/Contracts/BalanceResponses.cs` | 26, 27, 29 | – | S |
+| **15708** `backend-infrastructure` | K7, with its own test: two new files. The search for catch-alls in its report | K7 | – | XS |
+| **15709** `backend-infrastructure`, extended to `SK/Calendar/` (ruling 55) | K9. `SK/Calendar/VacationDebt.cs`, `I/VacationSettlementService.cs` (`CrystallizeTermination` only), `E/BalanceEndpoints.cs`, `B/Contracts/BalanceResponses.cs` | 26, 27, 29 | – | S |
 | **15706** `backend-infrastructure`, then `ux` | **Waits for the owner.** The earlier year: `VacationDebt.cs` (a deferred year-end, minus planned days), `I/VacationSettlementService.cs:822-900`, `E/VacationSettlementEndpoints.cs`, `I/HrFollowUpSettlementReadRepository.cs` with its endpoint and contract, `FollowUpLists.tsx`, settlement tests | 28 (with −0.005 through list and balances), 29 | The answer; 15709 | M |
 | **15610** `rule-engine`, then `ux` | **Waits for the owner, from S156.** One function in `SK/Calendar/AccrualMath.cs`; `F/pages/ArsoversigtPage.tsx`. Contract and tests: `PLAN-s156.md` K2 | S156's C-4, C-9a, C-12, the tile's label | The answer | S |
 | **15710 to 15713** | Reserved for what the reviews find | | | |
 
-**15701's role is a proposal.** REF says `data-model`, which runs on Sonnet and whose scope does not include `init.sql` (`docs/AGENTS.md`). This is the sprint's largest task and it judges whether a test or the product is wrong, so the plan says Opus.
+**Knowledge-base entries for the briefs**
+
+| Task | Entries |
+|---|---|
+| 15701 | ADR-017, 018, 020 to 023, 027; PAT-013, 025, 027 |
+| 15702 | ADR-018, 026; PAT-013, 015, 019 |
+| 15703 | ADR-018, 027; PAT-010, 024, 028; DEP-004 |
+| 15704 | ADR-012, 018, 028, 032; PAT-010, 015, 031; DEP-004 |
+| 15705 | ADR-011, 042; PAT-007, 012, 018, 034 |
+| 15707 | ADR-014, 018, 041; PAT-010, 024 |
+| 15708 | ADR-018, 019; PAT-010 |
+| 15709 | ADR-032, 033; PAT-014, 031; DEP-001 |
 
 ### The census
 
@@ -274,44 +314,52 @@ The first thing 15701 does, before any test task needs its result.
 
 1. Branch `ci/s157-census` from `s157-w0`, with K6 and nothing else. The agent first applies `init.sql` twice and loads the demo seed on the private PostgreSQL 16, never on port 5432.
 2. The Orchestrator opens a pull request to master, because CI runs only then. The whole suite runs, Smoke and DemoSeed included. The branch is never merged.
-3. The agent lists every failure: test, rule, the two rows, and who wrote them.
+3. The agent lists every failure: test, rule, the two rows, who wrote them, and **the verdict, test or product, with the writers of that table traced** (file and line). A test that inserts rows by hand does not by itself prove that the product cannot.
+4. If the review changes K6 afterwards, the touched cases are run again (ruling 56).
 
 | Found | Then |
 |---|---|
-| A test wrote rows by hand that the product cannot write | The test is repaired in 15701. Criterion 16's list says so |
+| A test wrote rows by hand that the product cannot write | `test-qa` repairs it (15701-T2). Criterion 16's list says so |
 | A route in the product wrote them, and 15703 repairs it | Expected: approver lines. Checked again in CI-2 |
 | Any other route in the product wrote them | **Stop and report.** A ruling: repaired in 15710, or the table leaves the sprint |
 | 23P01 comes where 23505 came | That table's rule is changed before the second commit; not the route |
 | The image lacks `btree_gist`, or the demo seed does not load | Stop and report. Part B waits |
 | More than 40 test classes need repair | The Orchestrator decides the cut. `customary_days` goes first |
 
+**A quiet census does not prove which error comes first.** The branch holds no new tests, so it shows this only where an old test happens to break both rules. Criterion 10 in CI-2 is the proof.
+
 ### Tests first
 
-`test-qa` for server tests, `ux` for page tests. A `-T` starts from the W0 sha.
+`test-qa` for server tests, `ux` for page tests. A `-T` starts from the W0 sha, except 15701-T2 (after the census is sorted) and the second commit of 15705-T (after the types commit).
 
 | Task | New | Existing tests it changes, and why |
 |---|---|---|
-| **15701-T** | `R/Infrastructure/DatedRowRulesTests.cs`: 8, 9, 10 per table, 12. `R/Concurrency/DatedRowWriterTests.cs`: 10's race, and 11 | None. `DatedRecordTimelineParityTests` belongs to 15701: its overlapping seeds (`:167-185`) cannot be stored any more, so the expected values that came from them (`:108-116`) change. The rows with gaps stay |
-| **15702-T** | `R/Outbox/ProjectionBackfillUnpublishedTests.cs`: 1 to 6. `R/PhaseE/AuditBackfillUnpublishedTests.cs`: 6. Case 7 in `R/Outbox/OutboxPublisherTests.cs` | To be read: `ProjectionBackfillClearTests`. A row that states today's loss of an unpublished event as the expected result now expects the event. Each is listed, old and new |
+| **15701-T** | `R/Infrastructure/DatedRowRulesTests.cs`: 8, 9, 10 per table, 12. `R/Concurrency/DatedRowWriterTests.cs`: 10's race, and 11 | None |
+| **15701-T2** | – | What the census calls a wrong test, old and new value listed with the reason. Known already: `R/Infrastructure/DatedRecordTimelineParityTests.cs`, whose overlapping seeds (`:167-185`) cannot be stored any more, so the values that came from them (`:108-116`) change. The rows with gaps stay |
+| **15702-T** | `R/Outbox/ProjectionBackfillUnpublishedTests.cs`: 1 to 4. `R/PhaseE/AuditBackfillUnpublishedTests.cs`: 6, the missing rows. GATE: `R/Outbox/ProjectionBackfillRaceTests.cs`: 5, 6, and an event in both sources; `R/PhaseE/AuditBackfillRaceTests.cs`: 6, and the competing insert. Case 7 in `R/Outbox/OutboxPublisherTests.cs` | To be read: `ProjectionBackfillClearTests`. A row that states today's loss of an unpublished event as the expected result now expects the event. Each is listed, old and new |
 | **15703-T** | `R/ReportingLine/ApproverLineDatesTests.cs`: 13, 14. `R/ReportingLine/ApproverLineClosersTests.cs`: 15 | None expected. One that states an end before the start is listed |
-| **15704-T** | `R/Skema/MonthTokenTests.cs`: 18, 21, 22, 22a, 24. `R/Skema/SaveAnswerTests.cs`: 17c, server. `U/MonthTokenFunctionTests.cs` (GATE) | `R/Contracts/S120SkemaSpecRuntimeTests`: 19 members become 20, and `days` joins `saved` (`:87`) |
-| **15705-T** | `SkemaPage.monthChanged.test.tsx`: 17 to 20a, 23. `skemaPageServer.tsx` answers with `days` and `monthToken`, checks the token, and can change a row as "somebody else" | `approvalTypedWire.test.ts:273-282` (a send now always has a body); `employeeTypedWire.test.ts:145`, `:325` (the new members); the fetch mocks in `SkemaPage.test`, `.blankDays`, `.clockReads`, `.earlierSaves`, `.namedRefusals` (one more month read per send). **No expectation about unsure saves changes** (criterion 25) |
+| **15704-T** | `R/Skema/MonthTokenTests.cs`: 18, 21, 22, 22a, 23 (server: a refused token wins over blank days), 24. `R/Skema/SaveAnswerTests.cs`: 17c, server. `U/MonthTokenFunctionTests.cs` (GATE) | `R/Contracts/S120SkemaSpecRuntimeTests`: 19 members become 20, and `days` joins `saved` (`:87`) |
+| **15705-T** | First commit: `SkemaPage.monthChanged.test.tsx`: 17 to 20a, 23, every row of K3's walk, two rows in one cell. `skemaPageServer.tsx` answers with `days` and `monthToken`, checks the token, and can change a row as "somebody else" | Second commit, after the types commit: `approvalTypedWire.test.ts:273-282` (a send now always has a body); `employeeTypedWire.test.ts:145`, `:325` (the new members). First commit: the fetch mocks in `SkemaPage.test`, `.blankDays`, `.clockReads`, `.earlierSaves`, `.namedRefusals` (one more month read per send). **No expectation about unsure saves changes** (criterion 25) |
 | **15707-T** | `R/Organisation/OrganisationAgreementTests.cs`: 30 to 33 | `AdminEndpointsAgreementCodeCheckTests.cs:1086`, S156's guard that an organisation accepts any code. Its create with HKK and OK26 becomes a 400; the rest stays, under a new name |
-| **15709-T** | `R/Balance/LeaverDebtBalanceTests.cs`: 26, 27. `U/VacationDebtTests.cs` (GATE): −0.004, −0.005, −0.006 | `S120BalanceSpecRuntimeTests:78-82`: 7 keys become 8. `TerminationCrystallizationTests` and `SettledYearReaderTests` unchanged |
+| **15709-T** | `R/Balance/LeaverDebtBalanceTests.cs`: 26 and 27 in the year overview; the summary on a state made by hand, named so. `U/VacationDebtTests.cs` (GATE): −0.004, −0.005, −0.006, and the settlement's state for each | `S120BalanceSpecRuntimeTests:78-82`: 7 keys become 8. `TerminationCrystallizationTests` and `SettledYearReaderTests` unchanged |
 
-**Criterion 17d has four rows** in 15705-T. An absence of 7.4 hours is 1 vacation day; somebody else makes it 2:
+**Criterion 17d has five rows** in 15705-T. An absence of 7.4 hours is 1 vacation day; somebody else makes it 2:
 
 1. The person stores working time that day, reads the line, and sends. The line was there *before* the first press, and the first press sends.
 2. Working time is typed and the button is pressed at once. The line appears, **nothing is sent**, and the second press sends.
 3. The answer to the save is lost and the page reads back: as 1.
 4. The month is loaded again by a change of preferences: as 1.
+5. Somebody else makes it 8 hours and 2 days. A change of preferences loads the month, the person stores working time and sends. "… fra 1 til 2" was there before the press.
+
+**Criterion 17 also on a vacation cell:** the lost 3.7 lands late. The first press names it; the second sends and shows no new line about vacation days. **17b goes on:** the next press sends the rejected month.
 
 ### Shared files
 
 | File | Tasks, in order |
 |---|---|
 | `VacationSettlementService.cs`, `VacationDebt.cs`, balance and settlement tests | 15709, 15706 |
-| Felled tests in a file another task owns | That task's `-T` first; 15701 repairs after its merge |
+| Felled tests in a file another task owns | That task's `-T` first; 15701-T2 after its merge |
+| `BalanceEndpoints.cs` | 15709 only |
 | `S120SkemaSpecRuntimeTests` / `S120BalanceSpecRuntimeTests` | 15704-T / 15709-T |
 | `Program.cs`; `openapi.json` and `api-types.ts` ("the types commit"); all of `docs/`, `db-schema.md` included | The Orchestrator |
 
@@ -321,8 +369,8 @@ The first thing 15701 does, before any test task needs its result.
 |---|---|---|
 | **W0** | 15701's census. 15702-T, 15703-T, 15704-T, 15707-T, 15709-T | **The census run**, read and decided |
 | **W1** | 15701-T, 15705-T. 15708. 15702, 15703, 15709 as places come free | **CI-1**, the tests alone |
-| **W2** | 15704, 15707, and W1's code tasks to their end | Merged after CI-1 is read, 15703 and 15708 first. Then the types commit |
-| **W3** | 15701's rules and test repairs. 15705 | **CI-2**, everything |
+| **W2** | 15704, 15707, 15701-T2, and W1's code tasks to their end | Merged after CI-1 is read, 15703 and 15708 first. Then the types commit, and 15705-T's second commit |
+| **W3** | 15701's rules. 15705 | **CI-2**, everything |
 | **Any time** | 15706 after 15709; 15610 | Before K |
 
 - The longest chain is 15704-T, 15704, the types commit, 15705. 15704-T starts first.
@@ -332,7 +380,7 @@ The first thing 15701 does, before any test task needs its result.
 
 ## What must be red
 
-Branch `ci/s157-tests`: `s157-w0` with the server `-T` branches merged. Server tests send raw JSON, so they compile without the new types. Trait `[Trait("S157","RED"|"GUARD"|"GATE")]`. **GATE** needs a type or member the sprint creates; it lives on the code branch, not here. **Any other red, or a RED that is green, is a finding.**
+Branch `ci/s157-tests`: `s157-w0` with the first commit of every server `-T` merged; the GATE commits would not compile there. Server tests send raw JSON, so they compile without the new types. Trait `[Trait("S157","RED"|"GUARD"|"GATE")]`. **GATE** needs a type or member the sprint creates; it lives on the code branch, not here. **Any other red, or a RED that is green, is a finding.**
 
 | Criterion | Class | Expected failure on CI-1 |
 |---|---|---|
@@ -340,26 +388,27 @@ Branch `ci/s157-tests`: `s157-w0` with the server `-T` branches merged. Server t
 | 3 | Same | The older value stands (unproven) |
 | 6, missing rows | `AuditBackfillUnpublishedTests` | Expected the rows, actual none |
 | 7 | `OutboxPublisherTests` | Expected published and no attempts, actual a failed attempt |
-| 8, overlap and end before start; 9, two without an agreement | `DatedRowRulesTests` | Expected a database refusal, actual stored |
+| 8, overlap, every table; end before start, every table except `customary_days`; 9, two without an agreement | `DatedRowRulesTests` | Expected a database refusal, actual stored |
 | 12, the rules exist | Same | Expected the names, actual none |
 | 13 | `ApproverLineDatesTests` | Expected 409, actual success; also in the import |
 | 14, 15 | Same, and `ApproverLineClosersTests` | Expected an end equal to the start, actual an end before it; expected 409, actual success |
 | 17c, server | `SaveAnswerTests` | `days` missing |
 | 18, 22 (one row lost) | `MonthTokenTests` | Expected 409, actual 200 |
 | 21, 22a | Same | `monthToken` missing |
-| 26 | `LeaverDebtBalanceTests` | Expected −2, actual 2, summary and tile; expected 0, actual 2 about to lapse; `daysOwed` missing |
+| 26 | `LeaverDebtBalanceTests` | Year overview only. The tile: expected −2, actual 2. The closed year: expected 0, actual 2 about to lapse. `daysOwed` missing. The hand-made summary: expected −2, actual 2 |
 | 30, 31, 33 (blank) | `OrganisationAgreementTests` | Expected 400, actual 201 or 200 |
 | 32 | Same | Expected the new agreement, actual the old one |
 
-- **GUARD:** 4; 8's accepted rows; 9's accepted rows; 10; 11; 24 without a token; 27's three rows; 29; 30 with HK and with no code; 33's rename.
-- **GATE:** 5 and the forced race in 6 (`Unreadable`, `BetweenReads`); the function rows of 21 and 22a; the rounding rows of 27.
-- **RED on the page,** shown locally with `VITEST_FS_MODULE_CACHE=false`: 17, 17a, 17b, 17d, 18, 19, 23 (a value stored under the dialog). **GUARD there:** 17c's vacation row, 20, 20a, 25. They pass today because nothing is compared; M10 and M11 prove they can fail.
+- **GUARD:** 4; 8's accepted rows, and its end before start for `customary_days` (`init.sql:959`); 9's accepted rows; 10; 11; 24 without a token; 27's three rows; 29; 30 with HK and with no code; 33's rename.
+- **GATE:** 5, the forced races in 6 and the event in both sources (`Unreadable`, `BetweenReads`, `FromOutbox`); the function rows of 21 and 22a; the rounding rows of 27.
+- **RED on the page,** shown locally with `VITEST_FS_MODULE_CACHE=false`: 17, 17a, 17b, 17d, 18, 19, 23 (a value stored under the dialog), two rows in one cell. **GUARD there:** 17c's vacation row, 20, 20a, 25. They pass today because nothing is compared; M10 and M11 prove they can fail.
 
 **Tests that need care**
 
-- **Forced, never hoped for** (ruling 29). 6 stops in `BetweenReads`, publishes one row and commits. 7 puts the event in the log first and runs one publisher. 32 holds a transaction on a second connection, and waits until `pg_stat_activity` shows the rename waiting.
-- **10, per table:** one row with the same start day as an existing row, so that it breaks both the index and the rule. `local_agreement_profiles`, `reporting_lines` and `customary_days` have no unique index on the start day; for them the test states the rule they have.
+- **Forced, never hoped for** (ruling 29). 6 stops in `BetweenReads`, publishes one row and commits. A second case stops there while another connection writes the same audit row and commits: the rebuild ends without error 40001, and the row is there once. 18 on the server: a second connection holds the person's lock, the send is seen waiting, a row is changed, the lock is let go: 409. 7 puts the event in the log first and runs one publisher. 32 holds a transaction on a second connection, and waits until `pg_stat_activity` shows the rename waiting.
+- **10, per table and per unique index.** A row with the same start day breaks the start-day index and the rule. Two *open* rows with different start days break the open-row index and the rule; this one also for `local_agreement_profiles` (`init.sql:898`) and `reporting_lines`, both kinds (`:2943`, `:2948`). `customary_days` has no unique index, and its test states the rule.
 - **21 changes one thing at a time** through the real read. **22a uses the real read and both real sends**, never a hand-made token.
+- **27 says where each row is read:** the leaving year on the tile; the earlier year waiting for a decision as "about to lapse" in the closed year; the year not settled on the tile and in the summary, for a person still employed.
 - **26 uses two clocks:** December 2025 and September 2026.
 - **31** needs a code published only for OK26, as S156's 15604-T made one.
 
@@ -384,16 +433,23 @@ One at a time in the finished code. The named test must fail with a fitting text
 | M1 | 15702 | The outbox read is left out | 1 | DB |
 | M2 | 15702 | Stuck rows are left out | 2 | DB |
 | M3 | 15702 | The outbox rows are replayed first | 3 | DB |
-| M4 | 15702 | The second read runs outside the snapshot, and rows already in the log are not excluded | 6, hours: counted twice | DB |
+| M4 | 15702 | The second read runs outside the snapshot | 6, the forced race: the row is missing | DB |
+| M4a | 15702 | Rows already in the event log are not excluded | An event in both sources: `FromOutbox` expected 0, actual 1 | DB |
+| M4b | 15702 | The audit rows are inserted inside the snapshot | 6, the competing insert: 40001 | DB |
 | M5 | 15702 | An unreadable row is skipped without being counted | 5 | DB |
 | M6 | 15702 | The duplicate row is not marked published | 7 | DB |
 | M7 | 15704 | Vacation days are left out of the text | 21 | DB |
 | M8 | 15704 | Numbers are written without a fixed form | 22a: 7.4 and 7.4000 | |
-| M9 | 15704 | The send checks before it holds the person's lock | 18, with a save held open | DB |
+| M9 | 15704 | The send checks before it holds the person's lock | 18 on the server, with the lock held by another connection | DB |
 | M10 | 15705 | 0 and an empty cell are different | 20a | |
 | M11 | 15705 | The page rounds to two decimals, or not at all | 20 | |
 | **M12** | 15705 | **A save's answer sets the last known month without naming the change** | **17d, row 1** | |
 | **M13** | 15705 | **A line that appears during the press does not stop it** | **17d, row 2** | |
+| M13a | 15705 | "Changed here" is judged by the hours, not by the save's own list | The walk's last row | |
+| M13b | 15705 | A later load names only rows whose hours are unchanged | 17d, row 5 | |
+| M13c | 15705 | After a stop the last known month stays old | 17 on a vacation cell, and 17b: the second press | |
+| M13d | 15705 | The answer to an earlier save is taken in | The walk's row on two savings of working time: the line goes, and the press stops | |
+| M13e | 15705 | The last of two rows in one cell is compared | Two rows in one cell | |
 | M14 | 15705 | The vacation cards' read updates the last known month | 17a, cards read in between | |
 | M15 | 15705 | A later load sets everything in silence | 17d, row 4 | |
 | M16 | 15705 | "Send alligevel" skips the read | 23 | |
@@ -407,8 +463,8 @@ One at a time in the finished code. The named test must fail with a fitting text
 | M24 | 15707 | The code alone is checked | 31 | DB |
 | M25 | 15707 | Fields left out come from the row read before the lock | 32 | DB |
 | M26 | 15708 | Every database error becomes 409 | Its own test: 23505 passes through | |
-| M27 | 15709 | Planned days are counted in the leaving year | 26: 5 | DB |
-| M28 | 15709 | The sign is judged before rounding | 27: −0.004 and −0.005 | |
+| M27 | 15709 | Planned days are counted in the leaving year | 26: 5 owed | DB |
+| M28 | 15709 | The sign is judged before rounding | 27, the settlement's state at −0.004: expected SETTLED, actual PENDING_REVIEW | |
 | M29 | 15709 | The tile is forgotten | 26 | DB |
 
 A test that does not catch its error is repaired by its `-T` role before CI-3.
@@ -419,26 +475,48 @@ A test that does not catch its error is repaired by its `-T` role before CI-3.
 
 | Task | Fable at 5a | Codex at 5a | What the reviewer must look at |
 |---|---|---|---|
-| **15701** | Yes | Yes | The key of every rule against the table's real columns. Criterion 16's list: is the test wrong, or the product? |
+| **15701** | Yes | Yes | The key of every rule against the table's real columns. Criterion 16's list: is the test wrong, or the product? **Every expected value 15701-T2 changed, against the census list** |
 | **15702** | Yes | Yes | The traces in 4a. Nothing is inserted inside the snapshot |
 | **15703** | Yes | 7a | Every caller of `RemoveAsync` and `AssignAsync` |
-| **15704 with 15705** | Yes, each | Yes, together | K3's table. Every way the last known month can change. No unchanged month is refused for ever |
+| **15704 with 15705** | Yes, each | Yes, together | K3's two tables and the walk. Every way the last known month can change. No unchanged month is refused for ever |
 | **15707** | Yes | 7a | Refusals keep their order, access first |
 | **15708** | With 15701 | 7a | Only 23P01, only before the answer has started |
 | **15709** | Yes | Yes | Settled figures are unchanged; the rule stands in one place |
 
-Both lenses at 7a. The plan differs from the Orchestrator's list on one point: 15708 is too small for a review of its own, but it decides what a refused row tells the user, so it is read with 15701.
+Both lenses at 7a. 15708 is too small for a review of its own and is read with 15701.
 
-**The Orchestrator writes.** *At the merges:* the registration in `Program.cs`, the types commit, `db-schema.md`. *ADR notes:* ADR-018 D4 and D13; ADR-033 if 15706 comes; one on overlap rules in the database. *At close:* QUAL-274, 325, 338, 367 and 369, the two new rows of ruling 7, QUALITY, the sprint INDEX, `SPRINT-157.md`, the model-routing row.
+**The Orchestrator writes.** *At the merges:* the registration in `Program.cs`, the types commit, `db-schema.md`. *ADR notes:* ADR-018 D4 and D13; ADR-033 if 15706 comes; one on overlap rules in the database. *At close:* QUAL-274, 325, 338, 367 and 369, the two new rows of ruling 7, a new row on HR opening a leaver's balance summary (ruling 49), in row 274 that two Backends starting together on emptied tables can still give one of them 40001 in the hours rebuild (today's behaviour), QUALITY, the sprint INDEX, `SPRINT-157.md`, the model-routing row.
 
 ## Risks, dearest first
 
 1. **The census fells more than expected.** It is run first, nobody builds on it, and the cut is decided in advance.
 2. **The page refuses a good month.** The person then cannot send at all. Criteria 17c, 20, 20a and 22a, and M10 and M11.
-3. **The page takes in a change unseen.** It happened in every draft of the requirements. One function decides, and M12 to M15 try the four ways in.
+3. **The page takes in a change unseen.** It happened in every draft of the requirements. Two tables decide, the walk under them was done by hand, and M12 to M15 try the ways in.
 4. **A lock is let go before the commit** somewhere among the seven event types. Then the order in K4 does not hold. 15702 traces it before it writes code.
 5. **15701 merges last** and meets everybody's tests. It therefore runs the classes of the merged tasks locally before CI-2.
 
 ## Revision history
 
 - **Draft 1**, 2026-12-24: for Step 0b. Codex's blocker from cycle 3 of the requirements is in K3, criterion 17d's four rows, M12, M13 and M15 (ruling 36); its note is in 15706's criteria (ruling 37).
+- **Draft 2**, 2026-12-24: after Step 0b cycle 1 (Codex BLOCKED, Fable APPROVED-WITH-WARNINGS) and rulings 39 to 56.
+
+| Finding (C = Codex, F = Fable) | Ruling | Where it landed |
+|---|---|---|
+| C1 A load leaves an old baseline | 45, 46 | K3, Tables A and B, the walk; 17d row 5; M13a, M13b |
+| C2 Two rows in one cell | 48 | K1, "One row per cell"; K3; its test; M13e |
+| C3 M4 proves nothing | 52 | M4, M4a |
+| C4 RED rows that are green today; open-row indexes | 53 | RED and GUARD lists; criterion 10 |
+| C5 A competing audit insert | 53 | "Forced, never hoped for"; M4b |
+| C6 Page tests before the types | 50 | 15705-T's two commits; waves |
+| C7 Who changes expected values | 51 | Rule 4; 15701-T2 |
+| C8 Census verdicts need the writers | 51, 56 | The census, points 3 and 4 |
+| F1 The summary is out of reach for a leaver | 49 | K9; criteria 26 and 27; RED table |
+| F2 What is remembered after a stop | 47 | K3, "After a stop"; 17 and 17b; M13c |
+| F3 GATE tests stop CI-1 | 50 | Rule 3; "Tests first"; the CI-1 branch |
+| F4 Rule 4 against 15701 | 51 | As C7; the 5a review of 15701 |
+| F5 M4 and M28 | 52 | M4, M4a, M28 |
+| F notes: save's answer; `customary_days`; M9; server half of 23; scopes; Step 0b's order and knowledge-base entries; typed wire; catch-alls | 43, 44, 50, 53 to 55 | K2; GUARD list; M9; 15704-T; ledger; header and the entries table; 15705-T; K7 |
+| F note: no value against 0 in the token | – | No change: harmless, as the note says |
+| F note: 40001 in the hours rebuild | – | Not changed; register row 274 at close |
+| F census: a quiet census | 55 | The census, last line |
+| Draft 1's three decisions; 15701's role; the save's answer | 39 to 43 | K3, K2, ledger |

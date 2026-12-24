@@ -1,6 +1,6 @@
 # Refinement: Sprint 157, what is stored stays right
 
-*Draft 3, 2026-12-24, by the Planning Drafter for the Orchestrator. Rulings: `.claude/plans/s157/rulings/orchestrator.md`, cited as "ruling 1" to "ruling 38". The code is the same as at S156's close, `324a81c5`. Nothing was built, tested or run: every "today" below comes from reading the code. "(unproven)" marks what only a run, or a source not read, can settle.*
+*Draft 3, 2026-12-24, by the Planning Drafter for the Orchestrator. Rulings: `.claude/plans/s157/rulings/orchestrator.md`, cited as "ruling 1" to "ruling 56". The code is the same as at S156's close, `324a81c5`. Nothing was built, tested or run: every "today" below comes from reading the code. "(unproven)" marks what only a run, or a source not read, can settle.*
 
 ## What changed since draft 2
 
@@ -179,16 +179,15 @@ A save can also change vacation days the person did not touch: working time stor
 
 So the page keeps **the last known month**: each absence's hours and vacation days, and the month's status and version. It **never takes a new value in silence** (ruling 36):
 
-1. **The first load** of a month sets all of it. A later load of the same month follows rule 4, and the status and version are taken as shown.
-2. **A save's answer** carries the days it touched, as stored: hours, absences *with vacation days*, and clock times. The server reads them in the save's own transaction, after its last write. All three reads exist there already (`TimeEntryProjectionRepository.cs` and `AbsenceProjectionRepository.cs:187`, the overloads that take a transaction; `WorkTimeProjectionRepository.cs:162`). It follows rule 4.
-3. **A read-back** of an unsure save (SP:995) follows rule 4 for the days it was asked about.
-4. For each absence on those days: if its hours differ from the screen, nothing is taken; the read before the send names it. If its hours are the ones already known but its vacation days are not, the page **names it at once**, whoever changed it, and then takes the new value. Otherwise it is taken.
+1. **The first load** of a month sets all of it.
+2. **A save's answer** carries the absences of the days it touched, as stored, *with vacation days* (ruling 43). The server reads them in the save's own transaction, after its last write (`AbsenceProjectionRepository.cs:187`). The page knows which cells that very save posted (ruling 45). Hours the person changed there are taken in silence. Other vacation days are **named at once**, whoever changed them, and then taken. If the hours differ from the screen, nothing is taken; the read before the send names it.
+3. **A read-back** of an unsure save (SP:995) follows the same rule.
+4. **A later load** of the same month replaces the whole screen. Every absence whose vacation days changed is named, also when its hours changed too (ruling 46).
+5. **After a stop,** everything it named is on the screen and is the last known month, so the next press sends (ruling 47).
 
-The line stays until the person sends, changes month or closes it. If it appears *after* the person pressed the button, that press sends nothing: a line nobody had time to read has not been shown.
+The line stays until the person sends, changes month or closes it. If it appears *after* the person pressed the button, that press sends nothing (ruling 39). The read for the vacation cards does **not** set the last known month.
 
-The read for the vacation cards does **not** set the last known month.
-
-Before the send, the new read must equal **the screen** in hours and clock times, and **the last known month** in vacation days, status and version. What is on the screen has been seen, so hours need no second "before" side.
+Before the send, the new read must equal **the screen** in hours and clock times, and **the last known month** in vacation days, status and version (ruling 41). The exact tables, and a walk through the cases, are in `.claude/plans/PLAN-s157.md`, K3.
 
 A difference that is not in a cell's hours is said in words:
 
@@ -329,7 +328,7 @@ Yes, now that half 2 is gone: one L, three M and four S, plus D2 if the owner an
 | 15701 | Part B. First commit: `btree_gist`. Then the census. Second commit: the rules together with the test repairs | data-model, test-qa | L | The second commit after 15703 and 15708 |
 | 15702 | Part A: both rebuilds, the tool's failure code, the publisher's duplicate branch, the lock-to-commit traces | backend-infrastructure | M | – |
 | 15703 | Approver lines | backend-infrastructure | S | – |
-| 15704 | Part C server: the model and fingerprint, the month read, the stored days in the save's answer, the check in the send | backend-infrastructure | M | – |
+| 15704 | Part C server: the model and fingerprint, the month read, the stored absences in the save's answer, the check in the send | backend-infrastructure | M | – |
 | 15705 | Part C page | ux | M | 15704 |
 | 15706 | D2, the earlier year | backend-infrastructure, ux | M | The owner's answer, and 15709 merged |
 | 15707 | Part E | backend-infrastructure | S | – |
@@ -398,14 +397,14 @@ The first commit of 15701 holds no table, because the token needs none. Nobody w
 4a. The task report traces, for each of the seven event types and every place that writes one, the person's lock from where it is taken, past the outbox row, to the commit, with file and line. This includes every route that revalues vacation days. One that lets go early, or takes no lock, stops the task and is reported. *Catches: an order that was only assumed; and a revaluation slipping in between the send's comparison and its commit.*
 
 5. A removal whose content is valid JSON of the wrong shape: the Backend starts, an Error names the event, the count of unreadable rows is 1, the test states the hours the cell then shows, and the tool ends with a failure code. *Catches: a rebuild that calls itself complete.*
-6. Audit: rows from the Backend and the payroll service, unpublished, are there after a rebuild. Then the race, **forced, in both rebuilds**: the rebuild is paused between its two reads, the publisher copies one row and commits, and the rebuild goes on. The row is there exactly once. *Catches: holes in the audit trail and lost hours, which a lucky run would hide.*
+6. Audit: rows from the Backend and the payroll service, unpublished, are there after a rebuild. Then the race, **forced, in both rebuilds**: the rebuild is paused between its two reads, the publisher copies one row and commits, and the rebuild goes on. The row is there exactly once. In the audit rebuild also a competing insert of the same row: no error, one row. *Catches: holes in the audit trail and lost hours, which a lucky run would hide.*
 7. The event is already in the event log while its outbox row is still unpublished. **One** publisher runs: one event, the row marked published, no failed attempt counted, no error logged. *Catches: false failures. Two publishers that happen to miss each other would be green today.*
 
 **Part B**
 
-8. Per table: an overlap is refused; a row starting the day the other ends is accepted; an end before the start is refused. A row covering no days is accepted, on a start day no other row has, because today's unique indexes still apply. For `customary_days` it is refused. *Catches: a missing rule, and one that refuses ordinary changes.*
+8. Per table: an overlap is refused; a row starting the day the other ends is accepted; an end before the start is refused (for `customary_days` already today). A row covering no days is accepted, on a start day no other row has, because today's unique indexes still apply. For `customary_days` it is refused. *Catches: a missing rule, and one that refuses ordinary changes.*
 9. `customary_days`, for a date **and** for a yearly day: two rows without an agreement are refused; one with and one without are both accepted; a voided row blocks nothing. *Catches: a rule that guards half the table.*
-10. Per table with a unique index: one row that breaks both the old index and the new rule gives **23505**. Then one race on a *first* create through a real route, which gives that route's own answer of today, 409 or 412. *Catches: polite answers turned into 500.*
+10. Per table and per unique index, those on open rows included: one row that breaks both the old index and the new rule gives **23505**. Then one race on a *first* create through a real route, which gives that route's own answer of today, 409 or 412. *Catches: polite answers turned into 500.*
 11. Every filled cell of the writer table above, once: through the real route where a program uses one, and at the repository for `role_config_overrides`, which no program uses. The task report also gives the census of writers: every place that writes one of the eleven tables, `LocalAgreementProfileMigrator.cs` and the demo seed included, with file and line and whether it closes first. *Catches: a writer the reading got wrong.*
 12. init.sql applied twice gives no error and the same rules. The demo seed loads. *Catches: a database that does not start.*
 13. An approver removed on 20 March, then a new one from 1 March: 409 naming 20 March, nothing stored. From 20 March: accepted. The import reports it on its row. *Catches: two approvers for one day.*
@@ -415,12 +414,12 @@ The first commit of 15701 holds no table, because the token needs none. Nobody w
 
 **Part C**
 
-17. The register's case: 8 stored; 7 typed and lost; 6 typed and stored; the lost 7 lands before the press. The page shows 7, names the cell and sends nothing. A second press sends. *Catches: hours sent that nobody saw.*
+17. The register's case: 8 stored; 7 typed and lost; 6 typed and stored; the lost 7 lands before the press. The page shows 7, names the cell and sends nothing. A second press sends. The same on a vacation cell: the second press sends, and shows no new line about vacation days. *Catches: hours sent that nobody saw.*
 
 17a. An absence of 7.4 hours is 1 vacation day. An administrator's change makes it 2, and the hours stay. The press sends nothing and says "Feriedage for 14-10-2025 er ændret fra 1 til 2". The next press sends. The same when the vacation cards were read again in between. *Catches: a change the cells do not show.*
-17b. While the page is open, HR sends the month and the leader rejects it. The press sends nothing and says "Måneden er afvist". One test also for clock times changed by HR. *Catches: a rejected month sent again without the reason being seen.*
-17c. The person stores a vacation day, or working time on a day with a vacation row, and presses at once, before the vacation cards are read again. A new vacation day: sent at the first press. Working time that changed the row's vacation days: the line is shown, that press stops, the next one sends. The save's answer holds the touched days as stored, and no others. *Catches: a page that takes its own save for somebody else's change.*
-17d. An administrator changes 1 vacation day to 2. The person stores working time on that same day and then sends. "Feriedage for 14-10-2025 er ændret fra 1 til 2" is on the page before anything is sent. The same when the answer to the save was lost, and when the month was loaded again in between. *Catches: the person's own save carrying somebody else's change past them.*
+17b. While the page is open, HR sends the month and the leader rejects it. The press sends nothing and says "Måneden er afvist". The next press sends. One test also for clock times changed by HR. *Catches: a rejected month sent again without the reason being seen.*
+17c. The person stores a vacation day, or working time on a day with a vacation row, and presses at once, before the vacation cards are read again. A new vacation day: sent at the first press. Working time that changed the row's vacation days: the line is shown, that press stops, the next one sends. The save's answer holds the absences of the touched days as stored, and no other days. *Catches: a page that takes its own save for somebody else's change.*
+17d. An administrator changes 1 vacation day to 2. The person stores working time on that same day and then sends. "Feriedage for 14-10-2025 er ændret fra 1 til 2" is on the page before anything is sent. The same when the answer to the save was lost, and when the month was loaded again in between. And: 7.4 hours and 1 day become 8 and 2 elsewhere, the month is loaded, working time is saved, and the month is sent; "fra 1 til 2" was there before. *Catches: the person's own save carrying somebody else's change past them.*
 
 18. The same, but the 7 lands after the page's read and before the send: 409, nothing sent, and the page shows 7. *Catches: a check only on the page.*
 19. Saves answered in reverse: the page typed 7 and then 6, the server stored 6 and then 7, and both answers arrived. The month is not sent with 7 under a page showing 6. *Catches: trusting the answers instead of the read.*
@@ -431,7 +430,7 @@ The first commit of 15701 holds no table, because the token needs none. Nobody w
 21. The token changes for each "Yes" and stays for each "No" in the token table above, one test per row. And one per field of the model, vacation days, status and version included. *Catches: a change the token does not see.*
 22. Read, empty and rebuild with the same content, send: accepted. Rebuild with one row lost: refused. *Catches: a rebuild that switches the check off.*
 
-22a. **A real month read, then each real send route with its token, on an unchanged month: accepted.** The month has several entries on one day, two rows for one cell, an entry without a project, absences with and without vacation days, and several clock periods. On the function itself: 7.4 and 7.4000 give one token, "08:00" and "08:00:00" give one token, and an unreadable period gives a stable one. *Catches: a read and a send that never agree, hidden by shared test data.*
+22a. **A real month read, then each real send route with its token, on an unchanged month: accepted.** The month has several entries on one day, an entry without a project, absences with and without vacation days, and several clock periods. On the function itself: 7.4 and 7.4000 give one token, "08:00" and "08:00:00" give one token, and an unreadable period gives a stable one. Two rows in one cell cannot be stored today; if a read shows them all the same, the page sends nothing and names the cell (ruling 48). *Catches: a read and a send that never agree, hidden by shared test data.*
 
 23. Blank days: the dialog, "Send alligevel", sent with a fresh token. A value stored while the dialog was open: not sent. *Catches: the second way in.*
 24. Both send routes. A send without a token works as today, HR's list included. *Catches: HR locked out of a leaver's month.*
@@ -439,16 +438,16 @@ The first commit of 15701 holds no table, because the token needs none. Nobody w
 
 **Part D**
 
-26. D1, a debt. Earned 10, carried in 1, used 13, planned 3, left on 30 November 2025. **Two dates:** in December 2025 the summary and the year overview's tile say −2; in September 2026 the closed year says that nothing is about to lapse. The days owed say 2 in all, `forfeitDays` is 0 and `forfeitPending` false. After a waiver: 0, with 2 waived. *Catches: a debt shown as vacation left, in any of the three places; and planned days wrongly counted in the leaving year.*
+26. D1, a debt. Earned 10, carried in 1, used 13, planned 3, left on 30 November 2025. **Two dates:** in December 2025 the year overview's tile says −2; in September 2026 the closed year says that nothing is about to lapse. The days owed say 2 in all, `forfeitDays` is 0 and `forfeitPending` false. After a waiver: 0, with 2 waived. The balance summary cannot be opened for a deactivated person; its rule is a guard, tested on a state made by hand (ruling 49). *Catches: a debt shown as vacation left, in any of these places; and planned days wrongly counted in the leaving year.*
 27. D1, no debt: what is true today stays true, per kind of row, with carried-over and planned days that are not zero:
 
-| Kind of row | Example | Shown |
-|---|---|---|
-| The leaving year, days left over | Earned 10, carried in 2, used 5, planned 3 | SETTLED, and **0** |
-| An earlier year of a leaver, waiting for a decision | Earned 20, carried in 2, used 15, planned 3 | **4**, still waiting |
-| A year not settled | Earned 10, carried in 2, used 5, planned 3 | **4** |
+| Kind of row | Example | Shown | Read in |
+|---|---|---|---|
+| The leaving year, days left over | Earned 10, carried in 2, used 5, planned 3 | SETTLED, and **0** | The year overview's tile |
+| An earlier year of a leaver, waiting for a decision | Earned 20, carried in 2, used 15, planned 3 | **4**, still waiting | The year overview, the closed year |
+| A year not settled | Earned 10, carried in 2, used 5, planned 3 | **4** | The tile and the summary, for a person still employed |
 
-Rounding, on the rule itself: −0.004 and −0.005 are no debt; −0.006 is 0.01 owed. The existing `TerminationCrystallizationTests.cs` is green unchanged. *Catches: a leaver's settled year "repaired" into days left; a sign judged before rounding in the function itself. That every reader uses the function is criterion 28.*
+Rounding, on the rule itself: −0.004 and −0.005 are no debt; −0.006 is 0.01 owed. At −0.004 the settlement is SETTLED, not PENDING_REVIEW. The existing `TerminationCrystallizationTests.cs` is green unchanged. *Catches: a leaver's settled year "repaired" into days left; a sign judged before rounding in the function itself. That every reader uses the function is criterion 28.*
 28. D2, if A: a remainder of −0.005 is no debt in HR's list and in the balance answers (ruling 37). Anna above: the row and the list say 4.20 owed, the balance views agree, waiving closes it, and "tabt", postponing and "feriehindring" are refused. *Catches: a debt recorded as lost vacation.*
 29. The ordinary year-end gives the same figures as before; its tests are green unchanged. *Catches: a change in `Partition`.*
 
@@ -473,7 +472,7 @@ Rounding, on the rule itself: −0.004 and −0.005 are no debt; −0.006 is 0.0
 ## Points for the Orchestrator
 
 1. **Ruling 24 says two decimals; the server stores four** (init.sql:2084, :2136, :2143). Drafted as four, which is the ruling's own aim, "as the server stores them". With two, a change from 7.375 to 7.38 would be called equal and sent unseen.
-2. **The save's answer grows** with the stored days (ruling 23's "told by a save's answer"). Today it is only a count. This is why 15704 is M. The page's fake server in the tests must answer the same.
+2. **The save's answer grows** with the stored absences of the touched days (rulings 23 and 43). Today it is only a count. This is why 15704 is M. The page's fake server in the tests must answer the same.
 3. **ADR notes:** ADR-018 D4 (the duplicate explanation) and D13 (both sources, and why the order holds for seven types only); ADR-033 if A is chosen, with the reuse of `TerminationClaimWaived` (ruling 22); one on overlap rules in the database.
 
 ## Readiness
@@ -527,3 +526,4 @@ No finding was left out. One was not followed as proposed (Codex 7), because the
 
 No finding was left out or disputed. One fact in ruling 24 was corrected (point 1 for the Orchestrator).
 - **Draft 3, corrected in place, 2026-12-24.** After review cycle 3 (Codex BLOCKED with one blocker) and rulings 36 to 38. The blocker, a save's answer moving the last known month in silence: Part C, "What is compared"; criteria 17c and 17d. It replaces the extra stop of ruling 35. The note on rounding: criteria 27 and 28.
+- **Draft 3, corrected in place again, 2026-12-24.** After the plan's review, cycle 1, and rulings 39 to 56. Part C, "What is compared"; criteria 6, 8, 10, 17, 17b, 17c, 17d, 22a, 26 and 27.

@@ -77,3 +77,7 @@
 54. **K7:** 15708 also searches for catch-alls around writes to the eleven tables, and lists them.
 55. **Scopes written out** for 15701, 15702 and 15709 (`init.sql`, `tools/ProjectionBackfill/`, `SK/Calendar/`), each authorized here. The knowledge-base entries per task are added. A quiet census is not proof of which error comes first: criterion 10 in CI-2 is.
 56. If the plan's review changes K6 after the census, the touched cases are run again.
+
+## The plan, draft 2
+
+57. **The planner's four readings are confirmed:** (1) a cell this save posted with unchanged hours but changed vacation days is named; (2) "no line about vacation days" in ruling 47 is about the second press; (3) an answer sent before the latest load, or older than one already taken in for that day, is not used; (4) when the load after a refusal for blank days names a change, the dialog does not open. The one needless extra press is accepted.
