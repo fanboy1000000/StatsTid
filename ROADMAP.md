@@ -164,7 +164,7 @@ Items 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:
 - **The old quota route** (S): retire it, QUAL-331.
 - **Unsaved text on admin pages** (M): Back in the agreement editor, QUAL-332; switching forms, QUAL-342.
 
-7. **Vacation for part months** (M): the law is checked; an owner ruling, then the change, QUAL-308 with QUAL-360 (særlige feriedage counted too long). Rulings and tests it changes: `.claude/plans/s155/part-month-vacation-research.md`.
+7. **Vacation for part months** (M): the law is checked and the owner has ruled (2026-12-24): count by the day, for both kinds of days; QUAL-308 with QUAL-360 (særlige feriedage counted too long). Rulings and tests it changes: `.claude/plans/s155/part-month-vacation-research.md`.
 
 The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, the audit trail, were finished in S154 (`docs/sprints/SPRINT-154.md`), except one part: the leader sees a mark for accepted blank days and their dates, QUAL-358 (S; ruled by the owner 2026-12-24, next sprint).
 
@@ -176,7 +176,7 @@ Items 9 and 10 (access defaults; approval, overtime and the yearly overview) wer
 13. **Checks that prove what they claim** (M): QUAL-326, QUAL-327, QUAL-328.
 14. **Documents that match the code** (M): QUAL-329; then the comment cleanup under Governance / docs.
 
-**Owner rulings needed:** which days the yearly difference counts (built: the same as Skema); whether HR may handle their own vacation settlement (built: no); part-month vacation (item 7, after the research); whether a leader may read everyone in the institution or only their own
+**Owner rulings needed:** which days the yearly difference counts (built: the same as Skema); whether HR may handle their own vacation settlement (built: no); what a person sees in a month that is not over (item 7); whether a leader may read everyone in the institution or only their own
 people (SEC-006 and RES-002; `SYSTEM_TARGET.md:162` says the institution).
 
 ### Security & access control
