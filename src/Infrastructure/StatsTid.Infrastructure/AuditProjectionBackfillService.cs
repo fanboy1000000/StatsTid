@@ -99,8 +99,8 @@ public sealed class AuditProjectionBackfillService
     // narrows the scan to only events that could possibly produce a
     // projection row.
     //
-    // Ordered by (stream_id, stream_version) so per-stream replay
-    // determinism is preserved per ADR-016 D10.
+    // The order of reading does not matter: the rows are inserted in the order
+    // of event_id.
     private const string SelectSql = @"
         SELECT
             events.event_id,

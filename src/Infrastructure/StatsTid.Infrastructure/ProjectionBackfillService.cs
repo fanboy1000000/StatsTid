@@ -736,7 +736,10 @@ public sealed class ProjectionBackfillService
         {
             using var content = JsonDocument.Parse(data);
             employeeId = Member(content.RootElement, "employeeId");
-            date = Member(content.RootElement, "date");
+            // A damaged date is content like any other: shown only when it is one.
+            date = DateOnly.TryParseExact(Member(content.RootElement, "date"), "yyyy-MM-dd", out var day)
+                ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : "unknown";
         }
         catch (Exception)
         {

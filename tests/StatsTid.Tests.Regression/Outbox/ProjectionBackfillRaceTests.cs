@@ -386,15 +386,17 @@ public sealed class ProjectionBackfillUnreadableTests : ProjectionBackfillGateBa
     /// <para>RED on 33e70612. Red conditions: the exception is passed to the logger:
     /// <c>Assert.Null() Failure</c>, the value is a <c>JsonException</c>.</para>
     /// </summary>
-    [Fact]
+    [Theory]
     [Trait("S157", "RED")]
-    public async Task ErrorEntryForDamagedContent_HoldsNoneOfItAndNoException()
+    [InlineData("\"date\":\"2026-06-09\",\"taskId\":{\"S157MARKER\":\"S157MARKER\"}")]
+    [InlineData("\"date\":\"S157MARKER\",\"taskId\":\"PRJ-1\"")] // a damaged date: "unknown", never the text itself
+    public async Task ErrorEntryForDamagedContent_HoldsNoneOfItAndNoException(string members)
     {
         const string marker = "S157MARKER";
         var (emp, _) = await OneUnpublishedEntryAsync();
         var damaged = Guid.NewGuid();
         await EnqueueRawAsync(emp, damaged, "TimeEntryCleared",
-            $$$"""{"employeeId":"{{{emp}}}","date":"{{{D(Tue9)}}}","taskId":{"{{{marker}}}":"{{{marker}}}"}}""");
+            $$"""{"employeeId":"{{emp}}",{{members}}}""");
         var log = new RebuildLog();
 
         await log.HoursService(Fx.Db).RunAsync();
