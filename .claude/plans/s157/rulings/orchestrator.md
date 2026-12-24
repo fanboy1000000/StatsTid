@@ -140,3 +140,14 @@
 102. **15710 at the second look (Fable 0/1/3).** An answer belongs to its person: it closes only that person's dialog, its error is shown only there, and whether as a toast is decided when it arrives. Toasts name the person, and the leader on success. The findings on the picker's old version and the shared busy flag are closed by the task, not registered; the dialog without focus trap stays registered.
 103. **15710 is approved** (Fable, third look, 0/0/1). QUAL-370 is given to its shortcut (an answer for a row that is off screen shows only when the row is back); the row is written at the close.
 104. **15705: eight older expectations** (`SkemaPage.test.tsx`, `SkemaPage.blankDays.test.tsx`) say that a send has the month token, by K1. Nothing else in them changes. QUAL-371 is given to the shortcut in `monthSeen.ts`. The page's two choices stand until the reviews have seen them: "Det drejer sig om: …" after the 409, and a word that the month was not sent when the blank-days answer names a change.
+105. **15705 after its first review (Codex BLOCKED 1/1/0; Fable APPROVED-WITH-WARNINGS 0/2/6).** Later than K3 where they differ.
+   - (a) **One stop names everything.** When a press finds a value that a save changed or refused, it does not stop at once: it reads the month, compares, and makes one combined stop, which names the value and every difference of the read. The next press sends if nothing new has happened. If that read fails, the stop names what is already known, and nothing is sent.
+   - (b) **The reload after a blank-days answer is compared with what the page showed when the month was sent**: hours, clock times, vacation days and status. On any difference the dialog does not open; the ordinary stop names them.
+   - (c) **When the read says that the month is already sent or approved** (a status in which the button is gone), the page shows K3's status sentence alone, without "blev ikke sendt" and without the call to press again. The two test rows that expect otherwise change.
+   - (d) A month read without a token counts as a read that failed: nothing is sent.
+   - (e) The read-back compares hours rounded to four decimals, as the rest does.
+   - (f) The page checks that it still holds the same person's login before it takes a read in.
+   - (g) "(se linjerne)" is said only when there is a line. A value that is back at what the person first knew needs no line (K3 stands).
+   - (h) The vacation-day lines get one polite live region that is always there, with no role on the items (`docs/FRONTEND.md`). The stale "red until" and "before the parameter exists" comments go.
+   - (i) Codex's second point: the test "stored 6 then 7" asserts the lines and the hours before the send that succeeds, and on its own that the send clears them.
+   - Accepted: after a 409 whose second read fails, the general text stands. The fake server refuses a send by status as the real one does.
