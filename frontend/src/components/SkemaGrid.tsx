@@ -54,6 +54,7 @@ import {
   type ServedInterval,
   type SkemaDayRow,
 } from '../hooks/useSkema'
+import { Button } from './ui/Button'
 import styles from './SkemaGrid.module.css'
 
 const NEGATIVE_HOURS_MESSAGE = 'Timer kan ikke være negative'
@@ -117,6 +118,11 @@ interface SkemaGridProps {
       their stored hours, keyed like `cellValues`; the page lists a row only while its day on screen
       equals the served day (useSkema.creditedRowMarks). Each is shown beside the row's stored hours. */
   creditedMarks?: ReadonlyMap<string, number>
+  /** Project rows with hours whose code is no longer offered: named so, read-only, whatever rows the
+      person has chosen. */
+  retiredKeys?: ReadonlySet<string>
+  /** Removes a retired row's hours on a day (absent: the month is locked, no buttons). */
+  onRemoveHours?: (rowKey: string, date: string) => void
   /** The blank weekdays a sent month was accepted with, which show their difference. */
   blankDays?: ReadonlySet<string>
   /** S72 R4/R12 — the VISIBLE row sets + order. Absent → ALL served rows render
@@ -240,6 +246,8 @@ export function SkemaGrid({
   servedDays,
   creditedMarks,
   blankDays,
+  retiredKeys,
+  onRemoveHours,
   rowPreferences,
   onOpenDay,
   onOpenManager,
@@ -257,13 +265,15 @@ export function SkemaGrid({
   const absenceRowsAll = useMemo(() => rows.filter((r) => r.type === 'absence'), [rows])
 
   // ── Visible rows (R4 preferences = RENDERING filter only; R12 fallback = all) ──
+  const retiredRows = useMemo(() => projectRowsAll.filter((r) => retiredKeys?.has(r.key)), [projectRowsAll, retiredKeys])
   const visibleProjectRows = useMemo<SkemaRow[]>(() => {
-    if (!rowPreferences) return projectRowsAll
+    if (!rowPreferences) return projectRowsAll.filter((r) => !retiredKeys?.has(r.key))
     const byKey = new Map(projectRowsAll.map((r) => [r.key, r]))
     return [...rowPreferences.projects]
       .sort((a, b) => a.sortOrder - b.sortOrder)
+      .filter((p) => !retiredKeys?.has(p.projectCode))
       .map((p) => byKey.get(p.projectCode) ?? { type: 'project' as const, key: p.projectCode, label: p.projectName })
-  }, [rowPreferences, projectRowsAll])
+  }, [rowPreferences, projectRowsAll, retiredKeys])
 
   const visibleAbsenceRows = useMemo<SkemaRow[]>(() => {
     if (!rowPreferences) return absenceRowsAll
@@ -295,10 +305,10 @@ export function SkemaGrid({
       const dateKey = key.slice(-10)
       if (!dateKey.startsWith(monthPrefix)) continue
       const rowKey = key.slice(0, -11) // strip ":YYYY-MM-DD"
-      if (!visibleKeys.has(rowKey)) hiddenKeys.add(rowKey)
+      if (!visibleKeys.has(rowKey) && !retiredKeys?.has(rowKey)) hiddenKeys.add(rowKey)
     }
     return hiddenKeys.size
-  }, [rowPreferences, visibleProjectRows, visibleAbsenceRows, cellValues, year, month])
+  }, [rowPreferences, visibleProjectRows, visibleAbsenceRows, cellValues, year, month, retiredKeys])
 
   // ── Collapsible groups (the disclosure bands) ──
   const [collapsedGroups, setCollapsedGroups] = useState<{ projects: boolean; absences: boolean }>({
@@ -794,6 +804,48 @@ export function SkemaGrid({
     )
   }
 
+  // Its button goes with the hours, so the focus moves on to the next one of the row, else to the
+  // projects band.
+  const removeHours = (button: HTMLElement, rowKey: string, date: string) => {
+    const others = [...(button.closest('tr')?.querySelectorAll('button') ?? [])].filter((b) => b !== button)
+    ;(others[0] ?? button.closest('tbody')?.querySelector('button[aria-expanded]') as HTMLElement | null)?.focus()
+    onRemoveHours?.(rowKey, date)
+  }
+
+  const renderRetiredRow = (row: SkemaRow) => {
+    const label = `${row.key} (ikke et aktivt projekt)`
+    const rowSum = rowSums.get(row.key) ?? 0
+    return (
+      <tr key={row.key}>
+        <td className={styles.rowLabel} title={label}>{label}</td>
+        {days.map((day) => {
+          const dateKey = formatDateKey(day)
+          const cellKey = `${row.key}:${dateKey}`
+          const val = cellValues.get(cellKey)
+          const unknown = unknownCells?.has(cellKey) ?? false
+          return (
+            <td key={dateKey} className={isWeekend(day) ? `${styles.cell} ${styles.weekend}` : styles.cell}>
+              <span className={styles.cellDisplay}>{unknown ? '?' : val != null ? formatCell(val) : ''}</span>
+              {onRemoveHours && val != null && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={styles.removeHours}
+                  disabled={readOnly}
+                  aria-label={`Fjern timer på ${row.key}, ${dayText(dateKey)}`}
+                  onClick={(e) => removeHours(e.currentTarget, row.key, dateKey)}
+                >
+                  ×
+                </Button>
+              )}
+            </td>
+          )
+        })}
+        <td className={styles.sumCell}>{unknownRows.has(row.key) ? '?' : rowSum !== 0 ? formatCell(rowSum) : ''}</td>
+      </tr>
+    )
+  }
+
   // The paid customary day as the day's first row (r3.1 P-3): read-only, its live credit per day
   // ("—" when its hours are unknown, explained under the grid), "lukket" on a closure day.
   const renderCustomRow = () => (
@@ -1005,8 +1057,9 @@ export function SkemaGrid({
           </tr>
 
           {/* 4 — ▾ Projekter band + visible project rows */}
-          {renderBand('projects', 'Projekter', visibleProjectRows.length)}
+          {renderBand('projects', 'Projekter', visibleProjectRows.length + retiredRows.length)}
           {!collapsedGroups.projects && visibleProjectRows.map(renderEditableRow)}
+          {!collapsedGroups.projects && retiredRows.map(renderRetiredRow)}
 
           {/* 5 — ▾ Ferie og fravær band + visible absence rows */}
           {renderBand('absences', 'Ferie og fravær', visibleAbsenceRows.length + (hasCustomRow ? 1 : 0))}

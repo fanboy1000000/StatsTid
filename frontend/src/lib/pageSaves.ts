@@ -107,6 +107,12 @@ export function unansweredSaves(year: number, month: number): (SaveTarget & { sa
     target && target.year === year && target.month === month && loginHolds(target.login) ? [{ ...target, save }] : [])
 }
 
+/** Every unanswered save of hours under the login that holds now, of any month: what a new page
+    finds still out from an earlier one. */
+export function allUnansweredSaves(): Promise<SaveOutcome>[] {
+  return [...unsettled].flatMap(([save, { target }]) => (target && loginHolds(target.login) ? [save] : []))
+}
+
 /** How the saves now unsettled end; one still unanswered at the deadline is failed. */
 async function settleUnsettled(): Promise<SaveReport> {
   const saves = [...unsettled]

@@ -76,6 +76,8 @@ interface UseComplianceResult {
   loading: boolean
   error: string | null
   refetch: () => void
+  /** Reads again without a loading state; a failure changes nothing shown. */
+  refresh: () => Promise<boolean>
 }
 
 export function useCompliance(employeeId: string, year: number, month: number): UseComplianceResult {
@@ -83,33 +85,44 @@ export function useCompliance(employeeId: string, year: number, month: number): 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Reads are numbered, so an older answer never replaces a newer one (as in useBalanceSummary).
   const latestDataRequestId = useRef(0)
+  const monthFloor = useRef(0)
+  const shownRequestId = useRef(0)
 
-  const fetchData = useCallback(async () => {
-    if (!employeeId) return
+  const read = useCallback(async (quiet: boolean): Promise<boolean> => {
+    if (!employeeId) return true
     const requestId = ++latestDataRequestId.current
-    setLoading(true)
-    setError(null)
+    if (!quiet) {
+      monthFloor.current = requestId
+      setLoading(true)
+      setError(null)
+    }
     const res = await apiClient.get('/api/compliance/{employeeId}/period', {
       params: { path: { employeeId } },
       query: { year, month },
     })
-    // S126 / F2 — a newer request superseded this one while it was in flight; drop it.
-    if (requestId !== latestDataRequestId.current) return
+    if (requestId < monthFloor.current || requestId < shownRequestId.current || (quiet && !res.ok)) return res.ok
+    shownRequestId.current = requestId
     if (res.ok) {
       setResult(res.data)
+      setError(null)
     } else {
       setResult(null) // never leave the previous month's warnings under this month's title
       setError(res.error)
     }
     setLoading(false)
+    return res.ok
   }, [employeeId, year, month])
+
+  const fetchData = useCallback(async () => { await read(false) }, [read])
+  const refresh = useCallback(() => read(true), [read])
 
   useEffect(() => {
     fetchData()
   }, [fetchData])
 
-  return { result, loading, error, refetch: fetchData }
+  return { result, loading, error, refetch: fetchData, refresh }
 }
 
 export function useCompensatoryRest(employeeId: string) {

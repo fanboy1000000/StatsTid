@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { apiClient, type ApiResult } from '../lib/api'
 import { isUnknownOutcome, unknownOutcomeText } from '../lib/unknownOutcome'
 import type { components } from '../lib/api-types'
+import { withinDeadline } from '../lib/withinDeadline'
 
 // S119 / TASK-11901 (Typed API Contract retrofit Pass 6, PAT-012) — the admin
 // project CRUD rides the TYPED spec-keyed forms. The hook no longer consumes
@@ -45,18 +46,6 @@ function writeFailureText(
   if (isUnknownOutcome(status)) return unknownOutcomeText(status, what)
   if (status === 403) return FORBIDDEN
   return (status === 400 || status === 409 ? serverSentence(error) : null) ?? refused
-}
-
-/** How long a write, or a read of the list, is waited for before it is given up on. */
-const DEADLINE_MS = 15_000
-
-/** `work`'s answer, or `late` when none has come within the deadline; a later one is ignored. */
-function withinDeadline<T>(work: Promise<T>, late: T): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(late), DEADLINE_MS)
-  })
-  return Promise.race([work, deadline]).finally(() => clearTimeout(timer))
 }
 
 interface UseProjectsResult {
