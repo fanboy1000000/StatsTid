@@ -189,6 +189,23 @@ describe('BalanceSummary — D-A hours-first day cards', () => {
   })
 })
 
+// S156 / 15603 (C-11): both vacation cards count to the end of the month shown, and say so.
+describe('BalanceSummary — the vacation cards say "ved månedens udgang" (S156 C-11)', () => {
+  const card = (name: string) => screen.getByText(name).closest('div') as HTMLElement
+
+  it('Ferie and Særlige feriedage carry it beside their days', () => {
+    renderStrip()
+    expect(card('Ferie').textContent).toContain('17 dage ved månedens udgang')
+    expect(card('Særlige feriedage').textContent).toContain('4 dage ved månedens udgang')
+  })
+
+  it('Omsorgsdage, which is not named by C-11, is unchanged', () => {
+    renderStrip()
+    expect(card('Omsorgsdage').textContent).toContain('2 dage')
+    expect(card('Omsorgsdage').textContent).not.toContain('ved månedens udgang')
+  })
+})
+
 // ── The pure month-GET derivation helpers (useBalanceSummary) ──
 
 describe('deriveMonthAbsenceUsage (R10)', () => {
