@@ -17,3 +17,4 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
    log in. That stays: no code for another sentence. The two cases become GUARD with today's text. The departed sentence holds for everyone the check lets through.
 9. **15511's review** (Fable, APPROVED): 15507 names the arguments of `DayFlex.ForDay`, never passes a cap for a day off the scheme, and compares a day that has
    a cap, a credit and a reduction at once.
+10. **More RED in CI-1** (15507-T): a month wholly off the scheme (null expected, a number today) and the extra cases pinning K6's sentences are accepted as listed in `reports/15507-T.md`.
