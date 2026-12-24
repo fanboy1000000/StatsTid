@@ -1,0 +1,19 @@
+output=$(dotnet list package --vulnerable --include-transitive 2>&1)
+The following sources were used:
+   https://api.nuget.org/v3/index.json
+The given project `StatsTid.SharedKernel` has no vulnerable packages given the current sources.
+The given project `StatsTid.Infrastructure` has no vulnerable packages given the current sources.
+The given project `StatsTid.RuleEngine.Api` has no vulnerable packages given the current sources.
+The given project `StatsTid.Tests.Unit` has no vulnerable packages given the current sources.
+The given project `StatsTid.Orchestrator` has no vulnerable packages given the current sources.
+The given project `StatsTid.Backend.Api` has no vulnerable packages given the current sources.
+The given project `StatsTid.Integrations.Payroll` has no vulnerable packages given the current sources.
+The given project `StatsTid.Integrations.External` has no vulnerable packages given the current sources.
+The given project `StatsTid.Tests.Smoke` has no vulnerable packages given the current sources.
+The given project `StatsTid.Tests.Regression` has no vulnerable packages given the current sources.
+The given project `StatsTid.Auth` has no vulnerable packages given the current sources.
+The given project `ProjectionBackfill` has no vulnerable packages given the current sources.
+The given project `StatsTid.DemoSeed` has no vulnerable packages given the current sources.
+The given project `StatsTid.Tests.DemoSeed` has no vulnerable packages given the current sources.
+The given project `MockPayroll` has no vulnerable packages given the current sources.
+The given project `MockExternal` has no vulnerable packages given the current sources.

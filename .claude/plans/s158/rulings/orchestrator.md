@@ -42,3 +42,5 @@
 31. **Automatic names** cover `_check`, `_pkey` and `_key`; criterion 13 has `wage_type_mappings` as a case (Fable note 1).
 32. **The claim about demo data in CI** is narrowed to what was read, or `docker-compose` is opened and cited (Codex N2). The scan's sentences and number of answers are taken from a real CI log before the step is written (N3, Fable note 4).
 33. Whoever deletes a test reads its body first and says so in the report (N4).
+34. **The scan's real output** is in `evidence/scan-log-51649355098.txt` (master's run after S157): one line per project, "The given project `X` has no vulnerable packages given the current sources.", 16 lines for 16 projects. `StatsTid.sln` has 27 `Project(` lines, of which 11 are folders, so only lines with `.csproj` count. The sentence for a project WITH a finding is not in this log; it stays (unproven) until taken from a real case or the tool's source.
+35. **Demo data:** only `docker/docker-compose.demo.yml` mounts the file, and nothing under `.github` starts it. The claim holds as written.
