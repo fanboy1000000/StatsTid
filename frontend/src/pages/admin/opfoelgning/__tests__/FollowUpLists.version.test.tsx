@@ -208,3 +208,19 @@ describe('a leaver month is rejected only with a reason (S155, B-7, K2)', () => 
     expect(posts).toHaveLength(0)
   })
 })
+
+describe('the reason box while a rejection is out (ruling 86 a)', () => {
+  it('[S156 RED] is off, and on again with the reason kept after a refusal', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    answer = async () => { await gate; return response({ error: 'x' }, 409) }
+    renderList([item()])
+    fireEvent.click(screen.getByTestId(id('reject')))
+    confirmReject()
+    const reason = screen.getByLabelText('Begrundelse for afvisning af Mette Leaver') as HTMLTextAreaElement
+    expect(reason).toBeDisabled()
+    release()
+    await waitFor(() => expect(reason).toBeEnabled())
+    expect(reason.value).toBe('Mangler dage')
+  })
+})

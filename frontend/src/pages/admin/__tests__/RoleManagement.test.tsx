@@ -255,3 +255,38 @@ describe('[S156] RoleManagement — "Ingen roller tildelt" (ruling 66 b)', () =>
     expect(await screen.findByText(/Ingen roller tildelt/)).toBeInTheDocument()
   })
 })
+
+describe('[S156] RoleManagement — the grant dialog while the grant is out (ruling 86 a)', () => {
+  it('[S156 RED] its fields are off, and on again with the values kept after a refusal', async () => {
+    const answer = mockFetch.getMockImplementation()!
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return answer(url, init)
+      await gate
+      return respond(500, { error: 'boom' })
+    })
+    const user = userEvent.setup()
+    const dialog = await openGrantDialog(user)
+    await choose(user, dialog, /Scope-type/, 'Kun organisation')
+    const expires = within(dialog).getByLabelText('Udløber') as HTMLInputElement
+    await user.type(expires, '2027-01-31')
+    await user.click(within(dialog).getByRole('button', { name: 'Tildel' }))
+    const fields = () => [...within(dialog).getAllByRole('combobox'), expires]
+    for (const field of fields()) expect(field).toBeDisabled()
+    release()
+    await waitFor(() => expect(expires).toBeEnabled())
+    for (const field of fields()) expect(field).toBeEnabled()
+    expect(expires.value).toBe('2027-01-31')
+  })
+})
+
+describe('[S156] RoleManagement — while the organisations are read (ruling 86 b)', () => {
+  it('[S156 RED] the field says "Henter…", not "Vælg organisation"', async () => {
+    mockFetch.mockImplementation(() => new Promise(() => {}))
+    render(<RoleManagement />)
+    const field = screen.getByRole('combobox', { name: /Organisation/ })
+    expect(field).toHaveTextContent('Henter…')
+    expect(document.body.textContent).not.toContain('Vælg organisation')
+  })
+})

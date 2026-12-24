@@ -616,6 +616,28 @@ describe('Kutymefridage editor: edits made while a save is pending', { timeout: 
   const a = { ...june5, validTo: '2026-11-02' }
   const b = { ...june5, customId: '33333333-3333-3333-3333-333333333333', validFrom: '2026-11-10', validTo: '2026-11-16' }
 
+  // Ruling 86 (a). Red: the fields stay on while the POST is out, and a success would empty them.
+  it('[S156 RED] the create form is off while its POST is out, and on again with its values after a refusal', async () => {
+    const u = user()
+    await openTab(u)
+    await screen.findByText('Der er ikke registreret kutymefridage eller lukkedage for institutionen.')
+    await fillWorkedExample(u)
+    postReply = { status: 500, body: {} }
+    const done = release()
+    await u.click(screen.getByRole('button', { name: 'Tilføj' }))
+    await waitFor(() => expect(posts()).toHaveLength(1))
+    const fields = () => [
+      screen.getByRole('combobox', { name: 'Måned' }), screen.getByRole('combobox', { name: 'Gælder for' }),
+      screen.getByLabelText('Betalt fridag'), screen.getByLabelText('Fri fra kl.'), screen.getByLabelText('Gælder fra'),
+    ]
+    for (const field of fields()) expect(field).toBeDisabled()
+    done()
+    await waitFor(() => expect(screen.getByLabelText('Gælder fra')).toBeEnabled())
+    for (const field of fields()) expect(field).toBeEnabled()
+    expect(screen.getByLabelText('Gælder fra')).toHaveValue('2026-01-05')
+    expect(screen.getByLabelText('Fri fra kl.')).toHaveValue('12:00')
+  })
+
   // Red: B's form stays open and its "Genindfør" stays enabled although A is open again (overlap).
   it('closes another row\'s open Genindfør when a late success makes it ineligible, and sends nothing for it', async () => {
     rows = [a, b]

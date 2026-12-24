@@ -18,7 +18,8 @@
 //  - the resolve's two 409s are told apart: the exact organisation-drift sentence
 //    (SEC-062) versus already-resolved (S150 TASK-15075; the "recalculation blocked"
 //    mechanism and its notice are gone, R-D91).
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest'
+import { forceTestTimeZone, restoreTestTimeZone } from '../../../../lib/__tests__/testTimeZone'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import WorklistList from '../WorklistList'
@@ -615,5 +616,17 @@ describe('WorklistList — S153: what "the pay lines were replaced" means (P-5)'
     expect(document.body.textContent).not.toContain(SENTENCE_YES)
     expect(document.body.textContent).not.toContain(SENTENCE_NO)
     expect(document.body.textContent).not.toContain('Månedens gemte lønlinjer')
+  })
+})
+
+describe('WorklistList — a trigger date in a zone west of Greenwich (ruling 86 c)', () => {
+  let previous: string
+  beforeAll(() => { previous = forceTestTimeZone('America/New_York') })
+  afterAll(() => restoreTestTimeZone(previous))
+
+  it('[S156 RED] shows the stored day, not the day before', async () => {
+    mockFetch.mockImplementationOnce(async () => jsonResponse([exportedMonthRow()]))
+    render(<WorklistList onResolved={vi.fn()} />)
+    await waitFor(() => expect(screen.getByText(/effektiv fra 5\. marts 2026/)).toBeDefined())
   })
 })

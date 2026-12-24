@@ -398,6 +398,7 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
               aria-describedby={`${testId}-reason-hint-${key}`}
               aria-label={`Begrundelse for afvisning af ${item.displayName}`}
               value={reason}
+              disabled={busy}
               onChange={(e) => setReason(e.target.value)}
             />
             <span id={`${testId}-reason-hint-${key}`} className={styles.reasonHint}>En begrundelse er påkrævet.</span>

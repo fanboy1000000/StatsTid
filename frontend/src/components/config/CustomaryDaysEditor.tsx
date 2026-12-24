@@ -613,6 +613,9 @@ export function CustomaryDaysEditor({ orgId, agreementOptions, agreements }: Cus
       <form onSubmit={e => void submit(e)} aria-labelledby="cd-form-heading" style={{ marginTop: '1.5rem' }}>
         <h3 id="cd-form-heading">Tilføj kutymefridag eller lukkedag</h3>
 
+        {/* A success empties the form, so nothing may be typed while the save is out. */}
+        <fieldset disabled={saving} style={fieldsetStyle}>
+
         <RadioGroup
           legend="Hvornår" name="cd-dayform" options={DAY_FORM_OPTIONS} value={form.dayForm}
           onChange={v => set({ dayForm: v === 'single' ? 'single' : 'yearly' })}
@@ -704,6 +707,7 @@ export function CustomaryDaysEditor({ orgId, agreementOptions, agreements }: Cus
           />
           <FieldError id={errId('validFrom')} text={err('validFrom')} />
         </FormField>
+        </fieldset>
 
         {(formError || unplaced.length > 0) && (
           <Alert variant="error">{formError ?? unplaced.join(' ')}</Alert>

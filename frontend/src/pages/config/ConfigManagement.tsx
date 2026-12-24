@@ -19,6 +19,7 @@
 // resolution).
 import { useState } from 'react'
 import { useOrganizations } from '../../hooks/useAdmin'
+import { useReadOutcome } from '../../hooks/useReadOutcome'
 import { useCalendarToday } from '../../contexts/CalendarContext'
 import {
   useCurrentProfile,
@@ -42,6 +43,7 @@ import {
 import { ProfileEditor } from '../../components/config/ProfileEditor'
 import { CustomaryDaysEditor } from '../../components/config/CustomaryDaysEditor'
 import { historySettingLines, OVERRIDE_LABELS } from '../../components/config/profileSettingsCopy'
+import { formatDaLongDate } from '../../lib/locale'
 import styles from './ConfigManagement.module.css'
 
 interface OrgLike {
@@ -53,12 +55,9 @@ function distinct(values: string[]) {
   return [...new Set(values)].map(value => ({ value, label: value }))
 }
 
+/** A yyyy-MM-dd date, the same day in every time zone. */
 function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return '—'
-  // The backend emits yyyy-MM-dd for DateOnly columns. Render in da-DK for the user.
-  const d = new Date(dateStr)
-  if (Number.isNaN(d.getTime())) return dateStr
-  return d.toLocaleDateString('da-DK')
+  return dateStr ? formatDaLongDate(dateStr) : '—'
 }
 
 function formatDateTime(s: string | null | undefined): string {
@@ -274,7 +273,14 @@ function CentralConstraintsTab({ constraints, loading, failed }: CentralConstrai
 // ── Main page. ──
 
 export function ConfigManagement() {
-  const { organizations } = useOrganizations()
+  const {
+    organizations,
+    loading: orgsLoading,
+    error: orgsError,
+    fetchOrganizations,
+  } = useOrganizations()
+  const orgsRead = useReadOutcome(orgsLoading, orgsError)
+  const orgsPending = !orgsRead.succeeded && !orgsRead.failed
   const [selectedOrgId, setSelectedOrgId] = useState('')
   const { constraints, loading, error, fetchConstraints } = useConfigConstraints()
   // Null until the person picks: the page then shows the first row in force (ruling 74 c).
@@ -312,17 +318,20 @@ export function ConfigManagement() {
 
   const tupleSelected = Boolean(selectedOrgId && selectedAgreement && selectedOkVersion)
 
+  // What a tab says while no organisation is chosen. Unread and failed are not "choose one":
+  // ReadFailed above says the failure.
+  const noOrganisation = (prompt: string) => {
+    if (orgsRead.failed) return null
+    return <div className={styles.emptyState}>{orgsPending ? 'Henter…' : prompt}</div>
+  }
+
   // Without the constraints there is nothing to choose: waiting, or said by ReadFailed above.
   const chooseFirst = (what: string) => {
     if (selectedOrgId && loading) {
       return <div className={styles.loadingWrapper}><Spinner /></div>
     }
     if (selectedOrgId && error) return null
-    return (
-      <div className={styles.emptyState}>
-        Vælg organisation, overenskomst og OK-version for at se {what}.
-      </div>
-    )
+    return noOrganisation(`Vælg organisation, overenskomst og OK-version for at se ${what}.`)
   }
 
   const tabs = [
@@ -363,11 +372,7 @@ export function ConfigManagement() {
           agreementOptions={agreementOptions}
           agreements={error !== null ? 'failed' : loading ? 'loading' : 'ok'}
         />
-      ) : (
-        <div className={styles.emptyState}>
-          Vælg en organisation for at se kutymefridage.
-        </div>
-      ),
+      ) : noOrganisation('Vælg en organisation for at se kutymefridage.'),
     },
     {
       value: 'constraints',
@@ -382,6 +387,10 @@ export function ConfigManagement() {
     <div className={styles.page}>
       <h1 className={styles.title}>Konfiguration</h1>
 
+      {orgsRead.failed && (
+        <ReadFailed what="Organisationer" onRetry={fetchOrganizations} busy={orgsLoading} />
+      )}
+
       <div className={styles.tupleSelector}>
         <FormField label="Organisation" htmlFor="config-org-select" required>
           <Select
@@ -389,7 +398,7 @@ export function ConfigManagement() {
             options={orgOptions}
             value={selectedOrgId}
             onValueChange={setSelectedOrgId}
-            placeholder="Vælg organisation..."
+            placeholder={orgsPending ? 'Henter…' : 'Vælg organisation...'}
             disabled={saving}
           />
         </FormField>
