@@ -81,9 +81,23 @@ jobs:
 
       - name: Check for vulnerable packages (High/Critical = fail; Low/Moderate = warn)
         run: |
+          # Three ways to fail: the scan did not run, a project got no answer, a High or Critical finding.
+          # A scan that broke used to look like a scan that found nothing (QUAL-327).
           set +e
           output=$(dotnet list package --vulnerable --include-transitive 2>&1)
+          status=$?
           echo "$output"
+          if [ "$status" -ne 0 ]; then
+            echo "::error::The vulnerability scan ended with status $status, so nothing is proven"
+            exit 1
+          fi
+          projects=$(grep -c '\.csproj"' StatsTid.sln)
+          answers=$(echo "$output" | grep -ciE '^(the given )?project .* has (no|the following) vulnerable packages')
+          # Compared as text: an empty count, from a solution file that cannot be read, must not pass.
+          if [ "${projects:-0}" = 0 ] || [ "$answers" != "$projects" ]; then
+            echo "::error::The vulnerability scan answered for $answers of $projects projects"
+            exit 1
+          fi
           if echo "$output" | grep -qE '\s(High|Critical)\s+https://'; then
             echo "::error::High or Critical severity CVE detected — see log above"
             exit 1
@@ -233,6 +247,33 @@ jobs:
         env:
           PGPASSWORD: statstid_dev
         run: psql "host=localhost port=5432 dbname=statstid user=statstid" -v ON_ERROR_STOP=1 -q -f docker/postgres/init.sql
+
+      - name: Load the demo data into a database of its own (part 1 only)
+        # The demo data is otherwise only compared as text (CommittedDemoSeedTests). Its inserts end with
+        # ON CONFLICT DO NOTHING, which also skips a row that breaks a no-overlap rule without a word, so the
+        # copy loaded here has none: every row the database refuses is an error (QUAL-327).
+        if: matrix.part == 1
+        env:
+          PGHOST: localhost
+          PGPORT: '5432'
+          PGUSER: statstid
+          PGPASSWORD: statstid_dev
+        run: |
+          copy=$(mktemp)
+          sed -E 's/^ON CONFLICT DO NOTHING;/;/' docker/postgres/99-demo-seed.sql > "$copy"
+          if grep -in 'on conflict' "$copy"; then
+            echo "::error::The demo data still skips rows without a word at the lines above"
+            exit 1
+          fi
+          psql -d postgres -v ON_ERROR_STOP=1 -q -c 'CREATE DATABASE demo_check'
+          psql -d demo_check -v ON_ERROR_STOP=1 -q -f docker/postgres/init.sql
+          psql -d demo_check -v ON_ERROR_STOP=1 -q -f "$copy"
+          users=$(psql -d demo_check -Atc 'SELECT count(*) FROM users')
+          echo "The demo data loads: $users users."
+          if [ "$users" -lt 3000 ]; then
+            echo "::error::The demo data loaded only $users users"
+            exit 1
+          fi
 
       - name: Run this part of the regression tests
         run: >-
@@ -447,6 +488,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+
+      - name: Check the schema document's reader itself
+        # It stops on a table rule it cannot read; these cases prove that it does (QUAL-327).
+        run: python tools/generate_db_schema.py --selftest
 
       - name: Run doc-consistency gate
         # Hard-fails on: db-schema.md drift vs init.sql, KB INDEX orphans/dangling links,
