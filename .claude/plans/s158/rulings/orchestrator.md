@@ -59,3 +59,10 @@
 45. **Stated exception:** the comments in `ApprovalPeriod.cs` and `ApprovalResponses.cs` (about a dozen lines, comments only) are changed by the Orchestrator in 15805 (note 7).
 46. Codex 10: the build reviews get the bodies, the SQL and the logs. The local trials run the step's text as taken from the YAML file.
 47. **Ruling 43 for a revoke:** the request has no organisation, so the error there is the assignment's own organisation. **Ruling 36:** "started" is written just below the untouched start of the guard. No line at all counts as nothing proven, so the gap is covered.
+
+**After the plan's second review.**
+
+48. **The fallback by hand** (Codex, cycle 2): a recorded check of every gate replaces points 1 and 2 of the check before the push, when the guard cannot finish twice. Points 3 and 4 always hold.
+49. **The check before master is pushed becomes a standing rule** (Fable, cycle 2): `docs/WORKFLOW.md:39` joins 15801, with the four points and "no complete line, no push".
+50. **Both record lines carry the process id.** "Fresh" means written after the close command was given (note 1).
+51. **M11's case also checks the actor's home organisation,** `actor_primary_org_id` = MIN01 (note 3). **M10:** each new behaviour fails on the old functions; assertions that pass there are named as existing (note 4). 15802's late line is covered by Step 7a (note 5).

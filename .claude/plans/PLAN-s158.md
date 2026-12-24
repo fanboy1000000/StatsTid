@@ -1,6 +1,6 @@
 # PLAN: Sprint 158, checks that prove what they claim
 
-*Draft 2, 2026-12-24, by the `planner` (Opus 5.6). It carries out `.claude/plans/s158/refinement/REFINEMENT-s158-r2.md` ("REF", final) with rulings 1 to 46 in `.claude/plans/s158/rulings/orchestrator.md`. Rulings win over REF. Criterion numbers and short names are REF's. Nothing was built or run for this plan; "(unproven)" marks what only a run can settle.*
+*Draft 2, 2026-12-24, by the `planner` (Opus 5.6). It carries out `.claude/plans/s158/refinement/REFINEMENT-s158-r2.md` ("REF", final) with rulings 1 to 51 in `.claude/plans/s158/rulings/orchestrator.md`. Rulings win over REF. Criterion numbers and short names are REF's. Nothing was built or run for this plan; "(unproven)" marks what only a run can settle.*
 
 | | |
 |---|---|
@@ -34,7 +34,7 @@ After S158, four things hold that do not hold today:
 
 | Task, owner | Files | What is built | Criteria | Waits for | Size |
 |---|---|---|---|---|---|
-| **15801** Orchestrator | `.claude/hooks/sprint-close-guard.ps1`, `.claude/hooks/test-sprint-close-guard.ps1`, `.claude/agents/reviewer.md:17`, `docs/WORKFLOW.md:38, 42, 43, 45, 49` | REF Part A, with the record line (ruling 36) | 1 to 8 | – | M |
+| **15801** Orchestrator | `.claude/hooks/sprint-close-guard.ps1`, `.claude/hooks/test-sprint-close-guard.ps1`, `.claude/agents/reviewer.md:17`, `docs/WORKFLOW.md:38, 39, 42, 43, 45, 49` (39: the check before master is pushed, as a standing rule) | REF Part A, with the record line (ruling 36) | 1 to 8 | – | M |
 | **15802** Orchestrator | `.github/workflows/ci.yml` | REF Part B: the demo step in part 1 of the regression tests, and the scan step. The only task that touches this file, so it also adds the Generator's `--selftest` to the `docs-consistency` job | 9 to 11 | 15803 merged, for that one line only | S |
 | **15803** `data-model` (extended into `tools/` and one comment in `init.sql`, cross-domain authorized) | `tools/generate_db_schema.py`, `docker/postgres/init.sql:2314` (comment only). The Orchestrator generates and commits `docs/generated/db-schema.md` at the merge | REF Part B: the Generator, with a `--selftest` that ends with 0 when it passes, like `run_test_shard.py` | 12 to 14 | – | M |
 | **15804** `test-qa` (extended into `frontend/e2e/lazy-routes.spec.ts`, cross-domain authorized) | That file and the fourteen below | REF Part C | 15 to 19 | – | S to M |
@@ -56,7 +56,7 @@ After S158, four things hold that do not hold today:
 - **The head, in one move.** Right after a review file is read, `$content` is cut to the lines before the first blank line. Then verdict, model and commit all come from the head, and the block that Harness case T26 pins is not touched.
 - **Order:** review files, CI-pending, source files, worktrees, ledger. Then the remote. Then GitHub.
 - **A time limit that works.** On this machine `gh` is a `.cmd` file that starts the real program, so at the limit the whole process tree is ended (`taskkill /T /F`), with a short limit on that too. Use `System.Diagnostics.Process`, or `cmd /c` with care: the quotes in `--workflow "StatsTid CI"` must survive, and `Start-Process -PassThru` gives no exit status unless `$p.Handle` is read first. Output and errors are kept apart, and the exit status is read before anything else runs. `GIT_TERMINAL_PROMPT=0` does not stop the Git credential manager from opening a window, so `GCM_INTERACTIVE=never` is set as well.
-- **The record line** (ruling 36), in `.claude/telemetry/close-guard.log`. "Started" is the first thing written below `# --- Resolve artifact paths`, before the waiver for all gates is read; above that line every error already blocks a close. At the end, allowed or blocked, comes one complete line: time, K, the outcome of every gate, the run's number and result, master's tip, seconds used. "Could not ask" is an outcome too. A "started" with no complete line after it is a Guard that crashed or was stopped. With the suppress switch the lines go to the screen instead. The path is fixed, never a variable (case T25).
+- **The record line** (ruling 36), in `.claude/telemetry/close-guard.log`. "Started" is the first thing written below `# --- Resolve artifact paths`, before the waiver for all gates is read; above that line every error already blocks a close. At the end, allowed or blocked, comes one complete line: time, process id (also in "started"), K, the outcome of every gate, the run's number and result, master's tip, seconds used. "Could not ask" is an outcome too. A "started" with no complete line after it is a Guard that crashed or was stopped. With the suppress switch the lines go to the screen instead. The path is fixed, never a variable (case T25).
 - **Which waiver covers what:** `ci-health` covers K's run and master; `source` changed files; `untracked` new files; `verdict` the verdict.
 - **Harness seams,** for S99 only like today's: prepared text for GitHub's answer, the remote's answer, git's file list and an ancestry question that fails; and a count of the network questions asked. The marker text "CI-health gate using MOCKED conclusion" stays as it is: T25, T27, T30, T31 and T32 rest on it. The number of cases (37 today) is raised.
 - **The Harness takes the Guard's path as a parameter** and puts it in quotes. That is how the old Guard is tested. The old one does not understand the new seams: it reads one word for CI and a list of paths. So each case also sets the old seam to the same state, or uses a scratch checkout that really is in it.
@@ -75,7 +75,7 @@ After S158, four things hold that do not hold today:
 - The self-test's step in CI is 15802's line. Cost: about a second.
 
 **15804**
-- **The audit row needs three different organisations.** Today the actor, the role and the user in the two endpoint tests all belong to STY01, so a mix-up changes nothing. New case: the GlobalAdmin (home MIN01) gives a user whose own organisation is STY02 a role in STY01, and then takes it back. Both audit rows must say STY02.
+- **The audit row needs three different organisations.** Today the actor, the role and the user in the two endpoint tests all belong to STY01, so a mix-up changes nothing. New case: the GlobalAdmin (home MIN01) gives a user whose own organisation is STY02 a role in STY01, and then takes it back. Both audit rows must say STY02, and MIN01 as the actor's own organisation.
 
 **15805**
 - The comments do not reach `docs/api/openapi.json`; no project includes them.
@@ -148,7 +148,7 @@ PostgreSQL 16 is installed. 15802, 15803 and M11 share one throwaway cluster. **
 1. The Orchestrator makes it in the session's scratchpad: `initdb -U statstid -E UTF8 --locale=C --auth=trust`, then `pg_ctl` with port **55660**, listening on 127.0.0.1 only. `PGCLIENTENCODING=UTF8`, or the Danish letters break on Windows.
 2. One database per use: `demo_ok`, `demo_overlap`, `demo_check`, `demo_repeat`, `demo_left` for M8; `schema_cmp` for criterion 14. All but `schema_cmp` are dropped after their trial.
 3. **Criterion 14:** init.sql is loaded into `schema_cmp`, and `pg_constraint` is compared with the document: all names, and for rules with a list of allowed values the values too.
-4. M11 runs the two endpoint tests through the local connection patch used in S157. The patch is in the brief and is never committed. The class is first run without an error, so that it is known to be green there.
+4. M11 runs the new case through the local connection patch used in S157. The patch is in the brief and is never committed. The class is first run without an error, so that it is known to be green there.
 5. The cluster is stopped and its folder deleted before the trial run. Each test class leaves about 14 MB behind, so work stops if the disk falls below 20 GB free.
 
 ## The first close under the new Guard
@@ -161,7 +161,7 @@ PostgreSQL 16 is installed. 15802, 15803 and M11 share one throwaway cluster. **
 
 | Fault | What happens | Protection |
 |---|---|---|
-| It does not parse, or crashes | PowerShell ends with 1. The command goes through, with a message | Checked with PowerShell's parser and the Harness before the merge. At a close, the record has "started" and no complete line |
+| It does not parse, or crashes | PowerShell ends with 1. The command goes through, with a message | Checked with PowerShell's parser and the Harness before the merge. At a close, a crash leaves "started" and no complete line; a file that does not parse leaves no line at all |
 | It blocks ordinary commands | All shell work stops, for the agents too | The code that decides this is not touched, and the diff is checked for it. New Harness cases: a plain command, and a plain commit, pass without a word |
 | It hangs | Up to 60 seconds, only at a close | The two limits |
 
@@ -187,12 +187,12 @@ The Guard is run by hand with a prepared close command **read from a file**, sin
 
 A rehearsal says nothing about the real close: the hook may have another search path, be stopped, or not recognise the command. So the Orchestrator reads the record and checks:
 
-1. There is a complete line, written at this commit, not at a rehearsal or an earlier attempt.
+1. There is a complete line, written after the close command was given, not at a rehearsal or an earlier attempt.
 2. It names K, and every gate has an outcome.
 3. The close commit's parent is K (`git rev-parse HEAD^`).
 4. The commit changes no protected path (`git diff --name-only --no-renames K HEAD`).
 
-The four answers go in the sprint log. If one is missing, master is not pushed.
+The four answers go in the sprint log. If one is missing, master is not pushed. **One exception:** when the Guard cannot finish even on a second try, a recorded check of every gate by hand takes the place of points 1 and 2. Points 3 and 4 always hold. The log then says that criterion 8 was met by hand, not by the Guard.
 
 ### If the new Guard is wrong
 
@@ -201,7 +201,7 @@ The four answers go in the sprint log. If one is missing, master is not pushed.
 | **It blocks, and the facts are in order** | Prove the fact by hand (`gh run list --commit`, `git ls-remote`, `git merge-base --is-ancestor`, `git status`). Write the *narrow* waiver for that gate, with the proof and the fault in it. Close, tell the owner, register the fault for S159. Never the waiver for all gates |
 | **It would let a bad close through** | We do not close. This is what the sprint promises. Repair, new K, both lenses on the change, new run |
 | **The line is complete and says "could not ask", and all local gates passed** | Only the two network facts are missing: K's run, and master in K. Check them by hand and record them, then push |
-| **There is no complete line** | Nothing is proven, the local gates included. The close commit is still only local: undo it (`git reset --soft` to K), run the Guard by hand on K, and close again. If it still does not finish, check *every* gate by hand, and the four points above, and record each |
+| **There is no complete line** | Nothing is proven, the local gates included. The close commit is still only local: undo it (`git reset --soft` to K), run the Guard by hand on K, and close again. If it still does not finish, check *every* gate by hand and record each, and check points 3 and 4 above on the new close commit. Then push |
 
 After K the Guard is not edited. That is a changed source file, and the Guard would rightly block it.
 
