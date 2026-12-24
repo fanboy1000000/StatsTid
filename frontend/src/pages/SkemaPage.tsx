@@ -67,7 +67,6 @@ import {
   type SkemaRowPreferencesInvalidPayload,
 } from '../lib/api'
 import { Button } from '../components/ui/Button'
-import { hasMinRole } from '../lib/roles'
 import { formatMonthLabel } from '../lib/locale'
 import { CLOCK_TIMES, CellRecords, type WriteAnswer } from '../lib/cellRecords'
 import { currentLogin, isPageLocked, loginHolds, registerPageSaves, subscribePageSaves, trackSave, unansweredSaves, worstOutcome, type SaveKind, type SaveOutcome, type SaveReport } from '../lib/pageSaves'
@@ -1983,6 +1982,17 @@ export function SkemaPage() {
     [data, cellsFromData, workIntervalsFromData, localCells, localWorkIntervals],
   )
 
+  // Project codes with hours in the month that are not offered any more.
+  const retiredKeys = useMemo(() => {
+    const offered = new Set(catalogs.projects.map((p) => p.projectCode))
+    const prefix = `${year}-${String(month).padStart(2, '0')}-`
+    const held = [...localCells.keys(), ...unknownCells]
+    return new Set(
+      [...rowBasis.projectKeys].filter((code) =>
+        code !== '' && !offered.has(code) && held.some((key) => key.startsWith(`${code}:${prefix}`))),
+    )
+  }, [catalogs, rowBasis, localCells, unknownCells, year, month])
+
   const monthAbsenceUsage = useMemo(() => {
     const newer = roundAbsences && data && roundAbsences.year === data.year && roundAbsences.month === data.month
     return deriveMonthAbsenceUsage(newer ? roundAbsences.absences : data?.absences)
@@ -2411,6 +2421,8 @@ export function SkemaPage() {
         servedDays={servedDays}
         creditedMarks={creditedMarks}
         blankDays={acceptedBlankDays}
+        retiredKeys={retiredKeys}
+        onRemoveHours={isPeriodReadOnly ? undefined : (rowKey, date) => handleCellChange(rowKey, date, null)}
         rowPreferences={effectivePrefs}
         onOpenDay={handleOpenDay}
         onOpenManager={openManager}
@@ -2518,18 +2530,16 @@ interface ApprovalFooterProps {
 
 function ApprovalFooter({ approval, statusRef, sentUnread, unreadFailed, onReadAgain, onApprove, onReopen, approving, locked = false }: ApprovalFooterProps) {
   const [reopening, setReopening] = useState(false)
-  const { role } = useAuth()
 
   const handleReopen = useCallback(async () => {
     if (locked || !approval?.periodId || approval.version == null) return
     setReopening(true)
     try {
-      const reason = approval.status === 'APPROVED' ? 'Genåbnet af leder' : undefined
-      await onReopen(approval.periodId, approval.version, reason)
+      await onReopen(approval.periodId, approval.version)
     } finally {
       setReopening(false)
     }
-  }, [approval?.periodId, approval?.version, approval?.status, onReopen, locked])
+  }, [approval?.periodId, approval?.version, onReopen, locked])
 
   // Sent, and not read since: the status is known from the send's answer, nothing else is. The span
   // stands where the other status spans stand, so a focus on it outlives the change between them.
@@ -2605,18 +2615,13 @@ function ApprovalFooter({ approval, statusRef, sentUnread, unreadFailed, onReadA
     )
   }
 
+  // No "Genåbn": Skema is one's own month, and nobody reopens their own approved month (K2).
   if (approval.status === 'APPROVED') {
-    const canReopen = hasMinRole(role, 'LocalLeader')
     return (
       <div className={styles.footerContent}>
         <span ref={statusRef} tabIndex={-1} className={styles.footerStatus}>
           <Badge variant="success">Godkendt</Badge>
         </span>
-        {canReopen && (
-          <Button variant="secondary" onClick={handleReopen} disabled={reopening || locked || approval.version == null}>
-            {reopening ? 'Genåbner...' : 'Genåbn'}
-          </Button>
-        )}
       </div>
     )
   }

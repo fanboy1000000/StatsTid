@@ -410,3 +410,10 @@ td.recent {
   border-top: var(--border-width) solid var(--color-border);
   border-left: 4px solid var(--color-error);
 }
+
+/* The remove button of a retired project row, small enough for a day column. */
+.removeHours {
+  padding: 0 var(--space-1, 4px);
+  min-width: 0;
+  line-height: 1;
+}

@@ -46,7 +46,8 @@ const row = (code: string) => screen.getByText(label(code)).closest('tr')!
 describe('S155 RED C-3: the row for a project that is not offered (M35)', () => {
   it.each([
     ['chosen rows that do not include it', month()],
-    ['no chosen rows', month({ rowPreferences: { configured: false, projects: [], absenceTypes: [] } })],
+    // With no chosen rows the server lists every project it offers (SkemaEndpoints' month read).
+    ['no chosen rows', month({ rowPreferences: { configured: false, projects: march().catalogs.projects, absenceTypes: [] } })],
   ])('%s: each code has a row with its hours, which cannot be changed', async (_how, data) => {
     server.march = data
     await openMarch()
