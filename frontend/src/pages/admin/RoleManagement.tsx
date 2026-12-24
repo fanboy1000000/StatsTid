@@ -12,6 +12,7 @@ import {
   FormField,
   Input,
   Table,
+  ReadFailed,
 } from '../../components/ui'
 import type { RoleAssignment, Organization, User } from '../../hooks/useAdmin'
 import styles from './RoleManagement.module.css'
@@ -55,15 +56,75 @@ function formatDate(dateStr: string | null): string {
   return new Date(dateStr).toLocaleDateString('da-DK')
 }
 
-export function RoleManagement() {
-  const { organizations } = useOrganizations()
+/** What a read has told so far. The hooks in `useAdmin` clear `error` when they read again and
+    start out as neither reading nor read, so both are remembered here: `failed` stays until a read
+    succeeds (so "Prøv igen" stays on screen meanwhile), and `succeeded` is true only after one has. */
+function useReadOutcome(loading: boolean, error: string | null): { failed: boolean; succeeded: boolean } {
+  const [started, setStarted] = useState(false)
+  const [failed, setFailed] = useState(false)
+  if (loading && !started) setStarted(true)
+  const answered = started && !loading && error === null
+  const nowFailed = error !== null || (failed && !answered)
+  if (nowFailed !== failed) setFailed(nowFailed)
+  return { failed: nowFailed, succeeded: answered && !nowFailed }
+}
+
+interface OrgUsersProps {
+  orgId: string
+  selectedUserId: string
+  onSelect: (userId: string) => void
+}
+
+function OrgUsers({ orgId, selectedUserId, onSelect }: OrgUsersProps) {
+  const { users, loading, error, fetchUsers } = useOrgUsers(orgId)
+  const usersRead = useReadOutcome(loading, error)
+
+  return (
+    <Card>
+      <h2 className={styles.sectionTitle}>Brugere i organisation</h2>
+      {usersRead.failed ? (
+        <ReadFailed what="Brugere" onRetry={fetchUsers} busy={loading} />
+      ) : !usersRead.succeeded ? (
+        <div className={styles.loadingWrapper}>
+          <Spinner />
+        </div>
+      ) : users.length === 0 ? (
+        <div className={styles.emptyState}>
+          Ingen brugere fundet i denne organisation.
+        </div>
+      ) : (
+        <Table
+          headers={['Brugernavn', 'Navn', 'Bruger-ID']}
+        >
+          {users.map((user: User) => (
+            <tr
+              key={user.userId}
+              className={`${styles.userRow} ${
+                selectedUserId === user.userId ? styles.userRowSelected : ''
+              }`}
+              onClick={() => onSelect(user.userId)}
+            >
+              <td>{user.username}</td>
+              <td>{user.displayName}</td>
+              <td>{user.userId}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </Card>
+  )
+}
+
+interface UserRolesProps {
+  userId: string
+  selectedOrgId: string
+  orgOptions: { value: string; label: string }[]
+}
+
+function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
   const { toast } = useToast()
-
-  const [selectedOrgId, setSelectedOrgId] = useState('')
-  const [selectedUserId, setSelectedUserId] = useState('')
-
-  const { users } = useOrgUsers(selectedOrgId)
-  const { roles, loading, error, grantRole, revokeRole } = useUserRoles(selectedUserId)
+  const { roles, loading, error, grantRole, revokeRole } = useUserRoles(userId)
+  const rolesRead = useReadOutcome(loading, error)
 
   // Grant role dialog state
   const [grantDialogOpen, setGrantDialogOpen] = useState(false)
@@ -79,15 +140,6 @@ export function RoleManagement() {
   const [revokeTarget, setRevokeTarget] = useState<RoleAssignment | null>(null)
   const [revokeLoading, setRevokeLoading] = useState(false)
   const [revokeError, setRevokeError] = useState<string | null>(null)
-
-  const orgOptions = organizations.map((org: Organization) => ({
-    value: org.orgId,
-    label: `${org.orgName} (${org.orgId})`,
-  }))
-
-  function handleSelectUser(userId: string) {
-    setSelectedUserId(userId)
-  }
 
   function openGrantDialog() {
     setGrantRoleId('')
@@ -107,9 +159,9 @@ export function RoleManagement() {
     setGrantError(null)
     try {
       await grantRole({
-        userId: selectedUserId,
+        userId,
         roleId: grantRoleId,
-        orgId: grantOrgId || undefined,
+        orgId: grantScopeType === 'GLOBAL' ? undefined : grantOrgId || undefined,
         scopeType: grantScopeType,
         expiresAt: grantExpiresAt || undefined,
       })
@@ -134,7 +186,7 @@ export function RoleManagement() {
     setRevokeError(null)
     try {
       await revokeRole({
-        userId: selectedUserId,
+        userId,
         assignmentId: revokeTarget.assignmentId,
       })
       toast({ title: 'Fjernet', description: 'Rolle fjernet', variant: 'success' })
@@ -148,119 +200,70 @@ export function RoleManagement() {
   }
 
   return (
-    <div className={styles.page}>
-      <h1 className={styles.title}>Roller</h1>
+    <>
+      <Card>
+        <div className={styles.roleHeader}>
+          <h2 className={styles.sectionTitle}>Rolletildelinger</h2>
+          <Button variant="primary" size="sm" onClick={openGrantDialog}>
+            Tildel rolle
+          </Button>
+        </div>
 
-      {/* Step 1: Select organization */}
-      <div className={styles.orgSelector}>
-        <FormField label="Organisation" htmlFor="org-select" required>
-          <Select
-            id="org-select"
-            options={orgOptions}
-            value={selectedOrgId}
-            onValueChange={(v: string) => {
-              setSelectedOrgId(v)
-              setSelectedUserId('')
-            }}
-            placeholder="Vaelg organisation..."
-          />
-        </FormField>
-      </div>
+        {error && <Alert variant="error">{error}</Alert>}
 
-      {/* Step 2: Show users in selected org */}
-      {selectedOrgId && (
-        <Card>
-          <h2 className={styles.sectionTitle}>Brugere i organisation</h2>
-          {users.length === 0 ? (
-            <div className={styles.emptyState}>
-              Ingen brugere fundet i denne organisation.
-            </div>
-          ) : (
-            <Table
-              headers={['Brugernavn', 'Navn', 'Bruger-ID']}
-            >
-              {users.map((user: User) => (
-                <tr
-                  key={user.userId}
-                  className={`${styles.userRow} ${
-                    selectedUserId === user.userId ? styles.userRowSelected : ''
-                  }`}
-                  onClick={() => handleSelectUser(user.userId)}
-                >
-                  <td>{user.username}</td>
-                  <td>{user.displayName}</td>
-                  <td>{user.userId}</td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
-      )}
-
-      {/* Step 3: Show role assignments for selected user */}
-      {selectedUserId && (
-        <Card>
-          <div className={styles.roleHeader}>
-            <h2 className={styles.sectionTitle}>Rolletildelinger</h2>
-            <Button variant="primary" size="sm" onClick={openGrantDialog}>
-              Tildel rolle
-            </Button>
+        {loading ? (
+          <div className={styles.loadingWrapper}>
+            <Spinner />
           </div>
-
-          {error && <Alert variant="error">{error}</Alert>}
-
-          {loading ? (
-            <div className={styles.loadingWrapper}>
-              <Spinner />
-            </div>
-          ) : roles.length === 0 ? (
+        ) : roles.length === 0 ? (
+          rolesRead.succeeded && (
             <div className={styles.emptyState}>
               Ingen roller tildelt denne bruger.
             </div>
-          ) : (
-            <Table
-              headers={[
-                'Rolle',
-                'Organisation',
-                'Scope-type',
-                'Tildelt af',
-                'Tildelt dato',
-                'Udloeber',
-                'Handlinger',
-              ]}
-            >
-              {roles.map((assignment: RoleAssignment) => (
-                <tr key={assignment.assignmentId}>
-                  <td>
-                    <Badge>{roleDanishLabel(assignment.roleId)}</Badge>
-                  </td>
-                  <td>{assignment.orgId ?? 'Global'}</td>
-                  <td>
-                    <Badge variant={scopeBadgeVariant(assignment.scopeType)}>
-                      {scopeDanishLabel(assignment.scopeType)}
-                    </Badge>
-                  </td>
-                  {/* S112 / TASK-11203 — the backend serves assignedBy/assignedAt
-                      (the previous grantedBy/grantedAt were never on the wire —
-                      these cells rendered blank). */}
-                  <td>{assignment.assignedBy}</td>
-                  <td>{formatDate(assignment.assignedAt)}</td>
-                  <td>{formatDate(assignment.expiresAt)}</td>
-                  <td>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      onClick={() => openRevokeDialog(assignment)}
-                    >
-                      Fjern
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
-      )}
+          )
+        ) : (
+          <Table
+            headers={[
+              'Rolle',
+              'Organisation',
+              'Scope-type',
+              'Tildelt af',
+              'Tildelt dato',
+              'Udloeber',
+              'Handlinger',
+            ]}
+          >
+            {roles.map((assignment: RoleAssignment) => (
+              <tr key={assignment.assignmentId}>
+                <td>
+                  <Badge>{roleDanishLabel(assignment.roleId)}</Badge>
+                </td>
+                <td>{assignment.orgId ?? 'Global'}</td>
+                <td>
+                  <Badge variant={scopeBadgeVariant(assignment.scopeType)}>
+                    {scopeDanishLabel(assignment.scopeType)}
+                  </Badge>
+                </td>
+                {/* S112 / TASK-11203 — the backend serves assignedBy/assignedAt
+                    (the previous grantedBy/grantedAt were never on the wire —
+                    these cells rendered blank). */}
+                <td>{assignment.assignedBy}</td>
+                <td>{formatDate(assignment.assignedAt)}</td>
+                <td>{formatDate(assignment.expiresAt)}</td>
+                <td>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => openRevokeDialog(assignment)}
+                  >
+                    Fjern
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
 
       {/* Grant role dialog */}
       <Dialog
@@ -282,15 +285,18 @@ export function RoleManagement() {
             />
           </FormField>
 
-          <FormField label="Organisation" htmlFor="grant-org">
-            <Select
-              id="grant-org"
-              options={orgOptions}
-              value={grantOrgId}
-              onValueChange={setGrantOrgId}
-              placeholder="Vaelg organisation..."
-            />
-          </FormField>
+          {/* A global role belongs to no organisation. */}
+          {grantScopeType !== 'GLOBAL' && (
+            <FormField label="Organisation" htmlFor="grant-org">
+              <Select
+                id="grant-org"
+                options={orgOptions}
+                value={grantOrgId}
+                onValueChange={setGrantOrgId}
+                placeholder="Vaelg organisation..."
+              />
+            </FormField>
+          )}
 
           <FormField label="Scope-type" htmlFor="grant-scope" required>
             <Select
@@ -366,6 +372,71 @@ export function RoleManagement() {
           </div>
         </div>
       </Dialog>
+    </>
+  )
+}
+
+export function RoleManagement() {
+  const {
+    organizations,
+    loading: orgsLoading,
+    error: orgsError,
+    fetchOrganizations,
+  } = useOrganizations()
+  const orgsRead = useReadOutcome(orgsLoading, orgsError)
+
+  const [selectedOrgId, setSelectedOrgId] = useState('')
+  const [selectedUserId, setSelectedUserId] = useState('')
+
+  const orgOptions = organizations.map((org: Organization) => ({
+    value: org.orgId,
+    label: `${org.orgName} (${org.orgId})`,
+  }))
+
+  return (
+    <div className={styles.page}>
+      <h1 className={styles.title}>Roller</h1>
+
+      {/* Step 1: Select organization */}
+      {orgsRead.failed && (
+        <ReadFailed what="Organisationer" onRetry={fetchOrganizations} busy={orgsLoading} />
+      )}
+      <div className={styles.orgSelector}>
+        <FormField label="Organisation" htmlFor="org-select" required>
+          <Select
+            id="org-select"
+            options={orgOptions}
+            value={selectedOrgId}
+            onValueChange={(v: string) => {
+              setSelectedOrgId(v)
+              setSelectedUserId('')
+            }}
+            placeholder="Vaelg organisation..."
+          />
+        </FormField>
+      </div>
+
+      {/* Step 2: the users of the selected organisation. Keyed, so that a new organisation starts
+          from nothing and never shows the people of the one before. */}
+      {selectedOrgId && (
+        <OrgUsers
+          key={selectedOrgId}
+          orgId={selectedOrgId}
+          selectedUserId={selectedUserId}
+          onSelect={setSelectedUserId}
+        />
+      )}
+
+      {/* Step 3: role assignments of the selected user. Keyed, so that a new user starts from
+          nothing and never shows the roles of the one before. */}
+      {selectedUserId && (
+        <UserRoles
+          key={selectedUserId}
+          userId={selectedUserId}
+          selectedOrgId={selectedOrgId}
+          orgOptions={orgOptions}
+        />
+      )}
     </div>
   )
 }

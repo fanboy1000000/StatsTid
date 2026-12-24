@@ -167,3 +167,91 @@ describe('[S156] RoleManagement — a read that failed (B-5)', () => {
     expect(screen.queryByText(/kunne ikke hentes/)).toBeNull()
   })
 })
+
+// ── Ruling 66 (b): another organisation's people or another person's roles are never shown under
+// the chosen one, and an empty list is claimed only after a read that succeeded.
+
+/** Answers `path` with `answer`; every other request as before. */
+function answerPath(path: string, answer: () => Promise<unknown>) {
+  const base = mockFetch.getMockImplementation()!
+  mockFetch.mockImplementation(async (url: string, init?: RequestInit) =>
+    url.split('?')[0] === path ? answer() : base(url, init))
+}
+
+const STYX2_LABEL = 'Styrelsen To (STYX2)'
+const styx2 = { ...orgs[0], orgId: 'STYX2', orgName: 'Styrelsen To' }
+const never = () => new Promise(() => {})
+
+/** Shows STYX1's people, then picks STYX2, whose users are answered by `answer`. */
+async function switchOrganisation(answer: () => Promise<unknown>) {
+  answerPath('/api/admin/organizations', async () => respond(200, [...orgs, styx2]))
+  answerPath('/api/admin/organizations/STYX2/users', answer)
+  const user = userEvent.setup()
+  const view = render(<RoleManagement />)
+  await choose(user, view.container, /Organisation/, ORG_LABEL)
+  await screen.findByText('Anna And')
+  await choose(user, view.container, /Organisation/, STYX2_LABEL)
+}
+
+describe('[S156] RoleManagement — after switching organisation (ruling 66 b)', () => {
+  // [S156 RED] Red conditions: the hook keeps STYX1's users when STYX2's read fails.
+  it('[S156 RED] a failed read shows no people from the earlier organisation', async () => {
+    await switchOrganisation(async () => respond(500, { error: 'boom' }))
+    expect(await screen.findByText('Brugere kunne ikke hentes.')).toBeInTheDocument()
+    expect(screen.queryByText('Anna And')).toBeNull()
+    expect(screen.queryByText(/Ingen brugere fundet/)).toBeNull()
+  })
+
+  // [S156 RED] Red conditions: STYX1's users stay on screen while STYX2's read is out.
+  it('[S156 RED] a read under way shows no people and claims no empty list', async () => {
+    await switchOrganisation(never)
+    expect(screen.queryByText('Anna And')).toBeNull()
+    expect(screen.queryByText(/Ingen brugere fundet/)).toBeNull()
+  })
+
+  // [S156 RED] Red conditions: there is no "Prøv igen". It stays, off, while the read is out.
+  it('[S156 RED] "Prøv igen" stays on screen, off, while the users are read again', async () => {
+    server.usersFail = true
+    const user = userEvent.setup()
+    const view = render(<RoleManagement />)
+    await choose(user, view.container, /Organisation/, ORG_LABEL)
+    const alert = await failureAlert('Brugere')
+    answerPath('/api/admin/organizations/STYX1/users', never)
+    await user.click(within(alert).getByRole('button', { name: 'Prøv igen' }))
+    expect(screen.getByText('Brugere kunne ikke hentes.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Prøv igen' })).toBeDisabled()
+    expect(screen.queryByText(/Ingen brugere fundet/)).toBeNull()
+  })
+})
+
+const ROLES_PATH = '/api/admin/users/emp001/roles'
+
+async function chooseAnna() {
+  const user = userEvent.setup()
+  const view = render(<RoleManagement />)
+  await choose(user, view.container, /Organisation/, ORG_LABEL)
+  await user.click(await screen.findByText('Anna And'))
+}
+
+describe('[S156] RoleManagement — "Ingen roller tildelt" (ruling 66 b)', () => {
+  // [S156 RED] Red conditions: a failed read leaves the list empty and the sentence is shown.
+  it('[S156 RED] is not said after a failed read', async () => {
+    answerPath(ROLES_PATH, async () => respond(500, { error: 'boom' }))
+    await chooseAnna()
+    await screen.findByRole('alert')
+    expect(screen.queryByText(/Ingen roller tildelt/)).toBeNull()
+  })
+
+  // [S156 GUARD] Mutation: say the sentence while the read is out.
+  it('[S156 GUARD] is not said while the read is out', async () => {
+    answerPath(ROLES_PATH, never)
+    await chooseAnna()
+    expect(screen.queryByText(/Ingen roller tildelt/)).toBeNull()
+  })
+
+  // [S156 GUARD] The control. Mutation: remove the sentence.
+  it('[S156 GUARD] is said after a read that answered with none', async () => {
+    await chooseAnna()
+    expect(await screen.findByText(/Ingen roller tildelt/)).toBeInTheDocument()
+  })
+})
