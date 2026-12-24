@@ -775,6 +775,57 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
         Assert.Equal("PROSA", await CodeOnAsync(userId, "2026-04-15"));
     }
 
+    /// <summary>
+    /// Ruling 70 (b): a planned row that already has the code is left alone and refuses nothing. The row
+    /// gets the OK24-only code by SQL, since the check would refuse it. <b>Red conditions.</b> At c40318d7
+    /// the planned date is checked although nothing would be written there:
+    /// <c>Expected: OK, Actual: BadRequest</c>.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData("person")]
+    [InlineData("code")]
+    public async Task TickedCodeAlreadyOnThePlannedRow_IsAccepted_AndTheRowIsUnchanged(string route)
+    {
+        var code = NewCode();
+        await _fx.InsertConfigAsync(code, "OK24", new DateOnly(1, 1, 1));
+        var client = Admin(_fx.TurnOfVersion);
+        var userId = await CreateWithPlannedHkAsync(client);
+        await using (var conn = new NpgsqlConnection(_fx.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """
+                UPDATE user_agreement_codes SET agreement_code = @code
+                WHERE user_id = @u AND effective_from = DATE '2026-04-15'
+                """, conn);
+            cmd.Parameters.AddWithValue("code", code);
+            cmd.Parameters.AddWithValue("u", userId);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+        var planned = await PlannedRowAsync(userId);
+
+        using var rsp = await SendFrom31MarchAsync(client, route, userId, code, tick: true);
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        Assert.Equal(code, await CodeOnAsync(userId, "2026-03-31"));
+        Assert.Equal(planned, await PlannedRowAsync(userId));
+    }
+
+    /// <summary>The whole stored row that starts on 15 April.</summary>
+    private async Task<string> PlannedRowAsync(string userId)
+    {
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT t::text FROM user_agreement_codes t
+            WHERE user_id = @u AND effective_from = DATE '2026-04-15'
+            """, conn);
+        cmd.Parameters.AddWithValue("u", userId);
+        return (string)(await cmd.ExecuteScalarAsync())!;
+    }
+
     private async Task<string> CreateWithPlannedHkAsync(HttpClient client)
     {
         var userId = NewId();
@@ -935,7 +986,52 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
         Assert.Equal(HttpStatusCode.BadRequest, rsp.StatusCode);
         var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("ok_version_unknown", body.GetProperty("error").GetString());
+        Assert.Equal("Angiv en OK-version.", body.GetProperty("message").GetString());
         Assert.Equal(before, await OrgSnapshotAsync());
+    }
+
+    /// <summary>
+    /// Ruling 70 (a): a blank version counts as sent on creation too. <b>Red conditions.</b> At c40318d7
+    /// blank becomes OK24 and the organisation is created: <c>Expected: BadRequest, Actual: Created</c>.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task OrganisationCreateWithABlankOkVersion_IsRefused_AndNothingIsStored(string okVersion)
+    {
+        var client = Admin(_fx.Christmas);
+        var before = await OrgSnapshotAsync();
+
+        using var rsp = await client.PostAsJsonAsync("/api/admin/organizations",
+            new { orgName = "15604 blank", orgType = "MAO", okVersion });
+
+        Assert.Equal(HttpStatusCode.BadRequest, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ok_version_unknown", body.GetProperty("error").GetString());
+        Assert.Equal("Angiv en OK-version.", body.GetProperty("message").GetString());
+        Assert.Equal(before, await OrgSnapshotAsync());
+    }
+
+    /// <summary>
+    /// Left out and null are not sent and give OK24. <b>Red conditions</b> (GUARD): a null version
+    /// refused like a blank one answers 400.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "GUARD")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OrganisationCreateWithoutAnOkVersion_GetsOk24(bool sendNull)
+    {
+        var client = Admin(_fx.Christmas);
+
+        using var rsp = await client.PostAsJsonAsync("/api/admin/organizations", sendNull
+            ? (object)new { orgName = "15604 null", orgType = "MAO", okVersion = (string?)null }
+            : new { orgName = "15604 none", orgType = "MAO" });
+
+        Assert.Equal(HttpStatusCode.Created, rsp.StatusCode);
+        var orgId = (await rsp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("orgId").GetString()!;
+        Assert.Equal("AC/OK24", await OrgKeysAsync(orgId));
     }
 
     /// <summary>
