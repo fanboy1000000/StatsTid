@@ -6187,6 +6187,29 @@ export interface components {
             onCallDutyEnabled: boolean;
             /** Format: double */
             onCallDutyRate: number;
+            inForceToday: boolean;
+            /** @enum {string} */
+            normModel: "WEEKLY_HOURS" | "ANNUAL_ACTIVITY";
+            /** Format: double */
+            annualNormHours: number;
+            /** Format: int32 */
+            eveningStart: number;
+            /** Format: int32 */
+            eveningEnd: number;
+            /** Format: int32 */
+            nightStart: number;
+            /** Format: int32 */
+            nightEnd: number;
+            /** Format: double */
+            eveningRate: number;
+            /** Format: double */
+            nightRate: number;
+            /** Format: double */
+            weekendSaturdayRate: number;
+            /** Format: double */
+            weekendSundayRate: number;
+            /** Format: double */
+            holidayRate: number;
         };
         "StatsTid.Backend.Api.Contracts.CreateUnitRequest": {
             organisationId?: string;
@@ -7402,6 +7425,7 @@ export interface components {
             ferieTotal: number;
             awayToday: boolean;
             hasWarning: boolean | null;
+            blankWeekdays: string[] | null;
             payrollExported: boolean;
             /** Format: date-time */
             payrollExportedAt: string | null;
@@ -7771,7 +7795,7 @@ export interface components {
             displayName: string;
             email?: string | null;
             primaryOrgId: string;
-            agreementCode: string;
+            agreementCode?: string | null;
             okVersion: string;
             /** Format: date */
             employmentStartDate?: string | null;

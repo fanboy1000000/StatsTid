@@ -38,6 +38,13 @@ public static class OkVersionResolver
     }
 
     /// <summary>
+    /// Whether <paramref name="okVersion"/> is one of the versions this resolver has a period for. An exact
+    /// match: the stored keys are compared exactly too.
+    /// </summary>
+    public static bool IsKnown(string okVersion) =>
+        VersionPeriods.Any(period => period.Version == okVersion);
+
+    /// <summary>
     /// Returns all OK versions that apply within a date range, with each segment's effective bounds
     /// clipped to the input period. Useful for periods that straddle an OK transition boundary.
     /// </summary>

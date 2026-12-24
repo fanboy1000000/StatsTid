@@ -28,8 +28,10 @@ public static class ConfigEndpoints
         // 5. GET /api/config/constraints — Central constraint reference (ADR-014: DB-backed)
         app.MapGet("/api/config/constraints", async (
             AgreementConfigRepository agreementConfigRepo,
+            TimeProvider timeProvider,
             CancellationToken ct) =>
         {
+            var versionInForce = OkVersionResolver.ResolveVersion(CopenhagenBusinessDate.Today(timeProvider));
             var activeConfigs = await agreementConfigRepo.GetByStatusAsync("ACTIVE", ct);
 
             var constraints = activeConfigs.Select(entity => new ConfigConstraintResponse(
@@ -43,7 +45,19 @@ public static class ConfigEndpoints
                 WeekendSupplementEnabled: entity.WeekendSupplementEnabled,
                 HolidaySupplementEnabled: entity.HolidaySupplementEnabled,
                 OnCallDutyEnabled: entity.OnCallDutyEnabled,
-                OnCallDutyRate: entity.OnCallDutyRate)).ToList();
+                OnCallDutyRate: entity.OnCallDutyRate,
+                InForceToday: string.Equals(entity.OkVersion, versionInForce, StringComparison.Ordinal),
+                NormModel: entity.NormModel.ToString(),
+                AnnualNormHours: entity.AnnualNormHours,
+                EveningStart: entity.EveningStart,
+                EveningEnd: entity.EveningEnd,
+                NightStart: entity.NightStart,
+                NightEnd: entity.NightEnd,
+                EveningRate: entity.EveningRate,
+                NightRate: entity.NightRate,
+                WeekendSaturdayRate: entity.WeekendSaturdayRate,
+                WeekendSundayRate: entity.WeekendSundayRate,
+                HolidayRate: entity.HolidayRate)).ToList();
 
             return Results.Ok(constraints);
         }).RequireAuthorization("EmployeeOrAbove")
@@ -693,6 +707,10 @@ public static class ConfigEndpoints
             AbsenceTypeVisibilityRequest request,
             AbsenceTypeVisibilityRepository visibilityRepo,
             OrgScopeValidator scopeValidator,
+            DbConnectionFactory connectionFactory,
+            IOutboxEnqueue outbox,
+            IAuditProjectionMapper<AbsenceTypeVisibilityChanged> auditMapper,
+            AuditProjectionRepository auditRepo,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -704,8 +722,44 @@ public static class ConfigEndpoints
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
-            await visibilityRepo.SetVisibilityAsync(
-                orgId, request.AbsenceType, request.IsHidden, actor.ActorId ?? "system", ct);
+            // `required` refuses a missing member, not a null one.
+            if (request.AbsenceType is null
+                || !StatsTid.Backend.Api.Services.AbsenceTypeLabels.ByCode.ContainsKey(request.AbsenceType))
+                return Results.BadRequest(new
+                {
+                    error = "absence_type_unknown",
+                    message = $"Fraværstypen {request.AbsenceType} findes ikke.",
+                });
+
+            // The choice, its event and the audit row commit together (ADR-018 D3, ADR-026 D2).
+            // Leaving without a commit rolls back.
+            await using var conn = connectionFactory.Create();
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+
+            if (await visibilityRepo.SetVisibilityAsync(
+                    conn, tx, orgId, request.AbsenceType, request.IsHidden, actor.ActorId ?? "system", ct))
+            {
+                var @event = new AbsenceTypeVisibilityChanged
+                {
+                    OrgId = orgId,
+                    AbsenceType = request.AbsenceType,
+                    IsHidden = request.IsHidden,
+                    ActorId = actor.ActorId,
+                    ActorRole = actor.ActorRole,
+                    CorrelationId = actor.CorrelationId,
+                };
+                var outboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, $"org-{orgId}", @event, ct);
+                var auditCtx = new AuditProjectionContext(
+                    ActorId: actor.ActorId,
+                    ActorPrimaryOrgId: actor.OrgId,
+                    CorrelationId: actor.CorrelationId,
+                    OccurredAt: new DateTimeOffset(@event.OccurredAt),
+                    ResolvedTargetOrgId: orgId);
+                var auditRow = auditMapper.Map(@event, auditCtx);
+                await auditRepo.InsertAsync(conn, tx, @event.EventId, outboxId, @event.EventType, auditRow, auditCtx, ct);
+            }
+            await tx.CommitAsync(ct);
 
             return Results.Ok(new AbsenceTypeVisibilityResponse(
                 OrgId: orgId, AbsenceType: request.AbsenceType, IsHidden: request.IsHidden));

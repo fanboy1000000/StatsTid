@@ -239,6 +239,8 @@ public static class EventSerializer
         ["ProjectCreated"] = typeof(ProjectCreated),
         ["ProjectRenamed"] = typeof(ProjectRenamed),
         ["ProjectDeactivated"] = typeof(ProjectDeactivated),
+        // An absence type hidden or shown again in an organisation, on stream org-{orgId}.
+        ["AbsenceTypeVisibilityChanged"] = typeof(AbsenceTypeVisibilityChanged),
     };
 
     public static string Serialize(IDomainEvent @event)

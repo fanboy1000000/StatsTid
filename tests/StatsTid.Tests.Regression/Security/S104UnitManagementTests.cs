@@ -232,8 +232,9 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
         // a fixture unit would otherwise block the fixture parent's delete on the `parent_unit_id`
         // self-FK (the bug this replaces; production DELETE is a soft-delete, so a hard cascade only
         // ever runs here). Fresh container per test → the demo `000000d0-…` tree is the only thing that
-        // must survive (the cleanup also runs PRE-seed in InitializeAsync). Detach users + leaders +
-        // break the self-FK first, then delete (one batched command).
+        // must survive (the cleanup also runs PRE-seed in InitializeAsync). Detach users + leaders first.
+        // The self-FK is checked at the end of the DELETE, so parents and children go together; lifting
+        // the children first would clash on the name index when two of them share a name.
         await using (var nuke = new NpgsqlCommand(
             """
             UPDATE users SET unit_id = NULL
@@ -242,8 +243,6 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
             DELETE FROM unit_leaders
              WHERE unit_id IN (SELECT unit_id FROM units
                                 WHERE organisation_id = ANY(@orgs) AND unit_id::text NOT LIKE '000000d0-%');
-            UPDATE units SET parent_unit_id = NULL
-             WHERE organisation_id = ANY(@orgs) AND unit_id::text NOT LIKE '000000d0-%';
             DELETE FROM units
              WHERE organisation_id = ANY(@orgs) AND unit_id::text NOT LIKE '000000d0-%';
             """, conn))
@@ -707,6 +706,288 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
         var okRsp = await sameOrg.PostAsJsonAsync("/api/admin/units",
             new { organisationId = OrgA, type = "team", name = "S104 same-org admitted" });
         Assert.Equal(HttpStatusCode.Created, okRsp.StatusCode);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════════
+    //  (10) S156 — a name clash on move and delete is a 409; any other database error is not.
+    // ════════════════════════════════════════════════════════════════════════════════
+
+    private const string NameExistsText = "An active unit with this name already exists under this parent.";
+
+    /// <summary>
+    /// B-22: moving a unit to where its name exists answers 409 with create's text and changes nothing.
+    /// <para><b>Red conditions.</b> Today the unique-index error is not caught: "expected 409, got 500".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task Move_ToWhereTheNameExists_Is409_AndChangesNothing()
+    {
+        await InsertUnitAsync(UA1, "team", "Drift");
+        var moved = await InsertUnitAsync(UA3, "team", "Drift");
+        var before = await StructureSnapshotAsync();
+
+        var (status, body) = await StatusAsync(() => SendAsync(GlobalAdminClient(), HttpMethod.Put,
+            $"/api/admin/units/{moved}/move", new { newParentUnitId = UA1 }, ifMatch: Quote(1)));
+
+        Assert.True(status == 409, $"expected 409, got {status}: {body}");
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal(NameExistsText, json.RootElement.GetProperty("error").GetString());
+        Assert.Equal(before, await StructureSnapshotAsync());
+    }
+
+    /// <summary>
+    /// B-22: a delete that would lift a child next to a unit of the same name is refused with 409 naming the child (the first
+    /// by name of the clashing ones, not the first inserted and not a child that does not clash), and the unit keeps its
+    /// children, members and leader. Once under a parent, once at top level (the index treats "no parent" as one parent).
+    /// <para><b>Red conditions.</b> Today: "expected 409, got 500".</para>
+    /// </summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_WhenAChildClashesOneLevelUp_Is409_NamingTheChild_AndChangesNothing(bool topLevel)
+    {
+        Guid? above = topLevel ? null : UA2;
+        await InsertUnitAsync(above, "team", "Oekonomi");
+        await InsertUnitAsync(above, "team", "Drift");
+        var doomed = await InsertUnitAsync(above, "kontor", "S156 kontor");
+        await InsertUnitAsync(doomed, "team", "Oekonomi");
+        await InsertUnitAsync(doomed, "team", "Drift");
+        await InsertUnitAsync(doomed, "team", "Aaa");
+        await MakeMemberAndLeaderAsync(TopUser, doomed);
+        var before = await StructureSnapshotAsync();
+
+        var (status, body) = await StatusAsync(() => SendAsync(GlobalAdminClient(), HttpMethod.Delete,
+            $"/api/admin/units/{doomed}", body: null, ifMatch: Quote(1)));
+
+        Assert.True(status == 409, $"expected 409, got {status}: {body}");
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("unit_name_clash", json.RootElement.GetProperty("error").GetString());
+        Assert.Equal("Drift", json.RootElement.GetProperty("unitName").GetString());
+        Assert.Equal(
+            "Enheden kan ikke slettes. Under den ligger Drift, og der findes allerede en enhed med det navn et niveau op. Omdøb den ene først.",
+            json.RootElement.GetProperty("message").GetString());
+        Assert.Equal(before, await StructureSnapshotAsync());
+    }
+
+    /// <summary>
+    /// The child named in the refusal is one that really clashes: letter case does not matter, the unit being deleted is not
+    /// a namesake of its child, and a unit in another organisation is not beside it. All at top level, where only the
+    /// organisation separates the two "no parent" places. By name the children sort Aaa, Bbb, drift: each wrong answer
+    /// comes before the right one, or leaves no answer.
+    /// <para><b>Red conditions</b> (GUARD, passes today). Mutations of the child lookup, one at a time:
+    /// (1) compare the names without <c>lower()</c>: nothing matches, <c>unitName</c> is null;
+    /// (2) remove <c>beside.unit_id &lt;&gt; doomed.unit_id</c>: <c>unitName</c> is "Aaa";
+    /// (3) remove the organisation condition: <c>unitName</c> is "Bbb".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task Delete_NamesOnlyAChildThatClashes_InAnyLetterCase()
+    {
+        await InsertUnitAsync(null, "team", "Drift");
+        await InsertUnitAsync(null, "team", "Bbb", OrgB);
+        var doomed = await InsertUnitAsync(null, "kontor", "Aaa");
+        await InsertUnitAsync(doomed, "team", "Aaa");
+        await InsertUnitAsync(doomed, "team", "Bbb");
+        await InsertUnitAsync(doomed, "team", "drift");
+        var before = await StructureSnapshotAsync();
+
+        var (status, body) = await StatusAsync(() => SendAsync(GlobalAdminClient(), HttpMethod.Delete,
+            $"/api/admin/units/{doomed}", body: null, ifMatch: Quote(1)));
+
+        Assert.True(status == 409, $"expected 409, got {status}: {body}");
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("drift", json.RootElement.GetProperty("unitName").GetString());
+        Assert.Equal(before, await StructureSnapshotAsync());
+    }
+
+    /// <summary>
+    /// The deleted unit's own name is not a clash: it is gone when its child of the same name is lifted.
+    /// <para><b>Red conditions</b> (GUARD, passes today). The delete has no clash check before the write, so this pins that
+    /// the unit is marked deleted before its children are lifted. Mutation: lift the children first; the child meets the
+    /// still active unit in <c>idx_units_active_name</c>: "expected 204, got 409".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task Delete_WhenAChildHasTheDeletedUnitsOwnName_Succeeds()
+    {
+        var doomed = await InsertUnitAsync(UA2, "kontor", "Drift");
+        var child = await InsertUnitAsync(doomed, "team", "Drift");
+
+        var (status, body) = await StatusAsync(() => SendAsync(GlobalAdminClient(), HttpMethod.Delete,
+            $"/api/admin/units/{doomed}", body: null, ifMatch: Quote(1)));
+
+        Assert.True(status == 204, $"expected 204, got {status}: {body}");
+        Assert.Equal(UA2, await SelectUnitParentAsync(child));
+    }
+
+    /// <summary>
+    /// B-22a: a database error that is not about the name is not answered with 409. The error is a unique index of this test's
+    /// own, on the parent of units named "B22a...", so it has the same error code (23505) as a name clash. The retry after the
+    /// index is dropped proves that the index was what stopped the request.
+    /// <para><b>Red conditions</b> (GUARD, passes today). Mutation: translate every database error (or every 23505) to 409
+    /// on move: "expected 500, got 409".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task Move_HittingAnotherUniqueIndex_IsNot409()
+    {
+        await InsertUnitAsync(UA1, "team", "B22a one");
+        var moved = await InsertUnitAsync(UA3, "team", "B22a two");
+
+        await AssertOtherIndexIsNot409Async(200, () => SendAsync(GlobalAdminClient(), HttpMethod.Put,
+            $"/api/admin/units/{moved}/move", new { newParentUnitId = UA1 }, ifMatch: Quote(1)));
+    }
+
+    /// <summary>
+    /// As the move above, for the lifting of a child by a delete.
+    /// <para><b>Red conditions</b> (GUARD, passes today). Mutation: translate every database error (or every 23505) to 409
+    /// on delete: "expected 500, got 409".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task Delete_HittingAnotherUniqueIndex_IsNot409()
+    {
+        await InsertUnitAsync(UA2, "team", "B22a one");
+        var doomed = await InsertUnitAsync(UA2, "kontor", "S156 kontor");
+        await InsertUnitAsync(doomed, "team", "B22a two");
+
+        await AssertOtherIndexIsNot409Async(204, () => SendAsync(GlobalAdminClient(), HttpMethod.Delete,
+            $"/api/admin/units/{doomed}", body: null, ifMatch: Quote(1)));
+    }
+
+    /// <summary>
+    /// Ruling 63: as on move and delete, create answers 409 only for the name index.
+    /// <para><b>Red conditions.</b> Today create translates every 23505: "expected 500, got 409".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task Create_HittingAnotherUniqueIndex_IsNot409()
+    {
+        await InsertUnitAsync(UA1, "team", "B22a one");
+
+        await AssertOtherIndexIsNot409Async(201, () => GlobalAdminClient().PostAsJsonAsync("/api/admin/units",
+            new { organisationId = OrgA, parentUnitId = UA1, type = "team", name = "B22a two" }));
+    }
+
+    /// <summary>
+    /// Ruling 63, on rename. The new name brings the unit into the test's index.
+    /// <para><b>Red conditions.</b> Today rename translates every 23505: "expected 500, got 409".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task Rename_HittingAnotherUniqueIndex_IsNot409()
+    {
+        await InsertUnitAsync(UA1, "team", "B22a one");
+        var renamed = await InsertUnitAsync(UA1, "team", "S156 other");
+
+        await AssertOtherIndexIsNot409Async(200, () => SendAsync(GlobalAdminClient(), HttpMethod.Put,
+            $"/api/admin/units/{renamed}", new { name = "B22a two" }, ifMatch: Quote(1)));
+    }
+
+    private async Task AssertOtherIndexIsNot409Async(int statusWithoutIndex, Func<Task<HttpResponseMessage>> send)
+    {
+        await ExecuteDdlAsync("CREATE UNIQUE INDEX b22a_units_parent ON units (parent_unit_id) WHERE name LIKE 'B22a%'");
+        try
+        {
+            var before = await StructureSnapshotAsync();
+
+            var (status, body) = await StatusAsync(send);
+
+            Assert.True(status == 500, $"expected 500, got {status}: {body}");
+            Assert.Equal(before, await StructureSnapshotAsync());
+        }
+        finally
+        {
+            await ExecuteDdlAsync("DROP INDEX IF EXISTS b22a_units_parent");
+        }
+
+        var (retry, retryBody) = await StatusAsync(send);
+        Assert.True(retry == statusWithoutIndex, $"expected {statusWithoutIndex}, got {retry}: {retryBody}");
+    }
+
+    /// <summary>A test host hands an unhandled error to the caller as an exception or as a 500; both read as 500 here.</summary>
+    private static async Task<(int Status, string Body)> StatusAsync(Func<Task<HttpResponseMessage>> send)
+    {
+        try
+        {
+            using var response = await send();
+            return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+        catch (Exception ex)
+        {
+            return (500, ex.ToString());
+        }
+    }
+
+    /// <summary>A version-1 unit, in <see cref="OrgA"/> unless another organisation is given.</summary>
+    private async Task<Guid> InsertUnitAsync(Guid? parent, string type, string name, string organisationId = OrgA)
+    {
+        var id = Guid.NewGuid();
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "INSERT INTO units (unit_id, organisation_id, parent_unit_id, type, name) VALUES (@id, @org, @parent, @type, @name)",
+            conn);
+        cmd.Parameters.AddWithValue("id", id);
+        cmd.Parameters.AddWithValue("org", organisationId);
+        cmd.Parameters.AddWithValue("parent", (object?)parent ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("type", type);
+        cmd.Parameters.AddWithValue("name", name);
+        await cmd.ExecuteNonQueryAsync();
+        return id;
+    }
+
+    private async Task MakeMemberAndLeaderAsync(string userId, Guid unitId)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            UPDATE users SET unit_id = @unit WHERE user_id = @user;
+            INSERT INTO unit_leaders (unit_id, user_id) VALUES (@unit, @user);
+            """, conn);
+        cmd.Parameters.AddWithValue("unit", unitId);
+        cmd.Parameters.AddWithValue("user", userId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task ExecuteDdlAsync(string sql)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        // CA2100-justified (QUAL-073 ratchet): the SQL text is a literal written in this class.
+#pragma warning disable CA2100
+        await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>The units, their members and leaders, and the events and audit projections a unit write leaves.</summary>
+    private async Task<IReadOnlyList<string>> StructureSnapshotAsync()
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT 'unit ' || to_jsonb(u)::text FROM units u
+            UNION ALL
+            SELECT 'member ' || user_id || ' ' || COALESCE(unit_id::text, '-') || ' ' || version FROM users
+            UNION ALL
+            SELECT 'leader ' || unit_id || ' ' || user_id FROM unit_leaders
+            UNION ALL
+            SELECT 'event ' || event_id FROM outbox_events
+            WHERE event_type IN ('UnitCreated', 'UnitRenamed', 'UnitMoved', 'UnitDeleted', 'UserUnitChanged', 'UnitLeaderRemoved')
+            UNION ALL
+            SELECT 'projection ' || event_id FROM audit_projection
+            WHERE event_type IN ('UnitCreated', 'UnitRenamed', 'UnitMoved', 'UnitDeleted', 'UserUnitChanged', 'UnitLeaderRemoved')
+            ORDER BY 1
+            """, conn);
+        var lines = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            lines.Add(reader.GetString(0));
+        return lines;
     }
 
     // ════════════════════════════════════════════════════════════════════════════════

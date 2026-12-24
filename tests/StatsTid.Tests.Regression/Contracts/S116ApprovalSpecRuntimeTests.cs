@@ -322,6 +322,30 @@ public sealed class S116ApprovalSpecRuntimeTests : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, approvedRow.GetProperty("rejectionReason").ValueKind);
     }
 
+    /// <summary>S156 K1: <c>blankWeekdays</c> on the assembled rows, after real transitions. The two sent months
+    /// were covered in full, so they serve an empty array and not null; the rejected month, the reopened month and
+    /// the person with no month serve null. The response also goes through the committed-spec matcher.
+    /// <para><b>Red conditions:</b> the row has no <c>blankWeekdays</c> member today: "blankWeekdays is missing from
+    /// the team-overview row of s116a_e1".</para></summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task TeamOverview_BlankWeekdays_EmptyListWhenSentWhole_NullWhenNotSent()
+    {
+        using var mgr = CreateActorClient(ManagerId, StatsTidRoles.LocalLeader, RosterOrg,
+            new RoleScope(StatsTidRoles.LocalLeader, RosterOrg, "ORG_ONLY"));
+        var body = await SpecRuntimeTestSupport.AssertOperationMatchesRuntimeAsync(
+            _spec, mgr,
+            SpecRuntimeTestSupport.JsonRequest(HttpMethod.Get, "/api/approval/team-overview?year=2026&month=3"),
+            "/api/approval/team-overview", "get");
+        var employees = JsonDocument.Parse(body).RootElement.GetProperty("employees");
+
+        BlankWeekdaysAssert.Listed(FindByEmployeeId(employees, "s116a_e1"));       // APPROVED
+        BlankWeekdaysAssert.Listed(FindByEmployeeId(employees, "s116a_e4"));       // EMPLOYEE_APPROVED
+        BlankWeekdaysAssert.Withheld(FindByEmployeeId(employees, "s116a_e2"));     // REJECTED
+        BlankWeekdaysAssert.Withheld(FindByEmployeeId(employees, "s116a_e3"));     // no month
+        BlankWeekdaysAssert.Withheld(FindByEmployeeId(employees, "s116a_e5"));     // sent, then reopened
+    }
+
     /// <summary>S150 R-5a-154 (WARNING 2): one team-overview row whose month is submitted (e4, EMPLOYEE_APPROVED) AND recorded
     /// carries a POPULATED <c>flexOutcome</c> through the matcher. A ledger record for 2026-02 (LEFT_SCHEME exit on 2026-02-12,
     /// forfeited 1.5, deficit 2.25; closing 4.5) is seeded through <c>FlexLedgerSeed</c>; the row is read back at month 3 as

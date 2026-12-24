@@ -395,6 +395,109 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
     private int _outboxSeq = 1;
 
     // ════════════════════════════════════════════════════════════════════════════════
+    //  S156 K1 (A-1, A-2) — the blank weekdays a month was sent with, on the leader's row
+    // ════════════════════════════════════════════════════════════════════════════════
+
+    private async Task StoreBlankWeekdaysAsync(Guid periodId, params DateOnly[] days)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE approval_periods SET blank_weekdays = @days WHERE period_id = @id", conn);
+        cmd.Parameters.AddWithValue("days", days);
+        cmd.Parameters.AddWithValue("id", periodId);
+        Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+    }
+
+    /// <summary>A sent month serves the stored blank weekdays, in every status that counts as sent: four days
+    /// (SUBMITTED), one day (APPROVED), and an empty list for a month sent with every weekday covered
+    /// (EMPLOYEE_APPROVED, April). A person with no month serves null.
+    /// <para><b>Red conditions:</b> the row has no <c>blankWeekdays</c> member today: "blankWeekdays is missing from
+    /// the team-overview row of t87_emp".</para></summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task BlankWeekdays_SentMonth_ServesTheStoredList_WhichMayBeEmpty()
+    {
+        var four = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
+        await StoreBlankWeekdaysAsync(four,
+            new DateOnly(2026, 5, 4), new DateOnly(2026, 5, 5), new DateOnly(2026, 5, 6), new DateOnly(2026, 5, 7));
+        var one = await InsertPeriodAsync(EmpIm, "STY02", "APPROVED");
+        await StoreBlankWeekdaysAsync(one, new DateOnly(2026, 5, 11));
+        await InsertPeriodAsync(Emp, "STY02", "EMPLOYEE_APPROVED",
+            start: new DateOnly(2026, 4, 1), end: new DateOnly(2026, 4, 30));
+
+        var may = await GetTeamOverviewAsync(Mgr, 2026, 5);
+        BlankWeekdaysAssert.Listed(may.Single(r => EmployeeId(r) == Emp),
+            "2026-05-04", "2026-05-05", "2026-05-06", "2026-05-07");
+        BlankWeekdaysAssert.Listed(may.Single(r => EmployeeId(r) == EmpIm), "2026-05-11");
+        BlankWeekdaysAssert.Withheld(may.Single(r => EmployeeId(r) == EmpNoPeriod));
+
+        var april = await GetTeamOverviewAsync(Mgr, 2026, 4);
+        BlankWeekdaysAssert.Listed(april.Single(r => EmployeeId(r) == Emp));
+    }
+
+    /// <summary>K1: the dates come out ascending, also when the stored list is not.
+    /// <para><b>Red conditions:</b> the row has no <c>blankWeekdays</c> member today: "blankWeekdays is missing from
+    /// the team-overview row of t87_emp". A server that serves the stored order fails on the first date.</para></summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task BlankWeekdays_StoredOutOfOrder_AreServedAscending()
+    {
+        var period = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED");
+        await StoreBlankWeekdaysAsync(period,
+            new DateOnly(2026, 5, 11), new DateOnly(2026, 5, 4), new DateOnly(2026, 5, 7), new DateOnly(2026, 5, 5));
+
+        var row = (await GetTeamOverviewAsync(Mgr, 2026, 5)).Single(r => EmployeeId(r) == Emp);
+
+        BlankWeekdaysAssert.Listed(row, "2026-05-04", "2026-05-05", "2026-05-07", "2026-05-11");
+    }
+
+    /// <summary>A month that is not sent shows no blank days: a draft, and a month rejected or reopened after it
+    /// was sent (both through the real routes). The stored list is left on the draft and survives the reject, so
+    /// a row that ignores the status serves it. Control in the same response: a sent month of another report does
+    /// show its day.
+    /// <para><b>Red conditions:</b> "blankWeekdays is missing from the team-overview row of t87_emp_np" (the first
+    /// read is the control). Deliberate error M1 (the mark ignores the status): the DRAFT and REJECTED rows serve
+    /// their stored date instead of null.</para></summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task BlankWeekdays_DraftRejectedOrReopenedMonth_IsNull_WhileASentMonthShowsItsDays()
+    {
+        var draft = await InsertPeriodAsync(Emp, "STY02", "DRAFT");
+        await StoreBlankWeekdaysAsync(draft, new DateOnly(2026, 5, 4));
+        var rejected = await InsertPeriodAsync(EmpIm, "STY02", "EMPLOYEE_APPROVED");
+        await StoreBlankWeekdaysAsync(rejected, new DateOnly(2026, 5, 5));
+        var control = await InsertPeriodAsync(EmpNoPeriod, "STY02", "EMPLOYEE_APPROVED");
+        await StoreBlankWeekdaysAsync(control, new DateOnly(2026, 5, 6));
+        var reopened = await InsertPeriodAsync(Emp, "STY02", "EMPLOYEE_APPROVED",
+            start: new DateOnly(2026, 4, 1), end: new DateOnly(2026, 4, 30));
+        await StoreBlankWeekdaysAsync(reopened, new DateOnly(2026, 4, 7));
+
+        var client = LeaderClient(Mgr, "STY02");
+        var reject = await client.PostMonthActionAsync(
+            _harness.ConnectionString, rejected, "reject", new { reason = "S156 afvist" });
+        Assert.Equal(HttpStatusCode.OK, reject.StatusCode);
+        var reopen = await client.PostMonthActionAsync(
+            _harness.ConnectionString, reopened, "reopen", new { reason = "S156 genåbnet" });
+        Assert.Equal(HttpStatusCode.OK, reopen.StatusCode);
+
+        var may = await GetTeamOverviewAsync(Mgr, 2026, 5);
+        var controlRow = may.Single(r => EmployeeId(r) == EmpNoPeriod);
+        Assert.Equal("EMPLOYEE_APPROVED", controlRow.GetProperty("status").GetString());
+        BlankWeekdaysAssert.Listed(controlRow, "2026-05-06");
+        var draftRow = may.Single(r => EmployeeId(r) == Emp);
+        Assert.Equal("DRAFT", draftRow.GetProperty("status").GetString());
+        BlankWeekdaysAssert.Withheld(draftRow);
+        var rejectedRow = may.Single(r => EmployeeId(r) == EmpIm);
+        Assert.Equal("REJECTED", rejectedRow.GetProperty("status").GetString());
+        BlankWeekdaysAssert.Withheld(rejectedRow);
+
+        var reopenedRow = (await GetTeamOverviewAsync(Mgr, 2026, 4)).Single(r => EmployeeId(r) == Emp);
+        Assert.Equal("DRAFT", reopenedRow.GetProperty("status").GetString());
+        BlankWeekdaysAssert.Withheld(reopenedRow);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════════
     //  Roster == act-authority (the key tests, RED-on-naive-/reports)
     // ════════════════════════════════════════════════════════════════════════════════
 

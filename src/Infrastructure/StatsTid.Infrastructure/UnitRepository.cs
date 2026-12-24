@@ -538,6 +538,31 @@ public sealed class UnitRepository
         return members;
     }
 
+    /// <summary>The name of the first active child, by name, that cannot be lifted when
+    /// <paramref name="unitId"/> is deleted, because another active unit beside it has the child's name
+    /// (the comparison of <c>idx_units_active_name</c>); <c>null</c> when no child clashes. Runs on the
+    /// caller's connection, outside a transaction.</summary>
+    public async Task<string?> GetFirstChildClashingOneLevelUpAsync(
+        NpgsqlConnection conn, Guid unitId, CancellationToken ct = default)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT child.name
+            FROM units doomed
+            JOIN units child ON child.parent_unit_id = doomed.unit_id AND child.deleted_at IS NULL
+            JOIN units beside ON beside.organisation_id = child.organisation_id
+                AND beside.parent_unit_id IS NOT DISTINCT FROM doomed.parent_unit_id
+                AND beside.unit_id <> doomed.unit_id
+                AND beside.deleted_at IS NULL
+                AND lower(beside.name) = lower(child.name)
+            WHERE doomed.unit_id = @id
+            ORDER BY lower(child.name)
+            LIMIT 1
+            """, conn);
+        cmd.Parameters.AddWithValue("id", unitId);
+        return await cmd.ExecuteScalarAsync(ct) as string;
+    }
+
     // ──────────────────────────────────────────────────────────────────────
     //  Leader designation (ADR-038 D3) + membership writers
     // ──────────────────────────────────────────────────────────────────────

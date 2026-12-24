@@ -8,6 +8,7 @@ using StatsTid.Infrastructure;
 using StatsTid.SharedKernel.Security;
 using StatsTid.Tests.Regression.Hosting;
 using StatsTid.Tests.Regression.Segmentation;
+using StatsTid.Tests.Regression.TestSupport;
 using ReportingLineModel = StatsTid.SharedKernel.Models.ReportingLine;
 
 namespace StatsTid.Tests.Regression.Approval;
@@ -128,6 +129,51 @@ public sealed class RejectedMonthVisibilityTests : IAsyncLifetime
         // ── Surface 2: the Skema leader-tier grid ──
         var grid = await mgrClient.GetAsync($"/api/skema/{Emp}/month?year=2026&month=5");
         Assert.Equal(HttpStatusCode.Forbidden, grid.StatusCode);
+    }
+
+    /// <summary>S156 K1, A-2: the rejected month keeps its stored blank weekdays in the database and shows none to
+    /// the leader. Control in the same test: the month before, which is sent, shows its day to the same leader.
+    /// <para><b>Red conditions:</b> the row has no <c>blankWeekdays</c> member today: "blankWeekdays is missing from
+    /// the team-overview row of ac13_emp". Deliberate error M1 (the mark ignores the status): May serves its two
+    /// stored dates instead of null.</para></summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task RejectedMonth_ShowsNoBlankDays_WhileTheSentMonthBeforeShowsThem()
+    {
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """
+                INSERT INTO approval_periods
+                    (period_id, employee_id, org_id, period_start, period_end, period_type, status,
+                     agreement_code, ok_version, submitted_at, submitted_by, blank_weekdays)
+                VALUES
+                    (gen_random_uuid(), @emp, 'STY02', '2026-04-01', '2026-04-30', 'MONTHLY', 'EMPLOYEE_APPROVED',
+                     'HK', 'OK24', NOW(), @emp, ARRAY['2026-04-07']::date[]);
+                UPDATE approval_periods SET blank_weekdays = ARRAY['2026-05-05', '2026-05-06']::date[]
+                WHERE employee_id = @emp AND period_start = '2026-05-01';
+                """, conn);
+            cmd.Parameters.AddWithValue("emp", Emp);
+            Assert.Equal(2, await cmd.ExecuteNonQueryAsync());
+        }
+        using var mgrClient = LeaderClient(Mgr, TreeRootSty02);
+
+        var april = await TeamOverviewRowAsync(mgrClient, 4);
+        Assert.Equal("EMPLOYEE_APPROVED", april.GetProperty("status").GetString());
+        BlankWeekdaysAssert.Listed(april, "2026-04-07");
+
+        var may = await TeamOverviewRowAsync(mgrClient, 5);
+        Assert.Equal("REJECTED", may.GetProperty("status").GetString());
+        BlankWeekdaysAssert.Withheld(may);
+    }
+
+    private static async Task<JsonElement> TeamOverviewRowAsync(HttpClient client, int month)
+    {
+        var rsp = await client.GetAsync($"/api/approval/team-overview?year=2026&month={month}");
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        return (await rsp.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("employees").EnumerateArray().Single(e => e.GetProperty("employeeId").GetString() == Emp);
     }
 
     // ════════════════════════════════════════════════════════════════════════════════

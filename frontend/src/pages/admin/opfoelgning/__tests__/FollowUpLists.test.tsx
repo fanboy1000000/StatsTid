@@ -11,7 +11,11 @@ import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { CannotRegisterList } from '../FollowUpLists'
+import { CannotRegisterList, LeaverFinalMonthList } from '../FollowUpLists'
+import { renderWithCalendar } from '../../../../test/renderWithCalendar'
+import { storeTestLogin } from '../../../../test/login'
+import { approval, march } from '../../../../test/skemaMonthFixtures'
+import type { HrLeaverFinalMonthResponse } from '../../../../hooks/useHrFollowUp'
 import { OpfoelgningPage } from '../OpfoelgningPage'
 import { formatMonthLabel } from '../../../../lib/locale'
 import type { HrCannotRegisterEmployee, HrCannotRegisterResponse } from '../../../../hooks/useHrFollowUp'
@@ -429,5 +433,47 @@ describe('Opfølgning — S153: a payout waiting for a pay code', () => {
     expect(wholeTexts(row, 'Venter på lønkode: VACATION_PAYOUT AC OK24').length).toBeGreaterThan(0)
     expect(wholeTexts(row, tries(2)).length).toBeGreaterThan(0)
     for (const other of REASONS) expect(row).not.toHaveTextContent(other)
+  })
+})
+
+// S156 RED, TASK-15601-T (A-3, HR): the month HR opens for a person who has left names its blank weekdays,
+// over the real month read and a mocked network. The second person's month has none and shows no line.
+// RED on the base: no such line ("Unable to find an element with the text: Tomme dage: 3., 4., 5. og 6. marts").
+describe('LeaverFinalMonthList — the blank weekdays in an opened month (S156)', () => {
+  const leaver = (employeeId: string, displayName: string) => ({
+    employeeId, displayName, orgId: 'org1', year: 2026, month: 3,
+    periodStatus: 'EMPLOYEE_APPROVED' as const, periodId: `per-${employeeId}`, periodVersion: 2,
+    ageAnchor: '2026-04-10', daysPastAnchor: 4, deadlineSource: 'stored' as const,
+    lastManagerDay: '2026-03-18', firstHrOnlyDay: '2026-03-19',
+  })
+
+  it('shows the line for the month with blank weekdays and none for the month without', async () => {
+    vi.unstubAllGlobals()
+    storeTestLogin()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const served = march({ approval: approval('EMPLOYEE_APPROVED', url.includes('/mette/') ? [3, 4, 5, 6] : []) })
+      return { ok: true, status: 200, headers: new Headers(), json: async () => served, text: async () => JSON.stringify(served) }
+    }))
+    try {
+      const data = {
+        today: '2026-04-14', lookbackFloor: '2025-04-14', count: 2,
+        items: [leaver('mette', 'Mette Leaver'), leaver('poul', 'Poul Leaver')],
+      } as unknown as HrLeaverFinalMonthResponse
+      renderWithCalendar('2026-04-14', (
+        <MemoryRouter>
+          <LeaverFinalMonthList data={data} loading={false} error={null} onResolved={() => {}} onStale={() => {}} />
+        </MemoryRouter>
+      ))
+      const user = userEvent.setup()
+      const grid = (who: string) => screen.getByTestId(`list-leaver-final-month-grid-${who}-2026-3`)
+      await user.click(screen.getByTestId('list-leaver-final-month-open-mette-2026-3'))
+      await user.click(screen.getByTestId('list-leaver-final-month-open-poul-2026-3'))
+      await within(grid('poul')).findByRole('table')
+
+      expect(await within(grid('mette')).findByText('Tomme dage: 3., 4., 5. og 6. marts')).toBeInTheDocument()
+      expect(within(grid('poul')).queryByText(/^Tom(me)? dage?:/)).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

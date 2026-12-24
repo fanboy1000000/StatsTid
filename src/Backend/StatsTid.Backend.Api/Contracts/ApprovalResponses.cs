@@ -123,8 +123,8 @@ public static class TeamOverviewFlexBalanceState
 /// <paramref name="RejectionReason"/>/<paramref name="PayrollExportedAt"/> are state-dependent
 /// nullable scalars. <paramref name="Status"/> includes the SYNTHETIC "DRAFT" the handler emits
 /// for zero-period rows — still inside the init.sql:1119 closed set.
-/// <para>S124 / TASK-12402: <paramref name="NormRegistered"/>, <paramref name="Overtime"/> and
-/// <paramref name="HasWarning"/> are ALSO null on a non-submitted row — the manager-visibility rule
+/// <para>S124 / TASK-12402: <paramref name="NormRegistered"/>, <paramref name="Overtime"/>,
+/// <paramref name="HasWarning"/> and <paramref name="BlankWeekdays"/> are ALSO null on a non-submitted row — the manager-visibility rule
 /// (an un-submitted timesheet is not the manager's to read). See their inline note below.</para>
 /// <para>S146 / TASK-14607 (OQ-5): <paramref name="FlexBalance"/> and
 /// <paramref name="FlexBalanceMonth"/> are null on a non-submitted row too, and on a submitted row
@@ -211,6 +211,10 @@ public sealed record TeamOverviewEmployeeRow(
     decimal FerieTotal,
     bool AwayToday,
     bool? HasWarning,
+    // The weekdays without a registration that the sender accepted when the month was sent (QUAL-335),
+    // ascending. Null while the month is not submitted: a rejected month keeps its stored days, so the null
+    // is the rule and not the data. Empty when the month was sent with no blank weekday.
+    IReadOnlyList<DateOnly>? BlankWeekdays,
     bool PayrollExported,
     DateTime? PayrollExportedAt,
     DateOnly ManagerDeadline,

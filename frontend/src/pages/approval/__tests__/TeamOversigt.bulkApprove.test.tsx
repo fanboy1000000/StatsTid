@@ -40,7 +40,7 @@ function row(over: Partial<TeamOverviewRow>): TeamOverviewRow {
     normExpected: 147, normRegistered: 140, flexBalance: 0, flexBalanceMonth: '2026-02',
     managerDeadline: '2026-04-05', flexBalanceState: 'recorded', flexOutcome: null, overtime: 0, ferieUsed: 5, ferieTotal: 25,
     awayToday: false, hasWarning: false, payrollExported: false, payrollExportedAt: null,
-    ...over,
+    blankWeekdays: [], ...over,
   }
 }
 
@@ -458,5 +458,50 @@ describe('TeamOversigt — what a late or missing answer says (AC-24)', () => {
     await user.click(screen.getByRole('button', { name: /Næste/ }))
     await answer.release(response({}))
     await screen.findByText('Anna Berg afvist for marts 2026.')
+  })
+})
+
+// S156 GUARD, TASK-15601-T (A-4, second part; ruling 1): blank weekdays add no question to an approval.
+// Passes on the base. Mutation: ask for a confirmation (dialog or window.confirm) before approving a month
+// with blank weekdays; then no approve request has gone out when the assertion runs.
+describe('TeamOversigt — a month with blank weekdays is approved without a new question (S156)', () => {
+  function serveBlank() {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const rows = teamFor(3).map(r => ({ ...r, blankWeekdays: r.employeeId === 'emp002' ? null : ['2026-03-03', '2026-03-04'] }))
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      const m = /\/api\/approval\/([^/]+)\/approve/.exec(url)
+      if (m && init?.method === 'POST') {
+        approved.push(m[1])
+        return response({ status: 'APPROVED' })
+      }
+      return response(/team-overview/.test(url) ? { employees: rows } : {})
+    })
+    return confirm
+  }
+
+  it('approves two ticked months with one click', async () => {
+    const user = userEvent.setup()
+    const confirm = serveBlank()
+    await renderPage()
+    await user.click(box('Anna Berg'))
+    await user.click(box('Emil Holm'))
+    await user.click(bulkButton()!)
+
+    await waitFor(() => expect(approved).toEqual(['anna-3', 'emil-3']))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
+  })
+
+  it('approves one month from its row with one click', async () => {
+    const user = userEvent.setup()
+    const confirm = serveBlank()
+    await renderPage()
+    await user.click(rowButton('emp001', 'Godkend'))
+
+    await waitFor(() => expect(approved).toEqual(['anna-3']))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(confirm).not.toHaveBeenCalled()
+    confirm.mockRestore()
   })
 })

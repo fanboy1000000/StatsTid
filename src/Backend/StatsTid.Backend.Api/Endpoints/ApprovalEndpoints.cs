@@ -156,6 +156,7 @@ public static class ApprovalEndpoints
         AgreementCode = reader.GetString(reader.GetOrdinal("agreement_code")),
         OkVersion = reader.GetString(reader.GetOrdinal("ok_version")),
         Version = reader.GetInt64(reader.GetOrdinal("version")),
+        BlankWeekdays = reader.GetFieldValue<DateOnly[]>(reader.GetOrdinal("blank_weekdays")),
     };
 
     /// <summary>
@@ -1257,7 +1258,7 @@ public static class ApprovalEndpoints
             await using var snapshot = await BeginReadSnapshotAsync(conn, ct);
 
             // (2a) The month's period per employee (status / version / submittedAt / decisionAt [= approved_at;
-            //      rejects write it too] / rejectionReason / managerDeadline / agreement): the latest-starting period that touches the
+            //      rejects write it too] / rejectionReason / managerDeadline / agreement / blankWeekdays): the latest-starting period that touches the
             //      month. No entry = no period, the zero-period DRAFT row.
             var periodByEmployee = new Dictionary<string, ApprovalPeriod>(StringComparer.Ordinal);
             await using (var cmd = new NpgsqlCommand(
@@ -1530,7 +1531,7 @@ public static class ApprovalEndpoints
                 // what ruling R1 forbids ("a manager never sees a month the employee could not
                 // certify"). The BASIS of the decision is preserved by what stays visible on the row —
                 // the row still carries Status, SubmittedAt, DecisionAt and RejectionReason (see the
-                // TeamOverviewEmployeeRow construction below, where only the five month-derived
+                // TeamOverviewEmployeeRow construction below, where only the month-derived
                 // figures are gated on `submittedToManager`) — and by the audit trail, which is the
                 // durable record of what was decided. What is withheld is only the live,
                 // still-moving month figures.
@@ -1577,7 +1578,7 @@ public static class ApprovalEndpoints
                 // verdict comes from AllocationBalance.Evaluate, the same call the gate makes. NO
                 // rule-engine / compliance call. It covers the allocation alone and says nothing about
                 // blank weekdays, which the sender may accept (QUAL-335): false does not mean that every
-                // weekday has a registration.
+                // weekday has a registration. The accepted days are the row's own BlankWeekdays.
                 //
                 // The day-set construction stays local and stays SHAPED FOR THIS SURFACE: the two
                 // dictionaries are keyed by (employeeId, date) because they were batched across the
@@ -1616,7 +1617,7 @@ public static class ApprovalEndpoints
                     DecisionAt: decisionAt,
                     RejectionReason: rejectionReason,
                     NormExpected: normExpected,
-                    // The five month-derived fields are withheld unless the employee actually sent
+                    // The month-derived fields are withheld unless the employee actually sent
                     // the period. Withheld SERVER-side, so the value never reaches the client at all —
                     // blanking in the view would leave it readable in the network response, which is
                     // presentation, not access control.
@@ -1631,6 +1632,8 @@ public static class ApprovalEndpoints
                     FerieTotal: ferieTotal,
                     AwayToday: awayToday,
                     HasWarning: submittedToManager ? hasWarning : null,
+                    // The column holds the days as the send stored them; the row promises ascending dates.
+                    BlankWeekdays: submittedToManager ? period?.BlankWeekdays.Order().ToList() : null,
                     PayrollExported: payrollExported,
                     PayrollExportedAt: payrollExported ? exportedAt : (DateTime?)null,
                     // The stored deadline wins; a month without one gets the same rule the send stamps.

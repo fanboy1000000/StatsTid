@@ -60,7 +60,7 @@ public static class EntitlementPeriodResolver
     /// </param>
     /// <param name="AccrualStart">
     /// The first day accrual begins for <see cref="EntitlementYear"/> — the value fed to
-    /// <see cref="AccrualMath.EarnedToDate"/> as <c>ferieaarStart</c>. SPECIAL_HOLIDAY ⇒ 1 Jan
+    /// <see cref="AccrualMath.EarnedToDate"/> as <c>accrualYearStart</c>. SPECIAL_HOLIDAY ⇒ 1 Jan
     /// (R1 calendar accrual); VACATION ⇒ 1 Sep; calendar types ⇒ 1 Jan.
     /// </param>
     /// <param name="TakingStart">

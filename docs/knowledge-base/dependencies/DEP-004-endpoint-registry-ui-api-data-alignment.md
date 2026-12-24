@@ -96,7 +96,7 @@ in EventSerializer (deserialize-only) for historical event replay.
 | `/api/config/{orgId}` | POST | ConfigManagement | useLocalConfig | LocalConfiguration | LocalConfigurationChanged | LocalAdmin+ |
 | `/api/config/{orgId}/{configId}` | DELETE | ConfigManagement | useLocalConfig | LocalConfiguration | LocalConfigurationChanged | LocalAdmin+ |
 | `/api/config/{orgId}/absence-types` | GET | SkemaPage (via skema endpoint) | useSkema | AbsenceTypeVisibility, WageTypeMapping | — | Employee+ |
-| `/api/config/{orgId}/absence-types/visibility` | POST | ConfigManagement | — | AbsenceTypeVisibility | — | LocalAdmin+ |
+| `/api/config/{orgId}/absence-types/visibility` | POST | None (no page calls it) | — | AbsenceTypeVisibility | AbsenceTypeVisibilityChanged | LocalAdmin+ |
 
 ### Legacy Time Entry Endpoints
 
