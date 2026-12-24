@@ -93,7 +93,8 @@ jobs:
           fi
           projects=$(grep -c '\.csproj"' StatsTid.sln)
           answers=$(echo "$output" | grep -ciE '^(the given )?project .* has (no|the following) vulnerable packages')
-          if [ "$projects" -eq 0 ] || [ "$answers" -ne "$projects" ]; then
+          # Compared as text: an empty count, from a solution file that cannot be read, must not pass.
+          if [ "${projects:-0}" = 0 ] || [ "$answers" != "$projects" ]; then
             echo "::error::The vulnerability scan answered for $answers of $projects projects"
             exit 1
           fi
@@ -267,7 +268,12 @@ jobs:
           psql -d postgres -v ON_ERROR_STOP=1 -q -c 'CREATE DATABASE demo_check'
           psql -d demo_check -v ON_ERROR_STOP=1 -q -f docker/postgres/init.sql
           psql -d demo_check -v ON_ERROR_STOP=1 -q -f "$copy"
-          echo "The demo data loads: $(psql -d demo_check -Atc 'SELECT count(*) FROM users') users."
+          users=$(psql -d demo_check -Atc 'SELECT count(*) FROM users')
+          echo "The demo data loads: $users users."
+          if [ "$users" -lt 3000 ]; then
+            echo "::error::The demo data loaded only $users users"
+            exit 1
+          fi
 
       - name: Run this part of the regression tests
         run: >-
