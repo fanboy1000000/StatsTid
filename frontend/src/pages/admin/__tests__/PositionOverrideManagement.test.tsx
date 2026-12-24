@@ -219,3 +219,219 @@ describe('PositionOverrideManagement — 412 banner-with-retry', () => {
     expect(mockFetch).toHaveBeenCalledTimes(3)
   })
 })
+
+// ── S156 TASK-15606 (QUAL-279; REF B-6 and B-7, contract K5) ──────────────────
+// An edit or a switch keeps the row as it was when it was opened. The expected texts come from K5.
+// The fake server below refuses a write whose If-Match is not the row's version, as the real one does.
+
+const CHOOSE = 'Tilpasningen er ændret, siden du åbnede den. Vælg, hvad der skal gælde.'
+const CLOSED = 'Tilpasningen er ændret imens. Prøv igen.'
+
+interface Write { url: string; ifMatch: string | undefined; body: Record<string, unknown> }
+
+function installOverrideServer(rows: PositionOverrideConfig[] = mockOverrides) {
+  const server = { rows: rows.map((r) => ({ ...r })), writes: [] as Write[], reads: 0 }
+  const respond = (status: number, body: unknown, etag?: string) => ({
+    ok: status < 400,
+    status,
+    headers: new Headers(etag ? { ETag: etag } : {}),
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  })
+  mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (method === 'GET' && url === '/api/admin/position-overrides') {
+      server.reads += 1
+      return respond(200, server.rows)
+    }
+    const body = JSON.parse((init?.body as string) ?? '{}')
+    if (method === 'POST' && url === '/api/admin/position-overrides') {
+      const created = { ...mockOverrides[0], ...body, overrideId: '33333333-3333-3333-3333-333333333333', version: 1 }
+      server.rows.push(created)
+      return respond(201, created, '"1"')
+    }
+    const target = /^\/api\/admin\/position-overrides\/([^/]+)(\/(deactivate|activate))?$/.exec(url)
+    const row = target ? server.rows.find((r) => r.overrideId === target[1]) : undefined
+    if (!target || !row) throw new Error(`Unmocked fetch: ${method} ${url}`)
+    const ifMatch = (init!.headers as Record<string, string>)['If-Match']
+    server.writes.push({ url, ifMatch, body })
+    if (ifMatch !== `"${row.version}"`) {
+      return respond(412, { error: 'Concurrency precondition failed', expectedVersion: Number(ifMatch?.replace(/"/g, '')), actualVersion: row.version })
+    }
+    row.version += 1
+    return respond(200, row, `"${row.version}"`)
+  })
+  return server
+}
+
+type Server = ReturnType<typeof installOverrideServer>
+
+const rowOf = (positionCode: string) => screen.getByText(positionCode).closest('tr') as HTMLElement
+
+async function openPage(rows?: PositionOverrideConfig[]) {
+  const server = installOverrideServer(rows)
+  renderWithCalendar('2026-11-12', <PositionOverrideManagement />)
+  await screen.findByText('DEPARTMENT_HEAD')
+  return server
+}
+
+/** Somebody else changes DEPARTMENT_HEAD on the server: hours 32, a new description, version 4. */
+function changeElsewhere(server: Server) {
+  Object.assign(server.rows[0], { weeklyNormHours: 32, description: 'Ændret af en anden', version: 4 })
+}
+
+/** Makes the page read the list again, by creating an override for another key. */
+async function rereadByCreating(server: Server) {
+  fireEvent.click(screen.getByRole('button', { name: 'Opret ny' }))
+  fireEvent.change(screen.getByLabelText(/^Aftale/), { target: { value: 'AC' } })
+  fireEvent.change(screen.getByLabelText(/^OK Version/), { target: { value: 'OK24' } })
+  fireEvent.change(screen.getByLabelText(/^Stillingskode/), { target: { value: 'SPECIAL01' } })
+  const before = server.reads
+  fireEvent.click(screen.getByRole('button', { name: 'Opret' }))
+  await screen.findByText('SPECIAL01')
+  expect(server.reads).toBe(before + 1)
+}
+
+/** Opens the edit of DEPARTMENT_HEAD and types 34 hours and the description "Mit valg". */
+function typeAnEdit() {
+  const row = rowOf('DEPARTMENT_HEAD')
+  fireEvent.click(within(row).getByRole('button', { name: 'Rediger' }))
+  const hours = within(row).getByRole('spinbutton') as HTMLInputElement
+  const description = within(row).getByRole('textbox') as HTMLInputElement
+  fireEvent.change(hours, { target: { value: '34' } })
+  fireEvent.change(description, { target: { value: 'Mit valg' } })
+  return { row, hours, description }
+}
+
+function expectTheChoice(typed: ReturnType<typeof typeAnEdit>) {
+  const { row, hours, description } = typed
+  expect(hours.value).toBe('34')
+  expect(description.value).toBe('Mit valg')
+  expect(within(hours.closest('td') as HTMLElement).getByText(/Gemt nu: 32/)).toBeInTheDocument()
+  expect(within(description.closest('td') as HTMLElement).getByText(/Gemt nu: Ændret af en anden/)).toBeInTheDocument()
+  expect(screen.getByText(CHOOSE)).toBeInTheDocument()
+  expect(within(row).getByRole('button', { name: 'Gem mine i stedet' })).toBeInTheDocument()
+  expect(within(row).getByRole('button', { name: 'Behold det gemte' })).toBeInTheDocument()
+  expect(within(row).queryByRole('button', { name: 'Gem' })).toBeNull()
+}
+
+describe('[S156] PositionOverrideManagement — the list is re-read under an open edit (B-6)', () => {
+  // [S156 RED] Red conditions: the page takes the row from the new list, shows no "Gemt nu: 32" and
+  // keeps "Gem", which would send version 4 and overwrite the other change.
+  it('[S156 RED] shows what is stored beside what was typed, and sends nothing', async () => {
+    const server = await openPage()
+    const typed = typeAnEdit()
+    changeElsewhere(server)
+    await rereadByCreating(server)
+    expectTheChoice(typed)
+    expect(server.writes).toHaveLength(0)
+  })
+
+  // [S156 RED] Red conditions: there is no "Gem mine i stedet".
+  it('[S156 RED] "Gem mine i stedet" sends the typed values with the stored version', async () => {
+    const server = await openPage()
+    typeAnEdit()
+    changeElsewhere(server)
+    await rereadByCreating(server)
+    fireEvent.click(screen.getByRole('button', { name: 'Gem mine i stedet' }))
+    await waitFor(() => expect(server.writes).toHaveLength(1))
+    expect(server.writes[0].ifMatch).toBe('"4"')
+    expect(server.writes[0].body).toMatchObject({ weeklyNormHours: 34, description: 'Mit valg' })
+  })
+
+  // [S156 RED] Red conditions: there is no "Behold det gemte".
+  it('[S156 RED] "Behold det gemte" closes the edit and sends nothing', async () => {
+    const server = await openPage()
+    typeAnEdit()
+    changeElsewhere(server)
+    await rereadByCreating(server)
+    fireEvent.click(screen.getByRole('button', { name: 'Behold det gemte' }))
+    const row = rowOf('DEPARTMENT_HEAD')
+    expect(within(row).queryByRole('spinbutton')).toBeNull()
+    expect(within(row).getByText('32')).toBeInTheDocument()
+    expect(within(row).getByText('Ændret af en anden')).toBeInTheDocument()
+    expect(server.writes).toHaveLength(0)
+  })
+
+  // [S156 RED] The way a person meets it: 412, then "Genindlaes". Red conditions: after the re-read the
+  // page shows "Gem" and no "Gemt nu: 32".
+  it('[S156 RED] after a 412 and "Genindlaes" the typed values stand beside the stored ones', async () => {
+    const server = await openPage()
+    const typed = typeAnEdit()
+    changeElsewhere(server)
+    fireEvent.click(within(typed.row).getByRole('button', { name: 'Gem' }))
+    await screen.findByTestId('stale-conflict-banner')
+    const before = server.reads
+    fireEvent.click(screen.getByRole('button', { name: /Genindlaes/ }))
+    await waitFor(() => expect(server.reads).toBe(before + 1))
+    await screen.findByText(CHOOSE)
+    expectTheChoice(typed)
+    expect(server.writes).toHaveLength(1)
+  })
+
+  // [S156 GUARD] The control. Mutation: offer the choice after every re-read.
+  it('[S156 GUARD] a re-read that leaves the row as it was keeps "Gem"', async () => {
+    const server = await openPage()
+    const { row } = typeAnEdit()
+    await rereadByCreating(server)
+    expect(within(row).getByRole('button', { name: 'Gem' })).toBeInTheDocument()
+    expect(screen.queryByText(CHOOSE)).toBeNull()
+    expect(screen.queryByText(/Gemt nu:/)).toBeNull()
+  })
+})
+
+const switches = [
+  { kind: 'deactivate', button: 'Deaktiver', label: 'Deaktiveres fra', status: 'ACTIVE' as const },
+  { kind: 'activate', button: 'Aktiver', label: 'Aktiveres fra', status: 'INACTIVE' as const },
+]
+const rowsWith = (status: 'ACTIVE' | 'INACTIVE') => [{ ...mockOverrides[0], status }, mockOverrides[1]]
+
+describe('[S156] PositionOverrideManagement — the list is re-read under an open switch (B-6)', () => {
+  // [S156 RED] Red conditions: the switch stays open and the sentence is not found.
+  it.each(switches)('[S156 RED] an open $kind closes and says why', async ({ button, label, status }) => {
+    const server = await openPage(rowsWith(status))
+    fireEvent.click(within(rowOf('DEPARTMENT_HEAD')).getByRole('button', { name: button }))
+    expect(screen.getByLabelText(label)).toBeInTheDocument()
+    changeElsewhere(server)
+    await rereadByCreating(server)
+    expect(await screen.findByText(CLOSED)).toBeInTheDocument()
+    expect(screen.queryByLabelText(label)).toBeNull()
+    expect(server.writes).toHaveLength(0)
+  })
+
+  // [S156 GUARD] The control. Mutation: close the switch after every re-read.
+  it.each(switches)('[S156 GUARD] an open $kind stays open when the row is unchanged', async ({ button, label, status }) => {
+    const server = await openPage(rowsWith(status))
+    fireEvent.click(within(rowOf('DEPARTMENT_HEAD')).getByRole('button', { name: button }))
+    await rereadByCreating(server)
+    expect(screen.getByLabelText(label)).toBeInTheDocument()
+    expect(screen.queryByText(CLOSED)).toBeNull()
+  })
+})
+
+describe('[S156] PositionOverrideManagement — changed by another, no re-read (B-7)', () => {
+  // [S156 GUARD] Mutation: after a 412, take over the stored version (send again, or read again and
+  // reset the fields).
+  it('[S156 GUARD] the edit sends the version from the opening; 412 keeps the typed values', async () => {
+    const server = await openPage()
+    const { row, hours, description } = typeAnEdit()
+    changeElsewhere(server)
+    fireEvent.click(within(row).getByRole('button', { name: 'Gem' }))
+    expect(await screen.findByTestId('stale-conflict-banner')).toBeInTheDocument()
+    expect(server.writes).toHaveLength(1)
+    expect(server.writes[0].ifMatch).toBe('"1"')
+    expect(hours.value).toBe('34')
+    expect(description.value).toBe('Mit valg')
+  })
+
+  // [S156 GUARD] The same for a switch.
+  it.each(switches)('[S156 GUARD] a $kind sends the version from the opening and gets the banner', async ({ button, status }) => {
+    const server = await openPage(rowsWith(status))
+    fireEvent.click(within(rowOf('DEPARTMENT_HEAD')).getByRole('button', { name: button }))
+    changeElsewhere(server)
+    fireEvent.click(within(rowOf('DEPARTMENT_HEAD')).getByRole('button', { name: button }))
+    expect(await screen.findByTestId('stale-conflict-banner')).toBeInTheDocument()
+    expect(server.writes).toHaveLength(1)
+    expect(server.writes[0].ifMatch).toBe('"1"')
+  })
+})
