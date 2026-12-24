@@ -14,5 +14,5 @@ Review discipline:
 - Each finding in seven fields: `<SEVERITY>: <title>` / `In plain words:` (what it is and why it matters, for a product manager) / `Invariant / Trade-off:` / `Location:` / `Concrete case:` / `Fix:` / `If we skip it:` (the consequence, in product terms).
 - Verify, do not trust: for every "fixed" or "pinned" claim in the scope, open the code and the test and confirm they say what the log says. Doc-vs-code drift is a finding.
 - Check that tests can fail: a pin that passes for the wrong reason (weekend dates, vacuous assertions, NotEqual against the new value) is a WARNING.
-- End with one line `verdict: <APPROVED | APPROVED-WITH-WARNINGS | CLOSE-WITH-WARNINGS | BLOCKED>` and, for Step 7a, `reviewed-against-commit: <sha>`.
+- Start with the head, with no blank line inside it: `reviewed-by-model:`, then exactly one `verdict: <APPROVED | APPROVED-WITH-WARNINGS | CLOSE-WITH-WARNINGS | BLOCKED>` and, for Step 7a, `reviewed-against-commit: <full sha>`. Then a blank line, then the findings. The close hook reads only the head.
 - Write for a product manager: lead with what the defect means for a user, then the mechanism and citation.

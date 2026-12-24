@@ -1,5 +1,8 @@
 # Test harness for sprint-close-guard.ps1
 # Not a sprint-close commit itself — just invokes the hook with mocked stdin.
+# -Hook <path> tests another copy of the guard, for example the one before a change (S158: a case of newly
+# blocked behaviour must be let through there).
+param([string]$Hook = '')
 
 $ErrorActionPreference = 'Stop'
 
@@ -7,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 # C:\StatsTid. The hardcoded form meant the harness could not run at all from a
 # checkout anywhere else, which is how a guard's own tests quietly stop being run.
 $repoRoot   = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$hookPath   = Join-Path $PSScriptRoot 'sprint-close-guard.ps1'
+$hookPath   = if ($Hook) { (Resolve-Path $Hook).Path } else { Join-Path $PSScriptRoot 'sprint-close-guard.ps1' }
 $reviewsDir = Join-Path $repoRoot '.claude\reviews'
 New-Item -ItemType Directory -Force -Path $reviewsDir | Out-Null
 
@@ -22,7 +25,7 @@ function Invoke-Hook {
     # directory. S145 Step 7a (R-137): that directory is explicit, the repo root, so the hook meets the same
     # repository as $headSha wherever the harness is launched from. (R-137 added the parameter for T23-T24's
     # throwaway repository; R-139 deleted those tests and kept the explicit default.)
-    param([string]$mockCommand, [string]$workDir = $repoRoot)
+    param([string]$mockCommand, [string]$workDir = $repoRoot, [int]$deadline = 55, [int]$stopAfter = 0)
     $payload = @{
         tool_name = "Bash"
         tool_input = @{ command = $mockCommand }
@@ -35,14 +38,18 @@ function Invoke-Hook {
     $tmpErr = [System.IO.Path]::GetTempFileName()
 
     $proc = Start-Process -FilePath "powershell.exe" `
-        -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File",$hookPath `
+        -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","`"$hookPath`"" `
         -WorkingDirectory $workDir `
         -RedirectStandardInput $tmpIn `
         -RedirectStandardOutput $tmpOut `
         -RedirectStandardError $tmpErr `
-        -NoNewWindow -PassThru -Wait
-
-    $exit = $proc.ExitCode
+        -NoNewWindow -PassThru
+    # S158: a deadline of the harness's own, so a guard that hangs fails a case instead of hanging the run.
+    # -stopAfter stops the guard on purpose, as Claude Code does after 60 seconds.
+    $null = $proc.Handle   # without it, ExitCode is empty after a WaitForExit
+    $limit = if ($stopAfter) { $stopAfter } else { $deadline }
+    if ($proc.WaitForExit($limit * 1000)) { $exit = $proc.ExitCode }
+    else { taskkill /PID $proc.Id /T /F *> $null; $exit = 'stopped'; Start-Sleep -Milliseconds 500 }
     $stderr = Get-Content $tmpErr -Raw -ErrorAction SilentlyContinue
     Remove-Item $tmpIn, $tmpOut, $tmpErr -ErrorAction SilentlyContinue
     return [PSCustomObject]@{ Exit = $exit; Stderr = $stderr }
@@ -79,6 +86,31 @@ if ($null -ne $savedReviewFloorWaiver) { Remove-Item $reviewFloorWaiver }
 $tmpSprints = Join-Path $env:TEMP "statstid-guard-test-sprints"
 Remove-Item $tmpSprints -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $tmpSprints | Out-Null
+# S158: the two network questions meet prepared programs, started through the guard's real code. The folder has a
+# space in its name on purpose. Each program notes that it was asked, prints its text and ends with its status.
+# The seams of the guard before S158 (STATSTID_CI_HEALTH_MOCK, STATSTID_UNTRACKED_MOCK) are still set, to the
+# same state, so that -Hook can point at that guard.
+$mockDir = Join-Path $env:TEMP 'statstid guard test programs'
+Remove-Item $mockDir -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $mockDir | Out-Null
+$asked = Join-Path $mockDir 'asked.txt'
+function Set-Answer([string]$name, [string]$text, [int]$status = 0, [string]$stderr = '') {
+    [System.IO.File]::WriteAllText((Join-Path $mockDir "$name.txt"), $text)
+    $errLine = if ($stderr) { "echo $stderr 1>&2`r`n" } else { '' }
+    [System.IO.File]::WriteAllText((Join-Path $mockDir "$name.cmd"),
+        "@echo off`r`necho $name>> `"%~dp0asked.txt`"`r`ntype `"%~dp0$name.txt`"`r`n$($errLine)exit /b $status`r`n")
+}
+function New-Run([string]$sha, [string]$status, [string]$conclusion, [string]$at = '2026-01-01T10:00:00Z', [string]$workflow = 'StatsTid CI', [int]$id = 1) {
+    return '{"databaseId":' + $id + ',"status":"' + $status + '","conclusion":"' + $conclusion + '","createdAt":"' + $at + '","url":"https://example.invalid/' + $id + '","headSha":"' + $sha + '","workflowName":"' + $workflow + '"}'
+}
+function Set-GoodNetwork([string]$sha) {
+    Set-Answer 'remote' "$sha`trefs/heads/master`n"
+    Set-Answer 'gh' "[$(New-Run $sha 'completed' 'success')]"
+}
+Set-GoodNetwork $headSha
+$env:STATSTID_REMOTE_EXE_MOCK = Join-Path $mockDir 'remote.cmd'
+$env:STATSTID_GH_EXE_MOCK = Join-Path $mockDir 'gh.cmd'
+$env:STATSTID_STATUS_MOCK = 'clean'
 $env:STATSTID_CI_HEALTH_MOCK = 'success'
 $env:STATSTID_SPRINTS_DIR = $tmpSprints
 $env:STATSTID_UNTRACKED_MOCK = 'clean'
@@ -176,20 +208,20 @@ $validContent = "reviewed-by-model: claude-fable-5-2`nverdict: APPROVED`nreviewe
 Set-Content -Path $codex -Value $validContent -Encoding UTF8
 Set-Content -Path $reviewer -Value $validContent -Encoding UTF8
 
-# T8: CI red (mocked failure) blocks
-$env:STATSTID_CI_HEALTH_MOCK = 'failure'
+# T8: K's run is red -> blocks and names K (S158: K's own run, no longer master's last one)
+Set-Answer 'gh' "[$(New-Run $headSha 'completed' 'failure')]"
 $r = Invoke-Hook $mock
-$ok = ($r.Exit -eq 2)
-$results += "T8 (ci red blocks): exit=$($r.Exit) expect=2 $(if($ok){'PASS'}else{'FAIL'})"
+$ok = ($r.Exit -eq 2) -and ($r.Stderr -match 'NOT GREEN') -and ($r.Stderr -match $headSha)
+$results += "T8 (K's run red blocks): exit=$($r.Exit) expect=2 $(if($ok){'PASS'}else{'FAIL'})"
 
-# T9: CI red + ci-health waiver allows
+# T9: K's run red + ci-health waiver allows
 Set-Content -Path $ciHealthWaiver -Value "waiver rationale: tracked debt item X" -Encoding UTF8
 $r = Invoke-Hook $mock
 $ok = ($r.Exit -eq 0)
-$results += "T9 (ci red + waiver): exit=$($r.Exit) expect=0 $(if($ok){'PASS'}else{'FAIL'})"
+$results += "T9 (K's run red + waiver): exit=$($r.Exit) expect=0 $(if($ok){'PASS'}else{'FAIL'})"
 if (-not $ok) { $results += $r.Stderr }
 Remove-Item $ciHealthWaiver -ErrorAction SilentlyContinue
-$env:STATSTID_CI_HEALTH_MOCK = 'success'
+Set-GoodNetwork $headSha
 
 # T10: second consecutive CI-pending close blocks
 Set-Content -Path (Join-Path $tmpSprints "SPRINT-98.md") -Value $ciPendingLine -Encoding UTF8
@@ -217,6 +249,7 @@ if (-not $ok) { $results += $r.Stderr }
 # ── FAIL-003 untracked-source gate ──────────────────────────────────────────
 # T13: untracked source files (mocked) block
 $env:STATSTID_UNTRACKED_MOCK = "tests/Fake.Tests/NewGateTests.cs`nsrc/Fake/NewThing.cs"
+$env:STATSTID_STATUS_MOCK = "?? tests/Fake.Tests/NewGateTests.cs`n?? src/Fake/NewThing.cs"
 $r = Invoke-Hook $mock
 $ok = ($r.Exit -eq 2)
 $results += "T13 (untracked blocks): exit=$($r.Exit) expect=2 $(if($ok){'PASS'}else{'FAIL'})"
@@ -229,6 +262,7 @@ $results += "T14 (untracked + waiver): exit=$($r.Exit) expect=0 $(if($ok){'PASS'
 if (-not $ok) { $results += $r.Stderr }
 Remove-Item $untrackedWaiver -ErrorAction SilentlyContinue
 $env:STATSTID_UNTRACKED_MOCK = 'clean'
+$env:STATSTID_STATUS_MOCK = 'clean'
 
 # ---------------------------------------------------------------------------
 # T15-T19 — the TASK-LEDGER gate (S141). A plan that names tasks must account
@@ -381,6 +415,7 @@ $validS99 = "reviewed-by-model: claude-fable-5-2`nverdict: APPROVED`nreviewed-ag
 Set-Content -Path $codex -Value $validS99 -Encoding UTF8
 Set-Content -Path $reviewer -Value $validS99 -Encoding UTF8
 $env:STATSTID_TELEMETRY_LOG_MOCK = $ciHealthWaiver
+$env:STATSTID_SPRINTLOG_MOCK = $tmpLedgerLog   # S158: the network is asked last, after the ledger gate
 try {
     $r = Invoke-Hook $mock
     $noWaiver   = -not (Test-Path $ciHealthWaiver)
@@ -391,7 +426,7 @@ try {
     $results += "T25 (telemetry seam cannot create a waiver): no-path-seam=$noPathSeam no-waiver=$noWaiver no-waiver-line=$notWaived s99-echo=$echoS99 ci-gate-reached=$ciMocked $(if($ok){'PASS'}else{'FAIL'})"
     if (-not $ok) { $results += $r.Stderr }
 } finally {
-    Remove-Item Env:\STATSTID_TELEMETRY_LOG_MOCK -ErrorAction SilentlyContinue
+    Remove-Item Env:\STATSTID_TELEMETRY_LOG_MOCK, Env:\STATSTID_SPRINTLOG_MOCK -ErrorAction SilentlyContinue
     Remove-Item $ciHealthWaiver -ErrorAction SilentlyContinue
 }
 
@@ -656,6 +691,265 @@ try {
     if ($notRepo) { Remove-Item $notRepo -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# ---------------------------------------------------------------------------
+# T40 on (S158, QUAL-326) - the guard asks about K: its run, master inside it, no source beside it, reviews that
+# approve it; and it leaves a record. Add-Case runs the guard once and wants an exit code, texts that must be
+# there and texts that must not. A failing case prints the guard's whole output.
+# ---------------------------------------------------------------------------
+$env:STATSTID_SPRINTLOG_MOCK = $tmpLedgerLog
+Set-Content -Path (Join-Path $tmpSprints "SPRINT-99.md") -Value $cleanLine -Encoding UTF8
+$verdictWaiver  = Join-Path $reviewsDir "SPRINT-99-verdict-WAIVED.md"
+$sourceWaiver   = Join-Path $reviewsDir "SPRINT-99-source-WAIVED.md"
+$worktreeWaiver = Join-Path $reviewsDir "SPRINT-99-worktree-WAIVED.md"
+
+function Add-Line([string]$id, [string]$label, [bool]$ok, [string]$detail, [string]$output = '') {
+    $script:results += "$id ($label): $detail $(if($ok){'PASS'}else{'FAIL'})"
+    if (-not $ok -and $output) { $script:results += $output }
+}
+function Add-Case([string]$id, [string]$label, [int]$expect, [string[]]$has = @(), [string[]]$hasNot = @(), [string]$dir = $repoRoot) {
+    Remove-Item $asked -ErrorAction SilentlyContinue
+    $r = Invoke-Hook $mock -workDir $dir
+    $lack  = @($has    | Where-Object { $r.Stderr -notmatch $_ })
+    $extra = @($hasNot | Where-Object { $r.Stderr -match $_ })
+    Add-Line $id $label (($r.Exit -eq $expect) -and -not $lack -and -not $extra) "exit=$($r.Exit) expect=$expect lacks=[$($lack -join '; ')] has-wrongly=[$($extra -join '; ')]" $r.Stderr
+}
+function Set-Reviews([string]$codexText, [string]$reviewerText) {
+    Set-Content -Path $codex -Value $codexText -Encoding UTF8
+    Set-Content -Path $reviewer -Value $reviewerText -Encoding UTF8
+}
+$goodCodex    = "verdict: APPROVED`nreviewed-against-commit: $headSha"
+$goodReviewer = "reviewed-by-model: claude-fable-5-2`nverdict: APPROVED`nreviewed-against-commit: $headSha"
+Set-Reviews $goodCodex $goodReviewer
+Set-GoodNetwork $headSha
+
+# --- K's run ---
+Add-Case 'T40' 'everything in order passes, and the summary names every gate' 0 @("K $headSha \| ALLOWED", 'reviews=ok; ci-pending=ok; source=ok; worktrees=ok; ledger=ok; master in K=ok; K''s run=ok', 'run 1 completed success', "master $headSha")
+Set-Answer 'gh' "[$(New-Run $headSha 'in_progress' '')]"
+Add-Case 'T41' "K's run still running blocks" 2 @('NOT FINISHED', $headSha)
+Set-Answer 'gh' "[$(New-Run $headSha 'completed' 'cancelled')]"
+Add-Case 'T42' "K's run cancelled blocks" 2 @('NOT GREEN.*cancelled', $headSha)
+Set-Answer 'gh' '[]'
+Add-Case 'T43' 'K without a run blocks' 2 @('MISSING', $headSha)
+Set-Answer 'gh' "[$(New-Run $headSha 'completed' 'success' '2026-01-01T10:00:00Z' 'StatsTid CI' 1),$(New-Run $headSha 'in_progress' '' '2026-01-01T11:00:00Z' 'StatsTid CI' 2)]"
+Add-Case 'T44' 'an older green run beside a newer running one blocks' 2 @('NOT FINISHED')
+Set-Answer 'gh' "[$(New-Run $headSha 'completed' 'failure' '2026-01-01T10:00:00Z' 'StatsTid CI' 1),$(New-Run $headSha 'completed' 'success' '2026-01-01T11:00:00Z' 'StatsTid CI' 2)]"
+Add-Case 'T45' 'an older red run beside a newer green one passes' 0 @('run 2 completed success')
+Set-Answer 'gh' "[$(New-Run $headSha 'completed' 'success' '2026-01-01T10:00:00Z' 'Claude Code')]"
+Add-Case 'T46' 'a green run of another workflow does not count' 2 @('MISSING')
+Set-Answer 'gh' "[$(New-Run $staleSha 'completed' 'success')]"
+Add-Case 'T47' 'a green run of another commit does not count' 2 @('MISSING')
+Set-Answer 'gh' 'oops'
+Add-Case 'T48' 'an unreadable answer from GitHub blocks' 2 @('cannot be read')
+Set-GoodNetwork $headSha
+
+# --- the head of the review files ---
+Set-Reviews ($goodCodex -replace 'APPROVED', 'BLOCKED') $goodReviewer
+Add-Case 'T49' 'Codex BLOCKED blocks' 2 @("verdict 'BLOCKED'", 'step7a-codex')
+Set-Reviews $goodCodex ($goodReviewer -replace 'APPROVED', 'REFUSED')
+Add-Case 'T50' 'the reviewer REFUSED blocks' 2 @("verdict 'REFUSED'", 'step7a-reviewer')
+Set-Reviews ($goodCodex -replace 'APPROVED', 'FINE') $goodReviewer
+Add-Case 'T51' 'an unknown verdict blocks' 2 @("verdict 'FINE'")
+Set-Reviews "$goodCodex`nverdict: BLOCKED" $goodReviewer
+Add-Case 'T52' 'two verdicts in the head block' 2 @('holds 2 verdict lines')
+Set-Reviews ($goodCodex -replace 'APPROVED', 'APPROVED-WITH-WARNINGS (0 BLOCKER, 2 WARNING)') ($goodReviewer -replace 'APPROVED', 'CLOSE-WITH-WARNINGS')
+Add-Case 'T53' 'the first word decides: warnings pass' 0
+Set-Reviews "$goodCodex`n`nEarlier cycle:`nverdict: BLOCKED" "$goodReviewer`n`n``````n verdict: BLOCKED"
+Add-Case 'T54' 'a quoted BLOCKED further down does not block' 0
+Set-Reviews "reviewed-against-commit: $headSha`n`nverdict: APPROVED" $goodReviewer
+Add-Case 'T55' 'APPROVED only further down blocks' 2 @('holds 0 verdict lines')
+Set-Reviews $goodCodex "verdict: APPROVED`nreviewed-against-commit: $headSha`n`nreviewed-by-model: claude-fable-5-2"
+Add-Case 'T56' 'the model only further down blocks' 2 @('lacks a "reviewed-by-model:" line')
+Set-Reviews "verdict: APPROVED`n`nreviewed-against-commit: $headSha" $goodReviewer
+Add-Case 'T57' 'the commit only further down blocks' 2 @('missing "reviewed-against-commit:" line')
+
+# --- waivers ---
+Set-Reviews ($goodCodex -replace 'APPROVED', 'BLOCKED') $goodReviewer
+Set-Content -Path $verdictWaiver -Value 'reason: test' -Encoding UTF8
+Add-Case 'T58' 'the verdict waiver lets BLOCKED through and is named' 0 @("reviews=ok, verdict 'BLOCKED' WAIVED")
+Remove-Item $verdictWaiver
+Set-Reviews $goodCodex $goodReviewer
+$env:STATSTID_STATUS_MOCK = " M src/a.cs"
+Set-Content -Path $untrackedWaiver -Value 'reason: test' -Encoding UTF8
+Add-Case 'T59' 'the waiver for new files does not let a changed one through' 2 @(' M src/a\.cs', 'source-WAIVED')
+Remove-Item $untrackedWaiver
+Set-Content -Path $sourceWaiver -Value 'reason: test' -Encoding UTF8
+Add-Case 'T60' 'the source waiver does, and names the file' 0 @('let through by .* M src/a\.cs', 'source=ok, 1 changed WAIVED')
+$env:STATSTID_STATUS_MOCK = "?? src/b.cs"; $env:STATSTID_UNTRACKED_MOCK = 'src/b.cs'
+Add-Case 'T61' 'the source waiver does not let a new file through' 2 @('\?\? src/b\.cs')
+Remove-Item $sourceWaiver
+$env:STATSTID_STATUS_MOCK = 'clean'; $env:STATSTID_UNTRACKED_MOCK = 'clean'
+
+# An empty waiver of any kind does not count. Each kind meets the fault it could have waived.
+$kinds = [ordered]@{
+    'step7a'       = { Remove-Item $codex }
+    'verdict'      = { Set-Reviews ($goodCodex -replace 'APPROVED', 'BLOCKED') $goodReviewer }
+    'review-floor' = { Set-Reviews $goodCodex ($goodReviewer -replace 'fable-5-2', 'opus-5-5') }
+    'ci-pending'   = { foreach ($n in 98, 99) { Set-Content -Path (Join-Path $tmpSprints "SPRINT-$n.md") -Value $ciPendingLine -Encoding UTF8 } }
+    'untracked'    = { $env:STATSTID_STATUS_MOCK = '?? src/b.cs'; $env:STATSTID_UNTRACKED_MOCK = 'src/b.cs' }
+    'source'       = { $env:STATSTID_STATUS_MOCK = ' M src/a.cs' }
+    'worktree'     = { $env:STATSTID_WORKTREE_MOCK = 'C:/left/behind' }
+    'ledger'       = { Set-Content -Path $mockLog -Value 'TASK-9901 has no ledger.' -Encoding UTF8; $env:STATSTID_SPRINTLOG_MOCK = $mockLog }
+    'ci-health'    = { Set-Answer 'gh' '[]' }
+}
+$wrong = @(); $emptyOut = ''; $blank = $false
+foreach ($kind in $kinds.Keys) {
+    $file = Join-Path $reviewsDir "SPRINT-99-$kind-WAIVED.md"
+    & $kinds[$kind]
+    # Blank text for every other kind, a file of zero bytes for the rest.
+    if ($blank) { Set-Content -Path $file -Value "  `n" -Encoding UTF8 } else { [System.IO.File]::WriteAllBytes($file, @()) }
+    $blank = -not $blank
+    $r = Invoke-Hook $mock
+    if ($r.Exit -ne 2 -or $r.Stderr -notmatch 'holds no reason') { $wrong += "$kind=$($r.Exit)"; $emptyOut += $r.Stderr }
+    Remove-Item $file
+    Set-Reviews $goodCodex $goodReviewer
+    foreach ($n in 98, 99) { Set-Content -Path (Join-Path $tmpSprints "SPRINT-$n.md") -Value $cleanLine -Encoding UTF8 }
+    $env:STATSTID_STATUS_MOCK = 'clean'; $env:STATSTID_UNTRACKED_MOCK = 'clean'; $env:STATSTID_WORKTREE_MOCK = 'clean'
+    $env:STATSTID_SPRINTLOG_MOCK = $tmpLedgerLog
+    Set-GoodNetwork $headSha
+}
+Add-Line 'T62' 'an empty waiver does not count, all nine kinds' (-not $wrong) "wrong=[$($wrong -join '; ')]" $emptyOut
+
+# --- the network: not asked, asked too late, and never before a local gate ---
+Set-Answer 'remote' "$headSha`trefs/heads/master`n" 128 'fatal: unable to access'
+Set-Answer 'gh' "[$(New-Run $headSha 'completed' 'success')]" 1 'error connecting'
+Add-Case 'T63' 'a bad exit status counts as not asked, however good the text; allowed with a note' 0 @('COULD NOT ASK the remote.*unable to access', 'COULD NOT ASK GitHub.*error connecting', 'master in K=could not ask; K''s run=could not ask')
+$env:STATSTID_STATUS_MOCK = " M src/a.cs"
+Remove-Item $asked -ErrorAction SilentlyContinue
+$r = Invoke-Hook $mock
+$questions = if (Test-Path $asked) { @(Get-Content $asked).Count } else { 0 }
+Add-Line 'T64' 'a local gate blocks before the network is asked at all' (($r.Exit -eq 2) -and ($r.Stderr -match ' M src/a\.cs') -and ($questions -eq 0)) "exit=$($r.Exit) expect=2 questions=$questions" $r.Stderr
+$env:STATSTID_STATUS_MOCK = 'clean'
+Set-GoodNetwork $headSha
+$env:STATSTID_REMOTE_EXE_MOCK = Join-Path $mockDir 'not there.exe'
+Add-Case 'T65' 'a program that does not exist counts as not asked' 0 @('master in K=could not ask; K''s run=ok')
+
+# A slow answer: a real program (cmd) that starts another (powershell), which starts a third (ping).
+$pidFile = Join-Path $mockDir 'pids.txt'
+[System.IO.File]::WriteAllText((Join-Path $mockDir 'slow.ps1'), '$c = Start-Process ping -ArgumentList "-n 180 127.0.0.1" -WindowStyle Hidden -PassThru; "$PID $($c.Id)" | Set-Content (Join-Path $PSScriptRoot "pids.txt"); Start-Sleep 180')
+[System.IO.File]::WriteAllText((Join-Path $mockDir 'slow.cmd'), "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0slow.ps1`"`r`n")
+$env:STATSTID_REMOTE_EXE_MOCK = Join-Path $mockDir 'slow.cmd'
+$clock = [System.Diagnostics.Stopwatch]::StartNew()
+$r = Invoke-Hook $mock
+$seconds = [int]$clock.Elapsed.TotalSeconds
+$slowPids = @((Get-Content $pidFile -ErrorAction SilentlyContinue) -split ' ' | Where-Object { $_ })
+$alive = @($slowPids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+$ok = ($r.Exit -eq 0) -and ($r.Stderr -match 'no answer within 15 seconds') -and ($seconds -ge 15) -and ($seconds -lt 40) -and ($slowPids.Count -eq 2) -and ($alive.Count -eq 0)
+Add-Line 'T66' 'a slow answer is stopped with everything it started, and the guard says so in time' $ok "exit=$($r.Exit) expect=0 seconds=$seconds started=$($slowPids.Count) alive=$($alive.Count)" $r.Stderr
+foreach ($p in $alive) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue }
+$env:STATSTID_REMOTE_EXE_MOCK = Join-Path $mockDir 'remote.cmd'
+
+# The function itself: a .cmd in a folder with a space, a quoted argument, output and errors apart, the status.
+$fn = [System.Management.Automation.Language.Parser]::ParseInput($hookSource, [ref]$null, [ref]$null).FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-Bounded' }, $true)
+$answer = $null
+if (@($fn).Count -eq 1) {
+    . ([scriptblock]::Create($fn[0].Extent.Text))
+    [System.IO.File]::WriteAllText((Join-Path $mockDir 'echo.cmd'), "@echo off`r`necho first=%1`r`necho second=%~2`r`necho to-stderr 1>&2`r`nexit /b 7`r`n")
+    $answer = Invoke-Bounded (Join-Path $mockDir 'echo.cmd') 'one "two words"'
+}
+$ok = $answer -and $answer.Asked -and ($answer.ExitCode -eq 7) -and ($answer.Out -match 'first=one\s+second=two words') -and ($answer.Out -notmatch 'to-stderr') -and ($answer.Why -match 'to-stderr')
+Add-Line 'T67' 'quotes, output, errors and status survive the start of a .cmd file' ([bool]$ok) "asked=$($answer.Asked) exit=$($answer.ExitCode)"
+
+# --- a throwaway repository: real git, no prepared file list ---
+$testRepo = Join-Path $env:TEMP 'statstid guard test repo'
+Remove-Item $testRepo -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $testRepo | Out-Null
+function Invoke-TestGit([string]$arguments) {
+    $p = Start-Process git -ArgumentList "-C `"$testRepo`" -c user.name=t -c user.email=t@example.invalid -c core.autocrlf=false $arguments" -NoNewWindow -Wait -PassThru -RedirectStandardOutput (Join-Path $mockDir 'git.out') -RedirectStandardError (Join-Path $mockDir 'git.err')
+    if ($p.ExitCode -ne 0) { throw "test repository: git $arguments failed: $(Get-Content (Join-Path $mockDir 'git.err') -Raw)" }
+    return "$(Get-Content (Join-Path $mockDir 'git.out') -Raw)".Trim()
+}
+function Set-TestFile([string]$path, [string]$text) {
+    $full = Join-Path $testRepo $path
+    New-Item -ItemType Directory -Force -Path (Split-Path $full -Parent) | Out-Null
+    [System.IO.File]::WriteAllText($full, $text)
+}
+[void](Invoke-TestGit 'init -q')
+Set-TestFile '.gitignore' ".claude/reviews/`n.claude/telemetry/`n"
+foreach ($f in 'src/a.cs', 'src/b.cs', 'docs/api/openapi.json', 'docs/sprints/SPRINT-99.md', '.claude/plans/p.md', 'notes/n.cs') { Set-TestFile $f "text of $f, long enough for git to see a move`n" }
+[void](Invoke-TestGit 'add -A'); [void](Invoke-TestGit 'commit -q -m first')
+$repoK = Invoke-TestGit 'rev-parse HEAD'
+[void](Invoke-TestGit 'commit -q --allow-empty -m later')
+$notInK = Invoke-TestGit 'rev-parse HEAD'
+[void](Invoke-TestGit "reset -q --hard $repoK")
+Set-TestFile '.claude/reviews/SPRINT-99-step7a-codex.md' ($goodCodex -replace $headSha, $repoK)
+Set-TestFile '.claude/reviews/SPRINT-99-step7a-reviewer.md' ($goodReviewer -replace $headSha, $repoK)
+Set-GoodNetwork $repoK
+Remove-Item Env:\STATSTID_STATUS_MOCK, Env:\STATSTID_UNTRACKED_MOCK
+
+$undo = { [void](Invoke-TestGit 'reset -q --hard'); [void](Invoke-TestGit 'clean -fdq') }
+Set-TestFile 'docs/sprints/SPRINT-99.md' 'changed'; Set-TestFile '.claude/plans/new.md' 'new'; [void](Invoke-TestGit 'add -A')
+Add-Case 'T68' 'changed records do not block' 0 @('source=ok;') @() $testRepo
+& $undo; Set-TestFile 'src/a.cs' 'changed'
+Add-Case 'T69' 'a changed source file blocks' 2 @(' M src/a\.cs') @() $testRepo
+[void](Invoke-TestGit 'add -A')
+Add-Case 'T70' 'a staged source file blocks' 2 @('M  src/a\.cs') @() $testRepo
+& $undo; Remove-Item (Join-Path $testRepo 'src/a.cs')
+Add-Case 'T71' 'a deleted source file blocks' 2 @(' D src/a\.cs') @() $testRepo
+& $undo; Set-TestFile 'src/deep/new.cs' 'new'
+Add-Case 'T72' 'a new source file blocks' 2 @('\?\? src/deep/new\.cs') @() $testRepo
+& $undo; Set-TestFile 'docs/api/openapi.json' 'changed'
+Add-Case 'T73' 'a changed file that CI checks under docs blocks' 2 @('docs/api/openapi\.json') @() $testRepo
+& $undo; [void](Invoke-TestGit 'mv src/b.cs notes/b.cs')
+Add-Case 'T74' 'a file moved out of src blocks' 2 @('D  src/b\.cs') @() $testRepo
+& $undo; [void](Invoke-TestGit 'mv notes/n.cs src/n.cs')
+Add-Case 'T75' 'a file moved into src blocks' 2 @('A  src/n\.cs') @() $testRepo
+& $undo
+
+# --- master in K ---
+Set-Answer 'remote' "$notInK`trefs/heads/master`n"
+Add-Case 'T76' 'master with a commit K lacks blocks and names both' 2 @('has commits that K does not have', $notInK, $repoK) @() $testRepo
+$unknown = 'f' * 40
+Set-Answer 'remote' "$unknown`trefs/heads/master`n"
+Add-Case 'T77' 'a tip unknown here blocks and names both' 2 @('cannot be proven', $unknown, $repoK) @() $testRepo
+Set-GoodNetwork $repoK
+$env:STATSTID_ANCESTRY_MOCK = 'error'
+Add-Case 'T78' 'git failing on the question blocks, with both commits known' 2 @('cannot be proven', $repoK) @() $testRepo
+Remove-Item Env:\STATSTID_ANCESTRY_MOCK
+Set-Answer 'remote' ''
+Add-Case 'T79' 'an answer without a master blocks' 2 @('not with one readable tip') @() $testRepo
+Set-Answer 'remote' '<html>sign in</html>'
+Add-Case 'T80' 'an unreadable answer blocks' 2 @('not with one readable tip') @() $testRepo
+Set-GoodNetwork $repoK
+
+# --- the record, really written, in the throwaway repository ---
+$savedProjectDir = $env:CLAUDE_PROJECT_DIR
+Remove-Item Env:\STATSTID_TELEMETRY_SUPPRESS
+$env:CLAUDE_PROJECT_DIR = $testRepo
+$recordFile = Join-Path $testRepo '.claude/telemetry/close-guard.log'
+function Read-Record { if (Test-Path $recordFile) { @(Get-Content $recordFile | Where-Object { $_.Trim() }) } else { @() } }
+try {
+    $r = Invoke-Hook $mock -workDir $testRepo
+    $lines = @(Read-Record)
+    $pids = @($lines | ForEach-Object { if ($_ -match '\| (pid \d+) \|') { $matches[1] } } | Select-Object -Unique)
+    $ok = ($r.Exit -eq 0) -and ($lines.Count -eq 2) -and ($pids.Count -eq 1) -and ($lines[0] -match 'started$') -and ($lines[1] -match "K $repoK \| ALLOWED \| .*K's run=ok \| run 1 completed success \| master $repoK \| \d+ s$")
+    Add-Line 'T81' 'an allowed close leaves "started" and a complete line' $ok "exit=$($r.Exit) lines=$($lines.Count)" ($lines -join "`n")
+
+    Remove-Item $recordFile -ErrorAction SilentlyContinue
+    Set-Answer 'gh' '[]'
+    $r = Invoke-Hook $mock -workDir $testRepo
+    $lines = @(Read-Record)
+    $ok = ($r.Exit -eq 2) -and ($lines.Count -eq 2) -and ($lines[1] -match "K $repoK \| BLOCKED \| .*master in K=ok; K's run=BLOCKED")
+    Add-Line 'T82' 'a blocked close leaves a complete line that names the gate' $ok "exit=$($r.Exit) lines=$($lines.Count)" ($lines -join "`n")
+
+    Remove-Item $recordFile -ErrorAction SilentlyContinue
+    $env:STATSTID_REMOTE_EXE_MOCK = Join-Path $mockDir 'slow.cmd'
+    $r = Invoke-Hook $mock -workDir $testRepo -stopAfter 8
+    $lines = @(Read-Record)
+    $ok = ($r.Exit -eq 'stopped') -and ($lines.Count -eq 1) -and ($lines[0] -match 'started$')
+    Add-Line 'T83' 'a guard that is stopped halfway leaves only "started"' $ok "exit=$($r.Exit) lines=$($lines.Count)" ($lines -join "`n")
+
+    Remove-Item $recordFile -ErrorAction SilentlyContinue
+    $loud = @()
+    foreach ($c in 'git status', 'git commit -m "S99 TASK-9999: ordinary work"', 'dotnet build') {
+        $r = Invoke-Hook $c -workDir $testRepo
+        if ($r.Exit -ne 0 -or $r.Stderr) { $loud += "$c -> $($r.Exit) $($r.Stderr)" }
+    }
+    Add-Line 'T84' 'ordinary commands and commits pass without a word or a record' ((-not $loud) -and (@(Read-Record).Count -eq 0)) "loud=[$($loud -join '; ')]"
+} finally {
+    $env:STATSTID_TELEMETRY_SUPPRESS = '1'
+    if ($savedProjectDir) { $env:CLAUDE_PROJECT_DIR = $savedProjectDir } else { Remove-Item Env:\CLAUDE_PROJECT_DIR -ErrorAction SilentlyContinue }
+}
+
 } finally {
     # Cleanup - the outer finally, so it runs on success and on abort alike. The saved waiver goes back FIRST, in
     # its own try, so no cleanup error can stand between it and its restore; the fixture cleanup runs in that
@@ -670,6 +964,9 @@ try {
         if ($fixtures) { Remove-Item $fixtures -ErrorAction SilentlyContinue }
         if ($tmpSprints) { Remove-Item $tmpSprints -Recurse -Force -ErrorAction SilentlyContinue }
         if ($tmpLedgerLog) { Remove-Item $tmpLedgerLog -ErrorAction SilentlyContinue }   # S145 Step 7a cycle 3 (Opus N3-4): left behind since S141
+        foreach ($d in @($mockDir, $testRepo)) { if ($d) { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue } }
+        foreach ($k in @('verdict', 'source', 'worktree')) { Remove-Item (Join-Path $reviewsDir "SPRINT-99-$k-WAIVED.md") -ErrorAction SilentlyContinue }
+        foreach ($v in @('REMOTE_EXE_MOCK', 'GH_EXE_MOCK', 'STATUS_MOCK', 'ANCESTRY_MOCK')) { Remove-Item "Env:\STATSTID_$v" -ErrorAction SilentlyContinue }
         Remove-Item Env:\STATSTID_CI_HEALTH_MOCK -ErrorAction SilentlyContinue
         Remove-Item Env:\STATSTID_SPRINTS_DIR -ErrorAction SilentlyContinue
         Remove-Item Env:\STATSTID_UNTRACKED_MOCK -ErrorAction SilentlyContinue
@@ -684,10 +981,11 @@ Write-Output $results
 $failed = $results | Where-Object { $_ -cmatch '^T\d+ .* FAIL$' }   # cycle 4, Fable NOTE-5: a test's own FAIL line only, mirroring the PASS rule (a label saying "failing" once read as red)
 if ($failed) { Write-Output ""; Write-Output "FAILURES PRESENT"; exit 1 }
 # S145 Step 7a (Codex W1; Opus N-D at cycle 2): a skipped test is not a passed one, and "ALL" means the
-# full count of PASS lines, not merely the absence of FAIL. 37: T1-T22 and T25-T39 (T23-T24 were deleted,
-# R-139; T27-T28 added in S146 for the review-floor waiver; T29-T39 after S147, FAIL-009).
+# full count of PASS lines, not merely the absence of FAIL. $expected: T1-T22 and T25-T39 (T23-T24 were deleted,
+# R-139; T27-T28 added in S146 for the review-floor waiver; T29-T39 after S147, FAIL-009), and T40 on (S158).
+$expected = 82
 $skipped = @($results | Where-Object { $_ -cmatch 'SKIPPED' })   # case-sensitive: only the explicit "SKIPPED" marker counts
 $passed  = @($results | Where-Object { $_ -match '^T\d+ .* PASS$' })
 Write-Output ""
-if ($skipped.Count -gt 0 -or $passed.Count -ne 37) { Write-Output "$($passed.Count) OF 37 PASS LINES, $($skipped.Count) SKIPPED LINE(S); NOT ALL 37 RAN"; exit 1 }
-else { Write-Output "ALL 37 TESTS PASSED ($($passed.Count) PASS lines)" }
+if ($skipped.Count -gt 0 -or $passed.Count -ne $expected) { Write-Output "$($passed.Count) OF $expected PASS LINES, $($skipped.Count) SKIPPED LINE(S); NOT ALL $expected RAN"; exit 1 }
+else { Write-Output "ALL $expected TESTS PASSED ($($passed.Count) PASS lines)" }
