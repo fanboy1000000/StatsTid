@@ -44,6 +44,8 @@ const emptyForm: CreateForm = {
 // the long form would read "1. januar 1".
 const SEEDED_ANCHOR_DATE = '0001-01-01'
 
+const SWITCH_OUTDATED = 'Tilpasningen er ændret imens. Prøv igen.'
+
 function parseOptionalNumber(value: string): number | null {
   if (!value.trim()) return null
   const num = Number(value)
@@ -59,11 +61,13 @@ export function PositionOverrideManagement() {
   // answer about one key cannot land in a form that shows another.
   const [creating, setCreating] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  // The row as it was when the edit was opened: a change is sent for this version, or for the one
+  // the person has seen and chosen, never for one merely read since (QUAL-279, QUAL-309's rule).
+  const [editing, setEditing] = useState<WithEtag<PositionOverrideConfig> | null>(null)
   const [editForm, setEditForm] = useState<Partial<CreateForm>>({})
-  // S25 / TASK-2506 (ADR-019 pending) banner-with-retry precedent
+  // ADR-019 banner-with-retry precedent
   // (mirrors ProfileEditor.tsx:135). 412 from update / activate / deactivate
-  // sets `staleConflict`; the "Genindlaes" button refetches the list and
+  // sets `staleConflict`; the "Genindlæs" button refetches the list and
   // clears the banner.
   const [staleConflict, setStaleConflict] = useState<{ expected?: number; actual?: number } | null>(null)
 
@@ -81,7 +85,11 @@ export function PositionOverrideManagement() {
   // switch at a time, so one `rowDate` serves both (null = untouched = today; '' = cleared).
   const today = useCalendarToday()
   const [rowDate, setRowDate] = useState<string | null>(null)
-  const [pending, setPending] = useState<{ id: string; kind: 'deactivate' | 'activate' } | null>(null)
+  // A switch keeps the row as it was opened too, for the same reason.
+  const [pending, setPending] = useState<{
+    opened: WithEtag<PositionOverrideConfig>
+    kind: 'deactivate' | 'activate'
+  } | null>(null)
   // The server's refusal of a date, one slot for the create form and one for the row step; each is set
   // and cleared only by its own interaction.
   const [createRefusal, setCreateRefusal] = useState<DateRefusal | null>(null)
@@ -122,13 +130,20 @@ export function PositionOverrideManagement() {
   // "Unknown" is not "none": while the list is loading or failed the key's lower limit is unknown.
   const createBlocked = loading || error !== null || !isCalendarDate(createDate) || createBoundRefusal !== null
 
-  const rowItem = data.find((r) => r.overrideId === (editingId ?? pending?.id))
+  const editingId = editing?.overrideId
+  const pendingId = pending?.opened.overrideId
+  const rowItem = data.find((r) => r.overrideId === (editingId ?? pendingId))
   const rowDateValue = rowDate ?? today
   const rowBound = rowItem
     ? laterDate(newestKeyDate(data, rowItem), rowFloor && rowFloor.id === rowItem.overrideId ? rowFloor.date : null)
     : null
   const rowBoundRefusal = rowItem ? dateBoundRefusal(rowDateValue, today, rowBound) : null
   const rowBlocked = !isCalendarDate(rowDateValue) || rowBoundRefusal !== null
+  // Not judged while the row's own write is under way: its answer and the re-read differ then.
+  const changedSince =
+    editing && !submitting && rowItem && rowItem.version !== editing.version ? rowItem : null
+  const switchOutdated =
+    pending !== null && !switching && rowItem !== undefined && rowItem.version !== pending.opened.version
   useEffect(() => {
     createDateNow.current = createDate
     rowDateNow.current = rowDateValue
@@ -206,7 +221,7 @@ export function PositionOverrideManagement() {
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
     if (!form.agreementCode || !form.okVersion || !form.positionCode) {
-      setFormError('Udfyld venligst alle paakraevede felter.')
+      setFormError('Udfyld venligst alle påkrævede felter.')
       return
     }
     if (createBlocked) return
@@ -258,7 +273,7 @@ export function PositionOverrideManagement() {
     resetRowStep()
     setPending(null)
     setRowDate(null)
-    setEditingId(item.overrideId)
+    setEditing(item)
     setEditForm({
       weeklyNormHours: item.weeklyNormHours?.toString() ?? '',
       description: item.description ?? '',
@@ -267,7 +282,7 @@ export function PositionOverrideManagement() {
 
   const cancelEdit = () => {
     resetRowStep()
-    setEditingId(null)
+    setEditing(null)
     setEditForm({})
   }
 
@@ -276,7 +291,7 @@ export function PositionOverrideManagement() {
   const startSwitch = (item: WithEtag<PositionOverrideConfig>, kind: 'deactivate' | 'activate') => {
     cancelEdit()
     setRowDate(null)
-    setPending({ id: item.overrideId, kind })
+    setPending({ opened: item, kind })
   }
 
   const cancelSwitch = () => {
@@ -284,24 +299,37 @@ export function PositionOverrideManagement() {
     setPending(null)
   }
 
-  const saveEdit = async (item: WithEtag<PositionOverrideConfig>) => {
+  // A switch whose row has changed closes: it was asked for a row that no longer looks like that.
+  useEffect(() => {
+    if (!switchOutdated) return
+    cancelSwitch()
+    setRowError(SWITCH_OUTDATED)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [switchOutdated])
+
+  /** `base`: the row the person opened, or the stored row shown beside the typed values when they
+      chose theirs over it. */
+  const saveEdit = async (base: WithEtag<PositionOverrideConfig>) => {
     if (rowBlocked) return
+    setEditing(base)
     const mine: Submission = { kind: 'row', gen: rowGen.current, date: rowDateValue }
     setSubmitting(true)
     clearRefusal('row')
     setRowError(null)
     try {
-      await update(item.overrideId, item.etag, {
+      const saved = await update(base.overrideId, base.etag, {
         appliesFrom: rowDateValue,
-        agreementCode: item.agreementCode,
-        okVersion: item.okVersion,
-        positionCode: item.positionCode,
+        agreementCode: base.agreementCode,
+        okVersion: base.okVersion,
+        positionCode: base.positionCode,
         weeklyNormHours: parseOptionalNumber(editForm.weeklyNormHours ?? ''),
         description: editForm.description || null,
       })
       if (stillCurrent(mine)) cancelEdit()
+      // The date was changed while the save was out, so the edit stays open, now on the person's own write.
+      else if (mine.gen === rowGen.current) setEditing(saved)
     } catch (err) {
-      handleMutationError(err, mine, item.overrideId, rowBound)
+      handleMutationError(err, mine, base.overrideId, rowBound)
     } finally {
       setSubmitting(false)
     }
@@ -315,7 +343,8 @@ export function PositionOverrideManagement() {
     setRowError(null)
     try {
       await (kind === 'deactivate' ? deactivate : activate)(item.overrideId, item.etag, rowDateValue)
-      if (stillCurrent(mine)) cancelSwitch()
+      // The switch is done whatever the date says by now, so there is nothing left to confirm.
+      if (mine.gen === rowGen.current) cancelSwitch()
     } catch (err) {
       handleMutationError(err, mine, item.overrideId, rowBound)
     } finally {
@@ -350,13 +379,13 @@ export function PositionOverrideManagement() {
 
       {staleConflict && (
         <div className={styles.alert} role="alert" data-testid="stale-conflict-banner">
-          Din handling var baseret paa en foraeldet tilstand. Listen er blevet opdateret siden.
+          Din handling var baseret på en forældet tilstand. Listen er blevet opdateret siden.
           {staleConflict.expected !== undefined && staleConflict.actual !== undefined && (
             <> {' '}(Forventet version {staleConflict.expected}, aktuel version {staleConflict.actual}.)</>
           )}
           {' '}
           <button type="button" className={styles.actionBtn} onClick={handleStaleRefresh}>
-            Genindlaes
+            Genindlæs
           </button>
         </div>
       )}
@@ -518,26 +547,40 @@ export function PositionOverrideManagement() {
                   </td>
                   <td>
                     {isEditing ? (
-                      <input
-                        className={styles.inlineInput}
-                        type="number"
-                        step="any"
-                        value={editForm.weeklyNormHours ?? ''}
-                        onChange={handleEditChange('weeklyNormHours')}
-                      />
+                      <>
+                        <input
+                          className={styles.inlineInput}
+                          type="number"
+                          step="any"
+                          value={editForm.weeklyNormHours ?? ''}
+                          onChange={handleEditChange('weeklyNormHours')}
+                        />
+                        {changedSince && (
+                          <span className={styles.storedValue}>
+                            Gemt nu: {changedSince.weeklyNormHours ?? '(ingen)'}
+                          </span>
+                        )}
+                      </>
                     ) : (
                       item.weeklyNormHours ?? '—'
                     )}
                   </td>
                   <td>
                     {isEditing ? (
-                      <input
-                        className={styles.inlineInput}
-                        type="text"
-                        value={editForm.description ?? ''}
-                        onChange={handleEditChange('description')}
-                        style={{ width: '120px' }}
-                      />
+                      <>
+                        <input
+                          className={styles.inlineInput}
+                          type="text"
+                          value={editForm.description ?? ''}
+                          onChange={handleEditChange('description')}
+                          style={{ width: '120px' }}
+                        />
+                        {changedSince && (
+                          <span className={styles.storedValue}>
+                            Gemt nu: {changedSince.description || '(ingen)'}
+                          </span>
+                        )}
+                      </>
                     ) : (
                       item.description ?? '—'
                     )}
@@ -562,11 +605,29 @@ export function PositionOverrideManagement() {
                   </td>
                   {canWrite && (
                   <td>
-                    {isEditing ? (
+                    {isEditing && changedSince ? (
+                      <>
+                        <span className={styles.choice} role="alert">
+                          Tilpasningen er ændret, siden du åbnede den. Vælg, hvad der skal gælde.
+                        </span>
+                        <button
+                          key="mine"
+                          className={styles.saveBtn}
+                          onClick={() => saveEdit(changedSince)}
+                          disabled={rowBlocked}
+                        >
+                          Gem mine i stedet
+                        </button>
+                        <button className={styles.actionBtn} onClick={cancelEdit}>
+                          Behold det gemte
+                        </button>
+                      </>
+                    ) : isEditing && editing ? (
                       <>
                         <button
+                          key="save"
                           className={styles.saveBtn}
-                          onClick={() => saveEdit(item)}
+                          onClick={() => saveEdit(editing)}
                           disabled={submitting || rowBlocked}
                         >
                           Gem
@@ -575,7 +636,7 @@ export function PositionOverrideManagement() {
                           Annuller
                         </button>
                       </>
-                    ) : pending?.id === item.overrideId ? (
+                    ) : pending && pendingId === item.overrideId ? (
                       <>
                         <label htmlFor={`po-switch-${item.overrideId}`}>
                           {pending.kind === 'deactivate' ? 'Deaktiveres fra' : 'Aktiveres fra'}
@@ -592,7 +653,7 @@ export function PositionOverrideManagement() {
                         />
                         <button
                           className={pending.kind === 'deactivate' ? styles.deactivateBtn : styles.activateBtn}
-                          onClick={() => confirmSwitch(item, pending.kind)}
+                          onClick={() => confirmSwitch(pending.opened, pending.kind)}
                           disabled={switching || rowBlocked}
                         >
                           {pending.kind === 'deactivate' ? 'Deaktiver' : 'Aktiver'}

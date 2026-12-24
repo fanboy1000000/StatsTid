@@ -191,11 +191,11 @@ describe('ArsoversigtPage — header + tiles', () => {
     expect(screen.queryByText('optjent overtid')).not.toBeInTheDocument()
     // No 7th tile — Særlige feriedage appears ONLY as a matrix group header.
     expect(screen.getAllByText('Særlige feriedage')).toHaveLength(1)
-    // rest → saldo EVERYWHERE: no 'rest' remains; 'saldo' subs on Ferie +
-    // Omsorgsdage + Seniordage = 3.
+    // rest → saldo EVERYWHERE: no 'rest' remains; 'saldo' subs on Omsorgsdage +
+    // Seniordage = 2 (Ferie says what its figure is, S156 C-11).
     // S148 S0-2 (QUAL-236): Barns sygedag is a per-illness allowance, no longer a saldo (4 → 3).
     expect(screen.queryByText('rest')).not.toBeInTheDocument()
-    expect(screen.getAllByText('saldo')).toHaveLength(3)
+    expect(screen.getAllByText('saldo')).toHaveLength(2)
   })
 
   it('OMITS the Seniordage + Barns-sygedag tiles (and the Seniordage grid group) entirely for an ineligible employee', () => {
@@ -221,6 +221,48 @@ describe('ArsoversigtPage — header + tiles', () => {
     // Eligible entitlements still render (Omsorgsdage as tile + grid group).
     expect(screen.getAllByText('Omsorgsdage').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('Sygedage')).toBeInTheDocument()
+  })
+})
+
+// S156 / 15603 (C-11): the labels say when each number counts to.
+describe('ArsoversigtPage — vacation labels (S156 C-11)', () => {
+  const TILE = 'Optjent med denne måned minus al registreret ferie'
+  const ferieTile = () =>
+    screen.getAllByText('Ferie').find((e) => e.tagName === 'P')!.parentElement as HTMLElement
+
+  /** The overview with the Ferie tile at -12,92 days: 2,08 earned - 15 registered. */
+  function overdrawn(fullDayNormHours: number | null): YearOverview {
+    const ov = makeOverview()
+    ov.tiles = { ...ov.tiles, ferieRemaining: -12.92 }
+    ov.header = { ...ov.header, fullDayNormHours }
+    return ov
+  }
+
+  it('the Ferie tile says what its figure is, and no other tile does', () => {
+    mockUseYearOverview.mockReturnValue(overviewHook(makeOverview()))
+    renderPage()
+    expect(within(ferieTile()).getByText(TILE)).toBeInTheDocument()
+    expect(screen.getAllByText(TILE)).toHaveLength(1)
+  })
+
+  it('a tile at -12,92 days shows its minus, in hours and in days', () => {
+    // -12,92 x 7,4 = -95,608 -> -95,6 t; -12,92 -> -12,9 dage
+    mockUseYearOverview.mockReturnValue(overviewHook(overdrawn(7.4)))
+    renderPage()
+    expect(ferieTile().textContent).toContain('-95,6 t (-12,9 dage)')
+  })
+
+  it('a tile at -12,92 days with no norm shows its minus in days', () => {
+    mockUseYearOverview.mockReturnValue(overviewHook(overdrawn(null)))
+    renderPage()
+    expect(ferieTile().textContent).toContain('-12,9 dage')
+  })
+
+  it('every Saldo row of the yearly table says "ved månedens udgang", and no other row does', () => {
+    mockUseYearOverview.mockReturnValue(overviewHook(makeOverview()))
+    renderPage()
+    expect(screen.getAllByRole('rowheader', { name: 'Saldo ved månedens udgang' })).toHaveLength(4)
+    expect(screen.getAllByText('ved månedens udgang')).toHaveLength(4)
   })
 })
 
@@ -298,7 +340,7 @@ describe('ArsoversigtPage — cell rules (server-today authority)', () => {
     expect(within(afholdtFeb).getByText('3,7')).toBeInTheDocument()
     expect(within(afholdtFeb).getByText('0,5 dage')).toBeInTheDocument()
     // Post half-day saldo 24,5 days → 24,5 × 7,4 = 181,3 t, "24,5 dage" below.
-    const saldoFeb = rowCells('Saldo', 0)[1] // VACATION saldo, Feb (index 1)
+    const saldoFeb = rowCells('Saldo ved månedens udgang', 0)[1] // VACATION saldo, Feb (index 1)
     expect(within(saldoFeb).getByText('181,3')).toBeInTheDocument()
     expect(within(saldoFeb).getByText('24,5 dage')).toBeInTheDocument()
   })
@@ -366,12 +408,12 @@ describe('ArsoversigtPage — cell rules (server-today authority)', () => {
     // The page rendered (heading present).
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Årsoversigt 2026')
     // The graceful group's Saldo row (occurrence 0): all 12 cells are em-dashes.
-    const nullSaldoCells = rowCells('Saldo', 0)
+    const nullSaldoCells = rowCells('Saldo ved månedens udgang', 0)
     expect(nullSaldoCells).toHaveLength(12)
     for (const cell of nullSaldoCells) expect(cell).toHaveTextContent('–')
     // Rest of the matrix intact: the CARE_DAY group (occurrence 2, days-only)
     // still shows a real saldo value ("2 dage" in Jan/Feb per the fixture).
-    const careSaldoCells = rowCells('Saldo', 2)
+    const careSaldoCells = rowCells('Saldo ved månedens udgang', 2)
     expect(careSaldoCells[0]).toHaveTextContent('2 dage')
     // Arbejdstid row still renders its worked hours (matrix structure preserved).
     const arbCells = rowCells('Arbejdstid')
@@ -439,7 +481,7 @@ describe('ArsoversigtPage — days/hours display model (S123)', () => {
     mockUseYearOverview.mockReturnValue(overviewHook(ov))
     renderPage()
     // VACATION grid saldo (hours-first) falls back to days-only: Jan 25 → "25 dage".
-    const saldoCells = rowCells('Saldo', 0)
+    const saldoCells = rowCells('Saldo ved månedens udgang', 0)
     expect(saldoCells[0]).toHaveTextContent('25 dage')
     expect(saldoCells[0].textContent).not.toContain('(') // no hours parenthetical
     // Flex tile stays hours-only ("22,5") — the hours-first "(… dage)" form is gone.
