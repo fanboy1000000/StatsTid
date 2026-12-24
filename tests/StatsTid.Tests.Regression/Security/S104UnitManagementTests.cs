@@ -772,9 +772,41 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// The child named in the refusal is one that really clashes: letter case does not matter, the unit being deleted is not
+    /// a namesake of its child, and a unit in another organisation is not beside it. All at top level, where only the
+    /// organisation separates the two "no parent" places. By name the children sort Aaa, Bbb, drift: each wrong answer
+    /// comes before the right one, or leaves no answer.
+    /// <para><b>Red conditions</b> (GUARD, passes today). Mutations of the child lookup, one at a time:
+    /// (1) compare the names without <c>lower()</c>: nothing matches, <c>unitName</c> is null;
+    /// (2) remove <c>beside.unit_id &lt;&gt; doomed.unit_id</c>: <c>unitName</c> is "Aaa";
+    /// (3) remove the organisation condition: <c>unitName</c> is "Bbb".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task Delete_NamesOnlyAChildThatClashes_InAnyLetterCase()
+    {
+        await InsertUnitAsync(null, "team", "Drift");
+        await InsertUnitAsync(null, "team", "Bbb", OrgB);
+        var doomed = await InsertUnitAsync(null, "kontor", "Aaa");
+        await InsertUnitAsync(doomed, "team", "Aaa");
+        await InsertUnitAsync(doomed, "team", "Bbb");
+        await InsertUnitAsync(doomed, "team", "drift");
+        var before = await StructureSnapshotAsync();
+
+        var (status, body) = await StatusAsync(() => SendAsync(GlobalAdminClient(), HttpMethod.Delete,
+            $"/api/admin/units/{doomed}", body: null, ifMatch: Quote(1)));
+
+        Assert.True(status == 409, $"expected 409, got {status}: {body}");
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("drift", json.RootElement.GetProperty("unitName").GetString());
+        Assert.Equal(before, await StructureSnapshotAsync());
+    }
+
+    /// <summary>
     /// The deleted unit's own name is not a clash: it is gone when its child of the same name is lifted.
-    /// <para><b>Red conditions</b> (GUARD, passes today). Mutation: a clash check that counts the unit being deleted among the
-    /// names one level up; the delete answers 409.</para>
+    /// <para><b>Red conditions</b> (GUARD, passes today). The delete has no clash check before the write, so this pins that
+    /// the unit is marked deleted before its children are lifted. Mutation: lift the children first; the child meets the
+    /// still active unit in <c>idx_units_active_name</c>: "expected 204, got 409".</para>
     /// </summary>
     [Fact]
     [Trait("S156", "GUARD")]
@@ -860,8 +892,8 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
         }
     }
 
-    /// <summary>A version-1 unit in <see cref="OrgA"/>.</summary>
-    private async Task<Guid> InsertUnitAsync(Guid? parent, string type, string name)
+    /// <summary>A version-1 unit, in <see cref="OrgA"/> unless another organisation is given.</summary>
+    private async Task<Guid> InsertUnitAsync(Guid? parent, string type, string name, string organisationId = OrgA)
     {
         var id = Guid.NewGuid();
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
@@ -870,7 +902,7 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
             "INSERT INTO units (unit_id, organisation_id, parent_unit_id, type, name) VALUES (@id, @org, @parent, @type, @name)",
             conn);
         cmd.Parameters.AddWithValue("id", id);
-        cmd.Parameters.AddWithValue("org", OrgA);
+        cmd.Parameters.AddWithValue("org", organisationId);
         cmd.Parameters.AddWithValue("parent", (object?)parent ?? DBNull.Value);
         cmd.Parameters.AddWithValue("type", type);
         cmd.Parameters.AddWithValue("name", name);
