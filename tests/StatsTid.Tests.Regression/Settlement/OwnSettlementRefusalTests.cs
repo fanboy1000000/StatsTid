@@ -105,7 +105,7 @@ public sealed class OwnSettlementRefusalTests : IClassFixture<OwnSettlementFixtu
     /// <summary>The person's state: employed; deactivated after their last day; still active but past it (the grace).</summary>
     private enum Standing { Employed, Deactivated, Grace }
 
-    private enum Defect { NoVersionHeader, UnknownMode, MissingYear, UnknownDisposition, WrongType, EmptyBody }
+    private enum Defect { NoVersionHeader, UnknownMode, MissingYear, UnknownDisposition, ParkedDisposition, WrongType, EmptyBody }
 
     public static IEnumerable<object[]> DoorsAndRoles() =>
         from door in Enum.GetValues<Door>()
@@ -121,6 +121,7 @@ public sealed class OwnSettlementRefusalTests : IClassFixture<OwnSettlementFixtu
         { Door.Reversal, nameof(Defect.UnknownMode) },
         { Door.Reversal, nameof(Defect.MissingYear) },
         { Door.Resolve, nameof(Defect.UnknownDisposition) },
+        { Door.Resolve, nameof(Defect.ParkedDisposition) },
         { Door.TransferPost, nameof(Defect.WrongType) },
         { Door.TransferPut, nameof(Defect.WrongType) },
         { Door.Payout, nameof(Defect.EmptyBody) },
@@ -385,7 +386,7 @@ public sealed class OwnSettlementRefusalTests : IClassFixture<OwnSettlementFixtu
                 mode = defect == Defect.UnknownMode ? "REVERSE" : "BARE",
             }),
             Door.Resolve => (HttpMethod.Post, $"/api/vacation-settlements/{subject}/{VacationType}/{Year}/resolve",
-                new { disposition = defect == Defect.UnknownDisposition ? "BOGUS" : "FORFEIT" }),
+                new { disposition = defect switch { Defect.UnknownDisposition => "BOGUS", Defect.ParkedDisposition => "MODREGNING", _ => "FORFEIT" } }),
             Door.TransferPost or Door.TransferPut => (door == Door.TransferPost ? HttpMethod.Post : HttpMethod.Put,
                 $"/api/vacation-transfer-agreements/{subject}",
                 new
