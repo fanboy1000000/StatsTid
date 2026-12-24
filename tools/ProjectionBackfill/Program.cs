@@ -1,13 +1,16 @@
 // =============================================================================
 // S27 / TASK-2705 — One-shot Projection Backfill (CLI wrapper)
-// S43 / TASK-4304 — Extended with --target audit_projection flag for ADR-026
 // =============================================================================
 //
-// Thin CLI wrapper around the canonical projection backfill services. SQL +
-// tx + replay logic lives in the services (`ProjectionBackfillService` for
-// time/absences, `AuditProjectionBackfillService` for audit) so they can ALSO
-// be invoked from Backend.Api startup and from regression tests, with a
-// single source of truth.
+// Thin CLI wrapper around `ProjectionBackfillService`. SQL + tx + replay logic
+// lives in the service so it can ALSO be invoked from Backend.Api startup and
+// from regression tests, with a single source of truth.
+//
+// The audit list (ADR-026) cannot be rebuilt here. Its rebuild needs the mapper of
+// every event type, and most mappers, with their registration, live in the Backend
+// host (its AuditMappers folder and Program.cs), which this tool does not reference.
+// With only the shared ones it would leave holes and call the list complete. The
+// Backend rebuilds it at every start; the tool says so and fails.
 //
 // CLI:
 //   dotnet run --project tools/ProjectionBackfill -- --connection "<connstr>"
@@ -17,23 +20,20 @@
 //   POSTGRES_CONNECTION_STRING="Host=...;..." dotnet run --project tools/ProjectionBackfill
 //
 // --target options:
-//   time_absences (default)  — backfill time_entries_projection +
-//                              absences_projection (S27 pattern)
-//   audit_projection         — backfill audit_projection (S43 / ADR-026 D7);
-//                              Sub-Sprint 1 has no registered mappers so all
-//                              events count as `NoMapper` (Sub-Sprint 2 fills)
-//   all                      — run both targets sequentially
+//   time_absences (default)  — rebuild time_entries_projection,
+//                              absences_projection and work_time_projection
+//   audit_projection         — not possible here: names the service that does it, exit 5
+//   all                      — time_absences, then the answer of audit_projection
 //
 // Exit codes:
 //   0  success
 //   2  missing connection string
 //   3  unknown --target value
+//   4  at least one event could not be read; its Error line names it (wins over 5)
+//   5  the audit list was asked for and was not rebuilt
 
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using StatsTid.Infrastructure;
-using StatsTid.Infrastructure.Audit;
-using StatsTid.SharedKernel.Audit;
 
 string? connStr = null;
 string target = "time_absences";
@@ -72,13 +72,14 @@ using var loggerFactory = LoggerFactory.Create(builder => builder
     }));
 
 var dbFactory = new DbConnectionFactory(connStr);
+var exitCode = 0;
 
 if (target == "time_absences" || target == "all")
 {
     var logger = loggerFactory.CreateLogger<ProjectionBackfillService>();
     var service = new ProjectionBackfillService(dbFactory, logger);
     var result = await service.RunAsync();
-    Console.WriteLine($"Scanned: {result.Scanned}");
+    Console.WriteLine($"Scanned: {result.Scanned} (not yet published: {result.FromOutbox})");
     Console.WriteLine($"time_entries_projection: inserted={result.InsertedTime}, conflicts={result.ConflictsTime}");
     Console.WriteLine($"absences_projection: inserted={result.InsertedAbsences}, conflicts={result.ConflictsAbsences}");
     Console.WriteLine($"superseded (Skema re-saves): time={result.SupersededTime}, absences={result.SupersededAbsences}");
@@ -88,26 +89,19 @@ if (target == "time_absences" || target == "all")
     {
         Console.WriteLine($"unknown event types skipped: {result.UnknownEventTypes}");
     }
+    Console.WriteLine($"unreadable events skipped: {result.Unreadable}");
+    if (result.Unreadable > 0)
+        exitCode = 4;
 }
 
 if (target == "audit_projection" || target == "all")
 {
-    // Minimal DI for audit backfill — Sub-Sprint 2 adds RegisteredAuditEventType
-    // markers + IAuditProjectionMapper<T> pairs alongside the endpoint cutover.
-    // For Sub-Sprint 1 the marker set is empty → backfill fast-paths (no scan).
-    var services = new ServiceCollection();
-    services.AddLogging(b => b.AddSimpleConsole());
-    services.AddSingleton(dbFactory);
-    services.AddSingleton<AuditProjectionRepository>();
-    services.AddSingleton<IAuditProjectionMapperRegistry, AuditProjectionMapperRegistry>();
-    services.AddSingleton<AuditProjectionBackfillService>();
-    using var sp = services.BuildServiceProvider();
-    var auditService = sp.GetRequiredService<AuditProjectionBackfillService>();
-    var auditResult = await auditService.RunAsync();
-    Console.WriteLine($"audit_projection: scanned={auditResult.Scanned}, inserted={auditResult.Inserted}, conflicts={auditResult.Conflicts}, noMapper={auditResult.NoMapper}, nullOutboxSkipped={auditResult.NullOutboxSkipped}, unknown={auditResult.UnknownEventTypes}, errors={auditResult.DeserializationErrors}");
+    Console.Error.WriteLine("audit_projection was NOT rebuilt: this tool does not have the audit mappers. The Backend (StatsTid.Backend.Api) rebuilds audit_projection at every start; restart it.");
+    if (exitCode == 0)
+        exitCode = 5;
 }
 
-return 0;
+return exitCode;
 
 // Program is internal by design: this console tool gets ASP.NET Core's PublicProgramSourceGenerator
 // through Infrastructure's FrameworkReference, and that generator makes a top-level Program public

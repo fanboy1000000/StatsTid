@@ -250,7 +250,7 @@ public sealed class OutboxPublisher : BackgroundService
     /// <summary>
     /// Publishes one outbox row into the canonical <c>events</c> table per
     /// the ADR-018 D4 protocol. ReadCommitted tx; FOR UPDATE serialization;
-    /// event_id correlation on 23505 retry.
+    /// an event already in the log (same event_id) is treated as published.
     /// </summary>
     private async Task PublishAsync(OutboxRow row, CancellationToken ct)
     {
@@ -283,37 +283,33 @@ public sealed class OutboxPublisher : BackgroundService
             // actor_id, actor_role) directly from the outbox row and use the
             // row's created_at as the occurred_at proxy, avoiding a payload
             // deserialize on the publisher path.
+            bool inserted;
             try
             {
-                await InsertEventAsync(conn, tx, row, version, ct).ConfigureAwait(false);
+                inserted = await InsertEventAsync(conn, tx, row, version, ct).ConfigureAwait(false);
             }
             catch (PostgresException ex) when (ex.SqlState == "23505")
             {
-                // 23505 on the events INSERT can be either:
-                //   (a) Crash-during-publish recovery: this same outbox row
-                //       was published successfully on a prior attempt before
-                //       step 5 (UPDATE outbox_events) ran. The events row
-                //       already exists with this exact event_id. Idempotent
-                //       retry: read the existing version and continue to the
-                //       MarkPublished step.
-                //   (b) Different-writer collision: a different outbox row's
-                //       event won the (stream_id, stream_version) slot. This
-                //       is unreachable under D6 single-writer-per-stream + D4
-                //       FOR UPDATE serialization, but the defensive lookup
-                //       proves it.
-                var existingVersion = await TryGetExistingEventVersionAsync(
-                    conn, tx, row.EventId, ct).ConfigureAwait(false);
+                // The insert lets a duplicate event_id pass, so this is another key: a different
+                // event won the (stream_id, stream_version) slot. D6 single-writer-per-stream and
+                // the D4 lock rule it out, so it fails loudly. The failed statement has aborted the
+                // transaction: nothing more can be read on it.
+                throw new PublisherCorrelationException(
+                    $"23505 on stream {row.StreamId} for outbox {row.OutboxId}, event_id {row.EventId}: " +
+                    $"another writer won the version slot. Manual reconcile required.",
+                    ex);
+            }
 
-                if (existingVersion is null)
-                {
-                    throw new PublisherCorrelationException(
-                        $"23505 on stream {row.StreamId} for outbox {row.OutboxId} but " +
-                        $"event_id {row.EventId} not found in events table; another writer " +
-                        $"won the version slot. Manual reconcile required.",
-                        ex);
-                }
-
-                version = existingVersion.Value;
+            if (!inserted)
+            {
+                // The event is already in the log: another publisher of this service read the same
+                // batch (nothing reserves its rows) and committed first. A crash cannot cause it,
+                // because the insert and the mark below commit together. The work is done, so the
+                // row is marked with the version the event has.
+                version = await TryGetExistingEventVersionAsync(conn, tx, row.EventId, ct).ConfigureAwait(false)
+                    ?? throw new PublisherCorrelationException(
+                        $"outbox {row.OutboxId} on stream {row.StreamId}: event_id {row.EventId} was reported " +
+                        $"as a duplicate but is not in the events table. Manual reconcile required.");
             }
 
             // Step 5: mark outbox row published.
@@ -376,7 +372,11 @@ public sealed class OutboxPublisher : BackgroundService
         return Convert.ToInt32(result);
     }
 
-    private async Task InsertEventAsync(
+    /// <summary>
+    /// False when the event is already in the log. ON CONFLICT names event_id alone: a duplicate
+    /// must not abort the transaction, and a clash on another key must still raise 23505.
+    /// </summary>
+    private async Task<bool> InsertEventAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, OutboxRow row, int version, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand(
@@ -389,6 +389,7 @@ public sealed class OutboxPublisher : BackgroundService
                 @eventId, @streamId, @version, @eventType, @data::jsonb, @occurredAt,
                 @actorId, @actorRole, @correlationId
             )
+            ON CONFLICT (event_id) DO NOTHING
             """, conn, tx);
         cmd.Parameters.AddWithValue("eventId", row.EventId);
         cmd.Parameters.AddWithValue("streamId", row.StreamId);
@@ -413,7 +414,7 @@ public sealed class OutboxPublisher : BackgroundService
         }
         cmd.Parameters.AddWithValue("correlationId", correlationDbValue);
 
-        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
     }
 
     private static async Task<int?> TryGetExistingEventVersionAsync(
