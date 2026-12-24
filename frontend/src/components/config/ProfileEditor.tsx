@@ -167,6 +167,8 @@ interface ProfileEditorProps {
   loading: boolean
   loadError: string | null
   onSaved: () => void  // called after a successful save so the parent can refetch
+  /** True when a save goes out, false when it is answered, also after the editor has left. */
+  onSavingChange?: (saving: boolean) => void
 }
 
 export function ProfileEditor({
@@ -182,6 +184,7 @@ export function ProfileEditor({
   loading,
   loadError,
   onSaved,
+  onSavingChange,
 }: ProfileEditorProps) {
   // ── Initial draft from loaded profile (or empty for first creation). ──
   const initialState = useMemo<EditorState>(() => buildInitialState(profile), [profile])
@@ -258,6 +261,7 @@ export function ProfileEditor({
     }
 
     setSaving(true)
+    onSavingChange?.(true)
     setSaveError(null)
     setStaleConflict(null)
     setFieldErrors({})
@@ -321,6 +325,7 @@ export function ProfileEditor({
       }
     } finally {
       setSaving(false)
+      onSavingChange?.(false)
     }
   }
 

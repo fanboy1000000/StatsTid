@@ -84,9 +84,12 @@ interface ProfileTabProps {
   okVersion: string
   orgLabel: string
   centralConfig: ConfigConstraint | null
+  onSavingChange: (saving: boolean) => void
 }
 
-function ProfileTab({ orgId, agreementCode, okVersion, orgLabel, centralConfig }: ProfileTabProps) {
+function ProfileTab({
+  orgId, agreementCode, okVersion, orgLabel, centralConfig, onSavingChange,
+}: ProfileTabProps) {
   const { profile, etag, loading, error, refresh } = useCurrentProfile(orgId, agreementCode, okVersion)
   const today = useCalendarToday()
 
@@ -104,6 +107,7 @@ function ProfileTab({ orgId, agreementCode, okVersion, orgLabel, centralConfig }
       loading={loading}
       loadError={error}
       onSaved={refresh}
+      onSavingChange={onSavingChange}
     />
   )
 }
@@ -287,6 +291,12 @@ export function ConfigManagement() {
     constraints.filter(c => c.agreementCode === selectedAgreement).map(c => c.okVersion),
   )
 
+  // What is on the page belongs to the choice on the page (ruling 74 a): the tabs that read for a
+  // choice are keyed by it, so a new choice starts empty and a late answer for the old one has
+  // nowhere to land. The pickers are off while a save is out, so its answer meets its choice.
+  const choiceKey = `${selectedOrgId}/${selectedAgreement}/${selectedOkVersion}`
+  const [saving, setSaving] = useState(false)
+
   function chooseAgreement(agreement: string) {
     const rows = constraints.filter(c => c.agreementCode === agreement)
     const row = rows.find(c => c.inForceToday) ?? rows[0]
@@ -321,11 +331,13 @@ export function ConfigManagement() {
       label: 'Lokal profil',
       content: tupleSelected ? (
         <ProfileTab
+          key={choiceKey}
           orgId={selectedOrgId}
           agreementCode={selectedAgreement}
           okVersion={selectedOkVersion}
           orgLabel={orgLabel}
           centralConfig={centralConfig}
+          onSavingChange={setSaving}
         />
       ) : chooseFirst('profilen'),
     },
@@ -334,6 +346,7 @@ export function ConfigManagement() {
       label: 'Historik',
       content: tupleSelected ? (
         <HistoryTab
+          key={choiceKey}
           orgId={selectedOrgId}
           agreementCode={selectedAgreement}
           okVersion={selectedOkVersion}
@@ -372,6 +385,7 @@ export function ConfigManagement() {
             value={selectedOrgId}
             onValueChange={setSelectedOrgId}
             placeholder="Vaelg organisation..."
+            disabled={saving}
           />
         </FormField>
         <FormField label="Overenskomst" htmlFor="config-agreement-select" required>
@@ -380,6 +394,7 @@ export function ConfigManagement() {
             options={agreementOptions}
             value={selectedAgreement}
             onValueChange={chooseAgreement}
+            disabled={saving}
           />
         </FormField>
         <FormField label="OK-version" htmlFor="config-okversion-select" required>
@@ -388,6 +403,7 @@ export function ConfigManagement() {
             options={okVersionOptions}
             value={selectedOkVersion}
             onValueChange={(okVersion) => setPicked({ agreement: selectedAgreement, okVersion })}
+            disabled={saving}
           />
         </FormField>
       </div>

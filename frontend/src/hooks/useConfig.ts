@@ -94,6 +94,9 @@ export type ConfigConstraint =
  * compare to a 412 body's `expectedVersion`/`actualVersion`. Both are null
  * when no profile exists; the next save must use If-None-Match: *.
  *
+ * A late answer for earlier arguments is not dropped here: a caller whose arguments can
+ * change must remount on them (ConfigManagement keys its tabs).
+ *
  * S22 / ADR-018 D7 wire-format change: pre-S22 the ETag carried the profile
  * UUID; post-S22 it carries the integer `version`. The hook contract is
  * unchanged — call sites pass `etag` opaquely to `saveProfile`.
@@ -106,7 +109,7 @@ export function useCurrentProfile(
   const [profile, setProfile] = useState<LocalAgreementProfile | null>(null)
   const [etag, setEtag] = useState<string | null>(null)
   const [version, setVersion] = useState<number | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(Boolean(orgId && agreementCode && okVersion))
   const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
@@ -139,7 +142,7 @@ export function useCurrentProfile(
 
 /**
  * Loads the closed-predecessor history for a (org, agreement, OkVersion) tuple.
- * Backend orders most-recently-closed first.
+ * Backend orders most-recently-closed first. Late answers: as for useCurrentProfile.
  */
 export function useProfileHistory(
   orgId: string,
@@ -147,7 +150,7 @@ export function useProfileHistory(
   okVersion: string,
 ) {
   const [history, setHistory] = useState<LocalAgreementProfile[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(Boolean(orgId && agreementCode && okVersion))
   const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
