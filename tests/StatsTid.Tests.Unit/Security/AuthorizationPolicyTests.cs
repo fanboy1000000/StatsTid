@@ -393,6 +393,32 @@ public class AuthorizationPolicyWiringTests
         Assert.Null(policy);
     }
 
+    /// <summary>
+    /// S155, contract K5: login is the default. Away from a request (the resource is not an HttpContext) nothing is
+    /// exempt, so only a logged-in caller passes.
+    /// <para><b>Red conditions</b> (GATE): without the default there is no fallback policy: "Assert.NotNull()
+    /// Failure". A default that exempts a resource it cannot read gives "Assert.False() Failure".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "GATE")]
+    public async Task AddStatsTidPolicies_FallbackPolicy_NeedsALoginWhereThereIsNoRequest()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddStatsTidPolicies();
+        var provider = services.BuildServiceProvider();
+
+        var fallback = await provider.GetRequiredService<IAuthorizationPolicyProvider>().GetFallbackPolicyAsync();
+
+        Assert.NotNull(fallback);
+        var authorization = provider.GetRequiredService<IAuthorizationService>();
+        var anonymous = new ClaimsPrincipal(new ClaimsIdentity());
+        var loggedIn = new ClaimsPrincipal(
+            new ClaimsIdentity([new Claim(StatsTidClaims.EmployeeId, "USR01")], "TestAuth"));
+        Assert.False((await authorization.AuthorizeAsync(anonymous, new object(), fallback!)).Succeeded);
+        Assert.True((await authorization.AuthorizeAsync(loggedIn, new object(), fallback!)).Succeeded);
+    }
+
     // -----------------------------------------------------------------------
     // Call-site coverage (TASK-1902 Reviewer WARNING follow-up).
     //
