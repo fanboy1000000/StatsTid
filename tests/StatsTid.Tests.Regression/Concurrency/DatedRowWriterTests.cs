@@ -736,7 +736,7 @@ public sealed class DatedRowWriterTests : IClassFixture<DatedRowWriterTests.Back
         var (person, first, second) = (await SeedAsync(), await SeedAsync(), await SeedAsync());
         await AssignAsync(person, first, new DateOnly(2026, 6, 1), ifMatch: null, HttpStatusCode.Created);
 
-        await AssignAsync(person, second, new DateOnly(2026, 5, 1), ifMatch: 1, HttpStatusCode.BadRequest);
+        await AssignAsync(person, second, new DateOnly(2026, 5, 1), ifMatch: 1, HttpStatusCode.Conflict);
 
         Assert.Equal($"2026-06-01..={first}", await LineRowsAsync(person));
     }
