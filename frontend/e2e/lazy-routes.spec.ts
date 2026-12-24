@@ -60,7 +60,7 @@ const ROUTES: Array<{ path: string; page: string }> = [
   // admin fixture; the assertion below only needs the chunk to resolve and the shell to survive.
   { path: '/admin/medarbejdere/emp001/fratraedelse', page: 'TerminationPage' },
   { path: '/admin/ledelseslinjer', page: 'OrganisationOgMedarbejdere' }, // redirects
-  { path: '/admin/auditlog', page: 'AuditLogView' },
+  { path: '/admin/auditlogx', page: 'AuditLogView' },
   { path: '/admin/projekter', page: 'ProjectManagement' },
   { path: '/admin/brugerrettigheder', page: 'RoleManagement' },
   { path: '/lokal/ok-konfiguration', page: 'ConfigManagement' },
