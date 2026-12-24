@@ -1,0 +1,366 @@
+// S155 TASK-15509-T — the corrections after review cycle 1 (ruling 25, points a to j, in
+// .claude/plans/s155/rulings/step0b-c2.md). Every request is held or answered by the fake server;
+// the clock is simulated.
+//
+// Red conditions (S155 RED, on d21b1226): each block says what the page does there instead.
+// GUARD (S155 GUARD): passes on d21b1226; its deliberate error is named beside it.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { screen, fireEvent, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { SkemaPage } from '../SkemaPage'
+import { renderWithCalendar } from '../../test/renderWithCalendar'
+import { fourFridays } from '../../test/blankDaysFixtures'
+import {
+  advance, alerts, card, cell, failed, go, openMarch, press, startServer, type, typeAndSave,
+  type FakeServer, type Kind,
+} from '../../test/skemaPageServer'
+
+vi.mock('../../contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { employeeId: 'emp001', role: 'Employee' }, role: 'Employee', orgId: 'STY01', agreementCode: 'AC' }),
+}))
+
+const mockFetch = vi.fn()
+vi.stubGlobal('fetch', mockFetch)
+
+let server: FakeServer
+beforeEach(() => { server = startServer(mockFetch) })
+afterEach(() => { vi.useRealTimers() })
+
+const DRIFT3 = 'Drift & support dag 3'
+const DRIFT4 = 'Drift & support dag 4'
+const VACATION4 = 'Ferie dag 4'
+const isMarch = (url: string) => url.includes('month=3')
+const COULD_NOT = 'Saldo, fravær og advarsler kunne ikke opdateres. Tallene kan være gamle.'
+const sendButton = () => screen.getByRole('button', { name: 'Godkend måned' })
+const said = () => alerts().join(' | ')
+/** The cells an alert lists under `label`. */
+function listed(label: 'Ikke gemt' | 'Sat tilbage') {
+  return [...said().matchAll(new RegExp(`${label}: (.*?)(?: og \\d+ mere)?\\.(?= |$|\\|)`, 'g'))]
+    .map((m) => m[1]).join('; ')
+}
+
+/** A send is refused and the read after it is never answered in time: the month may be old. */
+async function staleMonth() {
+  server.next.send = [failed(409)]
+  server.hold('month', isMarch)
+  await press('Godkend måned')
+  await advance(16_000)
+  server.release('month')
+  expect(screen.getByRole('button', { name: 'Læs måneden igen' })).toBeInTheDocument()
+}
+
+/** The read after a send fails because the month is changing: "Prøv igen" on an editable month. */
+async function monthChanging() {
+  server.next.send = [failed(409)]
+  server.next.month = [failed(409, { error: 'month_changing', message: 'Måneden ændres lige nu.' })]
+  await press('Godkend måned')
+  await advance(500)
+  expect(said()).toMatch(/Måneden ændres lige nu\./)
+}
+
+describe('S155 RED a: a button that reads the month again sends what is typed first', () => {
+  // Today the read goes at once, replaces the cells, and the waiting save finds nothing to send:
+  // no save is made and the cell is empty again.
+  it.each([
+    ['Læs måneden igen', staleMonth],
+    ['Prøv igen', monthChanging],
+  ])('hours typed within the second before "%s" are saved and stay', async (button, arrange) => {
+    await openMarch()
+    await arrange()
+
+    type(DRIFT3, '7,5')
+    await press(button)
+    await advance(2000)
+
+    expect(server.saves.flatMap((s) => s.entries ?? [])).toEqual([{ date: '2026-03-03', projectCode: 'DRIFT', hours: 7.5 }])
+    expect(cell(DRIFT3).value).toBe('7,5')
+  })
+
+  it('clock times entered within the second before "Læs måneden igen" are saved', async () => {
+    await openMarch()
+    await staleMonth()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-03' }))
+    const panel = screen.getByRole('dialog')
+    fireEvent.change(within(panel).getByLabelText('Fra'), { target: { value: '08:00' } })
+    fireEvent.change(within(panel).getByLabelText('Til'), { target: { value: '16:00' } })
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    await advance(50)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await press('Læs måneden igen')
+    await advance(2000)
+
+    expect(server.saves.flatMap((s) => s.workTime ?? []))
+      .toEqual([{ date: '2026-03-03', intervals: [{ start: '08:00', end: '16:00' }] }])
+  })
+})
+
+describe('S155 RED b: a save left from an earlier visit is followed by a round', () => {
+  // Today the old save's answer reads the cells only: the vacation card keeps "25 dage".
+  it('the absence figures follow when it settles', async () => {
+    const first = await openMarch()
+    server.hold('save')
+    await typeAndSave(VACATION4, '7,4')
+    first.unmount()
+    renderWithCalendar(
+      '2026-03-31',
+      <MemoryRouter initialEntries={['/tid/registrering?year=2026&month=3']}>
+        <SkemaPage />
+      </MemoryRouter>,
+    )
+    await advance(16_000) // the load waits for the old save, then stops waiting
+    expect(card('Ferie')).toContain('25 dage')
+    server.vacationLeft = 24
+    server.warning = 'Advarsel efter gem'
+
+    await server.heldOf('save')[0].answer()
+    await advance(2000)
+
+    expect(card('Ferie')).toContain('24 dage')
+    expect(card('Ferie')).toContain('7,4 t')
+    expect(screen.getByText('Advarsel efter gem')).toBeInTheDocument()
+  })
+})
+
+describe('S155 RED c: a withdrawal whose read ends last starts the owed round', () => {
+  // Times typed over a save that is answered badly, then given up: the day is withdrawn and read
+  // back. Today the end of that read starts nothing and no balance or warning is read.
+  it('the figures are read after the withdrawal read', async () => {
+    await openMarch()
+    server.hold('save')
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-03' }))
+    const panel = screen.getByRole('dialog')
+    const until = (value: string) => fireEvent.change(within(panel).getByLabelText('Til'), { target: { value } })
+    fireEvent.change(within(panel).getByLabelText('Fra'), { target: { value: '08:00' } })
+    until('16:00')
+    await advance(1100)
+    until('17:00')
+    await advance(1100) // waits behind the first save
+    until('18:00')
+    until('17:00') // the second save's times again, not yet sent
+    await server.heldOf('save')[0].answer(failed(500))
+    server.hold('month', isMarch)
+    await server.heldOf('save')[1].answer(failed(422, { error: 'nope' }))
+    await advance(1100) // the day has nothing to send: withdrawn, and read back
+    expect(server.heldOf('month')).toHaveLength(1)
+    const mark = server.log.length
+
+    await server.heldOf('month')[0].answer()
+    server.release('month')
+    await advance(2000)
+
+    expect([server.asked('summary', mark), server.asked('compliance', mark)]).toEqual([1, 1])
+  })
+})
+
+describe('S155 d: a notice for two dropped saves does not call a maybe-stored one "not saved"', () => {
+  // Today the later, certain answer takes the whole notice over: "Ændringerne er ikke gemt" also for
+  // the save that got no usable answer. The other order is a GUARD (deliberate error: take
+  // `uncertain` from the first save only).
+  it.each([
+    ['the maybe-stored one first', failed(500), failed(422, { error: 'nope' })],
+    ['the refused one first', failed(422, { error: 'nope' }), failed(500)],
+  ])('%s', async (_order, first, second) => {
+    await openMarch()
+    server.hold('save')
+    await typeAndSave(DRIFT3, '7,5')
+    await typeAndSave(DRIFT4, '3')
+    await go('Næste')
+
+    await server.heldOf('save')[0].answer(first)
+    await server.heldOf('save')[1].answer(second)
+    await advance(500)
+
+    const maybe = first.status === 500 ? '3. marts' : '4. marts'
+    expect(said()).toMatch(/Det er uvist/)
+    expect(said()).not.toContain('Ændringerne er ikke gemt')
+    expect(listed('Ikke gemt')).not.toContain(maybe)
+    expect(said()).toContain(maybe)
+  })
+})
+
+const QUOTA = failed(422, { error: 'Quota exceeded', absenceType: 'VACATION', remaining: 0, requested: 1 })
+const FULL_DAY = failed(422, {
+  error: 'absence_full_day_only', absenceType: 'VACATION', date: '2026-03-04', requiredHours: 7.4,
+  message: 'Ferie kan kun registreres som hele dage.',
+})
+const CAP = failed(422, { error: 'Total absence hours exceed norm day', date: '2026-03-04', totalHours: 9, maxHours: 7.4 })
+const PUT_BACK = 'Registreringen blev derfor sat tilbage'
+const REFUSALS = [
+  ['quota', QUOTA, /overskredet din kvote for Ferie/],
+  ['full day', FULL_DAY, /Ferie kan kun registreres som hele dage\./],
+  ['day cap', CAP, /\b9\b.*7,4/],
+] as const
+
+describe('S155 RED e: every refused save names its cells', () => {
+  // Today these three say their rule only: no cell is named, and "sat tilbage" is said whatever the
+  // cells show.
+  it.each(REFUSALS)('%s: both cells are listed as not saved and as put back', async (_rule, reply, sentence) => {
+    await openMarch()
+    server.next.save = [reply]
+    type(VACATION4, '7,4')
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+
+    expect(said()).toMatch(sentence)
+    expect(said()).not.toContain(PUT_BACK)
+    expect(listed('Ikke gemt')).toContain('Ferie, 4. marts, 7,40')
+    expect(listed('Ikke gemt')).toContain('Drift & support, 3. marts, 7,50')
+    expect(listed('Sat tilbage')).toContain('Ferie, 4. marts')
+    expect(listed('Sat tilbage')).toContain('Drift & support, 3. marts')
+  })
+
+  it.each(REFUSALS)('%s: a cell typed again before the answer is not said to be put back', async (_rule, reply, sentence) => {
+    await openMarch()
+    server.hold('save')
+    type(DRIFT3, '7,5')
+    await typeAndSave(VACATION4, '3')
+    type(VACATION4, '7,4')
+
+    await server.heldOf('save')[0].answer(reply)
+
+    expect(cell(VACATION4).value).toBe('7,4')
+    expect(said()).toMatch(sentence)
+    expect(said()).not.toContain(PUT_BACK)
+    expect(listed('Ikke gemt')).toContain('Ferie, 4. marts, 3,00')
+    expect(listed('Sat tilbage')).toContain('Drift & support, 3. marts')
+    expect(listed('Sat tilbage')).not.toContain('Ferie')
+    server.release('save')
+    await advance(2000)
+  })
+})
+
+describe('S155 RED f: a project that is not active is refused in the server\'s words', () => {
+  // Today: "serveren afviste ændringerne".
+  it('the sentence names the project', async () => {
+    const message = 'Timerne den 03-03-2026 kan ikke gemmes: DRIFT er ikke et aktivt projekt i medarbejderens organisation.'
+    await openMarch()
+    server.next.save = [failed(422, { error: 'skema_project_unknown', date: '2026-03-03', projectCode: 'DRIFT', message })]
+
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+
+    expect(said()).toContain(message.slice(0, -1))
+    expect(listed('Ikke gemt')).toContain('Drift & support, 3. marts, 7,50')
+  })
+})
+
+describe('S155 RED g: a send refused for blank days that opens no dialog still says so', () => {
+  const notSent = () => alerts().find((a) => /ikke (blevet )?sendt/.test(a)) ?? ''
+
+  // Today only "Måneden kunne ikke læses igen" (retired) or nothing (overtaken).
+  it.each(['retired', 'overtaken'] as const)('the read was %s', async (how) => {
+    await openMarch()
+    server.next.send = [failed(422, fourFridays)]
+    server.hold('month', isMarch)
+    await press('Godkend måned')
+    if (how === 'retired') {
+      await advance(16_000)
+    } else {
+      await go('Næste')
+      server.release('month')
+      await go('Forrige')
+      await server.heldOf('month')[0].answer()
+    }
+    await advance(1000)
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(notSent()).toMatch(/dag/i)
+    expect(notSent()).toMatch(/tom|blank|uden|mangler|udfyld|registr/i)
+    expect(sendButton()).toBeEnabled()
+  })
+})
+
+describe('S155 RED h: focus has somewhere to be when the button that was pressed goes', () => {
+  // Today it falls to the page body.
+  async function pressWithFocus(name: string) {
+    const button = screen.getByRole('button', { name })
+    button.focus()
+    expect(document.activeElement).toBe(button)
+    fireEvent.click(button)
+    await advance(1000)
+    expect(button).not.toBeInTheDocument()
+  }
+  const namedPlace = () => {
+    const at = document.activeElement as HTMLElement
+    expect(at).not.toBe(document.body)
+    expect(at.textContent || at.getAttribute('aria-label')).toBeTruthy()
+  }
+
+  it('after "Læs måneden igen"', async () => {
+    await openMarch()
+    await staleMonth()
+    await pressWithFocus('Læs måneden igen')
+    namedPlace()
+  })
+
+  it('after "Prøv igen" on the figures', async () => {
+    await openMarch()
+    server.next.summary = [failed(500)]
+    await typeAndSave(DRIFT3, '2')
+    await advance(500)
+    expect(said()).toContain(COULD_NOT)
+    await pressWithFocus('Prøv igen')
+    namedPlace()
+  })
+})
+
+describe('S155 RED i: a save that waits to be sent again does not leave old figures unmarked', () => {
+  // Today no round runs and nothing says the figures may be old.
+  it('one save stored, the next refused for now: the page says the figures may be old', async () => {
+    await openMarch()
+    server.hold('save')
+    await typeAndSave(VACATION4, '7,4')
+    await typeAndSave(DRIFT3, '2')
+
+    await server.heldOf('save')[0].answer()
+    await server.heldOf('save')[1].answer(failed(409))
+    await advance(2000)
+
+    expect(said()).toContain('Tallene kan være gamle.')
+  })
+})
+
+describe('S155 RED j: a page that is left starts no read and leaves no timer', () => {
+  // Today the waiting load still asks for the month.
+  it('a month load that waits for a save: no read after leaving', async () => {
+    const page = await openMarch()
+    server.hold('save')
+    type(DRIFT3, '2')
+    await go('Næste')
+    const mark = server.log.length
+
+    page.unmount()
+    await server.heldOf('save')[0].answer()
+    await advance(20_000)
+
+    expect((['month', 'summary', 'compliance'] as Kind[]).map((k) => server.asked(k, mark))).toEqual([0, 0, 0])
+  })
+
+  // Today the 15-second limits of the reads stay.
+  it('reads of a round still out when the page is left: no timer stays', async () => {
+    const page = await openMarch()
+    for (const k of ['month', 'summary', 'compliance'] as Kind[]) server.hold(k)
+    await typeAndSave(DRIFT3, '2')
+    await advance(500)
+    expect(server.heldOf('month')).toHaveLength(1)
+
+    page.unmount()
+    await advance(0)
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('a re-read of the month still out when the page is left: no timer stays', async () => {
+    const page = await openMarch()
+    server.next.send = [failed(409)]
+    server.hold('month', isMarch)
+    await press('Godkend måned')
+    expect(server.heldOf('month')).toHaveLength(1)
+
+    page.unmount()
+    await advance(0)
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})

@@ -12,7 +12,7 @@
 //   A-12 late answers: a late success and a late failure both open the dialog.
 // GUARD (S155 GUARD): passes on the base; its deliberate error is named beside it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen, fireEvent, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { fourFridays } from '../../test/blankDaysFixtures'
 import { approval, march } from '../../test/skemaMonthFixtures'
 import {
@@ -164,9 +164,9 @@ describe('S155 RED A-11: an older answer opens no dialog', () => {
 
 describe('S155 RED A-12: a read with no answer in 15 seconds releases the page', () => {
   it.each([
-    ['refused for blank days', blankDays],
-    ['refused because the status moved', () => failed(409)],
-  ])('after a send %s', async (_how, reply) => {
+    ['refused for blank days', blankDays, true],
+    ['refused because the status moved', () => failed(409), false],
+  ])('after a send %s', async (_how, reply, blank) => {
     await openMarch()
     await sendRefused(reply())
 
@@ -177,6 +177,8 @@ describe('S155 RED A-12: a read with no answer in 15 seconds releases the page',
     expect(sendButton()).toBeEnabled()
     expect(screen.getByText(STALE)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Læs måneden igen' })).toBeInTheDocument()
+    // No dialog opens for a retired read, so the refusal is said in words (ruling 25 g).
+    if (blank) expect(alerts().join(' | ')).toMatch(/ikke (blevet )?sendt[^|]*dag/i)
   })
 
   it('"Læs måneden igen" in that message reads the month, and the message goes', async () => {
@@ -253,9 +255,6 @@ describe('S155 RED A-12: a read with no answer in 15 seconds releases the page',
     expect(server.asked('month')).toBe(reads)
     expect(server.asked('send')).toBe(1)
     expect(sendButton()).toBeEnabled()
-    // What the person typed since stays theirs.
-    fireEvent.change(cell(DRIFT3), { target: { value: '4' } })
-    expect(cell(DRIFT3).value).toBe('4')
   })
 
   it('typing after the release is not overwritten by the late read', async () => {

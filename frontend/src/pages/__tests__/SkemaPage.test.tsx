@@ -2096,7 +2096,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     // /Omsorgsdage skal registreres som en hel dag/. The mock's decimal comma is what the server sends
     // since S147 tidy item 8 (da-DK formatting; a full-timer's served value keeps two decimals, "7,40").
     expect(
-      screen.getByText('Omsorgsdag kan kun registreres som hel dag (7,4 timer) den 03-03-2026. Registreringen blev derfor sat tilbage.'),
+      screen.getByText('Omsorgsdag kan kun registreres som hel dag (7,4 timer) den 03-03-2026.',
+        { exact: false },),
     ).toBeInTheDocument()
   })
 
@@ -2121,7 +2122,7 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     })
     vi.useRealTimers()
     expect(
-      await screen.findByText('Du har overskredet din kvote for Omsorgsdage. Du har 1,0 dage tilbage, men forsøgte at registrere 3,0 dage.'),
+      await screen.findByText('Du har overskredet din kvote for Omsorgsdage. Du har 1,0 dage tilbage, men forsøgte at registrere 3,0 dage.', { exact: false }),
     ).toBeInTheDocument()
   })
 
@@ -2178,7 +2179,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('7.4')
     expect(
       await screen.findByText(
-        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 7,4 t, så der er ikke plads til fravær (7,4 t). Registreringen blev derfor sat tilbage.',
+        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 7,4 t, så der er ikke plads til fravær (7,4 t).',
+        { exact: false },
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/overstiger normtiden/)).not.toBeInTheDocument()
@@ -2195,7 +2197,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('4.5')
     expect(
       await screen.findByText(
-        'Dagens fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t. Registreringen blev derfor sat tilbage.',
+        'Dagens fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t.',
+        { exact: false },
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/overstiger normtiden/)).not.toBeInTheDocument()
@@ -2223,7 +2226,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     vi.useRealTimers()
     expect(
       await screen.findByText(
-        'Der er ingen planlagte timer denne dag, så der kan ikke registreres fravær (7,4 t). Registreringen blev derfor sat tilbage.',
+        'Der er ingen planlagte timer denne dag, så der kan ikke registreres fravær (7,4 t).',
+        { exact: false },
       ),
     ).toBeInTheDocument()
   })
@@ -2252,7 +2256,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('7.4')
     expect(
       await screen.findByText(
-        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 3 t, kutymefridag 4,4 t, så der er ikke plads til fravær (7,4 t). Registreringen blev derfor sat tilbage.',
+        'Dagen er allerede fyldt: planlagt 7,4 t, registreret arbejde 3 t, kutymefridag 4,4 t, så der er ikke plads til fravær (7,4 t).',
+        { exact: false },
       ),
     ).toBeInTheDocument()
 
@@ -2260,7 +2265,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('4')
     expect(
       await screen.findByText(
-        'Dagens fravær (4 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 0 t, kutymefridag 3,7 t, så der er plads til højst 3,7 t. Registreringen blev derfor sat tilbage.',
+        'Dagens fravær (4 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 0 t, kutymefridag 3,7 t, så der er plads til højst 3,7 t.',
+        { exact: false },
       ),
     ).toBeInTheDocument()
 
@@ -2268,7 +2274,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     await typeFerie('4.5')
     expect(
       await screen.findByText(
-        'Dagens fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t. Registreringen blev derfor sat tilbage.',
+        'Dagens fravær (4,5 t) er mere end dagen kan rumme: planlagt 7,4 t, registreret arbejde 3 t, så der er plads til højst 4,4 t.',
+        { exact: false },
       ),
     ).toBeInTheDocument()
   })
@@ -2297,7 +2304,8 @@ describe('SkemaPage — R4 rejected-save honesty', () => {
     vi.useRealTimers()
     expect(
       await screen.findByText(
-        'En hel omsorgsdag eller seniordag tager allerede resten af dagen (planlagt 7,4 t, registreret arbejde 0 t), så der er ikke plads til dette fravær (3,7 t). Fjern først den hele dag, hvis fraværet skal registreres. Registreringen blev derfor sat tilbage.',
+        'En hel omsorgsdag eller seniordag tager allerede resten af dagen (planlagt 7,4 t, registreret arbejde 0 t), så der er ikke plads til dette fravær (3,7 t). Fjern først den hele dag, hvis fraværet skal registreres.',
+        { exact: false },
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/Dagen er allerede fyldt/)).not.toBeInTheDocument()
