@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-24.** Everything is built and merged. The final review (Step 7a) is in its second cycle. |
+| **Status** | **CLOSED 2026-12-24.** K is `be07cb60`. |
 | **Theme** | A rebuild forgets nothing; one day has one answer; hours sent are hours shown; a debt is shown as a debt; an organisation's agreement must exist. Findings: QUAL-274, 325, 338, 369, 367. |
 | **Plan** | `.claude/plans/PLAN-s157.md`, the file reviewed at Step 0b. |
 | **Requirements** | `.claude/plans/s157/refinement/`. Rulings: `.claude/plans/s157/rulings/`. |
 | **Predecessor** | S156, closed 2026-12-24 at `324a81c5`. |
 | **Base commit (Step 7a)** | `324a81c5`, S156's close commit. |
 | **Orchestrator model** | Opus 5.6 seat. Drafting: `planner`. Judgment: `reviewer` on Fable 5.2, the floor. Implementation by role name. External lens: Codex. |
+| **Test Verified** | **GREEN,** run `51641636144` on K `be07cb60` (2026-12-24), every job, read from the job logs: Unit 2717 · DemoSeed 222 · Regression 5125 in ten parts, none skipped · Smoke 14 · Frontend 3166 · E2E 8. Against S156's K: Unit 2678 + 39, Regression 4815 + 310, Frontend 3041 + 125. |
 
 ## Owner rulings
 
@@ -54,23 +55,35 @@ Every test task was written before its code by an agent that had not seen the co
 | Review | Codex | Fable | What changed |
 |---|---|---|---|
 | Cycle 1 (`1c431010`) | Server: APPROVED-WITH-WARNINGS (0/1/0). Pages: BLOCKED (1/0/0) | APPROVED-WITH-WARNINGS (0/2/3) | Rulings 108 to 110: TASK-15712 to TASK-15714; a debt is said with its two decimals; ADR-046 names the seeds |
+| Cycle 2 (`be07cb60`, K) | APPROVED-WITH-WARNINGS (0/1/3) | APPROVED (0/0/3) | Nothing in the code; QUAL-378 registered, and sentences in the records |
 
 ## Told, not asked
 
 - **An existing database must be rebuilt from scratch**, also on the other machine: the old demo data holds an overlap that the new rules refuse.
 - A month is not sent when it changed after it was last shown. The person is told what changed, and the next press sends it.
-- If somebody else has already sent or approved the month, the page says only that.
+- If somebody else has already sent or approved the month, the page says that, and names what else has changed. It no longer asks for a button that is gone.
 - A new approver cannot start before the person belonged to the organisation, or before the current approver did. The page offers the first possible day.
 - When a person is moved or removed, a scheduled approver change ends with it.
 - A cancelled future approver leaves the old approver's end date standing (ruling 30).
-- Findings registered: QUAL-370 to QUAL-377 (QUAL-376 was fixed in the sprint).
+- Findings registered: QUAL-370 to QUAL-378 (QUAL-376 was fixed in the sprint). QUAL-378 is the one warning left from Step 7a: a removed manager can stay in the history of a person whose next approver is already scheduled. Approvals are right.
 
 ## What is true now
 
 - **A rebuild forgets nothing.** It also reads what is stored but not yet published, and names what it cannot read.
 - **One day has one answer.** The database refuses two rows for the same day in eleven tables (ADR-046).
-- **Hours sent are hours shown.** The page reads the month again before it sends it, and the server refuses any other content.
+- **Hours a person sends from the month page are the hours shown.** The page reads the month again before it sends it, and the server refuses any other content. HR's send from the follow-up list is not compared, by design.
 - **A debt is shown as a debt** in the year a person leaves, not as days left.
 - **An organisation cannot be given an agreement that is not in force.**
 
 **Not true yet:** a leaver can hardly see their own debt, since they cannot log in, and HR has no place for it (TASK-15706 waits for the owner). A late save is still stored; it is only no longer sent unseen (QUAL-338). A leaver's *earlier* year still shows 0 (QUAL-369), and so does the year-end of a person who is still employed (QUAL-372). Nobody has looked at the pages in a real browser (QUAL-BF-025).
+
+## Evidence
+
+| Run | Commit | Result |
+|---|---|---|
+| CI-1 (draft PR 130) | the tests without the fixes | Red on purpose: all 62 marked tests failed for their stated reason, and otherwise only the four that were expected to |
+| CI-2a `51627875735` | `2f9891d6`, the server | Green, except the frontend's type check, which waited for TASK-15705 |
+| CI-2 `51638322948` | `1c431010`, everything | One test red: it expected the answer that ruling 96 had replaced (ruling 110) |
+| CI-3 `51641636144` | **K `be07cb60`** | Green on every job: Regression 5125 in ten parts, Unit 2717, DemoSeed 222, Smoke 14, page tests 3166, end-to-end 8 |
+
+**Deliberate errors:** run on the private database for the token, the database rules, the rebuilds, the approver lines, an organisation's agreement and the vacation debt, and in the page tests for the month page and the approver dialogs. Each was caught by the tests meant for it, some only after a test had been added.

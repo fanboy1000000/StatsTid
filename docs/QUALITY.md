@@ -1,12 +1,27 @@
 # StatsTid Quality Grading
 
-<!-- anchor-sprint: 156 -->
+<!-- anchor-sprint: 157 -->
 > **Governance**: Updated by the Orchestrator at sprint end or during entropy scan. See **WORKFLOW.md "Quality Grading"** for grade definitions (the CLAUDE.md section this header used to cite moved there — the stale pointer was itself an S131 finding). Grades below the S131 line are **evidence-cited**: every grade names the QUAL register rows it rests on (`docs/operations/quality-finding-register.md`).
 >
 > **This file is a stack of DATED snapshots, not a living statement.** Each section records the grade *as of that sprint* and
 > is never rewritten — S142's own review proposed editing a line in the S139 section, which would have falsified what was
 > true in September. Supersede by adding a section; leave the old one standing.
 
+
+## S157 re-grade (2026-12-24) — what is stored stays right
+
+No grade changes. What moved inside them:
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Data Model** | held, ▲ | Eleven dated tables refuse two rows for one day (QUAL-325, ADR-046). An existing database must be rebuilt. |
+| **Infrastructure** | held, ▲ | A rebuild reads what is not yet published and names what it cannot read; two starting servers no longer block each other (QUAL-274). Open: two services on one event stream (QUAL-373). |
+| **Approval** | held, ▲ | A month sent from the month page is the month that was shown. Open: a late save is still stored (QUAL-338); an inactive person can stand as an approver (QUAL-375). |
+| **Vacation and settlement** | held, ▲ | A leaver's debt in the leaving year is shown as a debt. Open: the earlier year (QUAL-369) and people still employed (QUAL-372). |
+| **Configuration and personnel** | held, ▲ | An organisation's agreement must be in force (QUAL-367), and an approver line cannot overlap the one before it. |
+| **Frontend** | A → **A** (held, ▲) | The approver picker is a real dialog for one person (QUAL-376). What holds it back: nobody has looked at it in a browser (QUAL-BF-025). |
+| **Test Suite** | A → **A** (held, ▲) | Regression 4815 → 5125, unit 2678 → 2717, vitest 3041 → 3166. Every planned deliberate error was caught. |
+| **Governance / review effectiveness** | — | Step 7a found what no task review had: a leader sent unseen, and two rebuilds that block each other. The full cloud run found one test that a later ruling had made wrong. |
 
 ## S156 re-grade (2026-12-24) — blank days for the leader, honest admin screens and vacation by the day
 

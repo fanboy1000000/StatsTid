@@ -25,7 +25,7 @@
 
 ## 1. Path to production (the arc)
 
-Loosely sequenced buckets between where we are (S156, blank days for the leader, honest admin screens and vacation by the day, closed; the next sprint not chosen yet) and a system we would consider production-ready.
+Loosely sequenced buckets between where we are (S157, what is stored stays right, closed; next: checks that prove what they claim, items 13 and 14) and a system we would consider production-ready.
 Not commitments or dates — direction.
 
 1. **Docs & governance cleanup** — *in progress.* Tracked in
@@ -159,14 +159,14 @@ minor suggestions stay in `.claude/plans/review-2026-12/out/`. Size: S under a d
    Statens Brugeradministration** (owner, 2026-12-22; the E7 row below).
 
 Items 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:
-- **A save that arrives out of order** (M): only the server can refuse it, QUAL-338.
+- **A save that arrives out of order** (M): since S157 it can no longer be sent unseen; it is still stored, QUAL-338.
 - **The local profile's version must not restart** (S): decided, not built, QUAL-261.
 - **The old quota route** (S): retire it, QUAL-331.
 - **Unsaved text on admin pages** (M): Back in the agreement editor, QUAL-332; switching forms, QUAL-342.
 
 7. **Vacation for part months: done in S156** (`docs/sprints/SPRINT-156.md`), QUAL-308 with QUAL-360. What it left:
    - how much an employee sees in a month that is not over (S; TASK-15610, waits for the owner);
-   - a debt in a leaver's earlier year (S; QUAL-369), and vacation between two employments (M; QUAL-364);
+   - a debt in a leaver's earlier year (S; QUAL-369, TASK-15706, waits for the owner), a year-end debt of people still employed (M; QUAL-372, needs research first), and vacation between two employments (M; QUAL-364);
    - before real data: year-end settlements and særlige feriedage say which rule they were counted by, as terminations do (S);
    - the demo data generator can book more than the new limit for people hired in late July, only with a rolling September date (S, Low).
 
@@ -175,8 +175,11 @@ The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, 
 **Next: soon**
 Items 9 and 10 (access defaults; approval, overtime and the yearly overview) were finished in S155 (`docs/sprints/SPRINT-155.md`).
 
-11. **Admin screens that tell the truth: done in S156.** What it left: an organisation's agreement code is not checked (S; QUAL-367); the agreement check at the next change of OK version (S; QUAL-368, when OK28 is entered); part-time and position backdated one at a time (M; QUAL-366); the local agreement page reads the central agreements once per visit (S, Low).
-12. **The database and the restart protect dated facts** (M): QUAL-274, QUAL-325.
+11. **Admin screens that tell the truth: done in S156.** An organisation's agreement code is checked since S157. What it left: the agreement check at the next change of OK version (S; QUAL-368, when OK28 is entered); part-time and position backdated one at a time (M; QUAL-366); the local agreement page reads the central agreements once per visit (S, Low).
+12. **The database and the restart protect dated facts: done in S157** (`docs/sprints/SPRINT-157.md`), QUAL-274 and QUAL-325. What it left:
+   - two services write to one event stream (M; QUAL-373);
+   - a person set to inactive still stands as an approver (M; QUAL-375);
+   - before real data: a check that lists overlapping rows, and a person who decides each one (S; ADR-046).
 13. **Checks that prove what they claim** (M): QUAL-326, QUAL-327, QUAL-328.
 14. **Documents that match the code** (M): QUAL-329; then the comment cleanup under Governance / docs.
 
