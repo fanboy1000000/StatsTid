@@ -49,7 +49,8 @@ import {
   PayoutPendingList,
   PayrollUndeliveredList,
 } from './FollowUpLists'
-import { daysBetween, daysLabel, formatDaDate, formatDaLongDate } from './followUpFormat'
+import { formatDaLongDate } from '../../../lib/locale'
+import { daysBetween, daysLabel, formatDaDate } from './followUpFormat'
 import styles from './OpfoelgningPage.module.css'
 
 type LoadState<T> = { loading: boolean; error: string | null; data: T | null }

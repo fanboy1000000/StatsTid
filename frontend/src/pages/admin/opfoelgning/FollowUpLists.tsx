@@ -24,7 +24,8 @@ import { formatMonthLabel } from '../../../lib/locale'
 import { entitlementBalanceLabel } from '../../../lib/entitlementConstants'
 import { MONTH_CHANGED } from '../../../lib/monthVersion'
 import { parseBlankDaysRefusal, type BlankDaysRefusal } from '../../../lib/blankDays'
-import { daysLabel, formatDaDate, formatDaLongDate } from './followUpFormat'
+import { formatDaLongDate } from '../../../lib/locale'
+import { daysLabel, formatDaDate } from './followUpFormat'
 import type {
   HrPastDeadlineResponse,
   HrLeaverFinalMonthResponse,

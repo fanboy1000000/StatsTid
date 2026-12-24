@@ -4,6 +4,10 @@
 // Effective + Local tabs are consolidated into a single profile-centric
 // editor; History is added; Central constraints is preserved as-is.
 //
+// Agreements, OK versions and the central values shown beside the profile all come from the
+// constraints read, which every local administrator may call; the page opens on the first row
+// it marks as in force today (S156 K7, ruling 74 c).
+//
 // The user picks (Organization, Agreement, OkVersion) and the profile editor
 // loads the currently active profile (or signals "no profile — central applies"
 // for first creation). Profile work happens inside the (org, agreement, OkVersion)
@@ -13,8 +17,9 @@
 //
 // SCOPE: basic functional only — no Phase-5 polish (per the user's S21 cycle-1
 // resolution).
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useOrganizations } from '../../hooks/useAdmin'
+import { useCalendarToday } from '../../contexts/CalendarContext'
 import {
   useCurrentProfile,
   useProfileHistory,
@@ -22,7 +27,6 @@ import {
   type ConfigConstraint,
   type LocalAgreementProfile,
 } from '../../hooks/useConfig'
-import { useAgreementConfigs, type AgreementConfig } from '../../hooks/useAgreementConfigs'
 import {
   Badge,
   Card,
@@ -33,33 +37,20 @@ import {
   Tabs,
   Button,
   Table,
+  ReadFailed,
 } from '../../components/ui'
 import { ProfileEditor } from '../../components/config/ProfileEditor'
 import { CustomaryDaysEditor } from '../../components/config/CustomaryDaysEditor'
-import { historySettingLines } from '../../components/config/profileSettingsCopy'
+import { historySettingLines, OVERRIDE_LABELS } from '../../components/config/profileSettingsCopy'
 import styles from './ConfigManagement.module.css'
-
-// Must mirror the agreement_code values seeded as ACTIVE in
-// docker/postgres/init.sql's agreement_configs table (currently AC, AC_RESEARCH,
-// AC_TEACHING, HK, PROSA). Step-7a cycle-1 fix: previously hard-coded only the
-// three primary codes, which silently hid AC_RESEARCH / AC_TEACHING orgs from
-// the local-profile editor after the S21 ConfigManagement rewrite.
-const AGREEMENT_OPTIONS = [
-  { value: 'AC',           label: 'AC' },
-  { value: 'AC_RESEARCH',  label: 'AC_RESEARCH' },
-  { value: 'AC_TEACHING',  label: 'AC_TEACHING' },
-  { value: 'HK',           label: 'HK' },
-  { value: 'PROSA',        label: 'PROSA' },
-]
-
-const OK_VERSION_OPTIONS = [
-  { value: 'OK24', label: 'OK24' },
-  { value: 'OK26', label: 'OK26' },
-]
 
 interface OrgLike {
   orgId: string
   orgName: string
+}
+
+function distinct(values: string[]) {
+  return [...new Set(values)].map(value => ({ value, label: value }))
 }
 
 function formatDate(dateStr: string | null | undefined): string {
@@ -92,19 +83,15 @@ interface ProfileTabProps {
   agreementCode: string
   okVersion: string
   orgLabel: string
+  centralConfig: ConfigConstraint | null
+  onSavingChange: (saving: boolean) => void
 }
 
-function ProfileTab({ orgId, agreementCode, okVersion, orgLabel }: ProfileTabProps) {
+function ProfileTab({
+  orgId, agreementCode, okVersion, orgLabel, centralConfig, onSavingChange,
+}: ProfileTabProps) {
   const { profile, etag, loading, error, refresh } = useCurrentProfile(orgId, agreementCode, okVersion)
-  const { configs: centralConfigs } = useAgreementConfigs('ACTIVE')
-
-  // The central agreement config to surface as read-only context. There is at
-  // most one ACTIVE config per (agreement, OkVersion) by design — pick it.
-  const centralConfig: AgreementConfig | null = useMemo(() => {
-    return centralConfigs.find(
-      c => c.agreementCode === agreementCode && c.okVersion === okVersion,
-    ) ?? null
-  }, [centralConfigs, agreementCode, okVersion])
+  const today = useCalendarToday()
 
   return (
     <ProfileEditor
@@ -115,9 +102,12 @@ function ProfileTab({ orgId, agreementCode, okVersion, orgLabel }: ProfileTabPro
       profile={profile}
       etag={etag}
       centralConfig={centralConfig}
+      today={today}
+      versionInForce={centralConfig?.inForceToday ?? false}
       loading={loading}
       loadError={error}
       onSaved={refresh}
+      onSavingChange={onSavingChange}
     />
   )
 }
@@ -147,14 +137,14 @@ function HistoryTab({ orgId, agreementCode, okVersion }: HistoryTabProps) {
   if (history.length === 0) {
     return (
       <div className={styles.emptyState}>
-        Ingen tidligere profiler — denne (organisation, overenskomst, OK-version) har ingen lukkede forgaengere.
+        Ingen tidligere profiler — denne (organisation, overenskomst, OK-version) har ingen lukkede forgængere.
       </div>
     )
   }
 
   return (
     <Card>
-      <Table headers={['Gaelder fra', 'Gaelder til', 'Aendret af', 'Oprettet', 'Detaljer']}>
+      <Table headers={['Gælder fra', 'Gælder til', 'Ændret af', 'Oprettet', 'Detaljer']}>
         {history.map((row: LocalAgreementProfile) => (
           <RowWithDelta
             key={row.profileId}
@@ -184,7 +174,7 @@ export function RowWithDelta({ row, expanded, onToggle }: RowWithDeltaProps) {
         <td>{formatDateTime(row.createdAt)}</td>
         <td>
           <Button variant="secondary" size="sm" onClick={onToggle}>
-            {expanded ? 'Skjul' : 'Vis aendringer'}
+            {expanded ? 'Skjul' : 'Vis ændringer'}
           </Button>
         </td>
       </tr>
@@ -193,11 +183,11 @@ export function RowWithDelta({ row, expanded, onToggle }: RowWithDeltaProps) {
           <td colSpan={5} style={{ background: 'var(--color-bg-muted)' }}>
             <div style={{ padding: '0.5rem', fontSize: '0.875rem' }}>
               <div><strong>Profil-ID:</strong> {row.profileId}</div>
-              <div style={{ marginTop: '0.5rem' }}><strong>Vaerdier paa denne profil:</strong></div>
+              <div style={{ marginTop: '0.5rem' }}><strong>Værdier på denne profil:</strong></div>
               <ul style={{ margin: '0.25rem 0 0 1rem' }}>
-                <li>WeeklyNormHours: {valueOrInherit(row.weeklyNormHours)}</li>
-                <li>MaxOvertimeHoursPerPeriod: {valueOrInherit(row.maxOvertimeHoursPerPeriod)}</li>
-                <li>OvertimeRequiresPreApproval: {row.overtimeRequiresPreApproval === null ? '(arvet fra central)' : row.overtimeRequiresPreApproval ? 'Ja' : 'Nej'}</li>
+                <li>{OVERRIDE_LABELS.weeklyNormHours}: {valueOrInherit(row.weeklyNormHours)}</li>
+                <li>{OVERRIDE_LABELS.maxOvertimeHoursPerPeriod}: {valueOrInherit(row.maxOvertimeHoursPerPeriod)}</li>
+                <li>{OVERRIDE_LABELS.overtimeRequiresPreApproval}: {row.overtimeRequiresPreApproval === null ? '(arvet fra central)' : row.overtimeRequiresPreApproval ? 'Ja' : 'Nej'}</li>
                 {historySettingLines(row).map(l => (
                   <li key={l.label}>{l.label}: {l.value}</li>
                 ))}
@@ -217,9 +207,15 @@ function valueOrInherit(value: number | null): string {
 
 // ── Tab 3: Central constraints (unchanged). ──
 
-function CentralConstraintsTab() {
-  const { constraints, loading, error } = useConfigConstraints()
+interface CentralConstraintsTabProps {
+  constraints: ConfigConstraint[]
+  loading: boolean
+  /** The read failed; the page says so above the tabs. */
+  failed: boolean
+}
 
+function CentralConstraintsTab({ constraints, loading, failed }: CentralConstraintsTabProps) {
+  if (failed) return null
   if (loading) {
     return (
       <div className={styles.loadingWrapper}>
@@ -227,13 +223,10 @@ function CentralConstraintsTab() {
       </div>
     )
   }
-  if (error) {
-    return <Alert variant="error">{error}</Alert>
-  }
   if (constraints.length === 0) {
     return (
       <div className={styles.emptyState}>
-        Ingen centrale begraensninger fundet.
+        Ingen centrale begrænsninger fundet.
       </div>
     )
   }
@@ -252,7 +245,7 @@ function CentralConstraintsTab() {
             <th>Nat</th>
             <th>Weekend</th>
             <th>Helligdag</th>
-            <th>Raadighed</th>
+            <th>Rådighed</th>
             <th>Vagtrate</th>
           </tr>
         </thead>
@@ -283,8 +276,32 @@ function CentralConstraintsTab() {
 export function ConfigManagement() {
   const { organizations } = useOrganizations()
   const [selectedOrgId, setSelectedOrgId] = useState('')
-  const [selectedAgreement, setSelectedAgreement] = useState('AC')
-  const [selectedOkVersion, setSelectedOkVersion] = useState('OK24')
+  const { constraints, loading, error, fetchConstraints } = useConfigConstraints()
+  // Null until the person picks: the page then shows the first row in force (ruling 74 c).
+  const [picked, setPicked] = useState<{ agreement: string; okVersion: string } | null>(null)
+
+  const opening = constraints.find(c => c.inForceToday) ?? constraints[0]
+  const selectedAgreement = picked?.agreement ?? opening?.agreementCode ?? ''
+  const selectedOkVersion = picked?.okVersion ?? opening?.okVersion ?? ''
+  const centralConfig = constraints.find(
+    c => c.agreementCode === selectedAgreement && c.okVersion === selectedOkVersion,
+  ) ?? null
+  const agreementOptions = distinct(constraints.map(c => c.agreementCode))
+  const okVersionOptions = distinct(
+    constraints.filter(c => c.agreementCode === selectedAgreement).map(c => c.okVersion),
+  )
+
+  // What is on the page belongs to the choice on the page (ruling 74 a): the tabs that read for a
+  // choice are keyed by it, so a new choice starts empty and a late answer for the old one has
+  // nowhere to land. The pickers are off while a save is out, so its answer meets its choice.
+  const choiceKey = `${selectedOrgId}/${selectedAgreement}/${selectedOkVersion}`
+  const [saving, setSaving] = useState(false)
+
+  function chooseAgreement(agreement: string) {
+    const rows = constraints.filter(c => c.agreementCode === agreement)
+    const row = rows.find(c => c.inForceToday) ?? rows[0]
+    setPicked({ agreement, okVersion: row?.okVersion ?? '' })
+  }
 
   const orgOptions = (organizations as OrgLike[]).map(org => ({
     value: org.orgId,
@@ -295,43 +312,57 @@ export function ConfigManagement() {
 
   const tupleSelected = Boolean(selectedOrgId && selectedAgreement && selectedOkVersion)
 
+  // Without the constraints there is nothing to choose: waiting, or said by ReadFailed above.
+  const chooseFirst = (what: string) => {
+    if (selectedOrgId && loading) {
+      return <div className={styles.loadingWrapper}><Spinner /></div>
+    }
+    if (selectedOrgId && error) return null
+    return (
+      <div className={styles.emptyState}>
+        Vælg organisation, overenskomst og OK-version for at se {what}.
+      </div>
+    )
+  }
+
   const tabs = [
     {
       value: 'profile',
       label: 'Lokal profil',
       content: tupleSelected ? (
         <ProfileTab
+          key={choiceKey}
           orgId={selectedOrgId}
           agreementCode={selectedAgreement}
           okVersion={selectedOkVersion}
           orgLabel={orgLabel}
+          centralConfig={centralConfig}
+          onSavingChange={setSaving}
         />
-      ) : (
-        <div className={styles.emptyState}>
-          Vaelg organisation, overenskomst og OK-version for at se profilen.
-        </div>
-      ),
+      ) : chooseFirst('profilen'),
     },
     {
       value: 'history',
       label: 'Historik',
       content: tupleSelected ? (
         <HistoryTab
+          key={choiceKey}
           orgId={selectedOrgId}
           agreementCode={selectedAgreement}
           okVersion={selectedOkVersion}
         />
-      ) : (
-        <div className={styles.emptyState}>
-          Vaelg organisation, overenskomst og OK-version for at se historik.
-        </div>
-      ),
+      ) : chooseFirst('historik'),
     },
     {
       value: 'customs',
       label: 'Kutymefridage',
       content: selectedOrgId ? (
-        <CustomaryDaysEditor key={selectedOrgId} orgId={selectedOrgId} agreementOptions={AGREEMENT_OPTIONS} />
+        <CustomaryDaysEditor
+          key={selectedOrgId}
+          orgId={selectedOrgId}
+          agreementOptions={agreementOptions}
+          agreements={error !== null ? 'failed' : loading ? 'loading' : 'ok'}
+        />
       ) : (
         <div className={styles.emptyState}>
           Vælg en organisation for at se kutymefridage.
@@ -340,8 +371,10 @@ export function ConfigManagement() {
     },
     {
       value: 'constraints',
-      label: 'Centrale begraensninger',
-      content: <CentralConstraintsTab />,
+      label: 'Centrale begrænsninger',
+      content: (
+        <CentralConstraintsTab constraints={constraints} loading={loading} failed={error !== null} />
+      ),
     },
   ]
 
@@ -356,28 +389,43 @@ export function ConfigManagement() {
             options={orgOptions}
             value={selectedOrgId}
             onValueChange={setSelectedOrgId}
-            placeholder="Vaelg organisation..."
+            placeholder="Vælg organisation..."
+            disabled={saving}
           />
         </FormField>
         <FormField label="Overenskomst" htmlFor="config-agreement-select" required>
           <Select
             id="config-agreement-select"
-            options={AGREEMENT_OPTIONS}
+            options={agreementOptions}
             value={selectedAgreement}
-            onValueChange={setSelectedAgreement}
+            onValueChange={chooseAgreement}
+            disabled={saving}
           />
         </FormField>
         <FormField label="OK-version" htmlFor="config-okversion-select" required>
           <Select
             id="config-okversion-select"
-            options={OK_VERSION_OPTIONS}
+            options={okVersionOptions}
             value={selectedOkVersion}
-            onValueChange={setSelectedOkVersion}
+            onValueChange={(okVersion) => setPicked({ agreement: selectedAgreement, okVersion })}
+            disabled={saving}
           />
         </FormField>
       </div>
 
-      <Tabs tabs={tabs} defaultValue="profile" />
+      {error !== null && (
+        <ReadFailed what="Centrale overenskomster" onRetry={fetchConstraints} busy={loading} />
+      )}
+
+      {/* Always mounted, so a screen reader announces the line when the choice changes. */}
+      <p aria-live="polite" className={styles.versionNote}>
+        {centralConfig && !centralConfig.inForceToday
+          ? `${selectedOkVersion} gælder ikke i dag. Ændringer virker kun for dage, hvor ${selectedOkVersion} gjaldt.`
+          : ''}
+      </p>
+
+      {/* Off while a save is out: leaving the tab would remove the editor its answer is for. */}
+      <Tabs tabs={tabs} defaultValue="profile" disabled={saving} />
     </div>
   )
 }

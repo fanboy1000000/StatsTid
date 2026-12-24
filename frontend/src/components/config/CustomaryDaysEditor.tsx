@@ -23,6 +23,8 @@ interface Option { value: string; label: string }
 interface CustomaryDaysEditorProps {
   orgId: string
   agreementOptions: Option[]
+  /** How the read behind `agreementOptions` went. "Gælder for" is off until it is "ok". */
+  agreements: 'loading' | 'failed' | 'ok'
 }
 
 // ── Copy (ruled Danish) ──
@@ -319,7 +321,7 @@ function reconcile(cur: Inline | null, all: CustomaryDay[]): Inline | null {
   return min === cur.min ? cur : { ...cur, min }
 }
 
-export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEditorProps) {
+export function CustomaryDaysEditor({ orgId, agreementOptions, agreements }: CustomaryDaysEditorProps) {
   const [rows, setRows] = useState<CustomaryDay[]>([])
   const [load, setLoad] = useState<'loading' | 'ok' | 'failed'>('loading')
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
@@ -685,9 +687,13 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
         <FormField label="Gælder for" htmlFor="cd-agreement">
           <Select
             id="cd-agreement" value={form.agreement} onValueChange={v => set({ agreement: v })}
-            invalid={!!err('agreementCode')} describedBy={err('agreementCode') ? errId('agreementCode') : undefined}
+            invalid={!!err('agreementCode')}
+            describedBy={agreements === 'failed' ? 'cd-agreement-failed'
+              : err('agreementCode') ? errId('agreementCode') : undefined}
+            disabled={agreements !== 'ok'}
             options={[{ value: ALL_AGREEMENTS, label: 'Alle overenskomster' }, ...agreementOptions]}
           />
+          {agreements === 'failed' && <p id="cd-agreement-failed">Overenskomsterne kunne ikke hentes.</p>}
           <FieldError id={errId('agreementCode')} text={err('agreementCode')} />
         </FormField>
 
@@ -707,9 +713,9 @@ export function CustomaryDaysEditor({ orgId, agreementOptions }: CustomaryDaysEd
 
         <Button
           type="submit"
-          disabled={!formComplete(form) || saving || duplicate}
+          disabled={!formComplete(form) || saving || duplicate || agreements !== 'ok'}
           aria-busy={saving}
-          aria-describedby={duplicate ? 'cd-overlap' : undefined}
+          aria-describedby={duplicate ? 'cd-overlap' : agreements === 'failed' ? 'cd-agreement-failed' : undefined}
         >
           {saving ? 'Gemmer...' : 'Tilføj'}
         </Button>

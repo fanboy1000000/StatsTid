@@ -30,6 +30,11 @@
   color: var(--color-gray-600);
 }
 
+.trigger:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .trigger:focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-outline-offset);

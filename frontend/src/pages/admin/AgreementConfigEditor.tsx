@@ -4,6 +4,7 @@ import { apiFetchWithEtag } from '../../lib/api'
 import { formatVersionAsIfMatch, resolveEtag } from '../../lib/etag'
 import { useAgreementConfigActions, useNewestVersionDate, isConfigMutationError } from '../../hooks/useAgreementConfigs'
 import type { AgreementConfig } from '../../hooks/useAgreementConfigs'
+import { NORM_MODELS } from '../../components/config/profileSettingsCopy'
 import { EntitlementSection, type Entitlement } from '../../components/admin/EntitlementSection'
 import { Button, Dialog, Spinner } from '../../components/ui'
 import { registerPageSaves } from '../../lib/pageSaves'
@@ -31,11 +32,6 @@ type ConfigForm = Omit<
   | 'maxDailyHours' | 'minimumRestHours' | 'restPeriodDerogationAllowed'
   | 'weeklyMaxHoursReferencePeriod' | 'voluntaryUnsocialHoursAllowed'
 >
-
-const NORM_MODELS = [
-  { value: 'WEEKLY_HOURS', label: 'Ugentlige timer' },
-  { value: 'ANNUAL_ACTIVITY', label: 'Arlig aktivitet' },
-]
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: 'Kladde',

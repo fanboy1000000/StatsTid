@@ -55,6 +55,9 @@ let postQueue: Reply[]
 let postGate: Promise<void> | null
 // Each list read (GET) of STY01 takes the next gate from here, if any, and waits for it.
 let getGates: Promise<void>[]
+// What the constraints read answers with.
+let agreementCodes: string[]
+let constraintsFail: boolean
 
 function reply(status: number, body: unknown) {
   return {
@@ -71,12 +74,20 @@ beforeEach(() => {
   postQueue = []
   postGate = null
   getGates = []
+  agreementCodes = ['AC', 'HK', 'PROSA']
+  constraintsFail = false
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     calls.push({ method, url, body })
     if (url === '/api/admin/organizations') {
       return reply(200, [{ orgId: 'STY01', orgName: 'Styrelsen' }, { orgId: 'STY02', orgName: 'Ministeriet' }])
+    }
+    // The page's agreements come from the constraints read (S156 K7).
+    if (url === '/api/config/constraints') {
+      if (constraintsFail) return reply(500, {})
+      return reply(200, agreementCodes.map(agreementCode => (
+        { agreementCode, okVersion: 'OK24', inForceToday: true })))
     }
     if (url === '/api/config/STY01/customary-days' && method === 'GET') {
       const gate = getGates.shift()
@@ -119,6 +130,31 @@ async function fillWorkedExample(u: ReturnType<typeof user>) {
   await u.click(screen.getByLabelText('Gives til alle'))
   await u.type(screen.getByLabelText('Gælder fra'), '2026-01-05')
 }
+
+describe('"Gælder for" takes its agreements from the constraints read (ruling 83 c)', { timeout: 30000 }, () => {
+  // GUARD (mutation: a fixed list of codes on the page).
+  it('offers the codes of the read, one of which no list in the page knows', async () => {
+    agreementCodes = ['HK', 'NY_AFTALE']
+    const u = user()
+    await openTab(u)
+    await u.click(await screen.findByRole('combobox', { name: 'Gælder for' }))
+    expect((await screen.findAllByRole('option')).map(o => o.textContent))
+      .toEqual(['Alle overenskomster', 'HK', 'NY_AFTALE'])
+  })
+
+  it('[S156 RED] is off and says why when the read failed', async () => {
+    constraintsFail = true
+    const u = user()
+    await openTab(u)
+    const field = await screen.findByRole('combobox', { name: 'Gælder for' })
+    const why = await screen.findByText('Overenskomsterne kunne ikke hentes.')
+    expect(field).toBeDisabled()
+    expect(field.getAttribute('aria-describedby')).toBe(why.id)
+    // Ruling 85: a complete day cannot be added for all agreements by default.
+    await fillWorkedExample(u)
+    expect(screen.getByRole('button', { name: 'Tilføj' })).toBeDisabled()
+  })
+})
 
 describe('Kutymefridage tab', { timeout: 30000 }, () => {
   // Fact 1. Red: the tab does not exist, so opening it throws; with the entry removed the same step fails.

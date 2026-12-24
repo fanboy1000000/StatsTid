@@ -14,9 +14,11 @@ interface Tab {
 interface TabsProps {
   tabs: Tab[]
   defaultValue?: string
+  /** True turns every tab off, so the one shown stays. */
+  disabled?: boolean
 }
 
-export function Tabs({ tabs, defaultValue }: TabsProps) {
+export function Tabs({ tabs, defaultValue, disabled = false }: TabsProps) {
   const resolvedDefault = defaultValue ?? tabs[0]?.value
 
   return (
@@ -30,6 +32,7 @@ export function Tabs({ tabs, defaultValue }: TabsProps) {
             key={tab.value}
             className={styles.trigger}
             value={tab.value}
+            disabled={disabled}
           >
             {tab.label}
           </TabsPrimitive.Trigger>

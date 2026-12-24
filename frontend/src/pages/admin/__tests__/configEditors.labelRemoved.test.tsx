@@ -12,6 +12,11 @@ import { AgreementConfigEditor } from '../AgreementConfigEditor'
 import { PositionOverrideManagement } from '../PositionOverrideManagement'
 import { ProfileEditor } from '../../../components/config/ProfileEditor'
 
+// S156 K7: the editor's `today` and `versionInForce` inputs, spread so this file compiles both
+// before and after the editor declares them. 15 June 2026 is a Monday, so a changed weekly norm
+// keeps today as its date.
+const K7_INPUTS = { today: '2026-06-15', versionInForce: true }
+
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
@@ -87,6 +92,7 @@ describe('the stage-0 label is gone from the config editors', () => {
   it('local profile editor', () => {
     render(
       <ProfileEditor
+        {...K7_INPUTS}
         orgId="ORG1"
         agreementCode="AC"
         okVersion="OK24"

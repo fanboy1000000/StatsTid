@@ -7,6 +7,11 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { ProfileEditor } from '../ProfileEditor'
 
+// S156 K7: the editor's `today` and `versionInForce` inputs, spread so this file compiles both
+// before and after the editor declares them. 15 June 2026 is a Monday, so a changed weekly norm
+// keeps today as its date.
+const K7_INPUTS = { today: '2026-06-15', versionInForce: true }
+
 vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
 
 const D6_NOTE =
@@ -38,6 +43,7 @@ describe('ProfileEditor — D6 per-field notes', () => {
   it('every control of the nine fields names the ruled note; nine note elements, none live', () => {
     render(
       <ProfileEditor
+        {...K7_INPUTS}
         orgId="ORG1" agreementCode="AC" okVersion="OK24" orgLabel="Test org"
         profile={null} etag={null} centralConfig={null}
         loading={false} loadError={null} onSaved={() => {}}

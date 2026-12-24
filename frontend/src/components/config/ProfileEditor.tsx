@@ -11,26 +11,34 @@
 //     settings (ADR-043 D6): nine fields, each with the note that pay reads them, an
 //     office-hours warning that never blocks the save, and AC's "default by analogy" label.
 //     Their Danish copy lives in profileSettingsCopy.ts.
-//   - The remaining ~21 central agreement-config fields rendered read-only
-//     ("see what you can't override"). These come from the central agreement
-//     config and are NOT part of the profile schema.
-//   - An effective-from date picker. mondayOnly switches dynamically based on
-//     whether WeeklyNormHours is in the changed-fields set; pastOrTodayOnly is
-//     always true.
-//   - A Save button that's disabled until at least one field has changed
-//     vs the loaded profile (or vs central if no profile exists). On click,
+//   - The central values that cannot be overridden, rendered read-only from the row
+//     of the constraints read. They are NOT part of the profile schema.
+//   - An effective-from date picker. It starts as today, and empty when the version is not in
+//     force today (S156 K7). mondayOnly switches dynamically based on whether WeeklyNormHours
+//     is in the changed-fields set; pastOrTodayOnly is always true. A date before today says
+//     what it reaches.
+//   - A Save button that's disabled until at least one value has changed vs the loaded
+//     profile; a first profile also needs a date. A date alone is not a change. On click,
 //     the editor PUTs its full state (22 keys); the server clears anything it omits.
-//   - 412 stale-state banner + 400 per-field error rendering.
+//   - A value switched on and left blank counts as a change, and the press refuses the whole
+//     save under that field (S156 K7, ruling 74 b).
+//   - 412 stale-state banner, whose "Genindlæs" reads the profile again, + 400 per-field
+//     error rendering.
 //
 // SCOPE: basic functional only. No visual polish — Phase 5 owns that. The
 // component intentionally uses `useState` only; no global state, no form
 // library.
-import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, Alert, FormField, Input, Checkbox, Radio, Label } from '../ui'
-import { saveProfile, type LocalAgreementProfile, type ProfileFieldError } from '../../hooks/useConfig'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button, Card, Alert, ReadFailed, FormField, Input, Checkbox, Radio, Label } from '../ui'
+import {
+  saveProfile,
+  type ConfigConstraint,
+  type LocalAgreementProfile,
+  type ProfileFieldError,
+} from '../../hooks/useConfig'
 import type { ProfileSaveRequest } from '../../api/profileApi'
-import type { AgreementConfig } from '../../hooks/useAgreementConfigs'
 import { MondayDatePicker } from './MondayDatePicker'
+import { formatDaLongDate } from '../../lib/locale'
 import {
   CAP_LABELS,
   CARD_HEADING,
@@ -40,6 +48,8 @@ import {
   D8B_LABEL,
   FIELDS_BEFORE_OFFICE_HOURS,
   KONTORTID_HINT,
+  NORM_MODELS,
+  OVERRIDE_LABELS,
   OFFICE_HOURS_LEGEND,
   OFFICE_HOURS_MEMBERS,
   WEEKDAYS,
@@ -59,6 +69,8 @@ import {
 const NOT_IN_PAY_NOTE =
   'Påvirker endnu ikke lønberegningen. Advarslerne om overarbejde bruger stadig aftalens indbyggede værdi.'
 
+const BLANK_VALUE_REFUSAL = 'Udfyld værdien, eller slå den fra.'
+
 // The overridable fields with an "Override central" toggle — they mirror the backend's
 // ProfileSaveRequest / LocalAgreementProfile. A new one requires schema + alignment-policy
 // changes upstream; this list is the UI side of that contract. The institution's own settings
@@ -67,49 +79,47 @@ type OverridableNumberField = 'weeklyNormHours' | 'maxOvertimeHoursPerPeriod'
 type OverridableBoolField = 'overtimeRequiresPreApproval'
 
 const OVERRIDABLE_NUMBER_FIELDS: { key: OverridableNumberField; label: string; backendName: string; note?: string }[] = [
-  { key: 'weeklyNormHours',           label: 'Ugentlig normtimer',         backendName: 'WeeklyNormHours' },
-  { key: 'maxOvertimeHoursPerPeriod', label: 'Maks. overarbejde pr periode', backendName: 'MaxOvertimeHoursPerPeriod', note: NOT_IN_PAY_NOTE },
+  { key: 'weeklyNormHours',           label: OVERRIDE_LABELS.weeklyNormHours, backendName: 'WeeklyNormHours' },
+  { key: 'maxOvertimeHoursPerPeriod', label: OVERRIDE_LABELS.maxOvertimeHoursPerPeriod, backendName: 'MaxOvertimeHoursPerPeriod', note: NOT_IN_PAY_NOTE },
 ]
 
 const OVERRIDABLE_BOOL_FIELDS: { key: OverridableBoolField; label: string; backendName: string; note?: string }[] = [
-  { key: 'overtimeRequiresPreApproval', label: 'Overarbejde kraever forhaandsgodkendelse', backendName: 'OvertimeRequiresPreApproval', note: NOT_IN_PAY_NOTE },
+  { key: 'overtimeRequiresPreApproval', label: OVERRIDE_LABELS.overtimeRequiresPreApproval, backendName: 'OvertimeRequiresPreApproval', note: NOT_IN_PAY_NOTE },
 ]
 
-// Read-only central fields — every AgreementConfig field that is NOT one of the
-// 3 overridable ones, minus the bookkeeping fields (configId, status, dates,
-// etc.). The labels are Danish and intentionally minimal.
+// Read-only central fields: the members of the constraints row that cannot be overridden.
+// The labels are Danish and intentionally minimal.
 interface ReadOnlyFieldSpec {
-  key: keyof AgreementConfig
+  key: keyof ConfigConstraint
   label: string
 }
 
 const READ_ONLY_FIELDS: ReadOnlyFieldSpec[] = [
   { key: 'normModel',                label: 'Normmodel' },
-  { key: 'annualNormHours',          label: 'Aarlig normtimer' },
+  { key: 'annualNormHours',          label: 'Årlig normtimer' },
   { key: 'hasOvertime',              label: 'Har overarbejde' },
   { key: 'hasMerarbejde',            label: 'Har merarbejde' },
-  { key: 'eveningSupplementEnabled', label: 'Aftentillaeg aktivt' },
-  { key: 'nightSupplementEnabled',   label: 'Nattillaeg aktivt' },
-  { key: 'weekendSupplementEnabled', label: 'Weekendtillaeg aktivt' },
-  { key: 'holidaySupplementEnabled', label: 'Helligdagstillaeg aktivt' },
+  { key: 'eveningSupplementEnabled', label: 'Aftentillæg aktivt' },
+  { key: 'nightSupplementEnabled',   label: 'Nattillæg aktivt' },
+  { key: 'weekendSupplementEnabled', label: 'Weekendtillæg aktivt' },
+  { key: 'holidaySupplementEnabled', label: 'Helligdagstillæg aktivt' },
   { key: 'eveningStart',             label: 'Aftenstart (time)' },
   { key: 'eveningEnd',               label: 'Aftenslut (time)' },
   { key: 'nightStart',               label: 'Natstart (time)' },
   { key: 'nightEnd',                 label: 'Natslut (time)' },
   { key: 'eveningRate',              label: 'Aftenrate' },
   { key: 'nightRate',                label: 'Natrate' },
-  { key: 'weekendSaturdayRate',      label: 'Weekendrate (loerdag)' },
-  { key: 'weekendSundayRate',        label: 'Weekendrate (soendag)' },
+  { key: 'weekendSaturdayRate',      label: 'Weekendrate (lørdag)' },
+  { key: 'weekendSundayRate',        label: 'Weekendrate (søndag)' },
   { key: 'holidayRate',              label: 'Helligdagsrate' },
-  { key: 'onCallDutyEnabled',        label: 'Raadighedsvagt aktiv' },
-  { key: 'onCallDutyRate',           label: 'Raadighedsrate' },
+  { key: 'onCallDutyEnabled',        label: 'Rådighedsvagt aktiv' },
+  { key: 'onCallDutyRate',           label: 'Rådighedsrate' },
 ]
 
 // ── State shape. ──
 //
-// Per-field draft = "is the override on" + the typed value. NULL value with
-// override OFF means inherit. NULL value with override ON means the user
-// turned it on but hasn't entered anything yet (treated as still-inherited).
+// Per-field draft = "is the override on" + the typed value. Override OFF means
+// inherit. Override ON with a blank value is refused at save (BLANK_VALUE_REFUSAL).
 interface NumberDraft {
   enabled: boolean
   text: string  // raw input value; parsed on save
@@ -121,7 +131,9 @@ interface BoolDraft {
 }
 
 interface EditorState {
-  effectiveFrom: string  // yyyy-MM-dd
+  // yyyy-MM-dd or ''. Null = untouched: the date then follows `today`, so that the day
+  // turning over does not reset what has been typed.
+  effectiveFrom: string | null
   numbers: Record<OverridableNumberField, NumberDraft>
   bools: Record<OverridableBoolField, BoolDraft>
   // The institution's own settings as raw input text: '' = not set, a cap as typed, a clock time
@@ -152,10 +164,14 @@ interface ProfileEditorProps {
   orgLabel: string  // human-readable org name for the header
   profile: LocalAgreementProfile | null
   etag: string | null
-  centralConfig: AgreementConfig | null  // ACTIVE central config for this (agreement, OkVersion)
+  centralConfig: ConfigConstraint | null  // the central row for this (agreement, OkVersion)
+  today: string  // the Copenhagen business day, yyyy-MM-dd
+  versionInForce: boolean  // whether okVersion applies today
   loading: boolean
   loadError: string | null
-  onSaved: () => void  // called after a successful save so the parent can refetch
+  onSaved: () => void  // the parent reads the profile again: after a save, and on "Genindlæs"
+  /** True when a save goes out, false when it is answered, also after the editor has left. */
+  onSavingChange?: (saving: boolean) => void
 }
 
 export function ProfileEditor({
@@ -166,9 +182,12 @@ export function ProfileEditor({
   profile,
   etag,
   centralConfig,
+  today,
+  versionInForce,
   loading,
   loadError,
   onSaved,
+  onSavingChange,
 }: ProfileEditorProps) {
   // ── Initial draft from loaded profile (or empty for first creation). ──
   const initialState = useMemo<EditorState>(() => buildInitialState(profile), [profile])
@@ -179,6 +198,20 @@ export function ProfileEditor({
   // Carry the actualVersion so the stale-state banner can show it.
   const [staleConflict, setStaleConflict] = useState<{ expected?: number; actual?: number } | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, ProfileFieldError>>({})
+
+  // After a save, "Genindlæs" or "Prøv igen" the editor is replaced while it reads, which drops
+  // the focus. It goes to the heading when the read ends, unless something else has taken it.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const focusHeading = useRef(false)
+  useEffect(() => {
+    if (loading || !focusHeading.current) return
+    focusHeading.current = false
+    if (document.activeElement === document.body) headingRef.current?.focus()
+  }, [loading])
+  function reload() {
+    focusHeading.current = true
+    onSaved()
+  }
 
   // Reset draft when the loaded profile changes (e.g. after a save → refresh).
   useEffect(() => {
@@ -197,11 +230,12 @@ export function ProfileEditor({
     return computeChangedFieldNames(profile, state)
   }, [profile, state])
 
-  const effectiveFromChangedVsLoaded = profile
-    ? state.effectiveFrom !== profile.effectiveFrom
-    : state.effectiveFrom !== ''  // for first creation, having any value is a change vs "nothing"
-
-  const hasAnyChange = changedFieldNames.length > 0 || effectiveFromChangedVsLoaded
+  const effectiveFrom = state.effectiveFrom ?? (versionInForce ? today : '')
+  const blankFields = OVERRIDABLE_NUMBER_FIELDS.filter(
+    f => state.numbers[f.key].enabled && state.numbers[f.key].text.trim() === '',
+  )
+  const valueChanged = changedFieldNames.length > 0 || blankFields.length > 0
+  const canSave = valueChanged && (profile !== null || effectiveFrom !== '')
   const weeklyNormHoursIsChanged = changedFieldNames.includes('WeeklyNormHours')
 
   // The office-hours warning and the "Kontortid" gate read the draft (never the loaded profile).
@@ -230,13 +264,21 @@ export function ProfileEditor({
   }
 
   async function handleSave() {
-    if (!hasAnyChange || saving) return
-    if (!state.effectiveFrom) {
-      setSaveError('Vaelg en gaeldende-fra dato.')
+    if (!canSave || saving) return
+    if (blankFields.length > 0) {
+      setSaveError(null)
+      setFieldErrors(Object.fromEntries(
+        blankFields.map(f => [f.backendName, { message: BLANK_VALUE_REFUSAL }]),
+      ))
+      return
+    }
+    if (!effectiveFrom) {
+      setSaveError('Vælg en gældende-fra dato.')
       return
     }
 
     setSaving(true)
+    onSavingChange?.(true)
     setSaveError(null)
     setStaleConflict(null)
     setFieldErrors({})
@@ -245,7 +287,7 @@ export function ProfileEditor({
     // any non-null value is the override. We pass the FULL profile state
     // (not a delta) — the backend computes the delta vs the predecessor.
     const body = {
-      effectiveFrom: state.effectiveFrom,
+      effectiveFrom,
       weeklyNormHours: pickNumber(state.numbers.weeklyNormHours),
       maxOvertimeHoursPerPeriod: pickNumber(state.numbers.maxOvertimeHoursPerPeriod),
       overtimeRequiresPreApproval: pickBool(state.bools.overtimeRequiresPreApproval),
@@ -254,7 +296,7 @@ export function ProfileEditor({
 
     try {
       await saveProfile(orgId, agreementCode, okVersion, body, etag)
-      onSaved()
+      reload()
     } catch (err) {
       const e = err as Error & {
         status?: number
@@ -300,14 +342,27 @@ export function ProfileEditor({
       }
     } finally {
       setSaving(false)
+      onSavingChange?.(false)
     }
   }
 
+  const heading = (
+    <h2 ref={headingRef} tabIndex={-1} style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>
+      {orgLabel}
+    </h2>
+  )
+
+  // Before the loading return, so that "Prøv igen" stays on screen while it reads again.
+  if (loadError) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        {heading}
+        <ReadFailed what="Den lokale profil" onRetry={reload} busy={loading} />
+      </div>
+    )
+  }
   if (loading) {
     return <div style={{ padding: '1rem' }}>Indlæser profil...</div>
-  }
-  if (loadError) {
-    return <Alert variant="error">{loadError}</Alert>
   }
 
   return (
@@ -315,14 +370,14 @@ export function ProfileEditor({
       <Card>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem' }}>
           <div>
-            <div style={{ fontWeight: 600 }}>{orgLabel}</div>
+            {heading}
             <div style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>
               {agreementCode} / {okVersion}
             </div>
             <div style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)', marginTop: '0.25rem' }}>
               {profile
                 ? `Profil-ID: ${profile.profileId}`
-                : 'Ingen lokal profil — central konfiguration gaelder. Gem for at oprette.'}
+                : 'Ingen lokal profil — central konfiguration gælder. Gem for at oprette.'}
             </div>
           </div>
           {/*
@@ -333,7 +388,7 @@ export function ProfileEditor({
           <Button
             variant="secondary"
             disabled
-            title="Deaktivering vil blive tilfoejet i en senere opgave"
+            title="Deaktivering vil blive tilføjet i en senere opgave"
           >
             Deaktiver profil
           </Button>
@@ -342,13 +397,16 @@ export function ProfileEditor({
 
       {staleConflict && (
         <Alert variant="warning">
-          Din redigering var baseret paa en forældet tilstand. Profilen er blevet opdateret
-          siden. Genindlaes og gennemgaa aendringerne foer du gemmer igen.
+          Din redigering var baseret på en forældet tilstand. Profilen er blevet opdateret
+          siden. Genindlæs og gennemgå ændringerne før du gemmer igen.
           {staleConflict.expected !== undefined && staleConflict.actual !== undefined && (
             <> {' '}
               (Forventet version {staleConflict.expected}, aktuel version {staleConflict.actual}.)
             </>
           )}
+          <div style={{ marginTop: '0.5rem' }}>
+            <Button variant="secondary" size="sm" onClick={reload}>Genindlæs</Button>
+          </div>
         </Alert>
       )}
       {saveError && <Alert variant="error">{saveError}</Alert>}
@@ -356,19 +414,30 @@ export function ProfileEditor({
       <Card header={<div style={{ fontWeight: 600 }}>Lokale tilpasninger</div>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <FormField
-            label="Gaelder fra"
+            label="Gælder fra"
             htmlFor="profile-effective-from"
             required
             error={fieldErrorMessage(fieldErrors['EffectiveFrom'])}
           >
             <MondayDatePicker
               id="profile-effective-from"
-              value={state.effectiveFrom}
+              value={effectiveFrom}
               onChange={(next) => setState(prev => ({ ...prev, effectiveFrom: next }))}
               mondayOnly={weeklyNormHoursIsChanged}
               pastOrTodayOnly={true}
               disabled={saving}
             />
+            {/* Always mounted, so a screen reader announces the lines when the date changes. */}
+            <div aria-live="polite">
+              {effectiveFrom !== '' && effectiveFrom < today && (
+                <p style={noteStyle}>
+                  Ændringen gælder fra {formatDaLongDate(effectiveFrom)}, også for måneder der allerede er godkendt eller sendt til løn.
+                </p>
+              )}
+              {effectiveFrom !== '' && effectiveFrom === profile?.effectiveFrom && (
+                <p style={noteStyle}>Den nuværende periode rettes; der startes ikke en ny.</p>
+              )}
+            </div>
           </FormField>
 
           {OVERRIDABLE_NUMBER_FIELDS.map(spec => {
@@ -455,13 +524,13 @@ export function ProfileEditor({
         </div>
       </Card>
 
-      <Card header={<div style={{ fontWeight: 600 }}>Centrale vaerdier (kan ikke overskrives)</div>}>
+      <Card header={<div style={{ fontWeight: 600 }}>Centrale værdier (kan ikke overskrives)</div>}>
         {centralConfig ? (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem 1rem', fontSize: '0.875rem' }}>
             {READ_ONLY_FIELDS.map(spec => (
               <div key={spec.key} style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border)', padding: '0.25rem 0' }}>
                 <span style={{ color: 'var(--color-text-secondary)' }}>{spec.label}</span>
-                <span>{formatCentralValue(centralConfig[spec.key])}</span>
+                <span>{formatCentralValue(spec.key, centralConfig[spec.key])}</span>
               </div>
             ))}
           </div>
@@ -476,9 +545,9 @@ export function ProfileEditor({
         <Button
           variant="primary"
           onClick={handleSave}
-          disabled={!hasAnyChange || saving}
+          disabled={!canSave || saving}
         >
-          {saving ? 'Gemmer...' : (profile ? 'Gem aendringer' : 'Opret profil')}
+          {saving ? 'Gemmer...' : (profile ? 'Gem ændringer' : 'Opret profil')}
         </Button>
       </div>
     </div>
@@ -791,7 +860,7 @@ function settingsWireValues(settings: Record<SettingMember, string>): Pick<Profi
 
 function buildInitialState(profile: LocalAgreementProfile | null): EditorState {
   return {
-    effectiveFrom: profile?.effectiveFrom ?? '',
+    effectiveFrom: null,
     numbers: {
       weeklyNormHours:           draftFromNumber(profile?.weeklyNormHours),
       maxOvertimeHoursPerPeriod: draftFromNumber(profile?.maxOvertimeHoursPerPeriod),
@@ -833,10 +902,10 @@ function pickBool(draft: BoolDraft): boolean | null {
   return draft.value
 }
 
-function readCentralNumber(cfg: AgreementConfig | null, key: OverridableNumberField): number | null {
+function readCentralNumber(cfg: ConfigConstraint | null, key: OverridableNumberField): number | null {
   if (!cfg) return null
-  // Of the overridable number fields, weeklyNormHours exists on AgreementConfig with the same name.
-  // maxOvertimeHoursPerPeriod is NOT on the AgreementConfig interface — it's
+  // Of the overridable number fields, weeklyNormHours exists on the central row with the same name.
+  // maxOvertimeHoursPerPeriod is NOT on it — it's
   // overridable-only — so we return null for it (no central to display).
   switch (key) {
     case 'weeklyNormHours':           return cfg.weeklyNormHours
@@ -844,14 +913,15 @@ function readCentralNumber(cfg: AgreementConfig | null, key: OverridableNumberFi
   }
 }
 
-function readCentralBool(cfg: AgreementConfig | null, _key: OverridableBoolField): boolean | null {
+function readCentralBool(cfg: ConfigConstraint | null, _key: OverridableBoolField): boolean | null {
   if (!cfg) return null
   // overtimeRequiresPreApproval is overridable-only — not present on the
-  // central AgreementConfig interface. Return null (no central to display).
+  // central row. Return null (no central to display).
   return null
 }
 
-function formatCentralValue(value: unknown): string {
+function formatCentralValue(key: keyof ConfigConstraint, value: unknown): string {
+  if (key === 'normModel') return NORM_MODELS.find(m => m.value === value)?.label ?? String(value)
   if (value === null || value === undefined) return '—'
   if (typeof value === 'boolean') return value ? 'Ja' : 'Nej'
   return String(value)
@@ -865,11 +935,11 @@ function fieldErrorMessage(err: ProfileFieldError | undefined): string | undefin
   if (err.code === 'NOT_MONDAY_ALIGNED') {
     const dates = (err.nearestValid ?? []).join(' eller ')
     return dates
-      ? `Vaelg en mandag: ${dates}`
-      : 'Datoen skal vaere en mandag.'
+      ? `Vælg en mandag: ${dates}`
+      : 'Datoen skal være en mandag.'
   }
   if (err.code === 'EFFECTIVE_FROM_NOT_TODAY_OR_PAST') {
-    return 'Gaelder-fra skal vaere i dag eller tidligere — den nuvaerende tilstand.'
+    return 'Gælder-fra skal være i dag eller tidligere — den nuværende tilstand.'
   }
   if (err.code && CODE_MESSAGES[err.code]) return CODE_MESSAGES[err.code]
   if (err.message) return err.message

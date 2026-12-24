@@ -76,9 +76,9 @@ function lines(row: LocalAgreementProfile): string[] {
 describe('History row — the new settings', () => {
   it('lists the nine new lines under the three existing ones', () => {
     expect(lines(full)).toEqual([
-      'WeeklyNormHours: (arvet fra central)',
-      'MaxOvertimeHoursPerPeriod: (arvet fra central)',
-      'OvertimeRequiresPreApproval: (arvet fra central)',
+      'Ugentlig normtimer: (arvet fra central)',
+      'Maks. overarbejde pr periode: (arvet fra central)',
+      'Overarbejde kræver forhåndsgodkendelse: (arvet fra central)',
       'Afregningsperiode for flex: Kalendermåned',
       'Periode, som flexloftet måles over: Kalendermåned',
       'Loft for plussaldo på flex (timer): 37 timer',
@@ -100,9 +100,9 @@ describe('History row — the new settings', () => {
   it('shows "(ikke angivet)" on each of the nine for a row holding none', () => {
     const got = lines(base)
     expect(got.slice(0, 3)).toEqual([
-      'WeeklyNormHours: (arvet fra central)',
-      'MaxOvertimeHoursPerPeriod: (arvet fra central)',
-      'OvertimeRequiresPreApproval: (arvet fra central)',
+      'Ugentlig normtimer: (arvet fra central)',
+      'Maks. overarbejde pr periode: (arvet fra central)',
+      'Overarbejde kræver forhåndsgodkendelse: (arvet fra central)',
     ])
     expect(got).toHaveLength(12)
     for (const l of got.slice(3)) expect(l.endsWith(': (ikke angivet)')).toBe(true)

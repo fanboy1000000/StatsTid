@@ -2,10 +2,17 @@
 // (TASK-14833; AC-C4h, and the cases the change reaches). Kind F for every case.
 // Red conditions: before the change none of these controls exist (every lookup throws) and
 // fieldErrorMessage maps none of the nine refusal codes.
+// S156 (B-16), case (a) only. Red conditions: the editor sends the loaded profile's start, so it fails
+// with "expected '2026-04-27' to be '2026-06-15'".
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { ProfileEditor } from '../ProfileEditor'
 import type { LocalAgreementProfile } from '../../../hooks/useConfig'
+
+// S156 K7: the editor's `today` and `versionInForce` inputs, spread so this file compiles both
+// before and after the editor declares them. 15 June 2026 is a Monday, so a changed weekly norm
+// keeps today as its date.
+const K7_INPUTS = { today: '2026-06-15', versionInForce: true }
 
 const D8B_LABEL =
   'Standard ved analogi: Ingen central aftaletekst fastsætter, hvordan en betalt sygedag tæller for AC-ansatte. StatsTid bruger derfor reglen for HK og PROSA (§ 7 nr. 2) som standard.'
@@ -69,6 +76,7 @@ const fullProfile: LocalAgreementProfile = {
 function renderEditor(profile: LocalAgreementProfile | null, agreementCode = 'AC') {
   return render(
     <ProfileEditor
+      {...K7_INPUTS}
       orgId="ORG1"
       agreementCode={agreementCode}
       okVersion="OK24"
@@ -91,13 +99,13 @@ function mockResponse(status: number, body: unknown) {
   })
 }
 
-const saveButton = () => screen.getByRole('button', { name: /gem aendringer/i }) as HTMLButtonElement
+const saveButton = () => screen.getByRole('button', { name: /gem ændringer/i }) as HTMLButtonElement
 const ids = (el: HTMLElement) => (el.getAttribute('aria-describedby') ?? '').split(/\s+/)
 
 describe('ProfileEditor — new settings', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('(a) setting the plus cap alone enables Save and PUTs exactly 22 keys', async () => {
+  it('[S156 RED] (a) setting the plus cap alone enables Save and PUTs exactly 22 keys', async () => {
     const fetchMock = mockResponse(200, {})
     vi.stubGlobal('fetch', fetchMock)
     renderEditor(emptyProfile)
@@ -115,7 +123,8 @@ describe('ProfileEditor — new settings', () => {
     expect(others).toHaveLength(17)
     for (const [, v] of others) expect(v).toBeNull()
     expect(body.weeklyNormHours).toBe(35)
-    expect(body.effectiveFrom).toBe('2026-04-27')
+    // [S156 RED] B-16: the untouched date is today, not the loaded profile's start (2026-04-27).
+    expect(body.effectiveFrom).toBe('2026-06-15')
   })
 
   it.each(['AC', 'AC_RESEARCH'])('(b) the D-8b label shows once under the credit-basis legend for %s', (code) => {

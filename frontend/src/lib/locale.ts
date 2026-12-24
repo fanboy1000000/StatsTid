@@ -7,6 +7,22 @@ export function formatMonthLabel(year: number, month: number): string {
   return `${DANISH_MONTHS[month - 1]} ${year}`
 }
 
+/** "1. november 2025" — the §21 tile's window-closed state ("Åbner …") reads
+    better as a spelled-out date than the raw `YYYY-MM-DD` the response
+    carries in `windowOpensOn`. Formatted in UTC explicitly — a plain `date`
+    string parsed as UTC midnight and then rendered in a viewer's LOCAL
+    timezone can roll back a day (e.g. any timezone behind UTC), which would
+    make this text non-deterministic across machines. */
+export function formatDaLongDate(iso: string): string {
+  try {
+    return new Date(`${iso}T00:00:00Z`).toLocaleDateString('da-DK', {
+      day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+    })
+  } catch {
+    return iso
+  }
+}
+
 /** S146 / TASK-14608 — shared empty-state text for a flex balance with no settled (paid) month. */
 export const NO_SETTLED_MONTH = 'ingen afregnet måned'
 

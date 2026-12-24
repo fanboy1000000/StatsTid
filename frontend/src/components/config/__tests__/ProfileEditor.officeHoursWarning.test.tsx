@@ -7,12 +7,18 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { ProfileEditor } from '../ProfileEditor'
 
+// S156 K7: the editor's `today` and `versionInForce` inputs, spread so this file compiles both
+// before and after the editor declares them. 15 June 2026 is a Monday, so a changed weekly norm
+// keeps today as its date.
+const K7_INPUTS = { today: '2026-06-15', versionInForce: true }
+
 const REGION_ID = 'profile-setting-officeHours-warning'
 const DAYS = ['Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag']
 
 function renderEditor() {
   return render(
     <ProfileEditor
+      {...K7_INPUTS}
       orgId="ORG1"
       agreementCode="AC"
       okVersion="OK24"
