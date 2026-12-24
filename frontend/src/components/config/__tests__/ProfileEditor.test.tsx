@@ -383,3 +383,27 @@ describe('ProfileEditor — the date it saves (S156)', () => {
     expect(puts).toHaveLength(0)
   })
 })
+
+describe('ProfileEditor — switched on and left blank, nothing else changed (ruling 74 b)', () => {
+  let originalFetch: typeof globalThis.fetch
+  beforeEach(() => {
+    originalFetch = globalThis.fetch
+  })
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  // Fails, both: expected true to be false (the save button is off, so nothing can be said).
+  it.each([
+    ['a stored profile', FROM_1_MAY],
+    ['a first profile', null],
+  ])('[S156 RED] on %s the button is on, the press refuses and sends nothing', async (_what, profile) => {
+    const { puts } = renderK7({ profile })
+    expect(saveK7().disabled).toBe(true)
+    fireEvent.click(document.getElementById('override-maxOvertimeHoursPerPeriod-toggle')!)
+    expect(saveK7().disabled).toBe(false)
+    fireEvent.click(saveK7())
+    expect(await screen.findByText(BLANK_REFUSAL)).toBeInTheDocument()
+    expect(puts).toHaveLength(0)
+  })
+})
