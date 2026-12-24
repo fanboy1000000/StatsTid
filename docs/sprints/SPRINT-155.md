@@ -29,6 +29,8 @@
 | TASK-15504 | DONE (`backend-infrastructure`), merged `3a2bb250`. Step 5a: both APPROVED-WITH-WARNINGS (met) | Taking back one's own sent month; a reason on rejection; the leader's deadline |
 | TASK-15506 | DONE (`backend-infrastructure`), merged `ecc1d8dd`. Step 5a: Fable APPROVED-WITH-WARNINGS (met); Codex reads it at Step 7a | Hours only on a real project, and none too small to store |
 | TASK-15511 | DONE (`rule-engine`), merged `7ae0b670`. Step 5a: Fable APPROVED | One shared sum of a day's difference |
+| TASK-15507-T, TASK-15507 | DONE (`test-qa`; `backend-infrastructure`, page row `ux`), merged `fac6c9b7`. Step 5a: Codex APPROVED-WITH-WARNINGS, then APPROVED; Fable the same. Database: 23 new tests green, thirteen deliberate errors | The yearly difference counts absence; a leader sees no figures of a month not sent, or changed while it is read |
+| TASK-15508-T, TASK-15508 | DONE (`ux`), merged `c461517d`. Step 5a: Fable APPROVED-WITH-WARNINGS, then APPROVED; Codex reads it at Step 7a | A reason on rejection, the real deadline, the right text when an approver cannot be removed |
 
 ### Unproven notes
 
@@ -44,3 +46,5 @@
 - A leader does not see the yearly difference or absence for a month that has not been sent (reversible).
 - After a move, hours on the old organisation's projects can be removed but not changed.
 - An unreadable request on one's own settlement gets the framework's 400, as on every route (ruling 14).
+- The yearly overview can differ from Skema by 0.01 for a day whose absence ends on half a cent, such as 3.125 hours. It never touches pay.
+- The yearly overview makes 680 database commands for a year. The new calculation adds none per day; most belong to the page's older loop, one read per working day (performance register, at close).
