@@ -1041,7 +1041,7 @@ CREATE TABLE IF NOT EXISTS flex_cap_exceptions (
     revoked_via     TEXT         NULL,
     revoked_at      TIMESTAMPTZ  NULL,
     version         BIGINT       NOT NULL DEFAULT 1,
-    -- The vocabularies, at table level so the generated schema document shows them (R-5a-158).
+    -- The vocabularies, at table level (R-5a-158).
     -- revoked_via is null while the row is ACTIVE, which a CHECK lets through.
     CONSTRAINT flex_cap_exceptions_status_check CHECK (status IN ('ACTIVE', 'REVOKED')),
     CONSTRAINT flex_cap_exceptions_decided_via_check CHECK (decided_via IN ('HR_SCOPE', 'MANAGER_PATH')),
@@ -2311,7 +2311,7 @@ ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO
 
 -- Segment manifests: persistent record of how a calculation period was split at
 -- effective-date boundaries before rule evaluation. One row per segmented calculation.
--- Audit linkage to specific export lines lives in audit_log.payload_jsonb.manifest_id
+-- Audit linkage to specific export lines lives in audit_log.details.manifest_id
 -- and in CalculationResult.ManifestId (event payload) — NOT in a payroll_export_lines
 -- column, since payroll_export_lines is an in-memory C# model, not a DB table
 -- (D10 amendment 2026-04-29 during Phase 1).
@@ -3354,8 +3354,7 @@ $$;
 -- readers and writers are changed in later S145 tasks.
 --
 -- SHAPE — an existing table, so the guarded ALTERs are the additive migration and the DO
--- block records only the ledger key (no CREATE TABLE here or in the DO block:
--- generate_db_schema.py would double-count the table):
+-- block records only the ledger key:
 --   * greenfield first apply — the base CREATE TABLEs above already carry the columns and
 --     the CHECK, so the ADD COLUMNs are no-ops, the CHECK is dropped and re-added, and
 --     the indexes land;
@@ -5000,8 +4999,7 @@ CREATE INDEX IF NOT EXISTS idx_payroll_export_records_period
 -- older database — init.sql is applied in full), so they ARE the additive
 -- migration for a legacy DB; the DO block records only the ledger key (documentary
 -- for greenfield, a forward-compat marker if init.sql ever runs against an older
--- database). No `CREATE TABLE` inside the DO block — that would make
--- generate_db_schema.py double-count the table.
+-- database).
 DO $$
 BEGIN
     INSERT INTO schema_migrations (migration_id, notes)
@@ -5279,8 +5277,7 @@ $$;
 -- 3-path idempotent (the house guard pattern, in the S90 payroll_export_records
 -- SHAPE — a brand-new table, so the CREATE ... IF NOT EXISTS statements ARE the
 -- additive migration on every path and the DO block records only the ledger
--- key; the CREATE is deliberately NOT inside the DO block, which would make
--- generate_db_schema.py double-count the table):
+-- key:
 --   • greenfield first apply — table + indexes land, ledger row recorded;
 --   • legacy first apply — same statements land the table on a pre-S138 DB;
 --   • any re-apply — IF NOT EXISTS + ON CONFLICT DO NOTHING short-circuit.
@@ -5373,9 +5370,8 @@ $$;
 -- resolution columns (resolved_at, resolved_by, resolution) all NULL while the row
 -- is open and all NOT NULL once it is resolved.
 --
--- The base CREATE inside the S138 segment above already carries the final shape
--- (generate_db_schema.py renders constraints only from CREATE TABLE bodies, ruled
--- R3), so a greenfield database is correct from that CREATE alone. This segment
+-- The base CREATE inside the S138 segment above already carries the final shape,
+-- so a greenfield database is correct from that CREATE alone. This segment
 -- lands the same shape on a rerun/legacy database, where CREATE TABLE IF NOT
 -- EXISTS is a no-op: the S122 guarded DROP-then-ADD idiom. The constraint name
 -- hr_backdate_worklist_resolution_check is the name Postgres auto-gave the old
@@ -5383,8 +5379,7 @@ $$;
 -- The pairing CHECK is dropped and re-added the same way, so a rerun database
 -- ends with exactly the pairing the CREATE declares.
 --
--- No CREATE TABLE here or in the DO block (generate_db_schema.py would
--- double-count the table). The segment is outside every other marker pair.
+-- The segment is outside every other marker pair.
 -- =========================================================================
 -- S144-WORKLIST-HANDLED-MANUALLY-SEGMENT-BEGIN
 ALTER TABLE hr_backdate_worklist
@@ -5522,8 +5517,7 @@ $$;
 -- balances, which the CHECK accepts.
 --
 -- Placed AFTER the S138-PROFILE-CATEGORY-NOTNULL-SEGMENT (the last segment)
--- and outside every other marker pair. No CREATE TABLE here or in the DO block
--- (generate_db_schema.py reads constraints only from CREATE bodies).
+-- and outside every other marker pair.
 -- =========================================================================
 -- S146-FLEX-LEDGER-SEGMENT-BEGIN
 ALTER TABLE payroll_export_records
