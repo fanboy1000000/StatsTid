@@ -659,3 +659,90 @@ describe('ArsoversigtPage — server-today authority, initial year seed (S143 / 
     expect(firstCall?.[1]).toBe(2026)
   })
 })
+
+// S157 / 15711 (ruling 81; plan contract K9): where vacation days are owed, the page says so.
+describe('ArsoversigtPage — a debt of vacation days (S157 ruling 81)', () => {
+  const EMPLOYED_SUB = 'Optjent med denne måned minus al registreret ferie'
+  const OWED_SUB = 'Skyldige feriedage efter fratrædelse'
+  const ferieTile = () =>
+    screen.getAllByText('Ferie').find((e) => e.tagName === 'P')!.parentElement as HTMLElement
+
+  /** A closed vacation year as the server answers for it: a debt has 0 about to lapse. */
+  function closedYear(daysOwed: number, ferieRemaining: number, expiring = 0): YearOverview {
+    const ov = makeOverview()
+    ov.tiles = { ...ov.tiles, ferieRemaining }
+    ov.categories[0] = {
+      ...ov.categories[0],
+      expiring,
+      settlement: {
+        state: daysOwed > 0 ? 'PENDING_REVIEW' : 'SETTLED',
+        transferDays: 0,
+        payoutDays: 0,
+        forfeitDays: expiring,
+        forfeitPending: false,
+        reviewDisposition: null,
+        claimDispositionDays: null,
+        daysOwed,
+      },
+    }
+    return ov
+  }
+
+  function show(data: YearOverview) {
+    mockUseYearOverview.mockReturnValue(overviewHook(data))
+    renderPage()
+    return rowCells('Til udløb', 0) // the vacation group's row
+  }
+
+  // 10 earned + 1 carried in - 13 used = -2
+  it('a debt of 2 days reads "Skylder 2 dage" in the December column, and the other months keep the dash', () => {
+    const cells = show(closedYear(2, -2))
+    expect(cells[11]).toHaveTextContent(/^Skylder 2 dage$/)
+    for (const cell of cells.slice(0, 11)) expect(cell).toHaveTextContent(/^–$/)
+  })
+
+  // 10 earned + 1 carried in - 12 used = -1
+  it('a debt of 1 day reads "Skylder 1 dag"', () => {
+    expect(show(closedYear(1, -1))[11]).toHaveTextContent(/^Skylder 1 dag$/)
+  })
+
+  // 10 earned + 1 carried in - 13,5 used = -2,5
+  it('a debt of 2,5 days is written with a comma', () => {
+    expect(show(closedYear(2.5, -2.5))[11]).toHaveTextContent(/^Skylder 2,5 dage$/)
+  })
+
+  // 2,08 earned - 2,12 used = -0,04; one decimal would read "0"
+  it('a debt too small for one decimal is not written as 0', () => {
+    expect(show(closedYear(0.04, -0.04))[11]).toHaveTextContent(/^Skylder 0,04 dage$/)
+  })
+
+  it('a settled year without a debt keeps the dash and the tile text', () => {
+    const cells = show(closedYear(0, 0))
+    expect(cells[11]).toHaveTextContent(/^–$/)
+    expect(within(ferieTile()).getByText(EMPLOYED_SUB)).toBeInTheDocument()
+    expect(screen.queryByText(/Skyld/)).not.toBeInTheDocument()
+  })
+
+  it('a year with days about to lapse and no debt shows them as before', () => {
+    // 5 days x 7,4 = 37 t
+    const cells = show(closedYear(0, 0, 5))
+    expect(within(cells[11]).getByText('37')).toBeInTheDocument()
+    expect(within(cells[11]).getByText('5 dage')).toBeInTheDocument()
+    expect(screen.queryByText(/Skyld/)).not.toBeInTheDocument()
+  })
+
+  it('the tile that shows the debt says it is a debt', () => {
+    show(closedYear(2, -2))
+    // -2 days x 7,4 = -14,8 t
+    expect(ferieTile().textContent).toContain('-14,8 t (-2 dage)')
+    expect(within(ferieTile()).getByText(OWED_SUB)).toBeInTheDocument()
+    expect(screen.queryByText(EMPLOYED_SUB)).not.toBeInTheDocument()
+  })
+
+  it('a tile whose figure is not the debt keeps the text', () => {
+    // the closed year owes 2; the tile's year is at -3
+    show(closedYear(2, -3))
+    expect(within(ferieTile()).getByText(EMPLOYED_SUB)).toBeInTheDocument()
+    expect(screen.queryByText(OWED_SUB)).not.toBeInTheDocument()
+  })
+})
