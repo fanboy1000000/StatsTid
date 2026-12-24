@@ -52,14 +52,14 @@ public abstract class MonthTokenTestBase : SkemaCellClearTestBase
             .OrderBy(x => x, StringComparer.Ordinal)
             .ToArray();
 
-    protected HttpClient Admin()
+    protected HttpClient Admin(string actor = "admin_s157")
     {
         var client = Fx.Host.CreateClient();
         var token = new JwtTokenService(new JwtSettings
         {
             Issuer = "statstid", Audience = "statstid", SigningKey = DevFallbackSigningKey, ExpirationMinutes = 60,
         }).GenerateToken(
-            employeeId: "admin_s157", name: "admin_s157", role: StatsTidRoles.GlobalAdmin, agreementCode: "AC", orgId: "/",
+            employeeId: actor, name: actor, role: StatsTidRoles.GlobalAdmin, agreementCode: "AC", orgId: "/",
             scopes: new[] { new RoleScope(StatsTidRoles.GlobalAdmin, "/", "GLOBAL") });
         client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
         return client;
@@ -409,7 +409,8 @@ public sealed class MonthTokenTests : MonthTokenTestBase, IClassFixture<SkemaCel
         await AssertSentAsync(await SendAsync(Admin(), "month", emp, null, token: null));
         var sent = await ReadMayAsync(emp);
         var periodId = sent.GetProperty("approval").GetProperty("periodId").GetGuid();
-        var rsp = await Admin().PostMonthActionAsync(Fx.ConnectionString, periodId, action, new { reason = "S157" });
+        // Another administrator: the sender of a month cannot approve or reject it.
+        var rsp = await Admin("admin_s157_other").PostMonthActionAsync(Fx.ConnectionString, periodId, action, new { reason = "S157" });
         await AssertStatusAsync(rsp, HttpStatusCode.OK, action);
         var returned = await ReadMayAsync(emp);
 
