@@ -237,6 +237,8 @@ public sealed class ReportingLineRepository
     /// <exception cref="OptimisticConcurrencyException">If the precondition encoded in
     /// <paramref name="expectedCurrentVersion"/> does not match the row currently holding the
     /// active slot.</exception>
+    /// <exception cref="ReportingLineStartTooEarlyException">If the new line starts before the end of
+    /// an earlier line of the same relationship.</exception>
     public async Task<ReportingLine> AssignAsync(
         long? expectedCurrentVersion, ReportingLine newLine, CancellationToken ct = default)
     {
@@ -292,7 +294,14 @@ public sealed class ReportingLineRepository
                 $"must not be before the current line's effectiveFrom ({current.EffectiveFrom:yyyy-MM-dd}).");
         }
 
-        // 4. If active line exists, supersede it by closing at newLine.EffectiveFrom.
+        // 4. No day may have two approvers of the same kind, so the new line cannot start before an
+        //    earlier one ended. Step 3 comes first: it answers for the line being replaced.
+        var earliestFreeDay = await GetEarliestFreeDayAsync(
+            conn, tx, newLine.EmployeeId, newLine.Relationship, ct);
+        if (newLine.EffectiveFrom < earliestFreeDay)
+            throw new ReportingLineStartTooEarlyException(earliestFreeDay.Value);
+
+        // 5. If active line exists, supersede it by closing at newLine.EffectiveFrom.
         long nextVersion = 1;
         if (current is not null)
         {
@@ -300,7 +309,7 @@ public sealed class ReportingLineRepository
             nextVersion = current.Version + 1; // Monotonic per-employee slot version (Codex S48 B1).
         }
 
-        // 5. Insert the new line at the next monotonic version.
+        // 6. Insert the new line at the next monotonic version.
         var newId = newLine.ReportingLineId == Guid.Empty ? Guid.NewGuid() : newLine.ReportingLineId;
         // REAL CLOCK, deliberately (S140 / TASK-14001, re-checked by S143 / QUAL-176). `created_at`
         // records when the row was actually written; it is not a business date, and NO reader
@@ -369,8 +378,10 @@ public sealed class ReportingLineRepository
     /// the repository falls back to the COPENHAGEN business day off its injected
     /// <see cref="TimeProvider"/> (S142, census row 50) — the Danish calendar day, which is what
     /// <c>effective_to</c> means as an end-exclusive business boundary (ADR-018 D9).
+    /// A line that starts after this date is closed at its own start instead.
     /// </param>
-    /// <returns>The closed <see cref="ReportingLine"/>.</returns>
+    /// <returns>The closed <see cref="ReportingLine"/>. Its <c>EffectiveTo</c> is the stored end, which
+    /// the caller's event must carry.</returns>
     /// <exception cref="OptimisticConcurrencyException">If the precondition check fails.</exception>
     public async Task<ReportingLine> RemoveAsync(
         long expectedCurrentVersion, string employeeId, string relationship,
@@ -431,7 +442,11 @@ public sealed class ReportingLineRepository
         //    S142 (census row 50): that read is the COPENHAGEN business day. `effective_to` is an
         //    end-exclusive Danish business boundary (ADR-018 D9), so a line closed at 00:30 Danish
         //    time must not be stamped with yesterday's date.
+        //    A line cancelled before its first day ends on that day: it covers no days, and its end is
+        //    never before its start.
         var effectiveTo = closeDate ?? CopenhagenBusinessDate.Today(_timeProvider);
+        if (effectiveTo < current.EffectiveFrom)
+            effectiveTo = current.EffectiveFrom;
         return await CloseAndReturnLineAsync(conn, tx, current.ReportingLineId, effectiveTo, ct);
     }
 
@@ -1426,6 +1441,29 @@ public sealed class ReportingLineRepository
     // ──────────────────────────────────────────────────────────────────────
 
     /// <summary>
+    /// The first day a new line of this relationship may start: the latest end among the person's closed
+    /// lines of the same relationship, in any organisation. Null when there are none. A line that covers
+    /// no days (cancelled before it began) blocks nothing.
+    /// </summary>
+    private static async Task<DateOnly?> GetEarliestFreeDayAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string employeeId, string relationship, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT MAX(effective_to) FROM reporting_lines
+            WHERE employee_id = @employeeId
+              AND relationship = @relationship
+              AND effective_to > effective_from
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("employeeId", employeeId);
+        cmd.Parameters.AddWithValue("relationship", relationship);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return reader.IsDBNull(0) ? null : reader.GetFieldValue<DateOnly>(0);
+    }
+
+    /// <summary>
     /// Closes the given reporting line by setting <c>effective_to</c> to
     /// <paramref name="effectiveTo"/> and bumping <c>version</c>. Used by
     /// <see cref="AssignAsync"/> for supersession.
@@ -1565,6 +1603,23 @@ public sealed class CrossOrganisationAssignmentException : Exception
 
     public CrossOrganisationAssignmentException(string message, Exception innerException)
         : base(message, innerException) { }
+}
+
+/// <summary>
+/// Thrown by <see cref="ReportingLineRepository.AssignAsync(NpgsqlConnection, NpgsqlTransaction, long?, ReportingLine, CancellationToken)"/>
+/// when the new line would start before an earlier line of the same relationship ended. The assigning
+/// routes answer 409. Not an <see cref="InvalidOperationException"/>, which they answer with 400.
+/// </summary>
+public sealed class ReportingLineStartTooEarlyException : Exception
+{
+    /// <summary>The first day the new line may start.</summary>
+    public DateOnly Earliest { get; }
+
+    public ReportingLineStartTooEarlyException(DateOnly earliest)
+        : base($"The new reporting line must not start before {earliest:yyyy-MM-dd}, when the previous one ends.")
+    {
+        Earliest = earliest;
+    }
 }
 
 /// <summary>
