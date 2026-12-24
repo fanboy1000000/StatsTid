@@ -108,3 +108,5 @@
     (e) The tests read row, event and audit row for cleared, trimmed, left out and null e-mail. A row for transferring oneself with a made-up code (400), and an assertion that the fixture's configuration rows were really inserted.
     (f) The helper's comment also names the refusal it gives wrongly: a code that ended with an earlier OK version cannot be used for a correction of that time. Registered.
 68. (15608-T) The choices the tests make where K6 is silent hold: the field words, "Anna Andersen:" first in a late message, ticks as checkboxes with a label, "Prøv igen" in the section it belongs to. `POST …/leaders` never answers 409, so the hook's sentence for it cannot be met. How "not read" is told apart from "no row" for the child's sick day in `EditLiveState` is the implementer's choice; the save itself must refuse to send a value that was not read, and a hook test of the implementer's shows it.
+
+69. (15611, review: APPROVED-WITH-WARNINGS 0/1/6) The audit row's content is pinned (`61016f68`); the event is in the audit catalogue, DEP-004 and ADR-018 D6 (`c4ba42b9`). `e9ed1c76` (page fixture) waits for the types commit.
