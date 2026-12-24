@@ -3,6 +3,8 @@ using System.Net;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -37,8 +39,24 @@ internal sealed record Seen(
 /// Information up, over every category, the framework's included) and its audit rows are captured per call.
 /// Only lines written inside the request's own flow are kept, so a background job's line cannot enter.
 /// </summary>
-public sealed class LoginDefaultHosts : IAsyncLifetime
+public class LoginDefaultHosts : IAsyncLifetime
 {
+    /// <summary>The route with no rule and no open mark that D-2 adds to each real host.</summary>
+    internal const string UnmarkedRoute = "/__login-default-probe";
+
+    /// <summary>Whether each host gets <see cref="UnmarkedRoute"/>. Off for the route walk, which must see only the
+    /// product's own routes.</summary>
+    protected virtual bool AddsUnmarkedRoute => false;
+
+    private readonly ConcurrentDictionary<Guid, int> _handlerRuns = new();
+
+    /// <summary>How often <see cref="UnmarkedRoute"/>'s handler ran for one call.</summary>
+    internal int HandlerRuns(Guid correlationId) => _handlerRuns.GetValueOrDefault(correlationId);
+
+    /// <summary>Every route the service's running host holds.</summary>
+    internal IReadOnlyList<Endpoint> Endpoints(string service) =>
+        _hosts[service].Services.GetRequiredService<EndpointDataSource>().Endpoints;
+
     private TestFixtures.DockerHarness _harness = null!;
     private readonly Dictionary<string, Running> _hosts = new();
     private readonly List<IAsyncDisposable> _factories = new();
@@ -50,7 +68,7 @@ public sealed class LoginDefaultHosts : IAsyncLifetime
         _harness = await TestFixtures.DockerHarness.StartAsync();
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
 
-        var backendTap = new Tap();
+        var backendTap = new Tap(AddsUnmarkedRoute ? _handlerRuns : null);
         var backend = new StatsTidWebApplicationFactory(_harness.ConnectionString);
         _factories.Add(backend);
         Start("backend", backend.WithWebHostBuilder(b => Wire(b, backendTap)), backendTap);
@@ -63,7 +81,7 @@ public sealed class LoginDefaultHosts : IAsyncLifetime
 
     private void StartService<TEntry>(string name) where TEntry : class
     {
-        var tap = new Tap();
+        var tap = new Tap(AddsUnmarkedRoute ? _handlerRuns : null);
         var factory = new ServiceHost<TEntry>(_harness.ConnectionString, tap);
         _factories.Add(factory);
         Start(name, factory, tap);
@@ -74,7 +92,7 @@ public sealed class LoginDefaultHosts : IAsyncLifetime
         var client = factory.CreateClient();
         if (name != "rule-engine") // the Rule Engine has no database
             AccessLog.AssertNotOnTheOwnersDatabase(factory.Services);
-        _hosts[name] = new Running(client, tap);
+        _hosts[name] = new Running(client, tap, factory.Services);
     }
 
     public async Task DisposeAsync()
@@ -88,10 +106,10 @@ public sealed class LoginDefaultHosts : IAsyncLifetime
     }
 
     /// <summary>Sends the call with its own correlation id and returns what it showed, once the server is done.</summary>
-    internal async Task<Seen> CallAsync(string service, HttpRequestMessage request)
+    internal async Task<Seen> CallAsync(string service, HttpRequestMessage request, Guid? correlationId = null)
     {
         var host = _hosts[service];
-        var id = Guid.NewGuid();
+        var id = correlationId ?? Guid.NewGuid();
         request.Headers.Add("X-Correlation-Id", id.ToString());
         var call = host.Tap.Expect(id);
 
@@ -135,7 +153,7 @@ public sealed class LoginDefaultHosts : IAsyncLifetime
         builder.ConfigureTestServices(services => services.AddSingleton<IStartupFilter>(tap));
     }
 
-    private sealed record Running(HttpClient Client, Tap Tap);
+    private sealed record Running(HttpClient Client, Tap Tap, IServiceProvider Services);
 
     private sealed class ServiceHost<TEntry>(string connectionString, Tap tap)
         : WebApplicationFactory<TEntry> where TEntry : class
@@ -171,7 +189,7 @@ public sealed class LoginDefaultHosts : IAsyncLifetime
     }
 
     /// <summary>Wraps the whole pipeline, and collects the log lines written inside one request's flow.</summary>
-    private sealed class Tap : ILoggerProvider, IStartupFilter
+    private sealed class Tap(ConcurrentDictionary<Guid, int>? unmarkedRouteRuns) : ILoggerProvider, IStartupFilter
     {
         private readonly ConcurrentDictionary<Guid, Call> _calls = new();
         private readonly AsyncLocal<Call?> _current = new();
@@ -207,6 +225,16 @@ public sealed class LoginDefaultHosts : IAsyncLifetime
                 }
             });
             next(app);
+
+            // Added after the host's own pipeline, so routing finds it as it finds the product's routes, and the
+            // host's authentication and authorization run before it.
+            if (unmarkedRouteRuns is not null)
+                app.UseEndpoints(endpoints => endpoints.MapMethods(UnmarkedRoute, ["GET", "POST"], (HttpContext context) =>
+                {
+                    var id = Guid.Parse(context.Request.Headers["X-Correlation-Id"].ToString());
+                    unmarkedRouteRuns.AddOrUpdate(id, 1, (_, runs) => runs + 1);
+                    return Results.Ok();
+                }));
         };
 
         public ILogger CreateLogger(string categoryName) => new Logger(categoryName, _current);
@@ -229,4 +257,10 @@ public sealed class LoginDefaultHosts : IAsyncLifetime
             }
         }
     }
+}
+
+/// <summary>The same five hosts, each with a route that carries no rule and no open mark.</summary>
+public sealed class LoginDefaultHostsWithUnmarkedRoute : LoginDefaultHosts
+{
+    protected override bool AddsUnmarkedRoute => true;
 }
