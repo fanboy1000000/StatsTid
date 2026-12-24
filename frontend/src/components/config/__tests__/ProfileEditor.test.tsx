@@ -8,6 +8,11 @@ import { ProfileEditor } from '../ProfileEditor'
 import type { LocalAgreementProfile } from '../../../hooks/useConfig'
 import type { AgreementConfig } from '../../../hooks/useAgreementConfigs'
 
+// S156 K7: the editor's `today` and `versionInForce` inputs, spread so this file compiles both
+// before and after the editor declares them. 15 June 2026 is a Monday, so a changed weekly norm
+// keeps today as its date.
+const K7_INPUTS = { today: '2026-06-15', versionInForce: true }
+
 const centralConfig: AgreementConfig = {
   configId: 'cfg-1',
   agreementCode: 'AC',
@@ -108,6 +113,7 @@ describe('ProfileEditor', () => {
   it('disables Save until at least one field changes', () => {
     render(
       <ProfileEditor
+        {...K7_INPUTS}
         orgId="ORG1"
         agreementCode="AC"
         okVersion="OK24"
@@ -127,6 +133,7 @@ describe('ProfileEditor', () => {
   it('renders the deactivate button as disabled with explanatory tooltip', () => {
     render(
       <ProfileEditor
+        {...K7_INPUTS}
         orgId="ORG1"
         agreementCode="AC"
         okVersion="OK24"
@@ -156,6 +163,7 @@ describe('ProfileEditor', () => {
 
     render(
       <ProfileEditor
+        {...K7_INPUTS}
         orgId="ORG1"
         agreementCode="AC"
         okVersion="OK24"
