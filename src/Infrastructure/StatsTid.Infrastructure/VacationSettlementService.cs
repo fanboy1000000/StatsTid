@@ -1415,7 +1415,8 @@ public sealed class VacationSettlementService
     /// Used</c> (Earned = EarnedToDate asOf the end date, part months by the day; Used = recorded absences
     /// ≤ the end date; carryover_in INCLUDED — a previously transferred balance must not vanish),
     /// rounded to the 2dp storage precision (ToEven, the D9 reader convention) BEFORE the sign
-    /// decision so the recorded row/state are mutually derivable from stored 2dp quantities.
+    /// decision so the recorded row/state are mutually derivable from stored 2dp quantities. The sum
+    /// and its rounding are <see cref="VacationDebt"/>, which the balance views read a debt with too.
     /// PINNED state rule (the agent invents NO legal logic): pre-clamp ≥ 0 ⇒ SETTLED
     /// (<see cref="TerminationCrystallization.CrystallizedDays"/> = pre-clamp; all row buckets
     /// zero); pre-clamp NEGATIVE ⇒ PENDING_REVIEW with the |pre-clamp| forfeit-FLAG (S68
@@ -1423,13 +1424,13 @@ public sealed class VacationSettlementService
     /// </summary>
     internal static TerminationCrystallization CrystallizeTermination(VacationSettlementSnapshot s)
     {
-        var preClamp = Round2(s.Earned + s.CarryoverIn - s.Used);
+        var preClamp = VacationDebt.Remainder(TerminationTrigger, s)!.Value; // always judged for this trigger
         var negative = preClamp < 0m;
         return new TerminationCrystallization(
             PreClamp: preClamp,
             CrystallizedDays: Math.Max(0m, preClamp),
             SettlementState: negative ? StatePendingReview : StateSettled,
-            ForfeitFlagDays: negative ? -preClamp : 0m);
+            ForfeitFlagDays: VacationDebt.DaysOwed(TerminationTrigger, s));
     }
 
     // ------------------------------------------------------------------
