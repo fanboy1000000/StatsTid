@@ -18,3 +18,12 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
 9. **15511's review** (Fable, APPROVED): 15507 names the arguments of `DayFlex.ForDay`, never passes a cap for a day off the scheme, and compares a day that has
    a cap, a credit and a reduction at once.
 10. **More RED in CI-1** (15507-T): a month wholly off the scheme (null expected, a number today) and the extra cases pinning K6's sentences are accepted as listed in `reports/15507-T.md`.
+11. **Due at the merge of 15504**, beside the plan's list: `docs/SECURITY.md:128-133`, ADR-034 lines 45 and 91, ADR-027 line 182 and SEC-062's "no case" row say "Employee arm" where it is now "one's own month, in every role".
+12. **15503's review** (Fable, APPROVED): the service's own check also refuses a reversal without an end date (`SettlementReversalService.cs:162-173`), and the decision door's body row gets a `MODREGNING` case. Made with Codex's findings.
+13. **15506's review** (Fable): on a save for somebody else the project list is read for the organisation the access check admitted; tests added for whose organisation counts.
+    CI-0 is run once more with a throwaway commit that answers 418 in place of 422, so that a test asserting only "422" cannot hide the new refusal.
+14. **K4 and unreadable bodies** (Codex's BLOCKER on 15503; Fable's fourth NOTE). The order access, own settlement, body, headers is about what the handler judges. A body the framework
+    cannot read (broken JSON, a missing required member, a wrong type) gets the framework's 400 before any handler, after login and the role policy, as on every route.
+    It reads nothing, writes nothing and says nothing about a person or a settlement, so no access rule rests on it. K4 gets this exception; reading bodies by hand on five doors would be a pattern of its own for no gain. `docs/SECURITY.md` says it at the merge.
+15. **A-5's limit for employment records is 256**, not 255: measured on the code before 15507 (the run on `37d7c765`), where 255 came from reading. The rule is unchanged: no more than today.
+16. **15504's tests** (Codex): an export that lands while the reopening waits, on both paths, and the two warnings. **15502's tests** (Fable): the new overtime text, and a middle manager's approver removed.
