@@ -124,6 +124,22 @@ public class SettlementCloseLeaverLogicTests
         Assert.Equal(expectedFerieaar, SettlementCloseService.ResolveLeaverFerieaar(new DateOnly(y, m, d)));
     }
 
+    /// <summary>Ruling 82 (c): the poller and the settlement under its lock each have a function for "which
+    /// vacation year holds this last day". They must agree on every day, here 1 January 2024 to
+    /// 31 December 2025 (731 days, a leap day included), or one refuses what the other asks for, at every poll.
+    /// <para>GUARD: passes today. Mutation: move the September boundary in one of the two.</para></summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public void PollerAndLock_AgreeOnTheYearHoldingTheLastDay_EveryDayOfTwoYears()
+    {
+        var days = Enumerable.Range(0, 731).Select(i => new DateOnly(2024, 1, 1).AddDays(i)).ToArray();
+        Assert.Equal(new DateOnly(2025, 12, 31), days[^1]);
+
+        Assert.All(days, day => Assert.Equal(
+            SettlementCloseService.ResolveLeaverFerieaar(day),
+            VacationSettlementService.ResolveTerminationFerieaar(day)));
+    }
+
     // ────────────────────────── ResolveLeaverTupleTrigger (R2 gate + R4 cap + trigger) ──────────────────────────
 
     private static readonly DateOnly EndDate = new(2026, 2, 28); // ferieår 2025

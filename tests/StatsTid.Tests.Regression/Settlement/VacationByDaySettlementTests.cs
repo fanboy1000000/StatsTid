@@ -160,12 +160,7 @@ public sealed class VacationByDaySettlementTests : IClassFixture<VacationByDayDa
 
         var yearEnd = await _db.SettleAsync(host, employeeId, Vacation, Ferieaar, YearEnd);
 
-        Assert.True(yearEnd.NotDue);
-        Assert.False(yearEnd.DidSettle);
-        Assert.Null(await _db.ReadRowAsync(employeeId, Vacation, Ferieaar));
-        foreach (var type in new[]
-            { "SettlementManualReviewFlagged", "TerminationSettled", "VacationAutoPaidOut", "VacationCarryoverExecuted" })
-            Assert.Empty(await _db.ReadEventsAsync(employeeId, type));
+        await AssertNothingSettledAsync(yearEnd, employeeId);
 
         Assert.True((await _db.SettleAsync(host, employeeId, Vacation, Ferieaar, Termination)).DidSettle);
 
@@ -175,6 +170,46 @@ public sealed class VacationByDaySettlementTests : IClassFixture<VacationByDayDa
         Assert.Equal((0m, 0m), (row.Payout, row.Number("crystallizedDays")));
         Assert.Equal(NewBasis, row.Text("crystallizationBasis"));
         Assert.Single(await _db.ReadEventsAsync(employeeId, "SettlementManualReviewFlagged"));
+    }
+
+    /// <summary>
+    /// Ruling 82 (a). A vacation year that starts after the last day is never settled either. Last day
+    /// 15 March 2025 lies in the year 1 September 2024 to 31 August 2025; YEAR_END asked for the year after
+    /// it, as a poll does that ran before the last day was recorded: nothing is due, no row, no event.
+    /// <para>Red conditions: a check that refuses only the year holding the last day writes a review row
+    /// with 0 earned for a year the person was never employed in, so the first assertion reads Expected:
+    /// True Actual: False.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task YearAfterTheLeavingYear_AskedAsYearEnd_IsNotDue()
+    {
+        using var host = _db.Host(new DateOnly(2027, 1, 15));
+        var employeeId = await _db.SeedEmployeeAsync("s156_c7el");
+        await _db.MarkLeaverAsync(employeeId, new DateOnly(2025, 3, 15));
+
+        var yearEnd = await _db.SettleAsync(host, employeeId, Vacation, Ferieaar, YearEnd);
+
+        await AssertNothingSettledAsync(yearEnd, employeeId);
+    }
+
+    /// <summary>
+    /// Ruling 82 (b). The answer follows the last day, not the login: three days after the last day
+    /// (15 March 2026) the person is still switched on, and YEAR_END for the leaving year is not due.
+    /// <para>GUARD: passes before ruling 82. Mutation: the leaver fork or its year check also asks for
+    /// is_active = FALSE; the pass then settles the year as YEAR_END and the first assertion fails.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task LeavingYearAskedAsYearEnd_PersonStillActiveInTheGracePeriod_IsNotDue()
+    {
+        using var host = _db.Host(new DateOnly(2026, 3, 18));
+        var employeeId = await _db.SeedEmployeeAsync("s156_c7eg");
+        await _db.SetLastDayAsync(employeeId, new DateOnly(2026, 3, 15));
+
+        var yearEnd = await _db.SettleAsync(host, employeeId, Vacation, Ferieaar, YearEnd);
+
+        await AssertNothingSettledAsync(yearEnd, employeeId);
     }
 
     /// <summary>
@@ -252,6 +287,17 @@ public sealed class VacationByDaySettlementTests : IClassFixture<VacationByDayDa
         var row = (await _db.ReadRowAsync(employeeId, SpecialHoliday, 2021))!;
         Assert.Equal((2.31m, 2.31m), (row.Number("earned"), row.Payout));
         Assert.Equal("SETTLED", row.State);
+    }
+
+    /// <summary>Not due: no row for the year and no settlement event.</summary>
+    private async Task AssertNothingSettledAsync(SettlementOutcome outcome, string employeeId)
+    {
+        Assert.True(outcome.NotDue);
+        Assert.False(outcome.DidSettle);
+        Assert.Null(await _db.ReadRowAsync(employeeId, Vacation, Ferieaar));
+        foreach (var type in new[]
+            { "SettlementManualReviewFlagged", "TerminationSettled", "VacationAutoPaidOut", "VacationCarryoverExecuted" })
+            Assert.Empty(await _db.ReadEventsAsync(employeeId, type));
     }
 
     private static async Task<HttpResponseMessage> PostPayoutRequestAsync(
