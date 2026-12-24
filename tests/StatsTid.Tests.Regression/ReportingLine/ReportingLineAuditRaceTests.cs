@@ -70,7 +70,7 @@ public sealed class ReportingLineAuditRaceTests : IClassFixture<ReportingLineAud
                 new { managerId = next, effectiveFrom = "2026-07-01" }, F.IfMatch(1));
         await WaitUntilWaitingForTreeLockAsync(org, a);
 
-        await repo.RemoveAsync(holder, tx, 1, emp, relationship);
+        await repo.RemoveAsync(holder, tx, 1, emp, relationship, closeDate: new DateOnly(2026, 2, 1));
         var replacement = await repo.AssignAsync(holder, tx, null, new ReportingLineModel
         {
             ReportingLineId = Guid.Empty,
