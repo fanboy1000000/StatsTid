@@ -162,6 +162,13 @@ export class FakeServer {
           warnings: [{ violationType: 0, date: marchDate(2), severity: 0, message: isApril ? 'Advarsel for april' : this.warning }],
         })
       case 'send': {
+        // The month's status is judged first, the token second (ApprovalEndpoints.cs).
+        const status = this.march.approval?.status
+        if (status !== undefined && !['DRAFT', 'SUBMITTED', 'REJECTED'].includes(status)) {
+          return failed(409, {
+            error: `Cannot send period with status ${status}. Only DRAFT, SUBMITTED, or REJECTED periods can be sent.`,
+          })
+        }
         const sent = (body as Send['body'])?.monthToken
         if (sent !== undefined && sent !== this.token()) {
           return failed(409, {

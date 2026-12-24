@@ -356,7 +356,6 @@ describe('useSkema — THE GRADUATION: typed month GET + save POST', () => {
     expect(result.current.data?.monthToken).toBe('tok-march')
   })
 
-  // Red until the page is built: the outcome is { status: 'ok' } and holds no days.
   it('S157 RED save: the answer\'s days reach the caller, feriedage null and a number', async () => {
     skemaCalls()
     const { result } = renderHook(() => useSkema('emp001', 2026, 3))

@@ -5,17 +5,15 @@
 // four decimals: 7.4 -> 1; 3.7 -> 0.5; 7 -> 0.945945… -> 0.9459; 6 -> 0.810810… -> 0.8108.
 // "Somebody else" sets the days directly, as an administrator's change does.
 //
-// Red conditions (on the base 9d923e33 the page neither reads before a send nor names anything):
-//   "nothing is sent" rows fail with "expected [ … ] to have a length of +0 but got 1";
-//   line rows fail with "expected [] to deeply equal [ 'Feriedage for …' ]";
-//   token rows fail with "expected undefined to be …".
-// GUARD rows pass on the base; each names the deliberate error that must turn it red.
+// Ruling 105 adds to K3 and wins where they differ.
+// A GUARD row names the deliberate error that must turn it red.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { fourFridays } from '../../test/blankDaysFixtures'
+import { storeTestLogin } from '../../test/login'
 import { approval, march, marchDate } from '../../test/skemaMonthFixtures'
 import {
-  advance, cell, failed, go, openMarch, press, startServer, type, typeAndSave,
+  advance, alerts, cell, failed, go, ok, openMarch, press, startServer, type, typeAndSave,
   DROPPED, type FakeServer,
 } from '../../test/skemaPageServer'
 import type { SkemaMonthData } from '../../types'
@@ -116,6 +114,14 @@ function expectStopped(...parts: string[]) {
   expect(stop()).toContain(STOPPED)
   expect(stop()).toContain(AGAIN)
   for (const part of parts) expect(stop()).toContain(part)
+}
+/** The status sentence is all the page says, nothing was sent, and there is no button to press. */
+function expectStatusAlone(said: string) {
+  expect(server.sends).toHaveLength(0)
+  expect(alerts().map((t) => t.trim().replace(/\.$/, ''))).toContain(said)
+  expect(text()).not.toContain('blev ikke sendt')
+  expect(text()).not.toContain('tryk »Godkend måned« igen')
+  expect(screen.queryByRole('button', { name: 'Godkend måned' })).toBeNull()
 }
 /** The month was sent, once, with the token of what is stored. */
 function expectSent() {
@@ -250,15 +256,16 @@ describe('S157 criterion 17b: the month moved while the page was open', () => {
     expect(server.sends[0].url).toContain('/api/approval/per-1/employee-approve')
   })
 
+  // Ruling 105 (c): the button is gone, so the status is said alone.
   it.each([
     ['EMPLOYEE_APPROVED', 'Måneden er allerede sendt'],
     ['APPROVED', 'Måneden er godkendt'],
-  ] as const)('RED the month became %s: "%s", nothing sent', async (status, said) => {
+  ] as const)('the month became %s: "%s" alone, nothing sent', async (status, said) => {
     await openMarch()
     server.otherSetsApproval(approval(status))
 
     await send()
-    expectStopped(said)
+    expectStatusAlone(said)
   })
 
   it('RED the same status with a new version: "Måneden er ændret imens"; the next press sends', async () => {
@@ -492,11 +499,14 @@ describe('S157 RED "to name": one line per date and type, until sent, closed or 
     await openMarch()
     server.otherSetsAbsence(D10, 7.4, 2)
     await reload()
-    const alert = [...document.querySelectorAll<HTMLElement>('[role="alert"]')]
-      .find((e) => e.textContent?.includes('Feriedage for'))
-    expect(alert).toBeDefined()
+    // The line's own "Luk besked": the nearest one around its words, whatever element holds them.
+    let item: HTMLElement | null = [...document.querySelectorAll<HTMLElement>('body *')]
+      .filter((e) => e.textContent?.includes('Feriedage for'))
+      .find((e) => ![...e.children].some((child) => child.textContent?.includes('Feriedage for'))) ?? null
+    while (item && !within(item).queryByRole('button', { name: 'Luk besked' })) item = item.parentElement
+    expect(item).not.toBeNull()
 
-    fireEvent.click(within(alert!).getByRole('button', { name: 'Luk besked' }))
+    fireEvent.click(within(item!).getByRole('button', { name: 'Luk besked' }))
     expect(lines()).toEqual([])
   })
 })
@@ -578,16 +588,22 @@ describe('S157 criterion 19: saves answered in reverse', () => {
     saves[1].commit()
     saves[0].commit() // the server stores 6, then 7
     await answerReversed(saves)
+    // 6 hours was 0,8108 days and 7 hours is 0,9459: no line, or that one, is all that is true.
+    const trueLines = kind === 'vacation' ? [[], [line('0,8108', '0,9459')]] : [[]]
+    const shownBeforeSending = () => {
+      expect(server.sends).toHaveLength(0)
+      expect(cell(label).value).toBe('7')
+      expect(trueLines).toContainEqual(lines())
+    }
+    shownBeforeSending()
 
     await send()
-    if (server.sends.length === 0) await send()
-    expectSent()
-    expect(cell(label).value).toBe('7')
-    // 6 hours was 0,8108 days and 7 hours is 0,9459: no other line is true.
-    for (const said of lines()) {
-      expect(kind).toBe('vacation')
-      expect(said).toBe(line('0,8108', '0,9459'))
+    if (server.sends.length === 0) {
+      shownBeforeSending()
+      await send()
     }
+    expectSent()
+    expect(lines()).toEqual([]) // the send clears them
   })
 
   // GUARD. Mutation M13d: the earlier save's answer is taken in after the later one's.
@@ -647,6 +663,108 @@ describe('S157 equal means: the number as written, and no row is 0', () => {
 
 // M13d where no read-back repairs it: two saves of different cells of one day are not read back, so
 // only skipping the earlier answer keeps the line the later one named.
+describe('S157 ruling 105 (d) to (g)', () => {
+  it('(d) a month read without a token counts as failed: nothing is sent', async () => {
+    await openMarch()
+    server.next.month = [ok({ ...server.march, monthToken: undefined })]
+
+    await send()
+
+    expect(server.sends).toHaveLength(0)
+    expect(text()).toContain(UNREADABLE)
+  })
+
+  // The load between makes the page read the cell back after the answers, and that read is the
+  // first to meet the person's own 7,12345, stored as 7,1235.
+  it('(e) 7,12345 typed while an earlier save is out: the own change is not named', async () => {
+    server.vacationDays = (hours) => (hours === 7.1235 ? 0.9626 : DAYS_OF[hours] ?? 1)
+    await openMarch()
+    server.hold('save')
+    await typeAndSave(FERIE10, '3,7')
+    type(FERIE10, '7,12345')
+    await advance(16_000)
+    const held = [...server.heldOf('save')]
+    expect(held).toHaveLength(2)
+    await go('Næste')
+    await advance(16_000)
+    await go('Forrige')
+    await advance(16_000)
+    server.release('save')
+    for (const save of held) save.commit()
+    for (const save of held) await save.answer()
+    await advance(2000)
+    expect(lines()).toEqual([])
+
+    await send()
+    expectSentOnce()
+  })
+
+  it('(f) another login during the month read: the read is not taken in, and nothing is sent', async () => {
+    await openMarch()
+    server.otherSetsEntry(marchDate(3), 'DRIFT', 7)
+    server.otherSetsAbsence(D10, 7.4, 2)
+    server.hold('month')
+    await press('Godkend måned')
+    expect(server.heldOf('month')).toHaveLength(1)
+
+    storeTestLogin('emp002', 2)
+    server.release('month')
+    await server.heldOf('month')[0].answer()
+    await advance(2000)
+
+    expect(cell(DRIFT3).value).toBe('8')
+    expect(lines()).toEqual([])
+    expect(server.sends).toHaveLength(0)
+  })
+
+  it('(g) a line that went back to its first value: "se linjerne" is not said', async () => {
+    await openMarch()
+    server.otherSetsAbsence(D10, 7.4, 2)
+    await reload()
+    expect(lines()).toEqual([line('1', '2')])
+    server.otherSetsAbsence(D10, 7.4, 1)
+
+    await send()
+    expect(lines()).toEqual([])
+    expect(text()).not.toContain('se linjerne')
+    expect(text()).not.toContain('godkendelse: .') // a stop never has an empty list
+
+    if (server.sends.length === 0) await send()
+    expectSent()
+  })
+})
+
+// Ruling 105 (h), docs/FRONTEND.md: one polite region, always mounted, and no role on its items.
+describe('S157 ruling 105 (h): the region of the vacation-day lines', () => {
+  const POLITE = '[aria-live="polite"], [role="status"]'
+  /** The smallest element that says exactly this line. */
+  const saying = (said: string) => [...document.querySelectorAll('body *')]
+    .filter((e) => e.textContent?.includes(said))
+    .find((e) => ![...e.children].some((child) => child.textContent?.includes(said)))!
+
+  it('is there before the first line, holds every line, and the items have no role', async () => {
+    const D11 = marchDate(11)
+    server.march = base({ absences: [absence(D10, 7.4, 1), absence(D11, 7.4, 1)] })
+    await openMarch()
+    const before = [...document.querySelectorAll(POLITE)]
+    server.otherSetsAbsence(D10, 7.4, 2)
+    server.otherSetsAbsence(D11, 7.4, 3)
+    await reload()
+
+    const said = [line('1', '2'), line('1', '3', '11-03-2026')]
+    expect([...lines()].sort()).toEqual([...said].sort())
+    const regions = said.map((s) => saying(s).closest(POLITE))
+    expect(regions[0]).not.toBeNull()
+    expect(regions[1]).toBe(regions[0])
+    expect(before).toContain(regions[0])
+    for (const s of said) {
+      for (let e: Element | null = saying(s); e && e !== regions[0]; e = e.parentElement) {
+        expect(e.getAttribute('role')).toBeNull()
+      }
+    }
+  })
+})
+
 describe('S157 answers of two cells of one day in reverse', () => {
   it('the earlier answer is skipped: the line stays and the month is sent at the first press', async () => {
     await openMarch()
@@ -753,6 +871,42 @@ describe('S157 the walk: answers that come after a load, or find another value o
   })
 })
 
+describe('S157 ruling 105 (a): one stop names everything', () => {
+  /** 7.4 hours and 1 day stored; 3.7 out; 5 typed before its answer; the save of 5 will be refused. */
+  async function fiveOverUnanswered() {
+    await openMarch()
+    server.hold('save')
+    await typeAndSave(FERIE10, '3,7')
+    type(FERIE10, '5')
+    server.release('save')
+    server.next.save = [failed(422, { error: 'nope' })]
+    await server.heldOf('save')[0].answer()
+  }
+
+  it('the refused value and the vacation days in one stop; the second press sends', async () => {
+    await fiveOverUnanswered()
+
+    await send()
+    expectStopped('Ferie 10. marts', 'feriedage (se linjerne)')
+    expect(lines()).toEqual([line('1', '0,5')])
+    expect(cell(FERIE10).value).toBe('3,7')
+
+    await send()
+    expectSent()
+  })
+
+  it('that read fails: the stop names the refused value, and nothing is sent', async () => {
+    await fiveOverUnanswered()
+    server.hold('month')
+
+    await send()
+    await advance(20_000)
+
+    expect(server.sends).toHaveLength(0)
+    expect(stop()).toContain('Ferie 10. marts')
+  })
+})
+
 describe('S157 criteria 20 and 20a: the page is not refused for its own saves', () => {
   // GUARD. Mutation: the press compares with the month as first loaded.
   it('GUARD three cells saved at once, then sent at the first press', async () => {
@@ -823,6 +977,52 @@ describe('S157 RED criterion 23: blank days', () => {
     expect(server.sends).toHaveLength(2)
     expect(server.sends[1].body?.monthToken).toBe(server.token())
     expect(server.sends[1].body?.acknowledgedBlankDays).toHaveLength(4)
+  })
+
+  // Ruling 105 (b): the month moves between the refusal and the page's reload.
+  async function refusedForBlankDaysAfter(change: () => void) {
+    await openMarch()
+    server.next.send = [refused()]
+    server.beforeSend = () => {
+      server.beforeSend = undefined
+      change()
+    }
+    await send()
+  }
+  function expectNoDialog() {
+    expect(screen.queryByRole('button', { name: 'Send alligevel' })).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(server.sends).toHaveLength(1) // the refused one only
+  }
+
+  it.each([
+    ['hours', () => server.otherSetsEntry(marchDate(3), 'DRIFT', 7), 'Drift & support 3. marts'],
+    ['clock times', () => server.otherSetsTimes(D5, '08:00', '15:00'), 'Arbejdstiden for 05-03-2026 er ændret'],
+    ['vacation days', () => server.otherSetsAbsence(D10, 7.4, 2), 'feriedage (se linjerne)'],
+    ['status', () => server.otherSetsApproval({ ...approval('REJECTED'), rejectionReason: 'Ret den 3.' }), 'Måneden er afvist'],
+  ])('%s changed before the reload: no dialog, the stop names it', async (_, change, named) => {
+    await refusedForBlankDaysAfter(change)
+
+    expectNoDialog()
+    expect(stop()).toContain(STOPPED)
+    expect(stop()).toContain(AGAIN)
+    expect(stop()).toContain(named)
+  })
+
+  it('sent by somebody else before the reload: no dialog, the status sentence alone', async () => {
+    await refusedForBlankDaysAfter(() => server.otherSetsApproval(approval('EMPLOYEE_APPROVED')))
+
+    expectNoDialog()
+    expect(alerts().map((t) => t.trim().replace(/\.$/, ''))).toContain('Måneden er allerede sendt')
+    expect(text()).not.toContain('blev ikke sendt')
+    expect(text()).not.toContain('tryk »Godkend måned« igen')
+  })
+
+  it('GUARD nothing changed before the reload: the dialog opens', async () => {
+    await refusedForBlankDaysAfter(() => {})
+
+    expect(screen.getByRole('button', { name: 'Send alligevel' })).toBeInTheDocument()
+    expect(stop()).toBe('')
   })
 
   // M16: "Send alligevel" skips the read.

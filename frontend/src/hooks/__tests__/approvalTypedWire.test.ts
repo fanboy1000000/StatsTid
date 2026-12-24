@@ -261,15 +261,7 @@ describe('useSkema approval slice — typed mutations (incl. THE named no-body d
     })
   }
 
-  // The hook's send functions take the token of the read the page compared, last (PLAN-s157 K3):
-  // employeeApprove(periodId, acknowledgedBlankDays?, monthToken?) and
-  // submitAndApprove(acknowledgedBlankDays?, monthToken?). The casts keep this compiling before the
-  // parameter exists.
-  type Skema = ReturnType<typeof useSkema>
-  const approveWith = (skema: Skema) => skema.employeeApprove as
-    (periodId: string, acknowledgedBlankDays?: string[], monthToken?: string) => ReturnType<Skema['employeeApprove']>
-  const sendWith = (skema: Skema) => skema.submitAndApprove as
-    (acknowledgedBlankDays?: string[], monthToken?: string) => ReturnType<Skema['submitAndApprove']>
+  // The hook's send functions take the token of the read the page compared, last (PLAN-s157 K3).
 
   async function mountSkema() {
     const rendered = renderHook(() => useSkema('EMP001', 2026, 7))
@@ -277,21 +269,19 @@ describe('useSkema approval slice — typed mutations (incl. THE named no-body d
     return rendered
   }
 
-  // Red until the page is built: the body is undefined.
   it('S157 RED employeeApprove: POST /api/approval/{periodId}/employee-approve with {monthToken}', async () => {
     const calls = skemaCalls()
     const { result } = await mountSkema()
-    await act(async () => { await approveWith(result.current)('p-1', undefined, 'tok-1') })
+    await act(async () => { await result.current.employeeApprove('p-1', undefined, 'tok-1') })
     const post = calls.find(c => c.method === 'POST')!
     expect(post.url).toBe('/api/approval/p-1/employee-approve')
     expect(post.body).toEqual({ monthToken: 'tok-1' })
   })
 
-  // Red until the page is built: the body holds the blank days only.
   it('S157 RED employeeApprove with accepted blank days: both in the body', async () => {
     const calls = skemaCalls()
     const { result } = await mountSkema()
-    await act(async () => { await approveWith(result.current)('p-1', ['2026-07-03'], 'tok-1') })
+    await act(async () => { await result.current.employeeApprove('p-1', ['2026-07-03'], 'tok-1') })
     expect(calls.find(c => c.method === 'POST')!.body).toEqual({ acknowledgedBlankDays: ['2026-07-03'], monthToken: 'tok-1' })
   })
 
@@ -300,11 +290,10 @@ describe('useSkema approval slice — typed mutations (incl. THE named no-body d
   // periodStart/periodEnd (the caller-supplied-range defect), an `orgId` and an `agreementCode` from
   // the auth context, and a client-side `okVersion` derivation — all five are now server-resolved,
   // and the count assertion below is what makes their absence provable rather than asserted.
-  // Red until the page is built: the body has no monthToken.
   it('S157 RED submitAndApprove: exactly ONE POST — /api/approval/send with {employeeId, year, month, monthToken} and nothing else', async () => {
     const calls = skemaCalls()
     const { result } = await mountSkema()
-    await act(async () => { await sendWith(result.current)(undefined, 'tok-1') })
+    await act(async () => { await result.current.submitAndApprove(undefined, 'tok-1') })
     const posts = calls.filter(c => c.method === 'POST')
     expect(posts).toHaveLength(1)
     expect(posts[0].url).toBe('/api/approval/send')
