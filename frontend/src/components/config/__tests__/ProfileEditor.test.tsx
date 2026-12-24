@@ -6,31 +6,29 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { ProfileEditor } from '../ProfileEditor'
 import { renderWithCalendar } from '../../../test/renderWithCalendar'
-import type { LocalAgreementProfile } from '../../../hooks/useConfig'
-import type { AgreementConfig } from '../../../hooks/useAgreementConfigs'
+import type { ConfigConstraint, LocalAgreementProfile } from '../../../hooks/useConfig'
 
 // S156 K7: the editor's `today` and `versionInForce` inputs, spread so this file compiles both
 // before and after the editor declares them. 15 June 2026 is a Monday, so a changed weekly norm
 // keeps today as its date.
 const K7_INPUTS = { today: '2026-06-15', versionInForce: true }
 
-const centralConfig: AgreementConfig = {
-  configId: 'cfg-1',
+// The central row as the constraints read sends it (S156 K7, the editor's `centralConfig`).
+const centralConfig: ConfigConstraint = {
   agreementCode: 'AC',
   okVersion: 'OK24',
-  status: 'ACTIVE',
-  version: 1,
+  inForceToday: true,
   weeklyNormHours: 37,
-  // S118 — was the out-of-enum literal 'WEEKLY' (the spec closed set is
-  // WEEKLY_HOURS | ANNUAL_ACTIVITY); the strict spec type rejected the lie.
-  normModel: 'WEEKLY_HOURS',
-  annualNormHours: 1924,
   hasOvertime: false,
   hasMerarbejde: true,
   eveningSupplementEnabled: true,
   nightSupplementEnabled: true,
   weekendSupplementEnabled: true,
   holidaySupplementEnabled: true,
+  onCallDutyEnabled: false,
+  onCallDutyRate: 0,
+  normModel: 'WEEKLY_HOURS',
+  annualNormHours: 1924,
   eveningStart: 17,
   eveningEnd: 23,
   nightStart: 23,
@@ -40,29 +38,6 @@ const centralConfig: AgreementConfig = {
   weekendSaturdayRate: 1.5,
   weekendSundayRate: 2,
   holidayRate: 2,
-  onCallDutyEnabled: false,
-  onCallDutyRate: 0,
-  callInWorkEnabled: false,
-  callInMinimumHours: 0,
-  callInRate: 0,
-  travelTimeEnabled: false,
-  workingTravelRate: 0,
-  nonWorkingTravelRate: 0,
-  // S118 — the 5 compliance fields the backend has always emitted (the old
-  // hand-written FE interface omitted them; spec-required members now).
-  maxDailyHours: 13,
-  minimumRestHours: 11,
-  restPeriodDerogationAllowed: false,
-  weeklyMaxHoursReferencePeriod: 4,
-  voluntaryUnsocialHoursAllowed: false,
-  createdBy: 'system',
-  createdAt: '2026-01-01T00:00:00Z',
-  updatedAt: '2026-01-01T00:00:00Z',
-  publishedAt: '2026-01-01T00:00:00Z',
-  appliesFrom: '2026-01-01',
-  archivedAt: null,
-  clonedFromId: null,
-  description: null,
 }
 
 const existingProfile: LocalAgreementProfile = {
