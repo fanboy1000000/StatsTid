@@ -31,3 +31,9 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
     and the code is reviewed. A cloud run of tests that must fail would add nothing. 15505 is reviewed with 15502 and merges with it. Merge order: 15506, 15511, 15501, 15503, 15504, 15502.
     Deliberate errors run on the merged code, one from each task per round: their tests are disjoint.
 18. **15501's evidence column** (Fable): M4 is caught by the small host and on the database; M7 and M8 on the database only.
+19. **15507, a month that changes while a leader's page is read** (both lenses). The periods are read once before the hours and once after; for a leader, a month whose period or version differs between the two is
+    withheld like an unsent one. That covers a reopening, a sending and a reopening with a new sending. The employee and HR are not affected.
+20. **15507, 0.01 against Skema** (both lenses). Accepted: it needs an absence whose decimals end exactly on half a cent (3.125), never touches pay, and clock times cannot cause it. K6's rounding stands;
+    `docs/FRONTEND.md` says it at the merge. No code in two rounding orders for it.
+21. **15507's tests:** clock time on a day without a known norm (A-4); HR reading a switched-off person's unsent month; a rejected month with a blank day; a month reopened, and one sent, in the middle of the read;
+    and A-5 counts the request's database commands, so a read per day by any route shows. M21's figure in the docstrings is -8.00.
