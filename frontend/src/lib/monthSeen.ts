@@ -185,7 +185,7 @@ export class MonthSeen {
       const days = round4(row?.feriedage ?? 0)
       if (!same(hours, screen(key))) continue
       const sent = posted.get(key)
-      // shortcut(pending): a row taken in silence leaves an earlier line for it as it was named, so the
+      // shortcut(QUAL-371): a row taken in silence leaves an earlier line for it as it was named, so the
       // line can be older than the field; upgrade when a person is misled by such a line.
       const own = sent !== undefined && !same(sent, known?.hours)
       if (!own && !same(days, known?.days)) this.name(key, known?.days ?? 0, days)

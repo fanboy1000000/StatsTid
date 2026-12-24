@@ -2702,7 +2702,7 @@ describe('SkemaPage — AC-15: the send 422s surface through the real flow', () 
       typeof c[0] === 'string' && (c[0] as string).includes('/api/approval/send'))
     expect(sendCall).toBeDefined()
     expect(JSON.parse(String((sendCall![1] as RequestInit).body)))
-      .toEqual({ employeeId: 'emp001', year: 2026, month: 3 })
+      .toEqual({ employeeId: 'emp001', year: 2026, month: 3, monthToken: MONTH_TOKEN })
   })
 })
 
