@@ -152,7 +152,7 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
 
   async function handleGrantRole() {
     if (!grantRoleId || !grantScopeType) {
-      setGrantError('Rolle og scope-type er paakraevet.')
+      setGrantError('Rolle og scope-type er påkrævet.')
       return
     }
     setGrantLoading(true)
@@ -229,7 +229,7 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
               'Scope-type',
               'Tildelt af',
               'Tildelt dato',
-              'Udloeber',
+              'Udløber',
               'Handlinger',
             ]}
           >
@@ -281,7 +281,7 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
               options={ROLE_OPTIONS}
               value={grantRoleId}
               onValueChange={setGrantRoleId}
-              placeholder="Vaelg rolle..."
+              placeholder="Vælg rolle..."
             />
           </FormField>
 
@@ -293,7 +293,7 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
                 options={orgOptions}
                 value={grantOrgId}
                 onValueChange={setGrantOrgId}
-                placeholder="Vaelg organisation..."
+                placeholder="Vælg organisation..."
               />
             </FormField>
           )}
@@ -304,11 +304,11 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
               options={SCOPE_TYPE_OPTIONS}
               value={grantScopeType}
               onValueChange={setGrantScopeType}
-              placeholder="Vaelg scope-type..."
+              placeholder="Vælg scope-type..."
             />
           </FormField>
 
-          <FormField label="Udloeber" htmlFor="grant-expires">
+          <FormField label="Udløber" htmlFor="grant-expires">
             <Input
               id="grant-expires"
               type="date"
@@ -341,7 +341,7 @@ function UserRoles({ userId, selectedOrgId, orgOptions }: UserRolesProps) {
         open={revokeDialogOpen}
         onOpenChange={setRevokeDialogOpen}
         title="Fjern rolle"
-        description="Er du sikker paa, at du vil fjerne denne rolle?"
+        description="Er du sikker på, at du vil fjerne denne rolle?"
       >
         <div className={styles.dialogForm}>
           {revokeError && <Alert variant="error">{revokeError}</Alert>}
@@ -411,7 +411,7 @@ export function RoleManagement() {
               setSelectedOrgId(v)
               setSelectedUserId('')
             }}
-            placeholder="Vaelg organisation..."
+            placeholder="Vælg organisation..."
           />
         </FormField>
       </div>
