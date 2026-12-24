@@ -31,6 +31,8 @@
 | TASK-15511 | DONE (`rule-engine`), merged `7ae0b670`. Fable APPROVED at Step 5a; Codex APPROVED in the early read | One shared sum of a day's difference |
 | TASK-15507-T, TASK-15507 | DONE (`test-qa`; `backend-infrastructure`, page row `ux`), merged `fac6c9b7`. Step 5a: Codex APPROVED-WITH-WARNINGS, then APPROVED; Fable the same. Database: 23 new tests green, thirteen deliberate errors | The yearly difference counts absence; a leader sees no figures of a month not sent, or changed while it is read |
 | TASK-15508-T, TASK-15508 | DONE (`ux`), merged `c461517d`. Step 5a: Fable APPROVED-WITH-WARNINGS, then APPROVED; Codex APPROVED in the early read | A reason on rejection, the real deadline, the right text when an approver cannot be removed |
+| TASK-15509-T, TASK-15509 | DONE (`ux`), merged `4457cd8e`. Step 5a: both BLOCKED in cycle 1; Codex BLOCKED and Fable APPROVED-WITH-WARNINGS in cycle 2; both APPROVED-WITH-WARNINGS in cycle 3; both the same one warning in cycle 4, corrected (ruling 30). Over 50 deliberate errors caught | Skema after a save: figures read again, refused cells named, no typed hours lost, a row for hours on a closed project |
+| TASK-15510-T, TASK-15510 | DEFERRED: waits for the owner's answer on QUAL-358 | The leader sees blank days |
 
 ### Unproven notes
 

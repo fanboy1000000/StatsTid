@@ -163,7 +163,7 @@ Routes are defined in `frontend/src/App.tsx`. Unauthenticated → `/login`; auth
 | `/login` | `LoginPage` | Public | Redirects to `/tid/registrering` if already authenticated |
 | `/` (index) | → redirect | — | → `/tid/registrering` |
 | `/tid/registrering` | `SkemaPage` | any auth | Monthly time registration (three-row work-time, S56) |
-| `/tid/oversigt` | `OversightPage` | any auth | S61 annual dashboard — being replaced by `ArsoversigtPage` (Direction E year grid) in S65 |
+| `/tid/oversigt` | `ArsoversigtPage` | any auth | The year month by month: hours, absence counted, difference from the norm, and absence balances |
 | `/tid/mine-perioder` | `MyPeriods` | any auth | Own submitted periods (no nav item) |
 | `/godkend/oversigt` | `TeamOversigt` | LocalLeader | S87 leader Teamoversigt — per-employee table + KPI + bulk-approve over `GET /api/approval/team-overview`; expandable detail = P2/S88; since S150 the expanded row says why a flex balance moved and offers the flex-cap exception |
 | `/godkend/godkendelser` | → redirect | — | S87 → `/godkend/oversigt` (`ApprovalDashboard` retained dead-but-tested until S88) |
@@ -222,7 +222,7 @@ No page in source is unrouted. (`EntitlementConfigEditor` was deleted in S152, T
 | `useUnitMutations` | Unit structure mutations — create/rename/move/delete, If-Match (ADR-038; S108) |
 | `useKeepFocus` | Gives the focus back to the control that had it, after a save that disabled it (S152) |
 | `useWageTypeMappings` | Wage type mapping CRUD for GlobalAdmin, and the gap fill for past days without a code (S152) |
-| `useYearOverview` | Read-only year overview for ArsoversigtPage (S65) |
+| `useYearOverview` | Read-only year overview for ArsoversigtPage (S65). Its difference is the sum of Skema's day differences (S155). A day whose absence ends on half a cent, such as 3.125 hours, can differ from Skema by 0.01 |
 
 > Removed S56: `useTimer` (timer retired, ADR-028). 33 hook files total (excluding tests; S150 added `useFlexCapException`). Not yet described above: `useCalendarBootstrap`, `useEmploymentHistory`, `useHrBackdateWorklist`, `useHrFollowUp`, `useTermination`. A previously-listed `useAbsences` does not exist on disk (absence entry rides the skema/time-entry hooks).
 
@@ -338,6 +338,20 @@ with other hours than the person saw.
   eller 7:30". Text that cannot be read is marked, and the earlier value is kept.
 - **Tests:** `src/lib/__tests__/cellRecords.model.test.ts` generates random orders of typing, answers and reads. One
   order only the server can close is QUAL-338.
+
+## After a save: one round of reads (S155, QUAL-330)
+
+**Why.** Hours change balances, rest warnings and absence figures. An old figure must not stand as if it were right.
+
+- When no save waits or is unanswered, the page reads all three in one round. A save never waits for a round.
+- **Nothing old replaces something newer.** Each read has a number and knows its month. After 15 seconds
+  (`src/lib/withinDeadline.ts`) a read is given up: it opens no dialog and never replaces typed hours.
+- **The page says when figures may be old:** "Tallene kan være gamle", with "Prøv igen". "Læs måneden igen" first sends what
+  is typed.
+- **A refused save names its cells:** "Ikke gemt", and "Sat tilbage" only for cells that show the stored value again. If the
+  outcome is unknown, it says so and never "ikke gemt".
+- **Hours on a closed project** have a read-only row, "{code} (ikke et aktivt projekt)", with a button to remove them.
+- **Tests:** `SkemaPage.figuresAfterSave`, `lateAnswers`, `refusedCells`, `unknownProject` and `corrections`.
 
 ## The month's version on screen (S152, QUAL-309)
 
