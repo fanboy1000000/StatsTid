@@ -44,7 +44,7 @@
 # stops this hook after 60 seconds and then lets the commit through, so a slow network must not hide a local gate.
 #
 # Record: .claude/telemetry/close-guard.log gets "started", and at the end one complete line with the outcome of
-# every gate. "started" alone means a crash or a stop: nothing is proven. The Orchestrator reads it before
+# every gate. "started" alone means a stop: nothing is proven. The Orchestrator reads it before
 # master is pushed (docs/WORKFLOW.md, step 7).
 #
 # What it does not see: ignored files, `git commit --amend`, a command that edits a file and commits it in one go.

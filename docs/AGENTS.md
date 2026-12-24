@@ -640,13 +640,13 @@ External Review:
 
 | Mode | When | Command Pattern |
 |------|------|-----------------|
-| Per-task high-risk review (Step 5a override) | Orchestrator-triggered on high-risk tasks, runs alongside internal Reviewer. At Step 5a all sprint work is still uncommitted by workflow design, so the prompt-alone form targets the right diff. | `codex review "<prompt>"` |
-| Sprint-end review (Step 7a) — no intermediate commits (preferred) | After tests green, internal Reviewer resolved, worktree merges complete but kept uncommitted on master. This is the default path — step 7 (commit) only runs AFTER step 7a. | `codex review "<prompt>"` |
-| Sprint-end review (Step 7a) — intermediate commits exist | If worktree merges produced commits on master during the sprint, the base-anchored form must be used. Steering prompt is LOST in this form. | `codex review --base <sprint-start-commit>` |
+| Per-task high-risk review (Step 5a override) | Orchestrator-triggered on high-risk tasks, runs alongside internal Reviewer. The task is committed on its own branch, so the diff against the branch's base is given. | `codex exec -s read-only "<prompt>"` with the diff on standard input |
+| Sprint-end review (Step 7a) | After tests green, internal Reviewer resolved, worktree merges complete, and everything that is not a record committed in **K** (S158: the close hook judges the reviews and the CI run against K). The diff is `<sprint-start-commit>` to K. | `codex exec -s read-only "<prompt>"` with the diff on standard input |
+| Sprint-end review (Step 7a) — without a prompt | The base-anchored form. The steering prompt is LOST in this form. | `codex review --base <sprint-start-commit>` |
 
 `<sprint-start-commit>` is the HEAD commit of the previous sprint on master (i.e., the commit just before the current sprint's first task commit).
 
-**Preference**: Keep sprint work uncommitted until after Step 7a so the prompt-steered form is available. When merging worktree branches in Step 6, prefer `git merge --squash` / file-copy into the working tree over `git merge --no-ff` to avoid creating intermediate commits on master.
+**Commit first, then review** *(S158; this used to say the opposite)*: a close with changed source is blocked, so a review of uncommitted work has to be done again.
 
 ### High-Risk Trigger Categories (Per-Task)
 
