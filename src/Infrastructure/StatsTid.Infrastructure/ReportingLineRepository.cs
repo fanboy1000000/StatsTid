@@ -237,8 +237,8 @@ public sealed class ReportingLineRepository
     /// <exception cref="OptimisticConcurrencyException">If the precondition encoded in
     /// <paramref name="expectedCurrentVersion"/> does not match the row currently holding the
     /// active slot.</exception>
-    /// <exception cref="ReportingLineStartTooEarlyException">If the new line starts before the end of
-    /// an earlier line of the same relationship.</exception>
+    /// <exception cref="ReportingLineStartTooEarlyException">If the new line starts before the
+    /// current line's own start, or before the end of an earlier line of the same relationship.</exception>
     public async Task<ReportingLine> AssignAsync(
         long? expectedCurrentVersion, ReportingLine newLine, CancellationToken ct = default)
     {
@@ -289,9 +289,7 @@ public sealed class ReportingLineRepository
         //    a manager can be replaced the same day they were assigned.
         if (current is not null && newLine.EffectiveFrom < current.EffectiveFrom)
         {
-            throw new InvalidOperationException(
-                $"Cannot supersede reporting line: new effectiveFrom ({newLine.EffectiveFrom:yyyy-MM-dd}) " +
-                $"must not be before the current line's effectiveFrom ({current.EffectiveFrom:yyyy-MM-dd}).");
+            throw new ReportingLineStartTooEarlyException(current.EffectiveFrom, beforeCurrentLine: true);
         }
 
         // 4. No day may have two approvers of the same kind, so the new line cannot start before an
@@ -1607,18 +1605,24 @@ public sealed class CrossOrganisationAssignmentException : Exception
 
 /// <summary>
 /// Thrown by <see cref="ReportingLineRepository.AssignAsync(NpgsqlConnection, NpgsqlTransaction, long?, ReportingLine, CancellationToken)"/>
-/// when the new line would start before an earlier line of the same relationship ended. The assigning
-/// routes answer 409. Not an <see cref="InvalidOperationException"/>, which they answer with 400.
+/// when the new line would start before the line it replaces does (<see cref="BeforeCurrentLine"/>), or
+/// before an earlier line of the same relationship ended. The assigning routes answer 409. Not an <see cref="InvalidOperationException"/>, which they answer with 400.
 /// </summary>
 public sealed class ReportingLineStartTooEarlyException : Exception
 {
     /// <summary>The first day the new line may start.</summary>
     public DateOnly Earliest { get; }
 
-    public ReportingLineStartTooEarlyException(DateOnly earliest)
-        : base($"The new reporting line must not start before {earliest:yyyy-MM-dd}, when the previous one ends.")
+    /// <summary>True when <see cref="Earliest"/> is the current line's start; false when it is the end of an
+    /// earlier line.</summary>
+    public bool BeforeCurrentLine { get; }
+
+    public ReportingLineStartTooEarlyException(DateOnly earliest, bool beforeCurrentLine = false)
+        : base($"The new reporting line must not start before {earliest:yyyy-MM-dd}, when the " +
+               (beforeCurrentLine ? "current one starts." : "previous one ends."))
     {
         Earliest = earliest;
+        BeforeCurrentLine = beforeCurrentLine;
     }
 }
 

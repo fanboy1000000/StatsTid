@@ -128,9 +128,8 @@ public sealed class ApproverLineClosersTests : IClassFixture<ApproverLineFixture
     /// <b>RED</b> (ruling 68). A manager is removed while one report's ordinary line to them starts on 1 April: the
     /// removal succeeds, that line ends on its own start and the replacement starts on 1 April, in the rows, the
     /// events and the audit. Control: a report whose line already runs gets the replacement from today.
-    /// <para><b>Red conditions.</b> Today the replacement is dated today, before the line it replaces, and the whole
-    /// removal is refused: "Expected 200, got 400: ... must not be before the current line's effectiveFrom ...".
-    /// Mutations: every replacement takes the replaced line's start (the control's lines assertion fails); the
+    /// <para><b>Red conditions.</b> Mutations: the replacement is dated today, before the line it replaces (the
+    /// removal does not answer 200); every replacement takes the replaced line's start (the control's lines assertion fails); the
     /// later date is used for the row only (the event or audit assertion fails).</para>
     /// </summary>
     [Fact]
