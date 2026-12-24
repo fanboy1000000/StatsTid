@@ -164,14 +164,18 @@ Items 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:
 - **The old quota route** (S): retire it, QUAL-331.
 - **Unsaved text on admin pages** (M): Back in the agreement editor, QUAL-332; switching forms, QUAL-342.
 
-7. **Vacation for part months** (M): the law is checked and the owner has ruled (2026-12-24): count by the day, for both kinds of days; QUAL-308 with QUAL-360 (særlige feriedage counted too long). Rulings and tests it changes: `.claude/plans/s155/part-month-vacation-research.md`.
+7. **Vacation for part months: done in S156** (`docs/sprints/SPRINT-156.md`), QUAL-308 with QUAL-360. What it left:
+   - how much an employee sees in a month that is not over (S; TASK-15610, waits for the owner);
+   - a debt in a leaver's earlier year (S; QUAL-369), and vacation between two employments (M; QUAL-364);
+   - before real data: year-end settlements and særlige feriedage say which rule they were counted by, as terminations do (S);
+   - the demo data generator can book more than the new limit for people hired in late July, only with a rolling September date (S, Low).
 
-The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, the audit trail, were finished in S154 (`docs/sprints/SPRINT-154.md`), except one part: the leader sees a mark for accepted blank days and their dates, QUAL-358 (S; ruled by the owner 2026-12-24, next sprint).
+The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, the audit trail, were finished in S154 (`docs/sprints/SPRINT-154.md`). The leader sees accepted blank days since S156 (QUAL-358).
 
 **Next: soon**
 Items 9 and 10 (access defaults; approval, overtime and the yearly overview) were finished in S155 (`docs/sprints/SPRINT-155.md`).
 
-11. **Admin screens that tell the truth** (M to L): QUAL-322 with QUAL-279, QUAL-323, QUAL-324; checks, QUAL-320.
+11. **Admin screens that tell the truth: done in S156.** What it left: an organisation's agreement code is not checked (S; QUAL-367); the agreement check at the next change of OK version (S; QUAL-368, when OK28 is entered); part-time and position backdated one at a time (M; QUAL-366); the local agreement page reads the central agreements once per visit (S, Low).
 12. **The database and the restart protect dated facts** (M): QUAL-274, QUAL-325.
 13. **Checks that prove what they claim** (M): QUAL-326, QUAL-327, QUAL-328.
 14. **Documents that match the code** (M): QUAL-329; then the comment cleanup under Governance / docs.
