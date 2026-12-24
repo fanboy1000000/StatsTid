@@ -77,6 +77,14 @@ function tileDisplay(tile: TileSpec, norm: number | null): TileDisplay | null {
   return { primary: formatDanishNumber(tile.value), unit: 'dage', paren: null }
 }
 
+/** "Skylder 2 dage" (ruling 81). One decimal as elsewhere on the page, two where one would
+ * write a debt as 0. */
+function formatOwedDays(days: number): string {
+  const oneDecimal = formatDanishNumber(days)
+  const figure = oneDecimal === '0' ? formatDanishNumber(days, 2) : oneDecimal
+  return `Skylder ${figure} ${figure === '1' ? 'dag' : 'dage'}`
+}
+
 // Grid-cell value per the category display unit + the >0 norm guard. Hours-addable
 // (VACATION) cells STACK — hours on the top line,
 // the day-equivalent below in a smaller muted font (S123 owner polish; the inline
@@ -97,6 +105,16 @@ function formatCategoryValue(days: number, hoursFirst: boolean, norm: number | n
 function buildTiles(data: YearOverview): TileSpec[] {
   const t = data.tiles
   const flexMonth = formatYearMonthWord(t.flexBalanceMonth)
+  // The answer marks no debt on the tile itself. The one sign of it is a closed year whose days
+  // owed are exactly the tile's minus; in other year views the tile keeps the ordinary text.
+  // shortcut(pending): the debt tile is recognised only in the year view that carries the settlement; upgrade when the tiles answer the days owed.
+  const ferieIsDebt = data.categories.some(
+    (c) =>
+      c.type === 'VACATION' &&
+      c.settlement != null &&
+      c.settlement.daysOwed > 0 &&
+      t.ferieRemaining === -c.settlement.daysOwed,
+  )
   const tiles: TileSpec[] = [
     {
       label: 'Difference fra norm tid - år',
@@ -113,7 +131,7 @@ function buildTiles(data: YearOverview): TileSpec[] {
       kind: 'hoursFirstDays',
       // S156 rulings 14 and 49: earned counts to the end of the month under way, and all vacation
       // registered in the vacation year is subtracted, so a minus is not by itself a debt.
-      sub: 'Optjent med denne måned minus al registreret ferie',
+      sub: ferieIsDebt ? 'Skyldige feriedage efter fratrædelse' : 'Optjent med denne måned minus al registreret ferie',
     },
     { label: BALANCE_LABELS.CARE_DAY, value: t.careDayRemaining, kind: 'daysOnly', sub: 'saldo' },
   ]
@@ -409,6 +427,7 @@ function CategoryGroup({ category, cellClass, fullDayNorm }: CategoryGroupProps)
   // other type genuinely lapses ("Til udløb").
   const dispositionLabel =
     category.type === 'SPECIAL_HOLIDAY' ? 'Til udbetaling' : 'Til udløb'
+  const daysOwed = category.settlement?.daysOwed ?? 0
   return (
     <>
       <tr className={styles.group}>
@@ -453,13 +472,14 @@ function CategoryGroup({ category, cellClass, fullDayNorm }: CategoryGroupProps)
         </th>
         {MONTH_ABBR.map((_, i) => {
           // The period-end disposition (expiring-beyond-cap) renders ONLY in the
-          // boundaryMonth column when > 0.
-          const show = i === boundaryIndex && category.expiring > 0
+          // boundaryMonth column when > 0. A debt takes the same column, in words.
+          const owed = i === boundaryIndex && daysOwed > 0
+          const show = owed || (i === boundaryIndex && category.expiring > 0)
           const cls = show ? `${cellClass(i)} ${styles.keep}` : cellClass(i)
           return (
             <td key={i} className={cls}>
               {show ? (
-                fmt(category.expiring)
+                owed ? formatOwedDays(daysOwed) : fmt(category.expiring)
               ) : (
                 <span className={styles.dash}>{EM_DASH}</span>
               )}
