@@ -94,8 +94,9 @@ export type ConfigConstraint =
  * compare to a 412 body's `expectedVersion`/`actualVersion`. Both are null
  * when no profile exists; the next save must use If-None-Match: *.
  *
- * A late answer for earlier arguments is not dropped here: a caller whose arguments can
- * change must remount on them (ConfigManagement keys its tabs).
+ * shortcut(pending): a late answer for earlier arguments is not dropped here, so a caller
+ * whose arguments can change must remount on them (ConfigManagement keys its tabs); upgrade
+ * when a caller cannot remount.
  *
  * S22 / ADR-018 D7 wire-format change: pre-S22 the ETag carried the profile
  * UUID; post-S22 it carries the integer `version`. The hook contract is
