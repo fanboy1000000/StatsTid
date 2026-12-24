@@ -36,8 +36,8 @@ namespace StatsTid.Tests.Regression.EmployeeProfile;
 ///   byte-identical to <c>/summary</c>'s <c>earned</c> for the same key.</description></item>
 ///   <item><description><b>Flat, fraction-INDEPENDENT accrual — trivially monotonic</b> (S63 /
 ///   TASK-6304 / ADR-031, supersedes the S62 ADR-030 D8 fraction-weighted model) — each point's
-///   <c>earned</c> is <c>annualQuota × monthsElapsed / 12</c> via <c>AccrualMath.EarnedToDate</c>
-///   with the identity 1.0 fraction; the part-time fraction NEVER enters the day-count (Ferieloven
+///   <c>earned</c> is <c>annualQuota × monthsElapsed / 12</c> via <c>AccrualMath.EarnedToDate</c>,
+///   which takes no fraction; the part-time fraction NEVER enters the day-count (Ferieloven
 ///   §5 stk.1). Three consequences are pinned: the curve is <b>fraction-independent</b> — a
 ///   part-timer's 12 earned values are byte-identical to a full-timer's, so a mid-ferieår fraction
 ///   change does NOT bend the curve (the S62 boundary bend is GONE); it is
@@ -277,7 +277,7 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
     /// <c>/series</c> (the SELECTED point for a month AFTER the change, Mar 2026) AND <c>/summary</c>
     /// for the SAME <c>(employee, 2026, 3)</c> are FRACTION-INDEPENDENT: each equals the FULL-TIME
     /// flat figure (the 0.5 from January does not discount either surface), and the two reconcile
-    /// byte-identically (both call <c>AccrualMath.EarnedToDate</c> with the identity 1.0 fraction,
+    /// byte-identically (both call <c>AccrualMath.EarnedToDate</c> with no fraction,
     /// the same month-end as-of, and the same display rounding, so they cannot diverge).
     /// </summary>
     [Fact]
@@ -352,7 +352,7 @@ public sealed class BalanceSeriesTests : IAsyncLifetime
     /// (fraction 1.0) for [ferieår start, 1 Jan 2026), then half-time (0.5) from 1 Jan 2026.
     /// Under FLAT, fraction-independent accrual (S63 / ADR-031, which SUPERSEDES the S62 ADR-030 D8
     /// per-month fraction-weighting) each point's <c>earned</c> is <c>annualQuota × monthsElapsed /
-    /// 12</c> with the identity 1.0 fraction (<c>AccrualMath.EarnedToDate(.., 1.0m, ..)</c>) — the
+    /// 12</c> (<c>AccrualMath.EarnedToDate</c> takes no fraction) — the
     /// part-time fraction NEVER enters the day-count (Ferieloven §5 stk.1). Two properties hold:
     ///
     /// <list type="bullet">

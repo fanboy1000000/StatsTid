@@ -989,7 +989,7 @@ public sealed class VacationSettlementService
         // settlement boundary (the S80 / TASK-8001 BLOCKER-1 distinction: AccrualMath clamps elapsed
         // months from the accrual start = hire for a mid-year hire but does NOT cap the asOf at the
         // accrual-window end, so feeding the later boundary would over-count a mid-year hire). Flat
-        // day-count (fraction 1.0m per ADR-031). MONTHLY_ACCRUAL accrues to the accrual end; an
+        // day-count (no part-time fraction, ADR-031). MONTHLY_ACCRUAL accrues to the accrual end; an
         // IMMEDIATE config grants the full quota up-front.
         //
         // S137 / ADR-040 D9 — OWNER RULING 2026-08-26 (OQ-1a): the leaver END-cap. Before S137 this
@@ -1005,7 +1005,7 @@ public sealed class VacationSettlementService
         // SpecialHolidayLeaverAccrualCapTests (mid-year leaver settles 2.5, the old code paid 5.0).
         var earned = string.Equals(datedConfig.AccrualModel, MonthlyAccrualModel, StringComparison.Ordinal)
             ? AccrualMath.EarnedToDate(
-                datedConfig.AnnualQuota, 1.0m, accrualStart, user.EmploymentStartDate, period.AccrualEnd,
+                entitlementType, datedConfig.AnnualQuota, accrualStart, user.EmploymentStartDate, period.AccrualEnd,
                 user.EmploymentEndDate)
             : datedConfig.AnnualQuota;
 
@@ -1893,7 +1893,7 @@ public sealed class VacationSettlementService
         var closedCarryoverIn = closedBalance?.CarryoverIn ?? 0m;
         var closedPlanned = closedBalance?.Planned ?? 0m;
 
-        // earned-at-boundary (the D9 operand). Fraction-independent day-count per S63/ADR-031 (1.0m).
+        // earned-at-boundary (the D9 operand). Fraction-independent day-count per S63/ADR-031.
         //
         // BLOCKER B1 (Codex Step-5a, TASK-7004 fix-forward) — SPRINT-70 R5 + owner D-B: a
         // TERMINATION capture (terminationCutoff != null) crystallizes Earned via the whole-month
@@ -1908,9 +1908,9 @@ public sealed class VacationSettlementService
         // accrues to the boundary per AccrualMath, from max(ferieårStart, employment_start_date);
         // IMMEDIATE is the full quota up-front — the unchanged S68 behavior).
         var earnedAtBoundary = terminationCutoff is not null
-            ? AccrualMath.EarnedToDate(datedConfig.AnnualQuota, 1.0m, closedFerieaarStart, user.EmploymentStartDate, valuationBoundary)
+            ? AccrualMath.EarnedToDate(entitlementType, datedConfig.AnnualQuota, closedFerieaarStart, user.EmploymentStartDate, valuationBoundary, employmentEnd: null)
             : string.Equals(datedConfig.AccrualModel, MonthlyAccrualModel, StringComparison.Ordinal)
-                ? AccrualMath.EarnedToDate(datedConfig.AnnualQuota, 1.0m, closedFerieaarStart, user.EmploymentStartDate, valuationBoundary)
+                ? AccrualMath.EarnedToDate(entitlementType, datedConfig.AnnualQuota, closedFerieaarStart, user.EmploymentStartDate, valuationBoundary, employmentEnd: null)
                 : datedConfig.AnnualQuota;
 
         // The recorded per-absence feriedage components (ADR-032 D2) within the closed ferieår, capped

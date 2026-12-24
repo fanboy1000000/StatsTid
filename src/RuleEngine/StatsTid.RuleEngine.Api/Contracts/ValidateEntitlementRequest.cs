@@ -25,7 +25,7 @@ public sealed class ValidateEntitlementRequest
     // AccrualModel selects behavior: "MONTHLY_ACCRUAL" (or any non-null BookableLimit) switches
     // the rejection cap from (effectiveQuota + carryoverIn) to the Backend-supplied BookableLimit.
     // The remaining fields (FerieaarStart/EmploymentStart/AsOfDate) are carried so the rule CAN
-    // re-derive earned-to-date via AccrualCalculator.EarnedToDate when a caller does not pre-compute
+    // re-derive earned-to-date via AccrualMath.EarnedToDate when a caller does not pre-compute
     // BookableLimit; the validation rule itself prefers the supplied BookableLimit (keeping the rule
     // a pure function of its inputs — Backend owns the dated part-time/employmentStart/as-of data).
     public string? AccrualModel { get; init; }
