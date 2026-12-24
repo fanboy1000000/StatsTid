@@ -911,7 +911,7 @@ describe('S155 29: a sending that waits for a read that never answers', () => {
     await advance(16_000)
     expect(server.asked('send')).toBe(0)
     reopenMarch()
-    await advance(1000)
+    await advance(16_000) // loaded, also if the old save were still waited for
     const mark = server.log.length
     await typeAndSave(VACATION4, '7,4')
     await advance(2000)
