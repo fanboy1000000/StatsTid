@@ -58,7 +58,7 @@ A check is only worth its place if it goes red when something is wrong. The four
 4. **No source differs from K.** Any changed, staged, deleted or new file blocks under `src`, `tests`, `tools`, `frontend`, `docker`, `.github`, `.claude/hooks`, `.claude/agents`, `docs/generated` and `docs/api`, and so do `.claude/settings.json`, `.editorconfig`, `StatsTid.sln`, `Directory.Build.props`, `global.json`, `coverlet.runsettings` and `.gitleaks.toml`. Git is asked without rename detection, so a moved file counts under both names. The two `docs` folders are there because CI checks them (ci.yml:139, 455).
 5. **The verdict, the model and the commit** are read only from the head of the review file, the lines before the first blank line. The verdict's first word must be APPROVED, APPROVED-WITH-WARNINGS or CLOSE-WITH-WARNINGS; text after it is allowed. No verdict or two verdicts in the head blocks. A quoted line further down can therefore neither block, approve nor stand in for the model or the commit.
 6. **Waivers.** Every waiver file must hold a reason; an empty one no longer counts, the one for all gates included. The waiver for new files covers new files only. Changed source and a verdict get a waiver each (`SPRINT-N-source-WAIVED.md`, `SPRINT-N-verdict-WAIVED.md`). The output names what was not proven.
-7. **The order and the time.** All local gates are judged first, then the remote is asked, then GitHub. Each of the two questions has a limit of about 15 seconds and never waits for a password. So the Guard itself says "could not ask", inside the 60 seconds after which it is stopped and the close let through.
+7. **The order and the time.** All local gates are judged first, then the remote is asked, then GitHub. Each of the two questions has a limit of about 15 seconds and never waits for a password. So the Guard itself says "could not ask", inside the 60 seconds after which it is stopped and the close let through. For every close it judges, the Guard also leaves a line in a file under `.claude/telemetry/`: first "started", then the outcome of every gate. The Orchestrator reads it before master is pushed; without a complete line nothing is proven (rulings 36 and 37).
 8. **The texts follow:** `docs/WORKFLOW.md:38, 42, 43, 45`, the Guard's own comments (`:9-18, 26-33, 320-321, 559-571`), and `.claude/agents/reviewer.md:17`, which today asks for the verdict as the *last* line; verdict, commit and model shall stand first. WORKFLOW also says that the main review file holds the last cycle only.
 
 **Kept.** If GitHub or the remote cannot be asked at all, the Guard allows with a note (FAIL-009).
@@ -295,7 +295,7 @@ Without answers the sprint closes without 15806, and QUAL-329 stays open for tha
 - [ ] 5. In the head, `BLOCKED`, `REFUSED`, an unknown word, no verdict and two verdicts each block. `APPROVED-WITH-WARNINGS (0 BLOCKER, 2 WARNING)` passes. An approved file that quotes `verdict: BLOCKED` further down passes, and a file with APPROVED only further down blocks. So does one whose model or commit line stands only further down.
 - [ ] 6. The waiver for new files does not let a changed file through; the source waiver does. An empty waiver of any kind does not count. The output names each thing that was waived.
 - [ ] 7. All earlier Harness cases pass, except those about master's run, which are rewritten. Each case of newly blocked behaviour is also run against the old Guard with every other gate green, and is allowed there. A protection that was there before, such as a new file under `src`, blocks in both.
-- [ ] 8. S158's own close is allowed, and the output names K's run and master's tip.
+- [ ] 8. S158's own close is allowed, and the record it leaves is complete and names K, its run and master's tip.
 
 **Part B.**
 - [ ] 9. CI loads the stripped demo copy without an error. Verified by the CI log, which also gives the seconds.
@@ -382,3 +382,5 @@ No finding was left out or disputed.
 | Fable note 1: automatic names | Part B, schema; criterion 13 |
 | Fable note 2: three lines from the head | Part A, 5; criterion 5 |
 | Fable note 3: rulings cited | Header |
+
+- **One addition, 2026-12-24,** from the plan's review: the Guard's record (rulings 36 and 37), in Part A, 7, and criterion 8.

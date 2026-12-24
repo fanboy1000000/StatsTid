@@ -58,3 +58,4 @@
 44. **15801 also changes `docs/WORKFLOW.md:49`.** The OpenAPI condition in 15805 goes: those comments do not reach the file. The scan step counts both sentences. The way back from a broken guard is a one-line `exit 0` written with the file tool, then git (Fable notes 1, 2, 5, 8). One staged move in a throwaway repository shows the rename handling (note 9).
 45. **Stated exception:** the comments in `ApprovalPeriod.cs` and `ApprovalResponses.cs` (about a dozen lines, comments only) are changed by the Orchestrator in 15805 (note 7).
 46. Codex 10: the build reviews get the bodies, the SQL and the logs. The local trials run the step's text as taken from the YAML file.
+47. **Ruling 43 for a revoke:** the request has no organisation, so the error there is the assignment's own organisation. **Ruling 36:** "started" is written just below the untouched start of the guard. No line at all counts as nothing proven, so the gap is covered.
