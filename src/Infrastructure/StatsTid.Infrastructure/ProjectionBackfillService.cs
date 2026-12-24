@@ -15,9 +15,9 @@ namespace StatsTid.Infrastructure;
 // =============================================================================
 //
 // Rebuilds `time_entries_projection`, `absences_projection` and `work_time_projection`
-// from the canonical `events` log (the replayed event types are listed on the class
-// summary below) so deployments don't strand pre-S27 events outside the new sync
-// projection tables. Re-runnable against an empty projection or a complete one —
+// from the canonical `events` log and then the outbox rows that are not published yet
+// (the replayed event types are listed on the class summary below). Re-runnable
+// against an empty projection or a complete one —
 // `ON CONFLICT (event_id) DO NOTHING` makes the backfill idempotent (see the S145
 // block below for the one partial state it cannot repair).
 //
@@ -74,10 +74,12 @@ namespace StatsTid.Infrastructure;
 //   current row of the cell has a LARGER outbox_id), and its insert, as a second
 //   current Skema row, collides with the partial unique index. The run fails
 //   loudly with a unique violation (23505), its transaction rolls back, and the
-//   Backend host does not start. Recovery: truncate both hours projections
-//   (time_entries_projection and absences_projection) and restart, so the rebuild
-//   runs from empty; or reseed. The live write path cannot produce this state
-//   (each row is written in the same transaction as its event).
+//   Backend host does not start. Recovery: stop every Backend first (a save made
+//   between the emptying and the rebuild would be a newer row, and the collision is
+//   back); then truncate both hours projections (time_entries_projection and
+//   absences_projection) and start again, so the rebuild runs from empty; or reseed.
+//   The live write path cannot produce this state (each row is written in the same
+//   transaction as its event).
 //
 // CELL CLEARS ON REBUILD (owner Q2; addendum A1 D-4). A Skema save can empty a cell:
 //   * TimeEntryCleared / AbsenceCleared retire the cell's current Skema row with the
@@ -89,14 +91,21 @@ namespace StatsTid.Infrastructure;
 //     for a current day whose outbox_id is <= the clear's, so a replayed clear never
 //     retires a day registered after it. The upsert below sets the marker back to NULL.
 //   Why the work-time row is kept rather than deleted: this rebuild runs at every
-//   Backend start and reads only `events`, which the publisher fills after commit, so a
-//   clear may not be in `events` yet. Over populated tables every cleared row is still
-//   there: an entry or absence replay conflicts on event_id, and a work-time replay meets
+//   Backend start and replays the day's older registrations before its clear, which may be
+//   unreadable and skipped. Over populated tables every cleared row is still there: an
+//   entry or absence replay conflicts on event_id, and a work-time replay meets
 //   the kept row, whose advanced outbox_id refuses the older registration. A re-run
 //   changes nothing (the marks find nothing current to retire; the work-time clear finds
 //   the marker already set).
-//   Not handled here: from EMPTY tables, a committed fact of any replayed type that is
-//   not yet published is absent until a start after it is published (O-31, registered).
+//
+// EVENTS NOT PUBLISHED YET (QUAL-274; ADR-018 D13). A save commits its event to the outbox, and the
+// publisher copies it into `events` afterwards; a row that failed too often is never copied until
+// somebody repairs it. Both kinds are committed facts, so both are replayed.
+//   Why after the log: every writer of the replayed types holds the employee's lock from before its
+//   outbox row to its commit, and the publisher copies one stream in outbox order, so an
+//   employee's unpublished event is later than each of their published ones. The claim holds for
+//   the replayed types only.
+//   One snapshot for both reads: a row published between them would otherwise be in neither.
 
 /// <summary>
 /// Counters returned by <see cref="ProjectionBackfillService.RunAsync"/>.
@@ -128,13 +137,18 @@ public sealed record ProjectionBackfillResult(
     // A re-run against a populated table retires nothing, so all three are 0 on a second pass.
     int ClearedTime = 0,
     int ClearedAbsences = 0,
-    int ClearedWorkTime = 0);
+    int ClearedWorkTime = 0,
+    // Events read from the outbox because they are not in the log yet; part of Scanned.
+    int FromOutbox = 0,
+    // Events skipped because they could not be read; each has an Error line. UnknownEventTypes is part of it.
+    int Unreadable = 0);
 
 /// <summary>
 /// Replays the Skema registration events (<c>TimeEntryRegistered</c>, <c>AbsenceRegistered</c>,
 /// <c>WorkTimeRegistered</c>), <c>EntitlementBalanceRevalued</c>, and since S148 the cell clears
-/// (<c>TimeEntryCleared</c>, <c>AbsenceCleared</c>, <c>WorkTimeCleared</c>) from the canonical
-/// <c>events</c> log into the projection tables, in stream order. Idempotent
+/// (<c>TimeEntryCleared</c>, <c>AbsenceCleared</c>, <c>WorkTimeCleared</c>) into the projection tables:
+/// first from the canonical <c>events</c> log in stream order, then the unpublished outbox rows in
+/// outbox order. An event that cannot be read is skipped, logged as an Error and counted. Idempotent
 /// via <c>ON CONFLICT (event_id) DO NOTHING</c>. Tolerant of an empty events
 /// table (returns all-zero counters; no error).
 /// </summary>
@@ -173,6 +187,9 @@ public sealed class ProjectionBackfillService
     // EmployeeEntitlementEligibilitySet mapper is registered in DI), not here.
     // Adding it to this replay would risk creating eligibility rows absent a source
     // event, which the opt-in / no-migration contract (refinement R1) forbids.
+    private const string ReplayedTypes = @"'TimeEntryRegistered', 'AbsenceRegistered', 'WorkTimeRegistered', 'EntitlementBalanceRevalued',
+                                    'TimeEntryCleared', 'AbsenceCleared', 'WorkTimeCleared'";
+
     private const string SelectSql = @"
         SELECT
             events.event_id,
@@ -183,9 +200,18 @@ public sealed class ProjectionBackfillService
             events.stored_at
         FROM events
         LEFT JOIN outbox_events ON events.event_id = outbox_events.event_id
-        WHERE events.event_type IN ('TimeEntryRegistered', 'AbsenceRegistered', 'WorkTimeRegistered', 'EntitlementBalanceRevalued',
-                                    'TimeEntryCleared', 'AbsenceCleared', 'WorkTimeCleared')
+        WHERE events.event_type IN (" + ReplayedTypes + @")
         ORDER BY events.stream_id, events.stream_version
+    ";
+
+    // The rows the publisher has not copied yet, stuck ones included (no test on `attempts`).
+    private const string SelectUnpublishedSql = @"
+        SELECT o.event_id, o.event_type, o.event_payload, o.outbox_id, o.created_at
+        FROM outbox_events o
+        WHERE o.published_at IS NULL
+          AND o.event_type IN (" + ReplayedTypes + @")
+          AND NOT EXISTS (SELECT 1 FROM events e WHERE e.event_id = o.event_id)
+        ORDER BY o.outbox_id
     ";
 
     // S56 TASK-5603: camelCase matches WorkTimeProjectionRepository.IntervalsJsonOptions
@@ -272,9 +298,12 @@ public sealed class ProjectionBackfillService
         _logger = logger;
     }
 
+    /// <summary>For tests: runs between the read of the log and the read of the outbox. Null in production.</summary>
+    public Func<CancellationToken, Task>? BetweenReads { get; set; }
+
     /// <summary>
-    /// Replays the events table into the projection tables. Idempotent.
-    /// Tolerant of an empty events table (returns all-zero counters).
+    /// Replays the event log and the unpublished outbox rows into the projection tables. Idempotent.
+    /// Tolerant of empty tables (returns all-zero counters).
     /// </summary>
     public async Task<ProjectionBackfillResult> RunAsync(CancellationToken ct = default)
     {
@@ -384,6 +413,27 @@ public sealed class ProjectionBackfillService
             }
         }
 
+        if (BetweenReads is not null)
+            await BetweenReads(ct);
+
+        int fromOutbox = 0;
+        await using (var unpublishedCmd = new NpgsqlCommand(SelectUnpublishedSql, conn, tx))
+        await using (var reader = await unpublishedCmd.ExecuteReaderAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+            {
+                rows.Add((
+                    EventId: reader.GetGuid(0),
+                    EventType: reader.GetString(1),
+                    Data: reader.GetString(2),
+                    StreamVersion: 0, // none yet, and never read: the row has its outbox id
+                    OutboxId: reader.GetInt64(3),
+                    StoredAt: reader.GetDateTime(4)
+                ));
+                fromOutbox++;
+            }
+        }
+
         int scanned = 0;
         int insertedTime = 0;
         int insertedAbs = 0;
@@ -391,6 +441,7 @@ public sealed class ProjectionBackfillService
         int conflictsAbs = 0;
         int fallbackWarns = 0;
         int unknownEventTypes = 0;
+        int unreadable = 0;
         int appliedWorkTime = 0;
         int skippedWorkTime = 0;
         int supersededTime = 0;
@@ -400,7 +451,7 @@ public sealed class ProjectionBackfillService
         int clearedWorkTime = 0;
 
         // ADR-032 D2 — buffer EntitlementBalanceRevalued replacement sets in event order
-        // (rows already sorted by stream_id, stream_version). Applied AFTER the absence
+        // (the log by stream_id, stream_version, then the unpublished rows). Applied AFTER the absence
         // INSERTs so every targeted absence row exists whatever the event ordering;
         // last-wins within event order replays the live state (later revaluations supersede
         // earlier ones for the same absence — the live profile-PUT path overwrites in place).
@@ -436,15 +487,20 @@ public sealed class ProjectionBackfillService
             {
                 domainEvent = EventSerializer.Deserialize(row.EventType, row.Data);
             }
-            catch (InvalidOperationException ex)
+            catch (Exception ex)
             {
-                // Should be impossible given the WHERE clause restricts to
-                // known types, but if EventSerializer's map drifts we
-                // want a clear signal rather than a swallowed error.
-                unknownEventTypes++;
-                _logger.LogWarning(
-                    "Event {EventId} type={EventType}: {Message}",
-                    row.EventId, row.EventType, ex.Message);
+                // InvalidOperationException is EventSerializer's "unknown type": impossible while
+                // its map and ReplayedTypes agree.
+                if (ex is InvalidOperationException) unknownEventTypes++;
+                unreadable++;
+                LogSkipped(_logger, row.EventId, row.EventType, row.Data, CannotBeRead(ex));
+                continue;
+            }
+
+            if (!HasWhatTheReplayNeeds(domainEvent, row.Data))
+            {
+                unreadable++;
+                LogSkipped(_logger, row.EventId, row.EventType, row.Data, CannotBeRead(null));
                 continue;
             }
 
@@ -582,7 +638,7 @@ public sealed class ProjectionBackfillService
             {
                 // ADR-032 D2 — defer the per-absence feriedage overwrites; they ride
                 // employee-{id} streams and must land AFTER all absence INSERTs. Preserve
-                // event order (rows are stream_id/stream_version-sorted) so later
+                // event order (the log, then the unpublished rows) so later
                 // revaluations win for the same absence. NOTE: the entitlement_balances
                 // `used` counter is NOT rebuilt here (see method-level observation) — this
                 // service rebuilds only the event_id-keyed absence projection; the counter
@@ -622,6 +678,83 @@ public sealed class ProjectionBackfillService
             SupersededAbsences: supersededAbs,
             ClearedTime: clearedTime,
             ClearedAbsences: clearedAbs,
-            ClearedWorkTime: clearedWorkTime);
+            ClearedWorkTime: clearedWorkTime,
+            FromOutbox: fromOutbox,
+            Unreadable: unreadable);
+    }
+
+    /// <summary>
+    /// The serializer refuses a missing required member but accepts a JSON null for one, and a content
+    /// that is null altogether. Written to a NOT NULL column, one such event would fail the whole rebuild
+    /// and stop the Backend from starting.
+    /// </summary>
+    private static bool HasWhatTheReplayNeeds(IDomainEvent? domainEvent, string data) => domainEvent switch
+    {
+        TimeEntryRegistered e => e.EmployeeId is not null && e.AgreementCode is not null && e.OkVersion is not null,
+        AbsenceRegistered e => e.EmployeeId is not null && e.AbsenceType is not null
+            && e.AgreementCode is not null && e.OkVersion is not null,
+        WorkTimeRegistered e => e.EmployeeId is not null && e.Intervals is not null,
+        TimeEntryCleared e => e.EmployeeId is not null && e.TaskId is not null,
+        AbsenceCleared e => e.EmployeeId is not null && e.AbsenceType is not null,
+        WorkTimeCleared e => e.EmployeeId is not null,
+        EntitlementBalanceRevalued => EveryReplacementIsWhole(data),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Read from the JSON, not from the event: the serializer fills a missing number in as 0 and a missing
+    /// target as an empty id, and an explicit 0 is a valid number of days. One damaged replacement makes the
+    /// whole revaluation unreadable.
+    /// </summary>
+    private static bool EveryReplacementIsWhole(string data)
+    {
+        using var content = JsonDocument.Parse(data);
+        return content.RootElement.TryGetProperty("replacements", out var replacements)
+            && replacements.ValueKind == JsonValueKind.Array
+            && replacements.EnumerateArray().All(r =>
+                r.ValueKind == JsonValueKind.Object
+                && r.TryGetProperty("absenceEventId", out var target)
+                && target.ValueKind == JsonValueKind.String && target.TryGetGuid(out _)
+                && r.TryGetProperty("newFeriedage", out var days)
+                && days.ValueKind == JsonValueKind.Number);
+    }
+
+    /// <summary>The reason for content that cannot be read: the kind of error only, since its message can quote the content.</summary>
+    internal static string CannotBeRead(Exception? ex) =>
+        $"its content cannot be read ({ex?.GetType().Name ?? "a value is missing"})";
+
+    /// <summary>
+    /// The one Error line of an event a rebuild had to skip: the event, the reason, and the person and the date
+    /// where the content still gives them. Never throws: the event is already damaged, and a failure here would
+    /// stop the rebuild. Shared with <see cref="AuditProjectionBackfillService"/>.
+    /// </summary>
+    internal static void LogSkipped(ILogger logger, Guid eventId, string eventType, string data, string reason)
+    {
+        var employeeId = "unknown";
+        var date = "unknown";
+        try
+        {
+            using var content = JsonDocument.Parse(data);
+            employeeId = Member(content.RootElement, "employeeId");
+            // A damaged date is content like any other: shown only when it is one.
+            date = DateOnly.TryParseExact(Member(content.RootElement, "date"), "yyyy-MM-dd", out var day)
+                ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : "unknown";
+        }
+        catch (Exception)
+        {
+            // For example nested deeper than the reader allows. The line still names the event.
+        }
+
+        logger.LogError(
+            "Rebuild skipped event {EventId} type={EventType} employee={EmployeeId} date={Date}: {Reason}, so the rebuilt tables lack it.",
+            eventId, eventType, employeeId, date, reason);
+
+        static string Member(JsonElement root, string name) =>
+            root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.String
+                ? value.GetString()!
+                : "unknown";
     }
 }
