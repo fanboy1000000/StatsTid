@@ -1,6 +1,6 @@
 # Refinement: Sprint 158, checks that prove what they claim
 
-*Draft 2, 2026-12-24, by the Planning Drafter for the Orchestrator. Rulings: `.claude/plans/s158/rulings/orchestrator.md`, cited as "ruling 1" to "ruling 22". Base: `bdc20232`, whose product code is the same as at S157's close, `351438dd`. Nothing was built, tested or run: every "today" below comes from reading the code, plus read-only questions to git and GitHub. "(unproven)" marks what only a run can settle. What was not opened is listed under Assumptions.*
+*Final, 2026-12-24 (draft 2, corrected in place after the second review), by the Planning Drafter for the Orchestrator. Rulings: `.claude/plans/s158/rulings/orchestrator.md`, cited as "ruling 1" to "ruling 35". Base: `bdc20232`, whose product code is the same as at S157's close, `351438dd`. Nothing was built, tested or run: every "today" below comes from reading the code, plus read-only questions to git and GitHub. "(unproven)" marks what only a run can settle. What was not opened is listed under Assumptions.*
 
 | Short name | File |
 |---|---|
@@ -25,7 +25,7 @@ A check is only worth its place if it goes red when something is wrong. The four
 | QUAL-326 | The close check reads master's last run, not the closing version's | Confirmed. Guard:456-466 |
 | | Changed source files, left out of the close or inside it, are not checked | Confirmed. Guard:584-586 |
 | | A review that says BLOCKED passes | Confirmed. Guard:314, :321 |
-| QUAL-327 | Demo data is never loaded in CI | Confirmed. ci.yml:228-235 loads only init.sql, and nothing under `.github` names the demo file |
+| QUAL-327 | Demo data is never loaded in CI | Confirmed. ci.yml:228-235 loads only init.sql, only `docker/docker-compose.demo.yml` mounts the demo file, and nothing under `.github` starts that one |
 | | The schema document leaves out column rules and rules added later | Partly. S157 added the "no two rows may overlap" rules, but only those in one marked part of init.sql |
 | | The vulnerability step passes when its own scan fails | Confirmed. ci.yml:82-93 |
 | QUAL-328 | Four OK-version tests check only the date lookup; others calculate their own answer | Confirmed, in more files than named |
@@ -52,13 +52,14 @@ A check is only worth its place if it goes red when something is wrong. The four
 **Which run is "the run for the commit"?** It can only be K's, because the close commit has no run until master is pushed. A pull-request run tests K *together with* master. So it speaks for K alone only when K already contains master, and the Guard must check that too.
 
 **What is built.**
-1. **K contains master.** The Guard asks the remote for master's tip (`git ls-remote origin master`) and requires it to be an ancestor of K. If not, it blocks and names both ids. A tip that the local repository does not know is by definition not in K, so that blocks as well; it must not be read as "could not ask".
+1. **K contains master.** The Guard asks the remote for master's tip (`git ls-remote origin master`) and requires it to be an ancestor of K. There are three outcomes. The remote does not answer: allowed with a note. It answers, but it cannot be proven that master is in K (the tip is unknown here, is not an ancestor, or git fails on the question): blocked, with both ids. It answers without a master, or with something unreadable: blocked.
 2. **K's run is green.** Among the runs of the workflow "StatsTid CI" for K's exact id, whatever started them, the newest by creation time is chosen first and judged after. Anything but finished and green blocks, and the message says which: red, running, cancelled or missing. A rerun counts with its current attempt.
 3. This **replaces** the question about master's own run. K contains master, so a fault there shows in K's run. Today a red master blocks even the sprint that repairs it.
 4. **No source differs from K.** Any changed, staged, deleted or new file blocks under `src`, `tests`, `tools`, `frontend`, `docker`, `.github`, `.claude/hooks`, `.claude/agents`, `docs/generated` and `docs/api`, and so do `.claude/settings.json`, `.editorconfig`, `StatsTid.sln`, `Directory.Build.props`, `global.json`, `coverlet.runsettings` and `.gitleaks.toml`. Git is asked without rename detection, so a moved file counts under both names. The two `docs` folders are there because CI checks them (ci.yml:139, 455).
-5. **The verdict** stands in the head of the review file, before the first blank line. Its first word must be APPROVED, APPROVED-WITH-WARNINGS or CLOSE-WITH-WARNINGS; text after it is allowed. No verdict or two verdicts in the head blocks. The rest of the file is not read, so a quoted example can neither block nor approve.
+5. **The verdict, the model and the commit** are read only from the head of the review file, the lines before the first blank line. The verdict's first word must be APPROVED, APPROVED-WITH-WARNINGS or CLOSE-WITH-WARNINGS; text after it is allowed. No verdict or two verdicts in the head blocks. A quoted line further down can therefore neither block, approve nor stand in for the model or the commit.
 6. **Waivers.** Every waiver file must hold a reason; an empty one no longer counts, the one for all gates included. The waiver for new files covers new files only. Changed source and a verdict get a waiver each (`SPRINT-N-source-WAIVED.md`, `SPRINT-N-verdict-WAIVED.md`). The output names what was not proven.
-7. **The texts follow:** `docs/WORKFLOW.md:38, 42, 43, 45`, the Guard's own comments (`:9-18, 26-33, 320-321, 559-571`), and `.claude/agents/reviewer.md:17`, which today asks for the verdict as the *last* line. WORKFLOW also says that the main review file holds the last cycle only.
+7. **The order and the time.** All local gates are judged first, then the remote is asked, then GitHub. Each of the two questions has a limit of about 15 seconds and never waits for a password. So the Guard itself says "could not ask", inside the 60 seconds after which it is stopped and the close let through.
+8. **The texts follow:** `docs/WORKFLOW.md:38, 42, 43, 45`, the Guard's own comments (`:9-18, 26-33, 320-321, 559-571`), and `.claude/agents/reviewer.md:17`, which today asks for the verdict as the *last* line; verdict, commit and model shall stand first. WORKFLOW also says that the main review file holds the last cycle only.
 
 **Kept.** If GitHub or the remote cannot be asked at all, the Guard allows with a note (FAIL-009).
 
@@ -66,7 +67,7 @@ A check is only worth its place if it goes red when something is wrong. The four
 
 **Does it fit how we work?** No close since S141 has held a file under those folders. The verdict's place is new: of the 34 main review files from S141 to S157, 16 have it below the first blank line, S150's two among them. So the rule holds from S158 on, and the reviewer's instruction must change first.
 
-**Rejected.** "Block everything that is not a record": several folders are permanently untracked, for example `Tidligere udbud/`.
+**Rejected.** "Block everything that is not a record": several folders are permanently untracked, for example `Tidligere udbud/`. And `onFailure: block` for this hook: it sees every shell command, so a fault in it would stop all work (ruling 27).
 
 ### Part B: three checks that see what they claim (QUAL-327). Size M
 
@@ -86,7 +87,7 @@ A check is only worth its place if it goes red when something is wrong. The four
 
 *Rejected:* loading the demo data in the browser tests. It needs a second running system.
 
-**Vulnerability step.** It searches the scan's text for "High" or "Critical". If the scan breaks, the text holds neither, and the step is green. *Built:* it fails when the command's exit status is bad, whatever the text says, and when the number of projects with an answer ("no vulnerable packages" or "has the following vulnerable packages") is not the number of projects in `StatsTid.sln`, 16 today. The second rule catches one project failing among good ones. The exact sentences are (unproven): copy them from a real log. Cost: none.
+**Vulnerability step.** It searches the scan's text for "High" or "Critical". If the scan breaks, the text holds neither, and the step is green. *Built:* it fails when the command's exit status is bad, whatever the text says, and when the number of projects with an answer is not the number of projects in `StatsTid.sln`. That is 16: only lines with `.csproj` count, since 11 of the 27 `Project(` lines are folders. The second rule catches one project failing among good ones. A real log (`.claude/plans/s158/evidence/scan-log-51649355098.txt`) has one line per project: "The given project `X` has no vulnerable packages given the current sources." The sentence for a project *with* a finding is (unproven) until it is taken from a real case. Cost: none.
 
 **Schema document.** Agents who change the database read it. Today it hides rules:
 
@@ -97,7 +98,7 @@ A check is only worth its place if it goes red when something is wrong. The four
 | Whole index expressions | `idx_units_active_name` loses `lower(name)` (:217 against init.sql:439-441) |
 | Clean defaults | `customary_days.status` has a rule's name inside its default (:577) |
 
-*Built:* the Generator (`:119-169`, `:284`) prints column rules, applies added and removed rules in file order, reads to the matching bracket, and ends a default at `CONSTRAINT`. There is one rule per name. A rule on a column has the automatic name `<table>_<column>_check`, so dropping that name removes it: the four states at init.sql:1067 give way to the five at 1310-1312. An added rule it cannot read stops it.
+*Built:* the Generator (`:119-169`, `:284`) prints column rules, applies added and removed rules in file order, reads to the matching bracket, and ends a default at `CONSTRAINT`. There is one rule per name. A rule on a column has the automatic name `<table>_<column>_check`, so dropping that name removes it: the four states at init.sql:1067 give way to the five at 1310-1312. Unnamed primary keys and unique rules get their automatic names too (`_pkey`, `_key`), or the key of `wage_type_mappings` would show twice (init.sql:152, 2488-2492). An added rule it cannot read stops it.
 
 *Rejected:* reading the rules from a live database. Then nobody could generate the document without one.
 
@@ -107,7 +108,7 @@ A check is only worth its place if it goes red when something is wrong. The four
 
 **The thirteen audit tests** (`Regression/PhaseE/`). Each calls an event queue that is built to fail, and then checks that no audit row exists. The test never tries to write one. Delete all: `AuditProjectionCutoverTests.cs:237, 263, 283, 307`; `AuditProjectionFamilyCutoverTests.cs:200, 220, 248, 276`; `AuditProjectionCatalogCloseTests.cs:215, 235, 255, 284`; `AuditProjectionCrossProcessTests.cs:97`.
 
-What stays: the tests that undo a real audit row (`AuditProjectionCutoverTests.cs:330, 377`, `AuditProjectionSyncInTxTests.cs:157`), and the endpoint tests with the failing queue (`Hosting/AdminAtomicHttpTests.cs:73, 107` and its siblings). Those endpoint tests show that the change, its event and the older audit table are undone together. They do not look at `audit_projection`. The deletion loses nothing, since the thirteen proved nothing about it either.
+What stays: the tests that undo a real audit row (`AuditProjectionCutoverTests.cs:330, 377`, `AuditProjectionSyncInTxTests.cs:157`), and the endpoint tests with the failing queue (`Hosting/AdminAtomicHttpTests.cs:73, 107` and its siblings). Those endpoint tests show that the change, its event and the older audit table are undone together. They do not look at `audit_projection`. The deletion loses nothing, since the thirteen proved nothing about it either. Whoever deletes a test reads its body first and says so in the report (ruling 33).
 
 **The audit row for a role grant.** S154's guard sees that the write is there, not that the row is right. `Regression/Admin/RoleAssignmentGrantRevokeEndpointTests.cs:88` (grant) and `:155` (revoke) check another table, `role_assignment_audit`. *Built:* both also check the `audit_projection` row: event type, the organisation it belongs to, and who did it.
 
@@ -282,18 +283,18 @@ Without answers the sprint closes without 15806, and QUAL-329 stays open for tha
 
 1. The close is still made as today: K is pushed as a pull request and gets its run, and the close commit follows K directly.
 2. Deleting a test that cannot fail lowers the test count but not the cover. The sprint log states the number.
-3. **Not opened for this draft:** the bodies of nine of the thirteen audit tests and the inside of the `Hosting/` tests (the Fable reviewer read all 48 bodies and describes the `Hosting/` tests); the target of each line reference in `SECURITY.md` beyond the script's search; a real log from the vulnerability step (the download failed). That E1, E2, E4 and E5 are built rests on the sprint records and the code named, not on a run.
+3. **Not opened for this draft:** the bodies of nine of the thirteen audit tests and the inside of the `Hosting/` tests (the Fable reviewer read all 48 bodies and describes the `Hosting/` tests); the target of each line reference in `SECURITY.md` beyond the script's search. That E1, E2, E4 and E5 are built rests on the sprint records and the code named, not on a run.
 
 ## Acceptance Criteria
 
 **Part A.** Verified by new cases in the Harness, with GitHub's and git's answers replaced by prepared text.
 - [ ] 1. K's run green: allowed. Red, running, cancelled and missing: each blocks, and the message names the case and K's id. An older green run beside a newer running one blocks. A green run from another workflow does not count.
-- [ ] 2. Master's tip not in K, and a tip the local repository does not know: each blocks and names both ids.
-- [ ] 3. GitHub or the remote cannot be asked: allowed with a note.
+- [ ] 2. Master's tip not in K, a tip the local repository does not know, and git failing on the question: each blocks and names both ids. An answer without a master, and an unreadable one, block.
+- [ ] 3. GitHub or the remote cannot be asked, or answers too slowly: allowed with a note, and within the time limit. A changed source file with an unreachable network blocks, on the file.
 - [ ] 4. A changed, a staged, a deleted and a new file under `src` each block. So do a changed `docs/api/openapi.json`, and a file moved out of `src` and one moved into it. Changed files in `docs/sprints/` and `.claude/plans/` do not.
-- [ ] 5. In the head, `BLOCKED`, `REFUSED`, an unknown word, no verdict and two verdicts each block. `APPROVED-WITH-WARNINGS (0 BLOCKER, 2 WARNING)` passes. An approved file that quotes `verdict: BLOCKED` further down passes, and a file with APPROVED only further down blocks.
+- [ ] 5. In the head, `BLOCKED`, `REFUSED`, an unknown word, no verdict and two verdicts each block. `APPROVED-WITH-WARNINGS (0 BLOCKER, 2 WARNING)` passes. An approved file that quotes `verdict: BLOCKED` further down passes, and a file with APPROVED only further down blocks. So does one whose model or commit line stands only further down.
 - [ ] 6. The waiver for new files does not let a changed file through; the source waiver does. An empty waiver of any kind does not count. The output names each thing that was waived.
-- [ ] 7. All earlier Harness cases pass, except those about master's run, which are rewritten. Each new blocking case is also run against the old Guard with every other gate green, and is allowed there; the empty-waiver and no-verdict cases are judged one by one, and the result is recorded.
+- [ ] 7. All earlier Harness cases pass, except those about master's run, which are rewritten. Each case of newly blocked behaviour is also run against the old Guard with every other gate green, and is allowed there. A protection that was there before, such as a new file under `src`, blocks in both.
 - [ ] 8. S158's own close is allowed, and the output names K's run and master's tip.
 
 **Part B.**
@@ -301,11 +302,11 @@ Without answers the sprint closes without 15806, and QUAL-329 stays open for tha
 - [ ] 10. Each of these turns the step red: an overlapping `employee_hr_facts` row, a row that breaks a CHECK, a repeated user, and an `ON CONFLICT` the stripping missed. Shown once on a trial branch or a throwaway database, not on port 5432, and recorded.
 - [ ] 11. The vulnerability step is red for: a bad exit status with a reassuring text; a good status with one project's answer missing; High; Critical. It warns on Low and Moderate, and is green for a real good log. Verified by running the step's script on prepared outputs, with status and text set apart.
 - [ ] 12. The Schema document shows exactly one rule for `approval_periods.status`, the five-state one; all of `idx_units_active_name`; and `'ACTIVE'` alone as the default of `customary_days.status`. Verified by reading the lines and by `tools/check_docs.py` in CI.
-- [ ] 13. A rule removed and added again shows once, with its last text. A column's rule dropped by its automatic name is gone. An added rule the Generator cannot read stops it. Verified by the Generator's own small test on prepared SQL.
+- [ ] 13. A rule removed and added again shows once, with its last text. A column's rule dropped by its automatic name is gone, and the key of `wage_type_mappings` shows once. An added rule the Generator cannot read stops it. Verified by the Generator's own small test on prepared SQL.
 - [ ] 14. The document's rules match those a real database holds after init.sql: the names for all, and for rules with a list of allowed values also the values. Verified once against a throwaway database; differences go in the sprint log.
 
 **Part C.**
-- [ ] 15. The 38 listed methods are gone, the ten named defaults tests are still there, and nothing else is deleted. Verified by the diff.
+- [ ] 15. The 38 listed methods are gone, the ten named defaults tests are still there, and nothing else is deleted. Verified by the diff and by the report's word on each body read.
 - [ ] 16. The grant and revoke tests go red when the audit row gets the wrong organisation, and when it gets the wrong actor. Verified by mutation, recorded.
 - [ ] 17. The full-year norm test expects 1929.2712328767 to ten decimals, goes red if the divisor becomes 366 or the result is rounded to two decimals, and says "provisional" with QUAL-334.
 - [ ] 18. `lazy-routes.spec.ts` goes red when an ordinary address in its list is misspelled. Verified once in a trial run.
@@ -323,7 +324,7 @@ Without answers the sprint closes without 15806, and QUAL-329 stays open for tha
 |---|---|
 | The Guard blocks a good close, because GitHub's list is late. In S144 a filtered list gave an old answer | No filter on status. The waiver is the way out |
 | A reviewer puts the verdict last, from habit | The instruction changes with the Guard; the message says where the verdict belongs |
-| The Guard's questions hang. Its time limit is 60 seconds, and then the close is allowed | The network questions come last, so all other gates have been judged |
+| The Guard's questions hang. Its time limit is 60 seconds, and then the close is allowed | Ruling 26: local gates first, about 15 seconds per question, and the Guard itself prints the note |
 | CI goes red because the package server is down | Accepted: the scan did not happen. Run it again |
 | A deleted test covered something after all | Each deletion says why. The reviewer reads the bodies, not the names |
 
@@ -337,7 +338,7 @@ Without answers the sprint closes without 15806, and QUAL-329 stays open for tha
 
 ## Readiness
 
-Ready for review. Parts A to D can be planned now. Part E waits for the owner, and nothing waits for Part E.
+Final. Both reviewers approved draft 2, and rulings 26 to 35 are in. Parts A to D are planned in `.claude/plans/PLAN-s158.md`. Part E waits for the owner, and nothing waits for Part E.
 
 ## Revision history
 
@@ -367,3 +368,17 @@ Ready for review. Parts A to D can be planned now. Part E waits for the owner, a
 | Fable note 10: rulings cited | Header |
 
 No finding was left out or disputed.
+
+- **Draft 2, corrected in place, 2026-12-24. Final.** After the second review (Codex 0/1/4 and Fable 0/1/4, both APPROVED-WITH-WARNINGS) and rulings 26 to 35:
+
+| Finding | Taken in at |
+|---|---|
+| Codex W1: criterion 7 | Criterion 7 |
+| Codex N1: three outcomes for master | Part A, 1; criterion 2 |
+| Codex N2: the claim on demo data | Verdict table (ruling 35) |
+| Codex N3, Fable note 4: the scan's answers | Part B, vulnerability step (ruling 34) |
+| Codex N4: read each body | Part C; criterion 15 |
+| Fable's warning: order and time | Part A, 7; criterion 3; Risks; "Rejected" (ruling 27) |
+| Fable note 1: automatic names | Part B, schema; criterion 13 |
+| Fable note 2: three lines from the head | Part A, 5; criterion 5 |
+| Fable note 3: rulings cited | Header |
