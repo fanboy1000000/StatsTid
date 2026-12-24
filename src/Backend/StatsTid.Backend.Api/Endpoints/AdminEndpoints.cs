@@ -108,6 +108,8 @@ public static class AdminEndpoints
             IOutboxEnqueue outbox,
             IAuditProjectionMapper<OrganizationCreated> auditMapper,
             AuditProjectionRepository auditRepo,
+            AgreementConfigRepository agreementConfigRepo,
+            TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -124,9 +126,10 @@ public static class AdminEndpoints
             // ("overenskomst is NOT a property of the org tree" per design_handoff_organisation)
             // — they do not drive employee agreements — so default them to the system
             // defaults ('AC'/'OK24', see docker/postgres/init.sql): the code when blank, the
-            // version when left out or null. An explicit agreement code is stored unchecked; a
-            // version that is sent, blank included, must be a known one (checked below), because
-            // the create-person form takes it from the organisation.
+            // version when left out or null. A version that is sent, blank included, must be a known
+            // one (checked below), because the create-person form takes it from the organisation.
+            // The code must be in force with that version, because the organisation's settings
+            // page looks the pair up.
             var agreementCode = string.IsNullOrWhiteSpace(request.AgreementCode) ? "AC" : request.AgreementCode;
             var okVersion = request.OkVersion ?? "OK24";
 
@@ -196,9 +199,13 @@ public static class AdminEndpoints
                     : $"/{orgId}/";
             }
 
-            // The last refusal before the transaction.
+            // The last refusals before the transaction: the version, then the pair to be stored, defaults included.
             if (OkVersionRefusal(okVersion) is { } versionRefusal)
                 return versionRefusal;
+            if (await AgreementCodeInForceCheck.PairRefusalAsync(
+                    agreementConfigRepo, agreementCode, okVersion, CopenhagenBusinessDate.Today(timeProvider), ct)
+                is { } agreementRefusal)
+                return agreementRefusal;
 
             // Atomic INSERT + outbox-emit per ADR-018 D3 (S26 TASK-2605a prototype):
             // inline organizations INSERT and OrganizationCreated outbox enqueue ride
@@ -327,14 +334,15 @@ public static class AdminEndpoints
             IOutboxEnqueue outbox,
             IAuditProjectionMapper<OrganizationUpdated> auditMapper,
             AuditProjectionRepository auditRepo,
+            AgreementConfigRepository agreementConfigRepo,
+            TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
         {
             var actor = context.GetActorContext();
 
-            // Look up existing org
-            var existingOrg = await orgRepo.GetByIdAsync(orgId, ct);
-            if (existingOrg is null)
+            // For the 404 only; the values come from the locked row below.
+            if (await orgRepo.GetByIdAsync(orgId, ct) is null)
                 return Results.NotFound(new { error = "Organization not found" });
 
             // Validate actor scope covers this org. S76 B1: LocalAdminOrAbove policy → LocalAdmin floor.
@@ -350,12 +358,44 @@ public static class AdminEndpoints
             // inline organizations UPDATE and OrganizationUpdated outbox enqueue ride
             // a single explicit transaction; commit at end of try, rollback on throw.
             var now = DateTime.UtcNow;
+            OrganizationResponse updated;
             await using var conn = dbFactory.Create();
             await conn.OpenAsync(ct);
             await using var tx = await conn.BeginTransactionAsync(ct);
 
             try
             {
+                // Fields left out keep what the locked row holds, so a rename cannot undo a change of
+                // agreement that was committed while it waited.
+                var org = await orgRepo.LockActiveByIdAsync(conn, tx, orgId, ct);
+                if (org is null)
+                {
+                    await tx.RollbackAsync(ct);
+                    return Results.NotFound(new { error = "Organization not found" });
+                }
+
+                updated = new OrganizationResponse(
+                    orgId,
+                    request.OrgName ?? org.OrgName,
+                    org.OrgType,
+                    org.ParentOrgId,
+                    org.MaterializedPath,
+                    request.AgreementCode ?? org.AgreementCode,
+                    request.OkVersion ?? org.OkVersion);
+
+                // An unchanged pair is not asked about: an organisation whose agreement has ended can still be
+                // renamed. A blank code that is sent is refused even when blank is what is stored.
+                var pairChanges = updated.AgreementCode != org.AgreementCode || updated.OkVersion != org.OkVersion;
+                var blankSent = request.AgreementCode is not null && string.IsNullOrWhiteSpace(request.AgreementCode);
+                if ((pairChanges || blankSent)
+                    && await AgreementCodeInForceCheck.PairRefusalAsync(
+                        conn, tx, agreementConfigRepo, updated.AgreementCode, updated.OkVersion,
+                        CopenhagenBusinessDate.Today(timeProvider), ct) is { } agreementRefusal)
+                {
+                    await tx.RollbackAsync(ct);
+                    return agreementRefusal;
+                }
+
                 await using var cmd = new NpgsqlCommand(
                     """
                     UPDATE organizations
@@ -365,9 +405,9 @@ public static class AdminEndpoints
                         updated_at = @now
                     WHERE org_id = @orgId AND is_active = TRUE
                     """, conn, tx);
-                cmd.Parameters.AddWithValue("orgName", request.OrgName ?? existingOrg.OrgName);
-                cmd.Parameters.AddWithValue("agreementCode", request.AgreementCode ?? existingOrg.AgreementCode);
-                cmd.Parameters.AddWithValue("okVersion", request.OkVersion ?? existingOrg.OkVersion);
+                cmd.Parameters.AddWithValue("orgName", updated.OrgName);
+                cmd.Parameters.AddWithValue("agreementCode", updated.AgreementCode);
+                cmd.Parameters.AddWithValue("okVersion", updated.OkVersion);
                 cmd.Parameters.AddWithValue("now", now);
                 cmd.Parameters.AddWithValue("orgId", orgId);
                 await cmd.ExecuteNonQueryAsync(ct);
@@ -404,14 +444,7 @@ public static class AdminEndpoints
 
             // S112 / TASK-11201 — named record (OrganizationResponse) replaces the anonymous shape;
             // BYTE-IDENTICAL wire JSON (same member names/order/nullability, camelCase Web default).
-            return Results.Ok(new OrganizationResponse(
-                orgId,
-                request.OrgName ?? existingOrg.OrgName,
-                existingOrg.OrgType,
-                existingOrg.ParentOrgId,
-                existingOrg.MaterializedPath,
-                request.AgreementCode ?? existingOrg.AgreementCode,
-                request.OkVersion ?? existingOrg.OkVersion));
+            return Results.Ok(updated);
         }).RequireAuthorization("LocalAdminOrAbove")
         .Produces<OrganizationResponse>(StatusCodes.Status200OK);
 
