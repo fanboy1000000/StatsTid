@@ -66,7 +66,7 @@ function daNum(n: number, dec = 1): string {
 /**
  * S124 / TASK-12402 — a withheld figure renders as an em dash, never as 0,0.
  *
- * `normRegistered` / `overtime` / `hasWarning` / `flexBalance` / `ferieUsed` all arrive NULL when
+ * `normRegistered` / `overtime` / `hasWarning` / `flexBalance` / `ferieUsed` / `blankWeekdays` all arrive NULL when
  * the employee has not sent the period — the owner rule is that a manager sees NOTHING before a
  * month is submitted — so the server omits them (see ApprovalEndpoints.cs). Every read here keys
  * off that NULL rather than re-deriving the status rule: one copy of the predicate, on the server,
