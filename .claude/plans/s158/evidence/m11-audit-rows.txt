@@ -1,0 +1,37 @@
+Passed!  - Failed:     0, Passed:    73, Skipped:     0, Total:    73, Duration: 7 m 2 s - StatsTid.Tests.Regression.dll (net10.0)
+== g1-grant-target-is-requested-org
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 13 s - StatsTid.Tests.Regression.dll (net10.0)
+Expected: Tuple ("RoleAssignmentGranted", "STY02", "t85_gadmin", "MIN01")
+Actual:   Tuple ("RoleAssignmentGranted", "STY01", "t85_gadmin", "MIN01")
+== g2-grant-target-is-actors-org
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 15 s - StatsTid.Tests.Regression.dll (net10.0)
+Expected: Tuple ("RoleAssignmentGranted", "STY02", "t85_gadmin", "MIN01")
+Actual:   Tuple ("RoleAssignmentGranted", "MIN01", "t85_gadmin", "MIN01")
+== g3-grant-actor-is-target
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 8 s - StatsTid.Tests.Regression.dll (net10.0)
+Expected: Tuple ("RoleAssignmentGranted", "STY02", "t85_gadmin", "MIN01")
+Actual:   Tuple ("RoleAssignmentGranted", "STY02", "t85_target_sty02", "MIN01")
+== g4-grant-actor-org-is-target
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 8 s - StatsTid.Tests.Regression.dll (net10.0)
+Expected: Tuple ("RoleAssignmentGranted", "STY02", "t85_gadmin", "MIN01")
+Actual:   Tuple ("RoleAssignmentGranted", "STY02", "t85_gadmin", "STY02")
+== r1-revoke-target-is-assignment-org
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 12 s - StatsTid.Tests.Regression.dll (net10.0)
+Expected: Tuple ("RoleAssignmentRevoked", "STY02", "t85_gadmin", "MIN01")
+Actual:   Tuple ("RoleAssignmentRevoked", "STY01", "t85_gadmin", "MIN01")
+== r2-revoke-target-is-actors-org
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 13 s - StatsTid.Tests.Regression.dll (net10.0)
+Expected: Tuple ("RoleAssignmentRevoked", "STY02", "t85_gadmin", "MIN01")
+Actual:   Tuple ("RoleAssignmentRevoked", "MIN01", "t85_gadmin", "MIN01")
+== r3-revoke-actor-is-target
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 14 s - StatsTid.Tests.Regression.dll (net10.0)
+Expected: Tuple ("RoleAssignmentRevoked", "STY02", "t85_gadmin", "MIN01")
+Actual:   Tuple ("RoleAssignmentRevoked", "STY02", "t85_target_sty02", "MIN01")
+== r4-revoke-actor-org-is-target
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 10 s - StatsTid.Tests.Regression.dll (net10.0)
+Expected: Tuple ("RoleAssignmentRevoked", "STY02", "t85_gadmin", "MIN01")
+Actual:   Tuple ("RoleAssignmentRevoked", "STY02", "t85_gadmin", "STY02")
+ M tests/StatsTid.Tests.Regression/PayPin/DemoWorldPayRun.cs
+ M tests/StatsTid.Tests.Regression/Payroll/FlexLedgerHostHarness.cs
+ M tests/StatsTid.Tests.Regression/Payroll/RecalculateDepartedSelfTests.cs
+ M tests/StatsTid.Tests.Regression/Segmentation/TestFixtures.cs
