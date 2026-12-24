@@ -14,8 +14,9 @@ namespace StatsTid.Tests.Regression.Infrastructure;
 /// <b>In plain language.</b> Teamoversigt, the balance and compliance read an employee's record for a whole month in three queries
 /// (<c>DatedRecordTimeline</c>) instead of asking the resolver once per day. It is a second reader of the same rule (QUAL-registered,
 /// M), so this fact keeps the two from drifting: over one employee's March 2026 it compares the two for every day from Friday 27
-/// February to Thursday 2 April. The record has overlaps (where two organisation rows or two agreement-code rows cover a day, the
-/// latest start wins, so Tuesday 10 March reads the later agreement-code row, Thursday 12 March the later profile row, Friday 20 March the later organisation row, and Sunday 22 and Monday 23 March the later profile row, which also ends later) and each of the three gap kinds: no profile (before 1 March and from 26
+/// February to Thursday 2 April. All three dated tables change value within the month, by rows that follow one another or leave a
+/// gap: two rows covering one day cannot be stored (the no-overlap rules in <c>init.sql</c>, QUAL-263), so this fact does not say
+/// which row a reader takes in that case. The record has each of the three gap kinds: no profile (before 1 March and from 26
 /// March), a profile without its organisation row (5-7 March), and a profile without its agreement-code row (16-17 March).
 /// </para>
 ///
@@ -26,8 +27,7 @@ namespace StatsTid.Tests.Regression.Infrastructure;
 /// it for the screens' month figure, each day at its own fraction, W2d-3); resolver <c>null</c> (no profile row covers the day) corresponds to a null
 /// record naming <c>employment_profile</c>; the resolver's exception (a profile covers, the organisation or the agreement-code row does
 /// not) corresponds to a null record naming <c>organisation</c> or <c>agreement_code</c>.
-/// Overlapping profile rows are included (one nested inside the other, one partly overlapping and ending later): the resolver's profile query takes the latest start (QUAL-263), as the timeline does, so the
-/// two agree there. The overlapping rows' fractions (POS-C 0.500, POS-D 0.750) are compared too, so a reader that took the
+/// The profile rows POS-C (0.500) and POS-D (0.750) differ from the rest in position and fraction, so a reader that took the
 /// agreement and position from the right row but the fraction from another fails. Docker-gated, so CI is the verifier.
 /// </para>
 /// </summary>
@@ -41,23 +41,22 @@ public sealed class DatedRecordTimelineParityTests : DatedConfigDockerFixture
 
     /// <summary>
     /// <b>Kind N (CI).</b> T12. For each day from 2026-02-27 to 2026-04-02, <c>DatedRecordTimeline.On</c> equals the resolver's outcome
-    /// under the mapping above; and the fixture really holds what it claims (explicit expectations, derived from "the latest start wins"
-    /// and the row dates, not read back): 3 March reads (HK, POS-A, T12ORGA); 10 March (overlap) reads (PROSA, POS-B, T12ORGB); 12 March (profile overlap: POS-B and POS-C both
-    /// cover it) reads (HK, POS-C, T12ORGB); 22 March (partial profile overlap: POS-B, which ends 24 March, and POS-D, which starts 22 March and ends 26 March, both cover it; the organisation row C has ended, so B) reads (AC, POS-D, T12ORGB); 25 March (POS-D alone) reads the same; 20 March
-    /// (overlap) reads (AC, POS-B, T12ORGC); 6 March misses the organisation, 16 March the agreement code, 27 February and 26 March the
-    /// profile.
+    /// under the mapping above; and the fixture really holds what it claims (explicit expectations, derived from the row dates, not
+    /// read back): 3 March reads (HK, POS-A, T12ORGA); 10 March reads (PROSA, POS-B, T12ORGB); 12 March reads (HK, POS-C, T12ORGB);
+    /// 20 and 21 March read (AC, POS-B, T12ORGC); 22, 23 and 25 March read (AC, POS-D, T12ORGB); 6 March misses the organisation,
+    /// 16 March the agreement code, 27 February and 26 March the profile.
     ///
     /// <para>
-    /// <b>Red conditions</b> (Docker-gated; CI-pending; N: the fixture includes overlapping profile rows, the divergence QUAL-263 pinned, in two shapes: POS-C nested inside POS-B and ends earlier, POS-D starts later AND ends later than POS-B). Any day on which the two readers differ, for example a
-    /// resolver whose profile read takes the earliest start where profile rows overlap (12 and 13 March; red by rule), or has no order there
-    /// (red only while the database returns POS-B first, which it does on this fixture because POS-C is inserted last; not guaranteed), a resolver ordered by end date, ascending (22 and 23 March; the nested POS-C row ends earlier, so 12 and 13 March stay right) or descending (12 and 13 March; POS-C ends before POS-B), a resolver where the most recently inserted row wins (22 and 23 March: POS-D is inserted before POS-B), a
-    /// reader that took the earliest start where other rows overlap, ignored an end date, or answered a record where the organisation row is
-    /// missing, appears in the mismatch list and fails the first assertion; the explicit-expectation assertions fail if the fixture ever
-    /// stops containing an overlap or one of the gap kinds.
+    /// <b>Red conditions</b> (Docker-gated; CI-pending). Any day on which the two readers differ appears in the mismatch list and fails
+    /// the first assertion, for example a reader that ignored an end date or treated it as included (the three gap kinds), left out a
+    /// row's first day, took the fraction from another row than the agreement and position, or answered a record where the
+    /// organisation or the agreement-code row is missing; the explicit-expectation assertions fail if the fixture ever stops
+    /// containing one of the changes of value or one of the gap kinds. Which of two rows covering one day a reader takes is not a
+    /// red condition: the database stores no such pair (QUAL-263).
     /// </para>
     /// </summary>
     [Fact]
-    public async Task EveryDay_OnEqualsTheResolver_OverlapAndThreeGapKinds()
+    public async Task EveryDay_OnEqualsTheResolver_ChangingRowsAndThreeGapKinds()
     {
         await SeedRecordAsync();
         var resolver = new EmploymentProfileResolver(Db, new UserAgreementCodeRepository(Db));
@@ -118,7 +117,7 @@ public sealed class DatedRecordTimelineParityTests : DatedConfigDockerFixture
         Assert.Equal(((DatedRecord?)null, (string?)"employment_profile"), timeline.On(Employee, new DateOnly(2026, 3, 26)));
     }
 
-    /// <summary>The employee with the overlaps and the three gap kinds (the dates are on the class remark).</summary>
+    /// <summary>The employee with the changes of value and the three gap kinds (the dates are on the class remark).</summary>
     private async Task SeedRecordAsync()
     {
         foreach (var org in new[] { OrgA, OrgB, OrgC })
@@ -136,28 +135,24 @@ public sealed class DatedRecordTimelineParityTests : DatedConfigDockerFixture
         await ExecAsync("DELETE FROM user_organisations WHERE user_id = @e", ("e", Employee));
         await ExecAsync("DELETE FROM user_agreement_codes WHERE user_id = @e", ("e", Employee));
 
-        // Profile rows: POS-A from 1 March to 10 March (exclusive), POS-B from 10 March to 24 March, POS-C 12-14 March (exclusive)
-        // inside POS-B, so 12 and 13 March are covered by two rows and the latest start (POS-C) wins (QUAL-263); POS-D from 22 March
-        // to 26 March (exclusive) overlaps the end of POS-B, so 22 and 23 March are covered by two rows and the latest start (POS-D)
-        // wins although POS-D also ENDS later (24 and 25 March are POS-D alone). The profile gap from 26 March stays. The fractions of
-        // POS-C and POS-D differ from 1.000 so the rows are not interchangeable.
-        // The insert order is deliberate, for two different readers: POS-C follows POS-B, so a resolver with no ORDER BY reads POS-B
-        // first and is red on 12 and 13 March (on this fixture's plan; an unordered query's order is not guaranteed); POS-D PRECEDES POS-B, so a "most recently inserted wins" reader reads POS-B and is
-        // red on 22 and 23 March, where POS-D (the later start) is the right answer. Do not reorder. The fractions are compared since
-        // S150 R-D64 (the record carries them), so they also tell the rows apart.
+        // Every end date is the first day NOT covered. Profile rows: POS-A 1-9 March, POS-B 10-11 and again 14-21, POS-C 12-13,
+        // POS-D 22-25; none from 26 March. The fractions of POS-C and POS-D differ from 1.000 so the rows are not interchangeable.
         await InsertProfileAsync("POS-A", "2026-03-01", "2026-03-10");
-        await InsertProfileAsync("POS-D", "2026-03-22", "2026-03-26", 0.750m);
-        await InsertProfileAsync("POS-B", "2026-03-10", "2026-03-24");
+        await InsertProfileAsync("POS-B", "2026-03-10", "2026-03-12");
         await InsertProfileAsync("POS-C", "2026-03-12", "2026-03-14", 0.500m);
+        await InsertProfileAsync("POS-B", "2026-03-14", "2026-03-22");
+        await InsertProfileAsync("POS-D", "2026-03-22", "2026-03-26", 0.750m);
 
-        // Organisation rows: A to 5 March (exclusive), B from 8 March (open), C 20-21 March (overlapping B).
+        // Organisation rows: A to 4 March, none 5-7, B 8-19, C 20-21, B again from 22 (open).
         await InsertOrganisationAsync(OrgA, "2026-01-01", "2026-03-05");
-        await InsertOrganisationAsync(OrgB, "2026-03-08", null);
+        await InsertOrganisationAsync(OrgB, "2026-03-08", "2026-03-20");
         await InsertOrganisationAsync(OrgC, "2026-03-20", "2026-03-22");
+        await InsertOrganisationAsync(OrgB, "2026-03-22", null);
 
-        // Agreement-code rows: HK to 16 March (exclusive), PROSA 10-11 March (overlapping HK), AC from 18 March (open).
-        await InsertAgreementCodeAsync("HK", "2026-01-01", "2026-03-16");
+        // Agreement-code rows: HK to 9 March, PROSA 10-11, HK again 12-15, none 16-17, AC from 18 (open).
+        await InsertAgreementCodeAsync("HK", "2026-01-01", "2026-03-10");
         await InsertAgreementCodeAsync("PROSA", "2026-03-10", "2026-03-12");
+        await InsertAgreementCodeAsync("HK", "2026-03-12", "2026-03-16");
         await InsertAgreementCodeAsync("AC", "2026-03-18", null);
     }
 
