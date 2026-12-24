@@ -235,3 +235,27 @@ describe('the central values come from the constraints read (B-15)', () => {
     expect(screen.queryByText('Centrale overenskomster kunne ikke hentes.')).toBeNull()
   })
 })
+
+describe('the conflict banner reads the profile again (B-18)', () => {
+  // Fails: Unable to find an accessible element with the role "button" and name "Genindlæs".
+  it('[S156 RED] "Genindlæs" fetches the stored profile and shows it', async () => {
+    server.profiles['AC/OK24'] = storedProfile({ okVersion: 'OK24' })
+    server.profiles['AC/OK26'] = storedProfile()
+    server.putStatus = 412
+    const user = await openPage()
+    const cap = () => screen.getByLabelText('Loft for plussaldo på flex (timer)') as HTMLInputElement
+    await user.clear(cap())
+    await user.type(cap(), '12')
+    await user.click(screen.getByRole('button', { name: /^Gem (æ|ae)ndringer$/ }))
+    await screen.findByText(/for(æ|ae)ldet tilstand/)
+
+    // Somebody else's save, which is what the conflict was about.
+    for (const version of ['OK24', 'OK26']) {
+      server.profiles[`AC/${version}`] = storedProfile({ okVersion: version, flexPlusCapHours: 20, version: 2 })
+    }
+    const readsBefore = profileReads().length
+    await user.click(screen.getByRole('button', { name: 'Genindlæs' }))
+    await waitFor(() => expect(profileReads().length).toBeGreaterThan(readsBefore))
+    await waitFor(() => expect(cap().value).toBe('20'))
+  })
+})
