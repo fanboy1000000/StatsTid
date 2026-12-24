@@ -2768,6 +2768,11 @@ describe('SkemaPage — AC-5: opened month = /save month = /approval/send month 
     // 3) THE MONTH SENT TO /save. Edit a cell, then approve — approving flushes any pending
     //    debounced cell save IMMEDIATELY (`flushCellSave`, SkemaPage.tsx) rather than waiting
     //    out the 1s debounce, so no timer advance is needed here.
+    // The month read holds what was saved: the press reads it before it sends (PLAN-s157 K3).
+    saveResponder = () => {
+      monthData = { ...monthData, entries: [...monthData.entries, { date: '2026-03-05', projectCode: 'UDV', hours: 2 }] }
+      return jsonResponse({})
+    }
     const input = screen.getByLabelText('Udvikling dag 5') as HTMLInputElement
     fireEvent.change(input, { target: { value: '2' } })
     fireEvent.blur(input)

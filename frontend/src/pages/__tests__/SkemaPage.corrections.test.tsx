@@ -46,7 +46,7 @@ function listed(label: 'Ikke gemt' | 'Sat tilbage' | 'Det drejer sig om') {
 /** A send is refused and the read after it is never answered in time: the month may be old. */
 async function staleMonth() {
   server.next.send = [failed(409)]
-  server.hold('month', isMarch)
+  server.holdReadsAfterSend(isMarch)
   await press('Godkend måned')
   await advance(16_000)
   server.release('month')
@@ -56,7 +56,10 @@ async function staleMonth() {
 /** The read after a send fails because the month is changing: "Prøv igen" on an editable month. */
 async function monthChanging() {
   server.next.send = [failed(409)]
-  server.next.month = [failed(409, { error: 'month_changing', message: 'Måneden ændres lige nu.' })]
+  // The read after the send fails, not the one before it (PLAN-s157 K3).
+  server.beforeSend = () => {
+    server.next.month = [failed(409, { error: 'month_changing', message: 'Måneden ændres lige nu.' })]
+  }
   await press('Godkend måned')
   await advance(500)
   expect(said()).toMatch(/Måneden ændres lige nu\./)
@@ -260,7 +263,7 @@ describe('S155 RED g: a send refused for blank days that opens no dialog still s
   it.each(['retired', 'overtaken'] as const)('the read was %s', async (how) => {
     await openMarch()
     server.next.send = [failed(422, fourFridays)]
-    server.hold('month', isMarch)
+    server.holdReadsAfterSend(isMarch)
     await press('Godkend måned')
     if (how === 'retired') {
       await advance(16_000)
@@ -362,7 +365,7 @@ describe('S155 RED j: a page that is left starts no read and leaves no timer', (
   it('a re-read of the month still out when the page is left: no timer stays', async () => {
     const page = await openMarch()
     server.next.send = [failed(409)]
-    server.hold('month', isMarch)
+    server.holdReadsAfterSend(isMarch)
     await press('Godkend måned')
     expect(server.heldOf('month')).toHaveLength(1)
 

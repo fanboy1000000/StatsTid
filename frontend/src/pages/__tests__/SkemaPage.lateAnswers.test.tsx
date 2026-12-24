@@ -41,7 +41,7 @@ const blankDays = () => failed(422, fourFridays)
 /** The send is refused, and the read of March that follows is held. */
 async function sendRefused(reply = blankDays()) {
   server.next.send = [reply]
-  server.hold('month', isMarch)
+  server.holdReadsAfterSend(isMarch)
   await press('Godkend måned')
   expect(server.heldOf('month')).toHaveLength(1)
 }
@@ -60,6 +60,9 @@ describe('S155 GUARD A-10: sending never waits for the re-reads, and still waits
     await openMarch()
     readsGoWrong(how)
     await typeAndSave(DRIFT3, '2')
+    // The press reads the month itself (PLAN-s157 K3): only the reads after the save go wrong.
+    server.release('month')
+    server.next.month = []
 
     await press('Godkend måned')
     await advance(1000)
@@ -208,7 +211,7 @@ describe('S155 RED A-12: a read with no answer in 15 seconds releases the page',
 
   it('after "Læs måneden igen" on a month that was sent', async () => {
     await openMarch()
-    server.hold('month', isMarch)
+    server.holdReadsAfterSend(isMarch)
     await press('Godkend måned')
     await advance(16_000)
     await press('Læs måneden igen')

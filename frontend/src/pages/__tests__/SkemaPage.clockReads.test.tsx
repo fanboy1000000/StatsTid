@@ -225,6 +225,7 @@ describe('a read begun before clock times were edited or saved', () => {
     await saves[1].answer()
     expect(sends).toBe(0)
     expect(screen.queryByText(/Måneden blev ikke sendt/)).toBeNull()
+    holdReads = false // the press reads the month once more before it sends (PLAN-s157 K3)
     await reads[1].release()
     expect(sends).toBe(1)
     expect(stored).toBe('15:00')
@@ -577,6 +578,7 @@ describe('a value or a month changed while "Godkend måned" was sending', () => 
     await approve()
     await month('Næste') // April's load is held
     page.unmount()
+    holdReads = false // the press reads the month once more before it sends (PLAN-s157 K3)
     await reads[0].release()
     expect(approvals).toEqual([expect.stringContaining('/api/approval/p-1/employee-approve')])
   })
@@ -672,6 +674,14 @@ describe('a read that never answers is not an unanswered save', () => {
     type('Fra', '08:00')
     type('Til', '14:00')
     const before = saves.length
+    // April's read holds the times once saved: the press reads it before it sends (PLAN-s157 K3).
+    const server = mockFetch.getMockImplementation()!
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      const answer = await server(url, init)
+      if (!url.includes('/api/skema/emp001/month') || !url.includes('month=4') || !saves[before]?.answered) return answer
+      const april = await answer.json()
+      return json({ ...april, workTime: [{ date: '2026-04-06', intervals: [{ start: '08:00', end: '14:00', invalid: false }] }] })
+    })
     await approve()
     expect(saves).toHaveLength(before + 1)
     await saves[before].answer()
