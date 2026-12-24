@@ -928,8 +928,18 @@ try {
     Set-Answer 'gh' '[]'
     $r = Invoke-Hook $mock -workDir $testRepo
     $lines = @(Read-Record)
-    $ok = ($r.Exit -eq 2) -and ($lines.Count -eq 2) -and ($lines[1] -match "K $repoK \| BLOCKED \| .*master in K=ok; K's run=BLOCKED")
+    $ok = ($r.Exit -eq 2) -and ($lines.Count -eq 2) -and ($lines[1] -match "K $repoK \| BLOCKED \| reviews=ok.*; ci-pending=ok.*; source=ok.*; worktrees=ok.*; ledger=ok.*; master in K=ok; K's run=BLOCKED")
     Add-Line 'T82' 'a blocked close leaves a complete line that names the gate' $ok "exit=$($r.Exit) lines=$($lines.Count)" ($lines -join "`n")
+
+    # T85: a path no file system accepts makes Test-Path throw inside the ledger gate.
+    $keepLog = $env:STATSTID_SPRINTLOG_MOCK
+    $env:STATSTID_SPRINTLOG_MOCK = 'C:\<no such>|path'
+    Remove-Item $recordFile -ErrorAction SilentlyContinue
+    $r = Invoke-Hook $mock -workDir $testRepo
+    $lines = @(Read-Record)
+    $env:STATSTID_SPRINTLOG_MOCK = $keepLog
+    $ok = ($r.Exit -eq 2) -and ($lines.Count -eq 2) -and ($lines[1] -match "BLOCKED by an error in the guard, line \d+") -and ($lines[1] -match "ledger=BLOCKED; master in K=not reached")
+    Add-Line 'T85' 'an error in the guard itself blocks and is recorded' $ok "exit=$($r.Exit) lines=$($lines.Count)" ($lines -join "`n")
 
     Remove-Item $recordFile -ErrorAction SilentlyContinue
     $env:STATSTID_REMOTE_EXE_MOCK = Join-Path $mockDir 'slow.cmd'
@@ -983,7 +993,7 @@ if ($failed) { Write-Output ""; Write-Output "FAILURES PRESENT"; exit 1 }
 # S145 Step 7a (Codex W1; Opus N-D at cycle 2): a skipped test is not a passed one, and "ALL" means the
 # full count of PASS lines, not merely the absence of FAIL. $expected: T1-T22 and T25-T39 (T23-T24 were deleted,
 # R-139; T27-T28 added in S146 for the review-floor waiver; T29-T39 after S147, FAIL-009), and T40 on (S158).
-$expected = 82
+$expected = 83
 $skipped = @($results | Where-Object { $_ -cmatch 'SKIPPED' })   # case-sensitive: only the explicit "SKIPPED" marker counts
 $passed  = @($results | Where-Object { $_ -match '^T\d+ .* PASS$' })
 Write-Output ""

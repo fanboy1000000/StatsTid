@@ -222,7 +222,8 @@ $reviewer   = Join-Path $reviewsDir "SPRINT-$sprintNum-step7a-reviewer.md"
 # --- Record, waivers, bounded questions -----------------------------------
 
 $guardClock = [System.Diagnostics.Stopwatch]::StartNew()
-$gates      = [ordered]@{}     # gate -> outcome. A gate stands as BLOCKED until it has been passed.
+$gates      = [ordered]@{}     # gate -> outcome, in the order they are asked. BLOCKED from its start until it is passed.
+foreach ($g in 'reviews', 'ci-pending', 'source', 'worktrees', 'ledger', 'master in K', "K's run") { $gates[$g] = 'not reached' }
 $headSha    = $null
 $ciRunNote  = '-'
 $masterTip  = '-'
@@ -315,7 +316,7 @@ function Invoke-Bounded([string]$exe, [string]$arguments, [int]$seconds = 15) {
 Write-CloseRecord 'started'
 
 # From here to the end is ONE try/finally (its body is not indented): `exit` runs the finally too, so every
-# allowed or blocked close leaves a complete line. A crash or a stop leaves only "started".
+# allowed or blocked close leaves a complete line, an error in the guard included. A stop leaves only "started".
 $guardResult  = 'BLOCKED'
 $guardCrashed = $false
 try {
@@ -324,7 +325,9 @@ try {
 
 if (Test-Waiver $waiver) {
     [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum has explicit Step 7a waiver at $waiver -- allowing commit; NOTHING was checked")
-    $gates['all'] = 'WAIVED'
+    foreach ($g in @($gates.Keys)) { $gates[$g] = 'WAIVED' }
+    $waivedHead = (Invoke-LocalGit @('rev-parse', '--verify', 'HEAD') | Out-String).Trim()   # for the record only
+    if ($waivedHead -match '^[0-9a-f]{40}$') { $headSha = $waivedHead }
     $guardResult = 'ALLOWED'
     exit 0
 }
@@ -638,7 +641,7 @@ $gates['ci-pending'] = $ciPendingNote
 $gates['source'] = 'BLOCKED'
 $protectedPaths = @('src', 'tests', 'tools', 'frontend', 'docker', '.github', '.claude/hooks', '.claude/agents',
     '.claude/settings.json', 'docs/generated', 'docs/api', '.editorconfig', 'StatsTid.sln', 'Directory.Build.props',
-    'global.json', 'coverlet.runsettings', '.gitleaks.toml')
+    'global.json', 'coverlet.runsettings', '.gitleaks.toml', '.gitignore')
 $untrackedWaiver = Join-Path $reviewsDir "SPRINT-$sprintNum-untracked-WAIVED.md"
 $sourceWaiver    = Join-Path $reviewsDir "SPRINT-$sprintNum-source-WAIVED.md"
 
@@ -942,7 +945,7 @@ if (Test-Waiver $ciHealthWaiver) {
         [Console]::Error.WriteLine('sprint-close-guard: CI-health gate using MOCKED conclusion (a prepared program, test seam, S99 only)')
         $ghExe = $env:STATSTID_GH_EXE_MOCK
     }
-    $gh = Invoke-Bounded $ghExe "run list --commit $headSha --limit 50 --json databaseId,status,conclusion,createdAt,url,headSha,workflowName"
+    $gh = Invoke-Bounded $ghExe "run list --commit $headSha --limit 1000 --json databaseId,status,conclusion,createdAt,url,headSha,workflowName"
     if (-not $gh.Asked -or $gh.ExitCode -ne 0) {
         [Console]::Error.WriteLine("sprint-close-guard: COULD NOT ASK GitHub for K's CI run ($($gh.Why)); allowing with this note. NOT PROVEN: that K was tested.")
         $gates["K's run"] = 'could not ask'
@@ -986,14 +989,15 @@ $guardResult = 'ALLOWED'
 exit 0
 
 } catch {
-    $guardCrashed = $true
-    throw
+    # An error in this file blocks, and says so: an uncaught one would end the hook with exit 1, which lets the
+    # commit through. This code runs only for a close, and the full waiver above is the way past a broken guard.
+    $guardResult = "BLOCKED by an error in the guard, line $($_.InvocationInfo.ScriptLineNumber)"
+    [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit: the guard itself failed at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)")
+    exit 2
 } finally {
-    if (-not $guardCrashed) {
-        $kText = if ($headSha) { $headSha } else { '-' }
-        $gateText = ($gates.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; '
-        $summary = "K $kText | $guardResult | $gateText | run $ciRunNote | master $masterTip | $([int]$guardClock.Elapsed.TotalSeconds) s"
-        Write-CloseRecord $summary
-        if ($guardResult -eq 'ALLOWED') { [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum $summary") }
-    }
+    $kText = if ($headSha) { $headSha } else { '-' }
+    $gateText = ($gates.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; '
+    $summary = "K $kText | $guardResult | $gateText | run $ciRunNote | master $masterTip | $([int]$guardClock.Elapsed.TotalSeconds) s"
+    Write-CloseRecord $summary
+    if ($guardResult -eq 'ALLOWED') { [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum $summary") }
 }
