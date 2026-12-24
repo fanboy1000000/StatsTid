@@ -1,0 +1,10 @@
+== a commit that has no run, commit b88e31f74b5d7a33f07faa0ac3d5dd9670c03878
+exit 2, 6 s
+sprint-close-guard: BLOCKING sprint S99 close commit.
+MISSING: K has no "StatsTid CI" run. Push K on a branch with a pull request to master.
+2026-12-24T20:50:20Z | pid 15240 | S99 | K b88e31f74b5d7a33f07faa0ac3d5dd9670c03878 | BLOCKED | reviews=ok; ci-pending=ok; source=ok; worktrees=ok; ledger=ok; master in K=ok; K's run=BLOCKED | run - | master 351438dd895b8697caef525c5af9c62879453c94 | 4 s
+== a run that is not finished, commit 4b9ac361ec1423a474dc2391f9587b0de411af1c
+exit 2, 6 s
+sprint-close-guard: BLOCKING sprint S99 close commit.
+NOT FINISHED: K's newest run is 'in_progress'. Wait for it. https://github.com/fanboy1000000/StatsTid/actions/runs/51664626830
+2026-12-24T20:50:28Z | pid 10344 | S99 | K 4b9ac361ec1423a474dc2391f9587b0de411af1c | BLOCKED | reviews=ok; ci-pending=ok; source=ok; worktrees=ok; ledger=ok; master in K=ok; K's run=BLOCKED | run 51664626830 in_progress | master 351438dd895b8697caef525c5af9c62879453c94 | 4 s
