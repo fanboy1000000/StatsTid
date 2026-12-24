@@ -533,6 +533,12 @@
   color: var(--color-text);
 }
 
+.dialogHint {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  margin: 4px 0 0;
+}
+
 .dialogDescription {
   font-size: 14px;
   color: var(--color-text-secondary);

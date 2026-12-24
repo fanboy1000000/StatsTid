@@ -696,6 +696,10 @@ describe('TeamOversigt — reject dialog (kit Radix Dialog)', () => {
     expect(confirm).toBeDisabled()
     expect(dialog).not.toHaveTextContent(/valgfri/i)
     expect(box).toHaveAttribute('maxlength', '1000')
+    // Step-5a ruling 22: the field says why the button is off.
+    expect(box).toBeRequired()
+    expect(box).toHaveAccessibleDescription('En begrundelse er påkrævet.')
+    expect(within(dialog).getByText('En begrundelse er påkrævet.')).toBeVisible()
 
     await user.type(box, '   {Enter}  ')
     expect(confirm).toBeDisabled()

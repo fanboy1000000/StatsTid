@@ -193,6 +193,10 @@ describe('a leaver month is rejected only with a reason (S155, B-7, K2)', () => 
     expect(box()).toHaveAttribute('placeholder', 'Begrundelse')
     expect(screen.getByTestId(`${T}-row-mette-2026-3`)).not.toHaveTextContent(/valgfri/i)
     expect(box()).toHaveAttribute('maxlength', '1000')
+    // Step-5a ruling 22: the field says why the button is off.
+    expect(box()).toBeRequired()
+    expect(box()).toHaveAccessibleDescription('En begrundelse er påkrævet.')
+    expect(screen.getByText('En begrundelse er påkrævet.')).toBeVisible()
 
     fireEvent.change(box(), { target: { value: '  \n  ' } })
     expect(confirm()).toBeDisabled()

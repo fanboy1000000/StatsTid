@@ -833,7 +833,7 @@ export function TeamOversigt() {
   // ── Reject (kit Radix Dialog, required reason) ─────────────────────────────
   const openReject = (row: TeamOverviewRow) => {
     setRejectTarget(row)
-    setRejectReason(row.rejectionReason ?? '')
+    setRejectReason('')
     setRejecting(false)
   }
   const closeReject = () => {
@@ -1306,8 +1306,12 @@ export function TeamOversigt() {
               value={rejectReason}
               onChange={e => setRejectReason(e.target.value)}
               placeholder="Skriv en kort begrundelse til medarbejderen…"
+              required
+              aria-required="true"
+              aria-describedby="reject-reason-hint"
               autoFocus
             />
+            <p id="reject-reason-hint" className={styles.dialogHint}>En begrundelse er påkrævet.</p>
             <div className={styles.dialogActions}>
               <button type="button" className={styles.cancelBtn} onClick={closeReject}>
                 Annullér
