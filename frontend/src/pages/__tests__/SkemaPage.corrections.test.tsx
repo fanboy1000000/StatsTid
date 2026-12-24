@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { SkemaPage } from '../SkemaPage'
-import { renderWithCalendar } from '../../test/renderWithCalendar'
+import { CalendarTestProvider, renderWithCalendar } from '../../test/renderWithCalendar'
 import { storeTestLogin } from '../../test/login'
 import { fourFridays } from '../../test/blankDaysFixtures'
 import {
@@ -16,15 +16,17 @@ import {
   type FakeServer, type Kind,
 } from '../../test/skemaPageServer'
 
+// Who the auth context names; a test may change it.
+const who = vi.hoisted(() => ({ employeeId: 'emp001' }))
 vi.mock('../../contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { employeeId: 'emp001', role: 'Employee' }, role: 'Employee', orgId: 'STY01', agreementCode: 'AC' }),
+  useAuth: () => ({ user: { employeeId: who.employeeId, role: 'Employee' }, role: 'Employee', orgId: 'STY01', agreementCode: 'AC' }),
 }))
 
 const mockFetch = vi.fn()
 vi.stubGlobal('fetch', mockFetch)
 
 let server: FakeServer
-beforeEach(() => { server = startServer(mockFetch) })
+beforeEach(() => { who.employeeId = 'emp001'; server = startServer(mockFetch) })
 afterEach(() => { vi.useRealTimers() })
 
 const DRIFT3 = 'Drift & support dag 3'
@@ -401,37 +403,6 @@ describe('S155 GUARD: a message stays while it names a cell no later save has ca
     await advance(500)
     expect(said()).not.toMatch(sentence)
   })
-
-  it('a rule alert stays at a change of month, can be removed, and another month\'s save leaves it', async () => {
-    await openMarch()
-    await refuseBoth(QUOTA)
-
-    await go('Næste')
-    await typeAndSave(DRIFT3, '1')
-    await advance(500)
-
-    expect(listed('Ikke gemt')).toContain('Ferie, 4. marts, 7,40')
-    const alert = screen.getAllByRole('alert').find((a) => /kvote/.test(a.textContent ?? ''))!
-    fireEvent.click(within(alert).getByRole('button', { name: 'Luk besked' }))
-    expect(said()).not.toMatch(/kvote/)
-  })
-
-  // The page keeps showing the person it was opened for; it sends nothing under another login.
-  it('after another person logs in elsewhere, the message stands and can still be removed', async () => {
-    await openMarch()
-    await refuseBoth(QUOTA)
-    const saves = server.saves.length
-
-    storeTestLogin('emp002')
-    await typeAndSave(VACATION4, '7,4')
-    await advance(500)
-
-    expect(server.saves).toHaveLength(saves)
-    expect(said()).toMatch(/du er ikke længere logget ind/)
-    const alert = screen.getAllByRole('alert').find((a) => /kvote/.test(a.textContent ?? ''))!
-    fireEvent.click(within(alert).getByRole('button', { name: 'Luk besked' }))
-    expect(said()).not.toMatch(/kvote/)
-  })
 })
 
 describe('S155 RED: a message is never wrong about a cell', () => {
@@ -527,6 +498,243 @@ describe('S155 GUARD: "Sat tilbage" is said only of a cell whose stored value sh
     expect(listed('Ikke gemt')).toContain('Drift & support, 3. marts, 8,00')
     expect(listed('Sat tilbage')).toContain('Ferie, 4. marts')
     expect(listed('Sat tilbage')).not.toContain('Drift & support')
+    await advance(20_000)
+  })
+})
+
+// ── Ruling 26 (after cycle 2), on da0b1f67. ──
+
+const dismiss = (text: RegExp) => {
+  const alert = screen.getAllByRole('alert').find((a) => text.test(a.textContent ?? ''))!
+  fireEvent.click(within(alert).getByRole('button', { name: 'Luk besked' }))
+}
+const figuresRead = (mark: number) => [server.asked('summary', mark), server.asked('compliance', mark)]
+/** A save is stored and the round after it fails on the balance. */
+async function roundFails() {
+  server.next.summary = [failed(500)]
+  await typeAndSave(DRIFT3, '2')
+  await advance(500)
+  expect(said()).toContain(COULD_NOT)
+}
+const retry = async () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Prøv igen' }))
+  await advance(500)
+}
+
+describe('S155 26a: "Prøv igen" on the figures waits for the saves', () => {
+  // RED: today the press reads at once, the line goes and the figures are from before the save.
+  it('with a save still out nothing is read and the line stays; the round follows the answer', async () => {
+    await openMarch()
+    await roundFails()
+    server.hold('save')
+    await typeAndSave(VACATION4, '7,4')
+    const mark = server.log.length
+
+    await retry()
+
+    expect(figuresRead(mark)).toEqual([0, 0])
+    expect(said()).toContain(COULD_NOT)
+    await server.heldOf('save')[0].answer()
+    await advance(2000)
+    expect(figuresRead(mark)).toEqual([1, 1])
+    expect(said()).not.toContain(COULD_NOT)
+  })
+
+  // RED: today a save an earlier visit left out does not hold the round back.
+  it('a save an earlier visit left out is waited for too', async () => {
+    const first = await openMarch()
+    server.hold('save')
+    await typeAndSave(VACATION4, '7,4')
+    first.unmount()
+    renderWithCalendar(
+      '2026-03-31',
+      <MemoryRouter initialEntries={['/tid/registrering?year=2026&month=3']}>
+        <SkemaPage />
+      </MemoryRouter>,
+    )
+    await advance(16_000)
+    server.release('save')
+    const mark = server.log.length
+
+    server.next.summary = [failed(500)]
+    await typeAndSave(DRIFT3, '2')
+    await advance(500)
+    if (screen.queryByRole('button', { name: 'Prøv igen' })) await retry()
+
+    expect(figuresRead(mark)).toEqual([0, 0])
+    await server.heldOf('save')[0].answer()
+    await advance(2000)
+    expect(figuresRead(mark)).toEqual([1, 1])
+  })
+})
+
+/** March's refusal, then April and back: the save message has become March's notice. */
+async function leftMonth(reply: ReturnType<typeof failed>) {
+  await refuseBoth(reply)
+  await go('Næste')
+  await go('Forrige')
+}
+
+describe('S155 RED 26b: the notice of a month lets go of each cell as it is stored', () => {
+  // Today a notice goes only when ONE save covers all its days.
+  it.each(MESSAGES)('%s, after a change of month', async (_what, reply, sentence) => {
+    await openMarch()
+    await leftMonth(reply)
+
+    await typeAndSave(DRIFT3, '2')
+    await advance(500)
+    expect(listed('Ikke gemt')).toContain('Ferie, 4. marts')
+    expect(listed('Ikke gemt')).not.toContain('Drift & support')
+
+    await typeAndSave(VACATION4, '7,4')
+    await advance(500)
+    expect(said()).not.toMatch(sentence)
+  })
+})
+
+describe('S155 RED 26c: at a change of month a rule alert becomes that month\'s notice', () => {
+  // Today it stays as it was, with no month, and April's next refusal of the kind replaces it.
+  it('on April it names marts 2026, keeps its cells and can be removed', async () => {
+    await openMarch()
+    await refuseBoth(QUOTA)
+
+    await go('Næste')
+
+    expect(said()).toMatch(/marts 2026/i)
+    expect(listed('Ikke gemt')).toContain('Ferie, 4. marts, 7,40')
+    dismiss(/kvote/)
+    expect(said()).not.toMatch(/kvote/)
+  })
+
+  it('a quota refusal in April stands beside March\'s notice', async () => {
+    await openMarch()
+    await refuseBoth(QUOTA)
+    await go('Næste')
+    server.next.save = [QUOTA]
+
+    await typeAndSave(VACATION3, '7,4')
+    await advance(500)
+
+    expect(said()).toContain('Drift & support, 3. marts')
+    expect(said()).toContain('Ferie, 3. april')
+  })
+})
+
+describe('S155 26c: at a change of person nothing stays', () => {
+  // RED for what the page does not already clear: the next person must not read these.
+  it.each([
+    ['a rule alert', () => refuseBoth(QUOTA)],
+    ['the save message', () => refuseBoth(failed(422, { error: 'nope' }))],
+    ['a month notice', () => leftMonth(failed(422, { error: 'nope' }))],
+  ])('%s of the person before is gone', async (_what, arrange) => {
+    const page = await openMarch()
+    await arrange()
+
+    who.employeeId = 'emp002'
+    storeTestLogin('emp002')
+    page.rerender(
+      <CalendarTestProvider today="2026-03-31">
+        <MemoryRouter initialEntries={['/tid/registrering?year=2026&month=3']}>
+          <SkemaPage />
+        </MemoryRouter>
+      </CalendarTestProvider>,
+    )
+    await advance(1000)
+
+    expect(said()).not.toContain('Drift & support, 3. marts')
+    expect(said()).not.toContain('Ferie, 4. marts')
+  })
+})
+
+describe('S155 RED 26d: the read of single cells leaves no timer after leaving', () => {
+  // Today its 15-second limit stays.
+  it('an earlier visit\'s save is being read back when the page is left', async () => {
+    const first = await openMarch()
+    server.hold('save')
+    await typeAndSave(VACATION4, '7,4')
+    first.unmount()
+    const second = renderWithCalendar(
+      '2026-03-31',
+      <MemoryRouter initialEntries={['/tid/registrering?year=2026&month=3']}>
+        <SkemaPage />
+      </MemoryRouter>,
+    )
+    await advance(16_000)
+    server.hold('month')
+    await server.heldOf('save')[0].answer()
+    expect(server.heldOf('month').length).toBeGreaterThan(0)
+
+    second.unmount()
+    await advance(0)
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('S155 26e: focus moves only when the button that went had it', () => {
+  // RED: today it goes to the title, and the page with it, although the button never had focus.
+  it('the line goes by itself with focus nowhere: focus is not moved', async () => {
+    await openMarch()
+    await roundFails()
+    expect(document.activeElement).toBe(document.body)
+
+    await typeAndSave(DRIFT4, '1')
+    await advance(500)
+
+    expect(said()).not.toContain(COULD_NOT)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  // GUARD. Deliberate error: focus the title whenever the message goes.
+  it('the line goes by itself while a grid cell has focus: it stays there', async () => {
+    await openMarch()
+    await roundFails()
+    type(DRIFT4, '1')
+    cell(DRIFT5).focus()
+
+    await advance(1600)
+
+    expect(said()).not.toContain(COULD_NOT)
+    expect(document.activeElement).toBe(cell(DRIFT5))
+  })
+})
+
+/** Enters clock times on 3 March: 08:00 to `until`, and lets the save leave. */
+async function clockTimes(until: string) {
+  if (!screen.queryByRole('dialog')) {
+    fireEvent.click(screen.getByRole('button', { name: 'Registrér arbejdstid 2026-03-03' }))
+  }
+  const panel = screen.getByRole('dialog')
+  fireEvent.change(within(panel).getByLabelText('Fra'), { target: { value: '08:00' } })
+  fireEvent.change(within(panel).getByLabelText('Til'), { target: { value: until } })
+  await advance(1100)
+}
+const DAY = 'Arbejdstid, 3. marts'
+
+describe('S155 26f: "Sat tilbage" for clock times', () => {
+  // GUARD (the control). Deliberate error: never list clock times as put back.
+  it('lists a refused day whose stored value is known', async () => {
+    await openMarch()
+    server.next.save = [failed(422, { error: 'nope' })]
+
+    await clockTimes('16:00')
+    await advance(500)
+
+    expect(listed('Sat tilbage')).toContain(DAY)
+  })
+
+  // RED: today the day is listed although what is stored for it is not known.
+  it('leaves out a day whose stored value is unknown', async () => {
+    await openMarch()
+    server.hold('month') // the read-back gets no answer
+    server.next.save = [failed(500), failed(422, { error: 'nope' })]
+
+    await clockTimes('16:00')
+    await clockTimes('17:00')
+    await advance(500)
+
+    expect(listed('Ikke gemt')).toContain(`${DAY}, 08:00-17:00`)
+    expect(listed('Sat tilbage')).not.toContain(DAY)
     await advance(20_000)
   })
 })
