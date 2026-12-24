@@ -95,7 +95,7 @@
 ### Radix-wrapped Components
 | Component | File | Description |
 |-----------|------|-------------|
-| Dialog | `ui/Dialog.tsx` | Modal dialog (Radix Dialog primitive) |
+| Dialog | `ui/Dialog.tsx` | Modal dialog (Radix Dialog primitive). On close the focus returns to what opened it, unless the page has already moved it. `returnFocusTo` names another element, for example a send button that was disabled during the request (S154). `describedBy` names the text a screen reader reads first |
 | DropdownMenu | `ui/DropdownMenu.tsx` | Dropdown menu (Radix DropdownMenu) |
 | Select | `ui/Select.tsx` | Select dropdown (Radix Select) |
 | Tabs | `ui/Tabs.tsx` | Tab navigation (Radix Tabs) |
@@ -168,8 +168,8 @@ Routes are defined in `frontend/src/App.tsx`. Unauthenticated → `/login`; auth
 | `/godkend/oversigt` | `TeamOversigt` | LocalLeader | S87 leader Teamoversigt — per-employee table + KPI + bulk-approve over `GET /api/approval/team-overview`; expandable detail = P2/S88; since S150 the expanded row says why a flex balance moved and offers the flex-cap exception |
 | `/godkend/godkendelser` | → redirect | — | S87 → `/godkend/oversigt` (`ApprovalDashboard` retained dead-but-tested until S88) |
 | `/godkend/vikariering` | `DelegationPage` | LocalLeader | Delegation / vikariering (ADR-027) |
-| `/admin/auditlog` | `AuditLogView` | LocalHR | Audit log viewer (ADR-026) |
-| `/admin/projekter` | `ProjectManagement` | LocalAdmin | Project configuration per org |
+| `/admin/auditlog` | `AuditLogView` | LocalHR | Audit log viewer (ADR-026). Dates are Danish days, the last day included; a refused or failed search removes the earlier rows (S154) |
+| `/admin/projekter` | `ProjectManagement` | LocalAdmin | Projects of the organisation chosen in the picker. Everything is locked while a save is out, at most 15 seconds, so its result is always told in the right place (S154) |
 | `/admin/ledelseslinjer` | → redirect | LocalHR | **RETIRED at the S109 cutover** → `<Navigate replace>` to `/admin/organisation-medarbejdere`. `MedarbejderAdministration.tsx` DELETED (its capabilities — roster/approver/vikar + the status tiles + the orphan overview — are on the merged page; the "Vis niveau" control was owner-approved-dropped). |
 | `/admin/organisation-medarbejdere` | `OrganisationOgMedarbejdere` | LocalHR | **THE Enhedsspor merged admin surface (S107–S109, Phase 3b — FEATURE-COMPLETE).** The 3-region "Organisation & medarbejdere" page (`design_handoff_org_medarbejdere` Model A): left org-structure tree + recursive right "Struktur" + Afgrænsning scope + search + the status-tiles/orphan overview. Renders structure+people from the S106 reads (S107, read-only) AND edits both: the **structure** (Unit drawer + org/MAO mutations, capability-gated; S108) and the **people** (Person drawer + the 4-case placement routing + cross-unit "Ret"/"Tildel leder"; S109). Capability-gated to the live floors (LocalHR/LocalAdmin/GlobalAdmin; the backend re-checks). The single admin surface — both old pages now redirect here. |
 | `/admin/brugerrettigheder` | `RoleManagement` | LocalAdmin | Role / access-rights assignment |
@@ -212,7 +212,7 @@ No page in source is unrouted. (`EntitlementConfigEditor` was deleted in S152, T
 | `useOrgMutations` | Organisation/MAO structure mutations for the merged admin page (S108) |
 | `usePlacement` | Person→unit placement routing over the stamdata/unit PUTs (merged admin drawer; S109) |
 | `usePositionOverrides` | Position override CRUD for GlobalAdmin |
-| `useProjects` | Project management per org unit |
+| `useProjects` | Projects of one organisation: read, create, rename, deactivate (S154) |
 | `useReportingLines` | Reporting-line hierarchy (ADR-027) |
 | `useRoster` | Unit-tagged per-Organisation roster for the merged admin page's Struktur panel (S107) |
 | `useSearch` | Server-side units+people search overlay for the merged admin page (S107) |
@@ -350,6 +350,18 @@ with other hours than the person saw.
   which holds their own typing; a side card that could not be read says so.
 - The leader's panel lets a decision through only when its three reads agree with the row.
 - The texts are in `src/lib/monthVersion.ts`.
+
+## Blank weekdays when a month is sent (S154, QUAL-335)
+
+The server decides which weekdays are blank, what they cost and whether they can be accepted; the page never works it out.
+A send with blank weekdays is refused (422, `kind: "coverage"`) with the list. `lib/blankDays.ts` reads it, and gives null for
+anything it does not fully understand, so that the page falls back to its ordinary error. `BlankDaysDialog` shows the days, and
+"Send alligevel" sends exactly those dates back. The month page uses it for the employee, HR's list for a leaver, where the
+dialog names the person. After the send, the month read carries the accepted days (`blankWeekdays`), and the grid, the flex
+card and the day panel count their full norm as missing.
+
+A send or a save without an answer, or with a 5xx other than 503, is told as "Det er uvist, om …": it may have been stored.
+A refusal (4xx, 503) is told as not done. The server's own text is shown only where it is known to be Danish.
 
 ## Test mode: the test panel (S151; test equipment, never in a production build)
 

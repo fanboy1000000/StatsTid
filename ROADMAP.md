@@ -166,12 +166,9 @@ Items 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:
 
 7. **Vacation for part months** (research S, change M): source-check the law, then an owner ruling, QUAL-308.
 
-**Added 2026-12-22, found and ruled by the owner in the demo** (`.claude/plans/owner-findings/`; both start with Step 4 again)
-- **A blank weekday warns instead of blocking the send** (M): QUAL-335. It waited for S152's approval work, which is done.
-- **The project page: choose the organisation, code order, audited changes** (M): QUAL-336 with QUAL-283.
+The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, the audit trail, were finished in S154 (`docs/sprints/SPRINT-154.md`).
 
 **Next: soon**
-8. **A complete audit trail** (M): QUAL-315, QUAL-316, SEC-080, SEC-048.
 9. **Safer defaults around access** (M): login required by default, SEC-081 (S). Acting
    manager side door, SEC-083 (S). HR deciding their own settlement, SEC-065 (S).
 10. **Approval, overtime and yearly overview corrections** (M): QUAL-317, QUAL-318, QUAL-319, QUAL-321, QUAL-330.
