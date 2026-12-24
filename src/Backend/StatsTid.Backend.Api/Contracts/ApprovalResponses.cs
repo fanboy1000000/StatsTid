@@ -33,8 +33,8 @@ public sealed record PeriodActionResponse(
     long Version);
 
 /// <summary>The <c>POST /api/approval/{periodId}/reject</c> 200 body — the
-/// <see cref="PeriodActionResponse"/> shape PLUS the non-null <c>reason</c> echoed from the
-/// request (<c>RejectPeriodRequest.Reason</c> is <c>required</c>). A SEPARATE sibling record —
+/// <see cref="PeriodActionResponse"/> shape PLUS the non-null <c>reason</c> as it was stored (the
+/// request's, trimmed; an empty one is refused). A SEPARATE sibling record —
 /// sharing an optional member with the action receipt would ADD <c>reason: null</c> to the other
 /// four ops' wire (forbidden).</summary>
 public sealed record PeriodRejectResponse(
@@ -117,8 +117,7 @@ public static class TeamOverviewFlexBalanceState
 }
 
 /// <summary>One row of the <c>GET /api/approval/team-overview</c> envelope — the S87 handler-
-/// assembled Teamoversigt row (18 fields; 20 since S146 added <paramref name="FlexBalanceMonth"/>
-/// and <paramref name="FlexBalanceState"/>; 21 since S150 added <paramref name="FlexOutcome"/>).
+/// assembled Teamoversigt row.
 /// <paramref name="PeriodId"/> is null on a zero-period
 /// DRAFT row (the roster LEFT JOIN); <paramref name="SubmittedAt"/>/<paramref name="DecisionAt"/>/
 /// <paramref name="RejectionReason"/>/<paramref name="PayrollExportedAt"/> are state-dependent
@@ -133,6 +132,9 @@ public static class TeamOverviewFlexBalanceState
 /// <para>S150 / TASK-15054: <paramref name="FlexOutcome"/> is the recorded month's flex outcome
 /// (<see cref="FlexOutcomeInfo"/>), withheld exactly as <paramref name="FlexBalance"/> is: it is
 /// non-null exactly when <paramref name="FlexBalanceState"/> is <c>recorded</c>.</para>
+/// <para><paramref name="ManagerDeadline"/> is the day the leader should have approved the month by: the one
+/// stored with the month, else <c>InstitutionalDeadlines.ManagerDeadlineFor</c> the month's end. It is a
+/// calendar rule and carries nothing the employee registered, so it is never withheld.</para>
 /// </summary>
 public sealed record TeamOverviewEmployeeRow(
     Guid? PeriodId,
@@ -211,6 +213,7 @@ public sealed record TeamOverviewEmployeeRow(
     bool? HasWarning,
     bool PayrollExported,
     DateTime? PayrollExportedAt,
+    DateOnly ManagerDeadline,
     // The recorded month's flex outcome (the cap state and the hours removed at the cap, the
     // month's exits, the minus-cap breach, the daily excess): the same record, and the same month,
     // as FlexBalance and FlexBalanceMonth. WITHHELD EXACTLY AS FlexBalance IS (OQ-5): null on an

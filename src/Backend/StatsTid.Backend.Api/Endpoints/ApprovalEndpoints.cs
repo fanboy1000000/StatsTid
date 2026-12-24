@@ -25,6 +25,9 @@ public static class ApprovalEndpoints
     // duties self-denial WARNING under, so the denied-attempt signal is greppable in one place.
     private const string SelfGuardLogCategory = "StatsTid.Backend.Api.Endpoints.ApprovalEndpoints.SelfGuard";
 
+    /// <summary>The longest reason a rejection may carry, counted after trimming.</summary>
+    private const int MaxRejectionReasonLength = 1000;
+
     // ── S147 / TASK-14713 (QUAL-230 T5b; refinement R-15) — THE EMPLOYED-MONTH BOUND ──────────────────
     //
     // WHY, in plain terms. From the sixth day after a leaver's last working day the leaver job switches
@@ -134,7 +137,7 @@ public static class ApprovalEndpoints
     /// <summary>
     /// S87-8701 — reads the subset of <c>approval_periods</c> columns the team-overview row needs
     /// (status / version / submitted_at / approved_at [the neutral decisionAt — rejects write it too] /
-    /// rejection_reason / agreement_code). A local minimal reader so the endpoint can batch the
+    /// rejection_reason / manager_deadline / agreement_code). A local minimal reader so the endpoint can batch the
     /// whole roster's month in one query.
     /// </summary>
     private static ApprovalPeriod ReadTeamOverviewPeriod(Npgsql.NpgsqlDataReader reader) => new()
@@ -149,6 +152,7 @@ public static class ApprovalEndpoints
         SubmittedAt = reader.IsDBNull(reader.GetOrdinal("submitted_at")) ? null : reader.GetDateTime(reader.GetOrdinal("submitted_at")),
         ApprovedAt = reader.IsDBNull(reader.GetOrdinal("approved_at")) ? null : reader.GetDateTime(reader.GetOrdinal("approved_at")),
         RejectionReason = reader.IsDBNull(reader.GetOrdinal("rejection_reason")) ? null : reader.GetString(reader.GetOrdinal("rejection_reason")),
+        ManagerDeadline = reader.IsDBNull(reader.GetOrdinal("manager_deadline")) ? null : DateOnly.FromDateTime(reader.GetDateTime(reader.GetOrdinal("manager_deadline"))),
         AgreementCode = reader.GetString(reader.GetOrdinal("agreement_code")),
         OkVersion = reader.GetString(reader.GetOrdinal("ok_version")),
         Version = reader.GetInt64(reader.GetOrdinal("version")),
@@ -205,6 +209,10 @@ public static class ApprovalEndpoints
                 actualVersion = transition.PreviousVersion,
                 currentState = transition.PreviousStatus,
             }, statusCode: 412);
+
+    /// <summary>The 409 of a reopen of a month that was never sent, or was sent back; the same on both paths.</summary>
+    private static IResult ReopenStatusConflict(string status)
+        => Results.Conflict(new { error = $"Cannot reopen period with status {status}. Only EMPLOYEE_APPROVED or APPROVED periods can be reopened." });
 
     /// <summary>
     /// Derives the persisted <c>approval_method</c> for an approve/reject from the resolved designated
@@ -820,6 +828,19 @@ public static class ApprovalEndpoints
                     "POST /api/approval/{periodId}/reject", ct) is { } rejectBoundRefusal)
                 return rejectBoundRefusal;
 
+            // A rejection says why (SYSTEM_TARGET § H). Judged after every refusal above, so that it tells
+            // nobody without access anything, and before the version. The trimmed text is what is stored.
+            // `required` on the body still lets a JSON null through.
+            var reason = request.Reason?.Trim();
+            if (string.IsNullOrEmpty(reason))
+                return Results.BadRequest(new { error = "reason_required", message = "Skriv en begrundelse." });
+            if (reason.Length > MaxRejectionReasonLength)
+                return Results.BadRequest(new
+                {
+                    error = "reason_too_long",
+                    message = $"Begrundelsen må højst være {MaxRejectionReasonLength} tegn.",
+                });
+
             // Resolve designated approver for audit trail (ADR-027 D5). PRE-tx FAST PATH; the in-tx
             // re-derivation under the advisory is the AUTHORITATIVE one (S78 BLOCKER 2). S140 /
             // TASK-14001: `asOf` passed EXPLICITLY (it was the resolver's own clock read before).
@@ -886,7 +907,7 @@ public static class ApprovalEndpoints
                 conn, tx, periodId, "REJECTED",
                 allowedSourceStates: new[] { "SUBMITTED", "EMPLOYEE_APPROVED" },
                 actorId: actor.ActorId,
-                rejectionReason: request.Reason,
+                rejectionReason: reason,
                 designatedApproverId: designatedManagerId,
                 approvalMethod: approvalMethod,
                 ct: ct);
@@ -931,7 +952,7 @@ public static class ApprovalEndpoints
             // Write approval audit (in-tx).
             await approvalRepo.AppendAuditAsync(
                 conn, tx, periodId, "REJECTED", actor.ActorId!, actor.ActorRole ?? StatsTidRoles.LocalLeader,
-                transition.PreviousVersion, transition.Version, request.Reason, ct);
+                transition.PreviousVersion, transition.Version, reason, ct);
 
             // Enqueue PeriodRejected event in the same transaction.
             var streamId = $"approval-{period.EmployeeId}-{period.PeriodStart:yyyy-MM-dd}";
@@ -943,7 +964,7 @@ public static class ApprovalEndpoints
                 PeriodStart = period.PeriodStart,
                 PeriodEnd = period.PeriodEnd,
                 RejectedBy = actor.ActorId ?? "unknown",
-                RejectionReason = request.Reason,
+                RejectionReason = reason,
                 ActorId = actor.ActorId,
                 ActorRole = actor.ActorRole,
                 CorrelationId = actor.CorrelationId
@@ -970,7 +991,7 @@ public static class ApprovalEndpoints
             // S116 / TASK-11600 — named record, swapped INSIDE the retry lambda (S115 precedent).
             context.Response.Headers.ETag = $"\"{transition.Version}\"";
             return Results.Ok(new PeriodRejectResponse(
-                PeriodId: periodId, Status: "REJECTED", Reason: request.Reason, Version: transition.Version));
+                PeriodId: periodId, Status: "REJECTED", Reason: reason, Version: transition.Version));
         })).RequireAuthorization("LeaderOrAbove") // S78 R1: extra ) closes TreeRootDriftRetry.RunAsync
         .Produces<PeriodRejectResponse>(StatusCodes.Status200OK); // S116 / TASK-11600
 
@@ -1236,7 +1257,7 @@ public static class ApprovalEndpoints
             await using var snapshot = await BeginReadSnapshotAsync(conn, ct);
 
             // (2a) The month's period per employee (status / version / submittedAt / decisionAt [= approved_at;
-            //      rejects write it too] / rejectionReason / agreement): the latest-starting period that touches the
+            //      rejects write it too] / rejectionReason / managerDeadline / agreement): the latest-starting period that touches the
             //      month. No entry = no period, the zero-period DRAFT row.
             var periodByEmployee = new Dictionary<string, ApprovalPeriod>(StringComparer.Ordinal);
             await using (var cmd = new NpgsqlCommand(
@@ -1612,6 +1633,8 @@ public static class ApprovalEndpoints
                     HasWarning: submittedToManager ? hasWarning : null,
                     PayrollExported: payrollExported,
                     PayrollExportedAt: payrollExported ? exportedAt : (DateTime?)null,
+                    // The stored deadline wins; a month without one gets the same rule the send stamps.
+                    ManagerDeadline: period?.ManagerDeadline ?? InstitutionalDeadlines.ManagerDeadlineFor(monthEnd),
                     // OQ-5: withheld exactly as FlexBalance, from the same two inputs, so it is set
                     // exactly when flexBalanceState is "recorded".
                     FlexOutcome: submittedToManager && recordedFlex is not null
@@ -1974,11 +1997,11 @@ public static class ApprovalEndpoints
             TimeProvider timeProvider,
             HttpContext context,
             CancellationToken ct) =>
-        // S78 R1 — bounded drift-retry wrapper. The LEADER arm takes the advisory + in-tx edge re-eval;
-        // the EMPLOYEE arm takes NO advisory (it carries no designated-edge authority — a self-action),
-        // but BOTH arms get the R2 conditional UPDATE. The tree lock (since S147 / TASK-14713 the
-        // terminated-inclusive AcquireTreeLockForEmployeeIncludingTerminatedAsync) only runs on the
-        // Leader arm, so the drift-retry only ever fires for the Leader arm.
+        // WHOSE MONTH IT IS decides the path, never the actor's role: taking back one's own sent month is
+        // the same act in every role, while another person's month needs authority over that person (the
+        // LEADER ARM). Both paths share the payroll lock, the conditional UPDATE and the version check.
+        // The bounded drift-retry (S78 R1) only ever fires for the leader arm, which alone takes the tree
+        // lock.
         await TreeRootDriftRetry.RunAsync(async () =>
         {
             // The version of the month the caller saw (ADR-019 D2; QUAL-309): judged first when it is
@@ -1991,9 +2014,8 @@ public static class ApprovalEndpoints
 
             // S140 / TASK-14001 (PAT-028) — THE single business-date read for this reopen. Declared
             // at handler scope because BOTH of the Leader arm's authority checks need it (the pre-tx
-            // admission gate and the in-lock re-evaluation, which sit in different blocks), and since
-            // S147 / TASK-14710 the Employee arm's departed-subject write floor reads it too. It was
-            // two separate clock reads before.
+            // admission gate and the in-lock re-evaluation, which sit in different blocks), and
+            // the departed check on one's own month reads it too.
             // S142 / TASK-14203 — the COPENHAGEN calendar day, for the reason spelled out on approve.
             var today = CopenhagenBusinessDate.Today(timeProvider);
 
@@ -2001,74 +2023,64 @@ public static class ApprovalEndpoints
             if (period is null)
                 return Results.NotFound(new { error = "Period not found" });
 
+            var isOwnMonth = ApprovalSelfGuard.IsSelf(actor, period);
             var isEmployee = actor.ActorRole == StatsTidRoles.Employee;
             // S78 R1: track whether the Leader arm was admitted by org-scope (for the in-tx re-eval and
             // the organisation-drift guard, with the organisation that admission authorised — SEC-062)
-            // and the allowed conditional-UPDATE source-state set (R2), which differs per arm.
+            // and the allowed conditional-UPDATE source-state set (R2), which differs per path.
             var orgScopeAdmittedLeaderArm = false;
             string? orgScopeAuthorisedOrgId = null;
             string? orgScopeReason = null;
             string[] allowedSourceStates;
 
-            if (isEmployee)
+            if (isOwnMonth)
             {
-                // Employee can only reopen own EMPLOYEE_APPROVED period. The A3 edge-authority
-                // OR-branch is DELIBERATELY ABSENT here — granting it to the employee arm would
-                // over-grant employees (a designated edge is a MANAGER privilege).
-                var (allowed2, reason2) = await scopeValidator.ValidateEmployeeAccessAsync(actor, period.EmployeeId, ct);
-                if (!allowed2)
-                    return Results.Json(new { error = "Access denied", reason = reason2 }, statusCode: 403);
-
-                // ── S147 / TASK-14710 (QUAL-230 T5a point 3; R-24; OQ-2) — the departed-subject
-                // write floor, AFTER the gate above and BEFORE the status check (access before state,
-                // the house order). The gate admits an Employee through the validator's own-data
-                // branch, which reads no subject, so until now a leaver's still-valid token could
-                // reopen their own month; under the 5-day manager grace (deactivation on D+6) it
-                // could do so for five more days. The subject read is AFTER the gate and ACTIVE-ONLY
-                // by design: during the grace (D+1 .. D+5) the leaver is still active and the floor's
-                // end-date arm refuses them; after D+6 no leaver token exists (login is refused from
-                // D+1, a token lives 480 minutes). A null read means the subject is not active, i.e.
-                // departed, so it is refused (fail-closed; this also covers a manual deactivation with
-                // no end date) under the clause the floor itself would pick for a departed subject:
-                // the departed-self clause when the actor is the subject (the identity arm wins — S147
-                // fix-up 1), else the role arm, since an Employee is below LocalHR. The body follows
-                // that clause. The leader arm below is unchanged (R-32: TASK-14703's validator clause).
-                var reopenSubject = await userRepo.GetByIdAsync(period.EmployeeId, ct);
-                var reopenFloorClause = reopenSubject is null
-                    ? (DepartedSubject.IsSelf(actor.ActorId, period.EmployeeId)
-                        ? DepartedSubjectWriteFloor.SelfClause
-                        : DepartedSubjectWriteFloor.BelowLocalHrClause)
-                    : DepartedSubjectWriteFloor.RefusingClause(reopenSubject, actor, today);
-                if (reopenFloorClause is not null)
+                // A departed person is refused before anything about the month is judged, so they get the
+                // departed sentence whatever its status. The read is active-only: no row means switched
+                // off, which is departed too. It also comes before any question to the access validator,
+                // whose answer for a switched-off person is another ("Target employee not found").
+                var ownSubject = await userRepo.GetByIdAsync(period.EmployeeId, ct);
+                if (ownSubject is null || DepartedSubject.IsDeparted(ownSubject, today))
                     return DepartedSubjectWriteFloor.Refusal(
-                        loggerFactory, actor, period.EmployeeId, reopenFloorClause,
-                        "POST /api/approval/{periodId}/reopen (employee arm)");
+                        loggerFactory, actor, period.EmployeeId, DepartedSubjectWriteFloor.SelfClause,
+                        "POST /api/approval/{periodId}/reopen (own month)");
 
                 if (period.Status != "EMPLOYEE_APPROVED")
-                    return Results.Json(new { error = "Access denied", reason = "Employee can only reopen EMPLOYEE_APPROVED periods" }, statusCode: 403);
+                {
+                    if (isEmployee)
+                        return Results.Json(new { error = "Access denied", reason = "Employee can only reopen EMPLOYEE_APPROVED periods" }, statusCode: 403);
 
-                // EMPLOYEE arm: only EMPLOYEE_APPROVED → DRAFT.
+                    // RES-003 / SEC-009 — SEGREGATION OF DUTIES: once a manager has decided the month,
+                    // undoing that decision on one's own month is itself a manager decision. Before that,
+                    // taking the month back is a plain self-correction, open to every role (owner ruling
+                    // OQ-1a).
+                    if (period.Status == "APPROVED")
+                    {
+                        logger.LogWarning(
+                            "SEC-009 self-decision denied: actor {ActorId} on own period {PeriodId} (reopen-of-APPROVED)",
+                            actor.ActorId, periodId);
+                        return Results.Json(
+                            new { error = "Access denied", reason = "self-reopen of an approved period is not permitted (segregation of duties)" },
+                            statusCode: 403);
+                    }
+
+                    return ReopenStatusConflict(period.Status);
+                }
+
+                // Own month: only EMPLOYEE_APPROVED → DRAFT. An approval committed since the read above
+                // therefore stands (the UPDATE finds no row: 409).
                 allowedSourceStates = new[] { "EMPLOYEE_APPROVED" };
             }
             else
             {
-                // ── RES-003 / SEC-009 — SEGREGATION OF DUTIES on the LEADER-arm reopen ────────────────
-                // A leader-tier actor may not reopen a period they themselves own — but ONLY once it is
-                // manager-DECIDED (APPROVED). Reopening one's OWN not-yet-manager-approved month
-                // (EMPLOYEE_APPROVED → DRAFT) is a legitimate PRE-APPROVAL self-undo (owner ruling
-                // OQ-1a): a higher-role (HR/Admin) user filing their own timesheet ALWAYS routes through
-                // THIS Leader arm — the employee arm above is gated on the exact "Employee" role label —
-                // so blanket-blocking would strand their own self-correction, the same self-undo the
-                // employee arm permits. Scope the guard to the APPROVED source state only. (The employee
-                // arm is deliberately untouched.)
-                if (ApprovalSelfGuard.IsSelf(actor, period) && period.Status == "APPROVED")
+                // The Employee role never reaches another person's month, whatever the reporting lines or
+                // its scopes say: a designated edge is a MANAGER privilege.
+                if (isEmployee)
                 {
-                    logger.LogWarning(
-                        "SEC-009 self-decision denied: actor {ActorId} on own period {PeriodId} (reopen-of-APPROVED)",
-                        actor.ActorId, periodId);
-                    return Results.Json(
-                        new { error = "Access denied", reason = "self-reopen of an approved period is not permitted (segregation of duties)" },
-                        statusCode: 403);
+                    loggerFactory.CreateLogger(typeof(ApprovalEndpoints)).LogWarning(
+                        "Access denied: actor {ActorId} with the Employee role on period {PeriodId} of {EmployeeId} (reopen)",
+                        actor.ActorId, periodId, period.EmployeeId);
+                    return Results.Json(new { error = "Access denied", reason = "Employee can only access own data" }, statusCode: 403);
                 }
 
                 // Leader+: authorize (S94 / ADR-035 OQ4/OQ5 — the same flat-authority model as
@@ -2081,9 +2093,7 @@ public static class ApprovalEndpoints
                 // same LocalHR floor, for the reason spelled out on approve: from day 6 HR may reopen a
                 // switched-off leaver's month (until it is sent to payroll — the export lock below is
                 // unchanged); "day 6" is decided by DATE on both this org-scope arm and the edge arm
-                // (S147 / TASK-14725 + fix-up 1), whether or not Step A has run; see approve. TASK-14703's
-                // departed-self clause runs inside this overload, so a departed HR-tier self reopening
-                // their own month is refused there, before the HR gate, as on the active-only call.
+                // (S147 / TASK-14725 + fix-up 1), whether or not Step A has run; see approve.
                 // SEC-062: the sibling also returns the organisation it authorised (as on approve).
                 var (allowed2, reason2, authorisedOrgId2) =
                     await scopeValidator.ValidateEmployeeAccessIncludingTerminatedWithOrgAsync(actor, period.EmployeeId, StatsTidRoles.LocalHR, ct);
@@ -2108,7 +2118,7 @@ public static class ApprovalEndpoints
                     return reopenBoundRefusal;
 
                 if (period.Status is not ("EMPLOYEE_APPROVED" or "APPROVED"))
-                    return Results.Conflict(new { error = $"Cannot reopen period with status {period.Status}. Only EMPLOYEE_APPROVED or APPROVED periods can be reopened." });
+                    return ReopenStatusConflict(period.Status);
 
                 // LEADER arm: EMPLOYEE_APPROVED or APPROVED → DRAFT.
                 allowedSourceStates = new[] { "EMPLOYEE_APPROVED", "APPROVED" };
@@ -2121,9 +2131,9 @@ public static class ApprovalEndpoints
 
             // S78 R1 — the LEADER arm only: advisory FIRST, then in-tx edge re-eval (the org-scope arm is
             // not re-run; the organisation-drift guard below holds its verdict under the lock, SEC-062).
-            // The EMPLOYEE arm carries no designated-edge authority (a self-action gated by
-            // ValidateEmployeeAccessAsync), so it takes NEITHER the advisory, the re-eval nor the guard.
-            if (!isEmployee)
+            // The right to one's own month comes from no organisation and no reporting line, so that path
+            // takes NEITHER the advisory, the re-eval nor the guard.
+            if (!isOwnMonth)
             {
                 // S105 / ADR-038 D4/D8 — advisory order `reporting-org-` → `unit-org-` → row FOR UPDATE
                 // (the payroll-export FOR UPDATE below). The NEW `unit-org-` advisory serializes the
@@ -2165,7 +2175,7 @@ public static class ApprovalEndpoints
             // export commit and a reopen can never interleave on the same period; whichever takes the row
             // lock first wins and the other observes the committed outcome. ONLY THEN do we read
             // payroll_export_records, guaranteeing we see the export's committed lock row (or its absence).
-            // The row lock is taken for BOTH arms (the employee arm reaches only EMPLOYEE_APPROVED, which is
+            // The row lock is taken on BOTH paths (one's own month is still EMPLOYEE_APPROVED, which is
             // pre-export, so it will rarely match — but we apply the gate UNIFORMLY: cheap and correct).
             await using (var rowLockCmd = new NpgsqlCommand(
                 "SELECT status FROM approval_periods WHERE period_id = @pid FOR UPDATE", conn, tx))
@@ -2206,12 +2216,13 @@ public static class ApprovalEndpoints
             // clean 409.
             // S78 BLOCKER 1 — the conditional UPDATE RETURNs the LOCKED-IN pre-update status (captured
             // atomically with FOR UPDATE), so PeriodReopened.PreviousStatus records the status that was
-            // actually present at the locked transition — NOT the stale pre-tx read (period.Status). This
-            // resolves the approve-then-reopen flip: when a concurrent approve commits between this request's
-            // pre-tx read and its locked UPDATE, the reopen's allowed source set still includes APPROVED so
-            // the transition runs and reports APPROVED, and the version is what refuses it (412). If the
-            // approve has NOT yet committed, it sees the pre-tx status (e.g. EMPLOYEE_APPROVED); a row
-            // already moved fully out of the allowed set returns null → a clean 409.
+            // actually present at the locked transition — NOT the stale pre-tx read (period.Status).
+            // A concurrent approve that commits between that read and this UPDATE leaves the approval
+            // standing on both paths, by different refusals. On one's OWN month APPROVED is not an allowed
+            // source, so no row matches → 409: nobody undoes a decision on their own month (SEC-009). On
+            // ANOTHER's month APPROVED is allowed, so the transition runs and reports APPROVED, and the
+            // version is what refuses it (412). A row moved out of the allowed set altogether is a 409 on
+            // both.
             var transition = await approvalRepo.TryUpdateStatusConditionalAsync(
                 conn, tx, periodId, "DRAFT", allowedSourceStates, actor.ActorId, ct: ct);
             if (transition is null)
@@ -2244,9 +2255,8 @@ public static class ApprovalEndpoints
             var outboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, streamId, @event, ct);
 
             // S147 / TASK-14713 — the audit's target organisation is the subject's, read terminated-
-            // inclusive (an R9c read), for the reason spelled out on approve. Both arms share this read;
-            // the Employee arm only ever reaches it for an active subject (its write floor above refuses
-            // a departed one), so the swap changes nothing there.
+            // inclusive (an R9c read), for the reason spelled out on approve. Both paths share this
+            // read; on one's own month the subject is always active (a departed one was refused above).
             var auditUser = await userRepo.GetByIdIncludingTerminatedAsync(conn, tx, @event.EmployeeId, ct);
             var auditCtx = new AuditProjectionContext(
                 ActorId: actor.ActorId,
