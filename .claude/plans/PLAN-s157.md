@@ -229,7 +229,7 @@ New `B/Http/DatedRowOverlapMiddleware.cs`, built like `ConfigLookupRefusalMiddle
 ### K8. Approver lines (15703)
 
 - **`RemoveAsync`** ends a line on the later of the given day and the line's own start. The returned row holds that end, and the events are written from it. All its callers get it.
-- **`AssignAsync`**: the *earliest free day* is the latest `effective_to` among the person's closed lines of the same kind that cover at least one day. A start before it throws the new `ReportingLineStartTooEarlyException(DateOnly earliest)`. It must not derive from `InvalidOperationException`, which is answered 400 today. The existing 400 for a start before the *current* line's start comes first and is unchanged.
+- **`AssignAsync`**: the *earliest free day* is the latest `effective_to` among the person's closed lines of the same kind that cover at least one day. A start before it throws the new `ReportingLineStartTooEarlyException(DateOnly earliest)`. It must not derive from `InvalidOperationException`, which is answered 400 today. A start before the *current* line's own start gets the same 409, with that start and its own message (ruling 96; it was 400).
 
 409, nothing stored:
 
