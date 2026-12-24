@@ -209,7 +209,7 @@ describe('PositionOverrideManagement — 412 banner-with-retry', () => {
       expect(screen.getByTestId('stale-conflict-banner')).toBeDefined()
     })
 
-    fireEvent.click(screen.getByText(/Genindlaes/i))
+    fireEvent.click(screen.getByText(/Genindlæs/i))
 
     await waitFor(() => {
       expect(screen.queryByTestId('stale-conflict-banner')).toBeNull()
@@ -362,7 +362,7 @@ describe('[S156] PositionOverrideManagement — the list is re-read under an ope
     fireEvent.click(within(typed.row).getByRole('button', { name: 'Gem' }))
     await screen.findByTestId('stale-conflict-banner')
     const before = server.reads
-    fireEvent.click(screen.getByRole('button', { name: /Genindlaes/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Genindlæs/ }))
     await waitFor(() => expect(server.reads).toBe(before + 1))
     await screen.findByText(CHOOSE)
     expectTheChoice(typed)
@@ -433,5 +433,21 @@ describe('[S156] PositionOverrideManagement — changed by another, no re-read (
     expect(await screen.findByTestId('stale-conflict-banner')).toBeInTheDocument()
     expect(server.writes).toHaveLength(1)
     expect(server.writes[0].ifMatch).toBe('"1"')
+  })
+})
+
+describe('[S156] PositionOverrideManagement — the person\'s own write is not another\'s change', () => {
+  // [S156 GUARD] The date changes while the save is out, so the edit stays open. Mutation: keep the
+  // row from the opening after a save that succeeded: the person's own write then reads as another's.
+  it('[S156 GUARD] a save answered after the date was changed offers no choice, and "Gem" sends the new version', async () => {
+    const server = await openPage()
+    const { row } = typeAnEdit()
+    fireEvent.click(within(row).getByRole('button', { name: 'Gem' }))
+    fireEvent.change(within(row).getByLabelText('Ændringen gælder fra'), { target: { value: '2026-11-11' } })
+    await waitFor(() => expect(within(row).getByRole('button', { name: 'Gem' })).toBeEnabled())
+    expect(screen.queryByText(CHOOSE)).toBeNull()
+    fireEvent.click(within(row).getByRole('button', { name: 'Gem' }))
+    await waitFor(() => expect(server.writes).toHaveLength(2))
+    expect(server.writes[1].ifMatch).toBe('"2"')
   })
 })
