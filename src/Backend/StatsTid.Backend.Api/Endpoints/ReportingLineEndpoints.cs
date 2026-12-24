@@ -295,7 +295,7 @@ public static class ReportingLineEndpoints
             }
             catch (ReportingLineStartTooEarlyException ex)
             {
-                return StartTooEarlyRefusal(ex.Earliest);
+                return StartTooEarlyRefusal(ex);
             }
             catch (InvalidOperationException ex)
             {
@@ -779,7 +779,7 @@ public static class ReportingLineEndpoints
             }
             catch (ReportingLineStartTooEarlyException ex)
             {
-                return StartTooEarlyRefusal(ex.Earliest);
+                return StartTooEarlyRefusal(ex);
             }
             catch (InvalidOperationException ex)
             {
@@ -1320,7 +1320,7 @@ public static class ReportingLineEndpoints
             }
             catch (ReportingLineStartTooEarlyException ex)
             {
-                return StartTooEarlyRefusal(ex.Earliest, currentEmployeeId);
+                return StartTooEarlyRefusal(ex, currentEmployeeId);
             }
             catch (OptimisticConcurrencyException)
             {
@@ -3073,20 +3073,24 @@ public static class ReportingLineEndpoints
         return Results.Json(new { error = "Access denied", reason = DepartedSubject.DenyReason }, statusCode: 403);
     }
 
-    // ── Helper: a new approver line that starts before the previous one ended ──
+    // ── Helper: a new approver line that starts too early ──
 
     /// <summary>
     /// The 409 for <see cref="ReportingLineStartTooEarlyException"/>. It tells the user which day to choose, and
     /// that the new approver counts at once: approval looks at who holds the line, not at its start day.
     /// <paramref name="offendingEmployeeId"/> names the row of an import.
     /// </summary>
-    private static IResult StartTooEarlyRefusal(DateOnly earliest, string? offendingEmployeeId = null)
+    private static IResult StartTooEarlyRefusal(
+        ReportingLineStartTooEarlyException refusal, string? offendingEmployeeId = null)
     {
+        var earliest = refusal.Earliest;
         const string error = "reporting_line_starts_too_early";
-        var message =
-            $"Den tidligere godkender gælder til {earliest:dd-MM-yyyy}. Vælg den nye fra {earliest:dd-MM-yyyy}; " +
-            "den nye tæller med i godkendelsen med det samme. " +
-            "Efter en flytning slutter den gamle godkender den dag, flytningen blev gemt.";
+        var message = refusal.BeforeCurrentLine
+            ? $"Den nuværende godkender gælder fra {earliest:dd-MM-yyyy}. Vælg den nye fra {earliest:dd-MM-yyyy}; " +
+              "den nye tæller med i godkendelsen med det samme."
+            : $"Den tidligere godkender gælder til {earliest:dd-MM-yyyy}. Vælg den nye fra {earliest:dd-MM-yyyy}; " +
+              "den nye tæller med i godkendelsen med det samme. " +
+              "Efter en flytning slutter den gamle godkender den dag, flytningen blev gemt.";
         return offendingEmployeeId is null
             ? Results.Json(new { error, earliestDate = earliest, message }, statusCode: 409)
             : Results.Json(new { error, earliestDate = earliest, message, offendingEmployeeId }, statusCode: 409);
