@@ -1,12 +1,25 @@
 # StatsTid Quality Grading
 
-<!-- anchor-sprint: 154 -->
+<!-- anchor-sprint: 155 -->
 > **Governance**: Updated by the Orchestrator at sprint end or during entropy scan. See **WORKFLOW.md "Quality Grading"** for grade definitions (the CLAUDE.md section this header used to cite moved there — the stale pointer was itself an S131 finding). Grades below the S131 line are **evidence-cited**: every grade names the QUAL register rows it rests on (`docs/operations/quality-finding-register.md`).
 >
 > **This file is a stack of DATED snapshots, not a living statement.** Each section records the grade *as of that sprint* and
 > is never rewritten — S142's own review proposed editing a line in the S139 section, which would have falsified what was
 > true in September. Supersede by adding a section; leave the old one standing.
 
+
+## S155 re-grade (2026-12-24) — true figures, true approvals and three closed access gaps
+
+No grade changes. What moved inside them:
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Security & Access Control** | A− → **A−** (held, ▲) | Login is the default on every route, nobody handles their own vacation settlement, and the side door for an acting manager is closed (SEC-081, 065, 083). |
+| **Rule Engine** | held, ▲ | Payroll and the yearly overview share the sum for one day (QUAL-317). |
+| **Approval** | held, ▲ | One's own sent month can be taken back in every role; a rejection has a reason (QUAL-318, 319, 321, 330). |
+| **Frontend** | A → **A** (held, ▲) | Skema reads its figures again after a save and says "uvist" when a value may be stored (QUAL-BF-027). What holds it back: Skema's page is very large (QUAL-BF-028), and nobody has looked at it in a browser (QUAL-BF-025). |
+| **Test Suite** | A → **A** (held, ▲) | Regression 4388 → 4659, unit 2664 → 2686, vitest 2604 → 2728. Every planned deliberate error was caught. |
+| **Governance / review effectiveness** | — | Step 7a took three cycles. Codex blocked two of them, both times over a read of the month without a time limit; the first correction had covered the buttons but not the page's own retry. |
 
 ## S154 re-grade (2026-12-24) — the send warning, the project page and the audit trail
 
