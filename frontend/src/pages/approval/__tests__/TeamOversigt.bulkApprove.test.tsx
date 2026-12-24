@@ -164,6 +164,8 @@ describe('TeamOversigt — ticks belong to one month and to visible rows (AC-24)
     await user.click(rowButton('emp005', 'Afvis'))
     const reload = held()
     heldOverview = reload.promise
+    // A rejection needs a reason (S155, K2).
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'Mangler fordeling')
     await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
 
     await screen.findByText('Henter teamoversigt…')
@@ -449,6 +451,8 @@ describe('TeamOversigt — what a late or missing answer says (AC-24)', () => {
     serve(undefined, () => answer.promise)
     await renderPage()
     await user.click(rowButton('emp001', 'Afvis'))
+    // A rejection needs a reason (S155, K2).
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox'), 'Mangler fordeling')
     await user.click(screen.getByRole('button', { name: 'Afvis måned' }))
     await user.click(screen.getByRole('button', { name: 'Annullér' }))
     await user.click(screen.getByRole('button', { name: /Næste/ }))
