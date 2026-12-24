@@ -14,12 +14,10 @@ namespace StatsTid.Tests.Regression.PhaseE;
 /// S44b — Phase E D-tests for the 4-family cutover:
 /// AgreementConfig (GLOBAL_TENANT_VISIBLE), Period (TENANT_TARGETED),
 /// Overtime (TENANT_TARGETED), UserAgreementCodeChanged (TENANT_TARGETED).
-/// 9 tests: 4 happy-path (one per family), 4 forced-rollback (one per family),
-/// 1 dual-emit (publish-with-supersession).
+/// 5 tests: 4 happy-path (one per family), 1 dual-emit (publish-with-supersession).
 /// Direct-orchestration shape mirroring <see cref="AuditProjectionCutoverTests"/>.
 /// Each test instantiates real mappers + real AuditProjectionRepository
-/// against the DockerHarness factory; only IOutboxEnqueue is the mocked seam
-/// in forced-rollback tests.
+/// against the DockerHarness factory.
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class AuditProjectionFamilyCutoverTests : IAsyncLifetime
@@ -190,112 +188,6 @@ public sealed class AuditProjectionFamilyCutoverTests : IAsyncLifetime
         Assert.Equal(TestOrgId, row.TargetOrgId);
         Assert.Equal(ev.UserId, row.TargetResourceId);
         Assert.Equal("UserAgreementCodeChanged", row.EventType);
-    }
-
-    // ===================================================================
-    // Forced-rollback tests — one per family
-    // ===================================================================
-
-    [Fact]
-    public async Task AgreementConfigCreated_OutboxFails_NoAuditProjectionRow()
-    {
-        var ev = new AgreementConfigCreated { ConfigId = Guid.NewGuid(), AgreementCode = "AC", OkVersion = "OK24" };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"agreement-config-{ev.ConfigId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
-
-    [Fact]
-    public async Task PeriodSubmitted_OutboxFails_NoAuditProjectionRow()
-    {
-        var ev = new PeriodSubmitted
-        {
-            PeriodId = Guid.NewGuid(), EmployeeId = "EMP_TEST", OrgId = TestOrgId,
-            // S143/TASK-14306: literal - was S142 test-clock sweep INERT — placeholder dates on an in-memory event built only to
-            // exercise the audit-projection mapper's shape/row-presence; never asserted.
-            PeriodStart = new DateOnly(2025, 3, 12),
-            PeriodEnd = new DateOnly(2025, 3, 12).AddDays(30),
-            PeriodType = "MONTHLY",
-        };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"approval-{ev.EmployeeId}-{ev.PeriodStart:yyyy-MM-dd}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
-
-    [Fact]
-    public async Task OvertimePreApprovalCreated_OutboxFails_NoAuditProjectionRow()
-    {
-        var ev = new OvertimePreApprovalCreated
-        {
-            EmployeeId = "EMP_TEST",
-            // S143/TASK-14306: literal - was S142 test-clock sweep INERT — placeholder dates on an in-memory event built only to
-            // exercise the audit-projection mapper's shape/row-presence; never asserted.
-            PeriodStart = new DateOnly(2025, 3, 12),
-            PeriodEnd = new DateOnly(2025, 3, 12).AddDays(30),
-            MaxHours = 10m, Status = "PENDING",
-        };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"overtime-preapproval-{ev.EventId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
-
-    [Fact]
-    public async Task UserAgreementCodeChanged_OutboxFails_NoAuditProjectionRow()
-    {
-        var ev = new UserAgreementCodeChanged
-        {
-            UserId = "USR_TEST", OldAgreementCode = "AC", NewAgreementCode = "HK",
-            // S143/TASK-14306: literal - was S142 test-clock sweep INERT — placeholder date on an in-memory event built only to
-            // exercise the audit-projection mapper's shape/row-presence; never asserted.
-            EffectiveFrom = new DateOnly(2025, 3, 12),
-        };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"user-{ev.UserId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
     }
 
     // ===================================================================

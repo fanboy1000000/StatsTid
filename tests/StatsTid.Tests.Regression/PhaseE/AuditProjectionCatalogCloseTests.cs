@@ -15,12 +15,11 @@ namespace StatsTid.Tests.Regression.PhaseE;
 /// PositionOverride (GLOBAL_TENANT_VISIBLE), WageTypeMapping (GLOBAL_TENANT_VISIBLE),
 /// EntitlementConfig (GLOBAL_TENANT_VISIBLE), EmployeeProfile (TENANT_TARGETED),
 /// LocalAgreementProfileChanged (TENANT_TARGETED), RoleConfigOverride (GLOBAL_TENANT_VISIBLE, mapper-only).
-/// 10 tests: 5 happy-path (one per endpoint-active family), 4 forced-rollback
-/// (one per endpoint-active family), 1 mapper-only (RoleConfigOverride — no emit site).
+/// 6 tests: 5 happy-path (one per endpoint-active family), 1 mapper-only
+/// (RoleConfigOverride — no emit site).
 /// Direct-orchestration shape mirroring <see cref="AuditProjectionFamilyCutoverTests"/>.
 /// Each test instantiates real mappers + real AuditProjectionRepository
-/// against the DockerHarness factory; only IOutboxEnqueue is the mocked seam
-/// in forced-rollback tests.
+/// against the DockerHarness factory.
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class AuditProjectionCatalogCloseTests : IAsyncLifetime
@@ -205,106 +204,6 @@ public sealed class AuditProjectionCatalogCloseTests : IAsyncLifetime
         Assert.Equal(TestOrgId, row.TargetOrgId);
         Assert.Equal(ev.ProfileId.ToString(), row.TargetResourceId);
         Assert.Equal("LocalAgreementProfileChanged", row.EventType);
-    }
-
-    // ===================================================================
-    // Forced-rollback tests — one per endpoint-active family
-    // ===================================================================
-
-    [Fact]
-    public async Task PositionOverrideCreated_OutboxFails_NoAuditRow()
-    {
-        var ev = new PositionOverrideCreated { OverrideId = Guid.NewGuid(), AgreementCode = "AC", OkVersion = "OK24", PositionCode = "CHEF" };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"position-override-{ev.OverrideId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
-
-    [Fact]
-    public async Task WageTypeMappingCreated_OutboxFails_NoAuditRow()
-    {
-        var ev = new WageTypeMappingCreated { TimeType = "NORMAL", WageType = "SLS_0100", AgreementCode = "AC", OkVersion = "OK24", Position = "" };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"wage-type-mapping-{ev.TimeType}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
-
-    [Fact]
-    public async Task EntitlementConfigCreated_OutboxFails_NoAuditRow()
-    {
-        var ev = new EntitlementConfigCreated
-        {
-            ConfigId = Guid.NewGuid(), EntitlementType = "VACATION", AgreementCode = "AC", OkVersion = "OK24",
-            // S143/TASK-14306: literal - was S142 test-clock sweep INERT — placeholder date on an in-memory event built only to
-            // exercise an audit-projection mapper's SHAPE (VisibilityScope/TargetOrgId/row-presence);
-            // never asserted, never touches an HTTP validator or a day comparison.
-            EffectiveFrom = new DateOnly(2025, 3, 12), RowVersion = 1,
-            AnnualQuota = 25m, AccrualModel = "MONTHLY", ResetMonth = 1,
-            CarryoverMax = 5m, ProRateByPartTime = true, IsPerEpisode = false,
-        };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"entitlement-config-{ev.ConfigId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
-
-    [Fact]
-    public async Task EmployeeProfileCreated_OutboxFails_NoAuditRow()
-    {
-        var ev = new EmployeeProfileCreated
-        {
-            ProfileId = Guid.NewGuid(), EmployeeId = "EMP_TEST",
-            PartTimeFraction = 1m,
-            // S143/TASK-14306: literal - was S142 test-clock sweep INERT — placeholder date on an in-memory event built only to
-            // exercise an audit-projection mapper's shape/row-presence; never asserted.
-            EffectiveFrom = new DateOnly(2025, 3, 12),
-        };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"employee-profile-{ev.EmployeeId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
     }
 
     // ===================================================================

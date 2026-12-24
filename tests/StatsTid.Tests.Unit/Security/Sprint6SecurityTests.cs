@@ -172,7 +172,7 @@ public class Sprint6SecurityTests
     }
 
     // ---------------------------------------------------------------
-    // 4. Domain Model Tests (3 tests)
+    // 4. Domain Model Tests (2 tests)
     // ---------------------------------------------------------------
 
     [Fact]
@@ -196,35 +196,6 @@ public class Sprint6SecurityTests
         Assert.Equal("AC", org.AgreementCode);
         Assert.Equal("OK24", org.OkVersion);
         Assert.True(org.IsActive);
-    }
-
-    [Fact]
-    public void ApprovalPeriod_Model_ConstructsWithStatus()
-    {
-        var periodId = Guid.NewGuid();
-        var period = new ApprovalPeriod
-        {
-            PeriodId = periodId,
-            EmployeeId = "EMP001",
-            OrgId = "STY02",
-            PeriodStart = new DateOnly(2024, 6, 3),
-            PeriodEnd = new DateOnly(2024, 6, 9),
-            PeriodType = "WEEKLY",
-            Status = "DRAFT",
-            AgreementCode = "HK",
-            OkVersion = "OK24"
-        };
-
-        Assert.Equal(periodId, period.PeriodId);
-        Assert.Equal("EMP001", period.EmployeeId);
-        Assert.Equal("STY02", period.OrgId);
-        Assert.Equal(new DateOnly(2024, 6, 3), period.PeriodStart);
-        Assert.Equal(new DateOnly(2024, 6, 9), period.PeriodEnd);
-        Assert.Equal("WEEKLY", period.PeriodType);
-        Assert.Equal("DRAFT", period.Status);
-        Assert.Null(period.ApprovedBy);
-        Assert.Null(period.ApprovedAt);
-        Assert.Null(period.RejectionReason);
     }
 
     [Fact]
@@ -446,41 +417,5 @@ public class Sprint6SecurityTests
         Assert.Equal("admin01", assignment.AssignedBy);
         Assert.Null(assignment.ExpiresAt);
         Assert.True(assignment.IsActive);
-    }
-
-    [Fact]
-    public void RoleAssignment_GlobalScope_HasNullOrgId()
-    {
-        var assignment = new RoleAssignment
-        {
-            AssignmentId = Guid.NewGuid(),
-            UserId = "USR01",
-            RoleId = "GlobalAdmin",
-            OrgId = null,
-            ScopeType = "GLOBAL",
-            AssignedBy = "system"
-        };
-
-        Assert.Null(assignment.OrgId);
-        Assert.Equal("GLOBAL", assignment.ScopeType);
-    }
-
-    [Fact]
-    public void Organization_WithParent_SetsParentOrgId()
-    {
-        var org = new Organization
-        {
-            OrgId = "STY01",
-            OrgName = "Organisation 1",
-            OrgType = "ORGANISATION",
-            ParentOrgId = "MIN01",
-            MaterializedPath = "/MIN01/STY01/",
-            AgreementCode = "HK",
-            OkVersion = "OK24"
-        };
-
-        Assert.Equal("MIN01", org.ParentOrgId);
-        Assert.Equal("/MIN01/STY01/", org.MaterializedPath);
-        Assert.Equal("ORGANISATION", org.OrgType);
     }
 }

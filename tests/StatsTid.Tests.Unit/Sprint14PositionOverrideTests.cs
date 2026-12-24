@@ -129,25 +129,6 @@ public class Sprint14PositionOverrideTests
     // ========================================================================
 
     [Fact]
-    public void WageTypeMapping_FullyPopulated_HasAllFieldsSet()
-    {
-        var mapping = new WageTypeMapping
-        {
-            TimeType = "NORMAL_WORK",
-            WageType = "1010",
-            OkVersion = "OK24",
-            AgreementCode = "AC",
-            Description = "Normal working hours",
-        };
-
-        Assert.Equal("NORMAL_WORK", mapping.TimeType);
-        Assert.Equal("1010", mapping.WageType);
-        Assert.Equal("OK24", mapping.OkVersion);
-        Assert.Equal("AC", mapping.AgreementCode);
-        Assert.Equal("Normal working hours", mapping.Description);
-    }
-
-    [Fact]
     public void WageTypeMapping_Description_CanBeNull()
     {
         var mapping = new WageTypeMapping

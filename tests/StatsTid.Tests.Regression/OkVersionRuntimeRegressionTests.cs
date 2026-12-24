@@ -6,36 +6,13 @@ using StatsTid.SharedKernel.Models;
 namespace StatsTid.Tests.Regression;
 
 // ---------------------------------------------------------------------------
-// Runtime regression tests for OK-version resolution (Codex Rec #8 / TASK-1805).
+// OK-version resolution at the OK24 to OK26 transition (ADR-003).
 //
-// Background:
-//   TASK-1801 fixed four Backend endpoints and PeriodCalculationService so that
-//   the OK version is resolved from the entry/period date instead of trusting
-//   the caller-supplied value. Pre-fix, a caller could persist an entry dated
-//   2026-04-15 (OK26) tagged as "OK24" and the system would accept it.
-//
-//   The pre-existing unit tests covered OkVersionResolver in isolation, but
-//   never proved the runtime paths used the right version tables. These tests
-//   close that gap by:
-//     (a) exercising the canonical StatsTid.SharedKernel.Calendar.OkVersionResolver
-//         for every transition-boundary case referenced in the fix;
-//     (b) proving the per-day absence resolution contract (TimeEndpoints.cs
-//         POST /api/absences) and the week-start-anchored resolution contract
-//         (formerly the Backend /api/time-entries/calculate-week endpoint —
-//         deleted in S33 TASK-3310 per ADR-023 D6; the OkVersionResolver
-//         invariant continues to apply to any future week-anchored caller);
-//     (c) proving that a retroactive split at the OK-transition date yields
-//         two structurally-consistent result sets — one per version — using
-//         the same pure overtime path as RegressionTests.cs (the weekly core since S145 R8).
-//
-// Tests kept pure (no HTTP, no DB, no Docker). This mirrors the style of the
-// existing RegressionTests.cs. A live HTTP drift-log test for
-// PeriodCalculationService is intentionally NOT included (see test #9 below):
-// it would require a running rule-engine container. Instead, we prove the
-// auditor's underlying invariant (entry/period resolution disagreement)
-// purely via the resolver. The log-capture side of the contract is not
-// covered at runtime by this suite — any regression there must be surfaced
-// by integration tests or manual smoke checks.
+// What is here: the date lookup (OkVersionResolver) at the boundaries, and one
+// calculation in which the TEST splits a straddling period and hands each
+// segment its own OK config. No endpoint, service or database is run.
+// Where the real chain is tested: Payroll/OkTransitionFlexChainTests.cs; the
+// OK version on a retroactive correction: Unit/Payroll/OkVersionCanonicalizationTests.cs.
 // ---------------------------------------------------------------------------
 public class OkVersionRuntimeRegressionTests
 {
@@ -89,16 +66,6 @@ public class OkVersionRuntimeRegressionTests
         MonthlyTimelineCore.Evaluate(new TimelineCoreInput(
             profile.EmployeeId, periodStart, periodEnd, null,
             [new ResolvedPiece(periodStart, periodEnd, profile.PartTimeFraction, config)], entries, [], 0m)).Flex;
-
-    private static AbsenceEntry CreateAbsence(DateOnly date, string okVersion) => new()
-    {
-        EmployeeId = "EMP001",
-        Date = date,
-        AbsenceType = AbsenceTypes.Vacation,
-        Hours = 7.4m,
-        AgreementCode = "HK",
-        OkVersion = okVersion
-    };
 
     // -----------------------------------------------------------------------
     // 1. A date strictly before the OK24 → OK26 transition resolves to OK24.
@@ -163,100 +130,18 @@ public class OkVersionRuntimeRegressionTests
     }
 
     // -----------------------------------------------------------------------
-    // 6. Absence-request design contract (TimeEndpoints.cs, POST /api/absences):
-    //    RegisterAbsenceRequest carries a single `Date` (not a range), so
-    //    OK-version resolution is naturally per-day. If a caller submits
-    //    absences that straddle 2026-04-01, each per-day resolution yields
-    //    the correct version — the caller does not need a range-aware split.
+    // 6. A caller-split period: entries before 2026-04-01 are evaluated under
+    //    the OK24 config, entries on or after it under the OK26 config, each in
+    //    its own window of the pure monthly core. The split is made HERE, by the
+    //    test; the product's own split is tested in
+    //    Payroll/OkTransitionFlexChainTests.cs.
+    //
+    //    Red conditions: a partial window judged against a full week's norm
+    //    (the QUAL-186 defect) changes the two flex deltas. It names a type
+    //    S145 creates (MonthlyTimelineCore), so RED is proven by mutation.
     // -----------------------------------------------------------------------
     [Fact]
-    public void AbsenceStraddleTransition_RequiresCallerSplit()
-    {
-        // Four absences straddling the OK24 → OK26 boundary
-        var absences = new[]
-        {
-            CreateAbsence(new DateOnly(2026, 3, 30), okVersion: "ignored"),
-            CreateAbsence(new DateOnly(2026, 3, 31), okVersion: "ignored"),
-            CreateAbsence(new DateOnly(2026, 4, 1),  okVersion: "ignored"),
-            CreateAbsence(new DateOnly(2026, 4, 2),  okVersion: "ignored"),
-        };
-
-        // Server-side per-day resolution must map these exactly
-        var resolvedVersions = absences
-            .Select(a => OkVersionResolver.ResolveVersion(a.Date))
-            .ToList();
-
-        Assert.Equal(new[] { "OK24", "OK24", "OK26", "OK26" }, resolvedVersions);
-    }
-
-    // -----------------------------------------------------------------------
-    // 7. Week-start-anchored OK-version resolution contract: when a caller
-    //    anchors a week to a single OK version, that version is resolved from
-    //    the WeekStartDate, NOT from each day in the week. A week that starts
-    //    on Mon 2026-03-30 crosses the transition mid-week but must resolve
-    //    to OK24 because the week's anchor is 2026-03-30.
-    //
-    //    If this invariant is needed for any future caller that anchors at
-    //    week-start, the per-day mismatch (Wed 2026-04-01 → OK26) demonstrates
-    //    why straddle cases must go through the planner-driven split path
-    //    (ADR-016 D10 / PeriodCalculationService) instead.
-    //
-    //    Historical note: the Backend `/api/time-entries/calculate-week`
-    //    endpoint used week-start anchoring and was deleted in S33 TASK-3310
-    //    (ADR-023 D6). The mathematical invariant on OkVersionResolver pinned
-    //    here is independent of any specific caller.
-    // -----------------------------------------------------------------------
-    [Fact]
-    public void WeeklyCalculate_WeekContainingTransition_ResolvedByWeekStart()
-    {
-        var weekStart = new DateOnly(2026, 3, 30); // Monday
-
-        var resolved = OkVersionResolver.ResolveVersion(weekStart);
-
-        Assert.Equal("OK24", resolved);
-
-        // Sanity: the same week's Wednesday (2026-04-01) resolves to OK26
-        // when asked directly. This difference is precisely why the endpoint
-        // documents the week-start-based anchoring and why straddle cases
-        // must go through the retroactive-split path.
-        var wednesdayResolution = OkVersionResolver.ResolveVersion(weekStart.AddDays(3));
-        Assert.Equal("OK26", wednesdayResolution);
-        Assert.NotEqual(resolved, wednesdayResolution);
-    }
-
-    // -----------------------------------------------------------------------
-    // 8. Retroactive split at the OK transition date: entries before
-    //    2026-04-01 must be evaluated under the OK24 config, entries on/after
-    //    under the OK26 config. Each segment produces a structurally-
-    //    consistent OvertimeRule result, proving the planner-driven split
-    //    in PeriodCalculationService (S20 wave 1; replaced
-    //    RetroactiveCorrectionService.RecalculateWithVersionSplitAsync in wave 2)
-    //    does not cross-contaminate versions.
-    //
-    //    This test intentionally mirrors OkVersionTransition_OK24ToOK26_RecalculatesCorrectly
-    //    in RegressionTests.cs but adds the split-by-transition-date step so
-    //    the version partition itself is the assertion target.
-    //
-    //    NOTE: We do NOT call RetroactiveCorrectionService.RecalculateAsync
-    //    directly because it depends on PeriodCalculationService, which in
-    //    turn requires an HTTP rule-engine endpoint. Instead, we exercise the
-    //    same pure monthly core (MonthlyTimelineCore, the successor of the retired
-    //    OvertimeRule.Evaluate, S145 R8) twice — once per partition — which is
-    //    what the split path ultimately invokes per segment.
-    //
-    //    Red conditions (S145 R8, labelled change 4). The segment-1 assertion
-    //    names a type S145 creates (the monthly core, MonthlyTimelineCore), so its RED is proven by
-    //    MUTATION at the gate in an isolated checkout, never by reverting. Two
-    //    named mutations, each keeping the API and breaking one behaviour:
-    //      (a) the core judges each settled week against a full week's norm and
-    //          thresholds (37 x fraction / 40 x fraction) instead of the sums of
-    //          its own covered weekdays (the QUAL-186 defect): segment 1 (16.00 h
-    //          against 37.00) produces NO line, so Assert.Single trips;
-    //      (b) week lines dated on the week's Monday (plan MU-02): the line is
-    //          dated 30 March, so the Date assertion (31 March) trips.
-    // -----------------------------------------------------------------------
-    [Fact]
-    public void PayrollRetroactive_OkTransitionDateSplitsPeriod()
+    public void MonthlyCore_PeriodSplitByTheTestAtOkTransition_GivesEachSegmentItsOwnFlex()
     {
         var transitionDate = new DateOnly(2026, 4, 1);
         // Period: Mon 2026-03-30 .. Sun 2026-04-05 (straddles the transition)
@@ -343,74 +228,5 @@ public class OkVersionRuntimeRegressionTests
         // Structural consistency: both results share the same RuleId shape and
         // are distinct objects (no shared mutable state leaking across versions).
         Assert.NotSame(result1, result2);
-    }
-
-    // -----------------------------------------------------------------------
-    // 9. PeriodCalculationService drift-logging contract (auditor invariant).
-    //
-    //    The live version of this check — asserting that
-    //    PeriodCalculationService emits a LogWarning when an entry's date
-    //    resolves to a different OK version than the period — requires a
-    //    running rule-engine HTTP endpoint. We do NOT spin one up here; that
-    //    would make this suite depend on Docker + HTTP, violating the pure-
-    //    test discipline established by RegressionTests.cs.
-    //
-    //    Instead we prove the underlying auditor invariant: for a period
-    //    anchored at 2026-04-01 (OK26) with an entry dated 2026-03-30 (OK24),
-    //    the per-entry and per-period resolutions MUST disagree. That is
-    //    exactly the condition the LogWarning call guards. Any runtime
-    //    regression that breaks the log call will still preserve — or break
-    //    — this mathematical difference; we pin the math.
-    // -----------------------------------------------------------------------
-    [Fact]
-    public void PeriodCalculationService_LogsDriftWhenEntryDateMismatchesPeriodOk()
-    {
-        var periodStart = new DateOnly(2026, 4, 1);       // OK26
-        var entryDate   = new DateOnly(2026, 3, 30);      // OK24
-
-        var periodResolved = OkVersionResolver.ResolveVersion(periodStart);
-        var entryResolved  = OkVersionResolver.ResolveVersion(entryDate);
-
-        Assert.Equal("OK26", periodResolved);
-        Assert.Equal("OK24", entryResolved);
-        Assert.NotEqual(periodResolved, entryResolved);
-    }
-
-    // -----------------------------------------------------------------------
-    // 10. RetroactiveCorrectionService single-version audit-event invariant
-    //     (TASK-1904).
-    //
-    //    Background:
-    //      In the single-version (non-split) branch of
-    //      RetroactiveCorrectionService.RecalculateAsync, the emitted
-    //      RetroactiveCorrectionRequested event used to carry the caller-
-    //      supplied profile.OkVersion. After TASK-1801, however,
-    //      PeriodCalculationService server-resolves OK version from
-    //      periodStart and ignores profile.OkVersion. The audit event would
-    //      therefore diverge from what was actually computed whenever the
-    //      caller's profile carried a stale OK version.
-    //
-    //    TASK-1904 fixes this by canonicalising the audit-event OkVersion to
-    //    OkVersionResolver.ResolveVersion(periodStart) unconditionally, so the
-    //    audit value mirrors what PeriodCalculationService used.
-    //
-    //    This is a pure pin on the underlying invariant rather than a mock-
-    //    based test of the service itself (consistent with the discipline of
-    //    test #9 above): for a periodStart of 2026-05-01 (OK26), the audit
-    //    event must read OK26 even if the caller passed OK24.
-    // -----------------------------------------------------------------------
-    [Fact]
-    public void RetroactiveCorrection_SingleVersionAuditUsesPeriodStartResolution()
-    {
-        var periodStart = new DateOnly(2026, 5, 1);   // OK26
-        var callerSuppliedOkVersion = "OK24";          // stale / wrong
-
-        var canonical = OkVersionResolver.ResolveVersion(periodStart);
-
-        Assert.Equal("OK26", canonical);
-        Assert.NotEqual(callerSuppliedOkVersion, canonical);
-        // The audit event RetroactiveCorrectionRequested.OkVersion must equal
-        // `canonical`, NOT `callerSuppliedOkVersion`. RetroactiveCorrectionService
-        // assigns this value in the single-version path at TASK-1904.
     }
 }

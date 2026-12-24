@@ -13,27 +13,18 @@ namespace StatsTid.Tests.Regression.PhaseE;
 
 /// <summary>
 /// S44 / TASK-4414 — Phase E D-tests for the 6-mapper Org/User/RoleAssignment
-/// exemplar family cutover. 12 tests:
+/// exemplar family cutover. 8 tests:
 /// <list type="bullet">
 ///   <item><description>6 happy-path tests — verify endpoint emit chain
 ///   (INSERT main row + EnqueueAndReturnIdAsync + mapper.Map +
 ///   AuditProjectionRepository.InsertAsync) lands an audit_projection row
 ///   with correct visibility_scope/target_org_id/event_type.</description></item>
-///   <item><description>6 forced-rollback tests using
-///   <see cref="ForcedRollbackHarness.ThrowingOutboxEnqueue"/> — two-shape
-///   design per Step 0b cycle 1 Codex BLOCKER absorption:
-///   <list type="bullet">
-///     <item><description>4 single-enqueue endpoints (Org×2 + Role×2):
-///     throw on the only EnqueueAndReturnIdAsync → tx aborts BEFORE audit
-///     insert runs → assert no audit_projection row (S27 TimeProjectionAtomicTests
-///     pattern; proves tx-atomicity at the audit-insert boundary).</description></item>
-///     <item><description>2 multi-enqueue endpoints (User×2):
-///     EnqueueAndReturnIdAsync + audit InsertAsync SUCCEED for the
-///     primary event → throw on the SECOND enqueue (EmployeeProfileCreated
-///     for POST; UserAgreementCodeChanged for PUT) → tx aborts AFTER audit
-///     insert ran → assert no audit_projection row anyway (proves
-///     post-insert tx rollback).</description></item>
-///   </list></description></item>
+///   <item><description>2 rollback tests (User create and update):
+///   EnqueueAndReturnIdAsync + audit InsertAsync SUCCEED for the primary event,
+///   then <see cref="ForcedRollbackHarness.ThrowingOutboxEnqueue"/> throws on
+///   the second enqueue (EmployeeProfileCreated for POST;
+///   UserAgreementCodeChanged for PUT), and the inserted audit row must roll
+///   back.</description></item>
 /// </list>
 /// Direct-orchestration shape mirroring the retired <c>Outbox.AdminAtomicTests</c>.
 /// Each test instantiates real mappers + real AuditProjectionRepository
@@ -229,102 +220,8 @@ public sealed class AuditProjectionCutoverTests : IAsyncLifetime
     }
 
     // ===================================================================
-    // Forced-rollback tests — S27 pattern (throw on (only) EnqueueAndReturnIdAsync)
-    // for single-enqueue endpoints; post-audit-insert throw for multi-enqueue.
+    // Rollback tests — a throw AFTER the audit row was inserted
     // ===================================================================
-
-    [Fact]
-    public async Task OrganizationCreated_OutboxFails_NoAuditProjectionRow()
-    {
-        var orgId = $"ORG_FR_{Guid.NewGuid():N}".Substring(0, 16);
-        var ev = new OrganizationCreated
-        {
-            OrgId = orgId, OrgName = "Rollback Org", OrgType = "ORGANISATION",
-            ParentOrgId = null, MaterializedPath = $"/{orgId}/", AgreementCode = "AC", OkVersion = "OK24",
-        };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await InsertOrgInlineAsync(conn, tx, ev);
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"org-{orgId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
-
-    [Fact]
-    public async Task OrganizationUpdated_OutboxFails_NoAuditProjectionRow()
-    {
-        var ev = new OrganizationUpdated { OrgId = TestOrgId, OrgName = "Rollback Update", AgreementCode = "AC", OkVersion = "OK26" };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"org-{TestOrgId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
-
-    [Fact]
-    public async Task RoleAssignmentGranted_OutboxFails_NoAuditProjectionRow()
-    {
-        var ev = new RoleAssignmentGranted
-        {
-            AssignmentId = Guid.NewGuid(), UserId = "USR_EXISTING", RoleId = "EMPLOYEE",
-            OrgId = TestOrgId, ScopeType = "ORG_ONLY",
-        };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"user-{ev.UserId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
-
-    [Fact]
-    public async Task RoleAssignmentRevoked_OutboxFails_NoAuditProjectionRow()
-    {
-        var ev = new RoleAssignmentRevoked
-        {
-            AssignmentId = Guid.NewGuid(), UserId = "USR_EXISTING", RoleId = "EMPLOYEE", Reason = "Rollback Test",
-        };
-        var throwingOutbox = new ForcedRollbackHarness.ThrowingOutboxEnqueue();
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using var conn = _harness.Factory.Create();
-            await conn.OpenAsync();
-            await using var tx = await conn.BeginTransactionAsync();
-            try
-            {
-                await throwingOutbox.EnqueueAndReturnIdAsync(conn, tx, $"user-{ev.UserId}", ev); // THROWS
-                await tx.CommitAsync();
-            }
-            catch { await tx.RollbackAsync(); throw; }
-        });
-        Assert.Equal(0L, await _auditRepo.CountByEventIdAsync(ev.EventId));
-    }
 
     [Fact]
     public async Task UserCreated_SecondEnqueueFails_AuditInsertRollsBack()

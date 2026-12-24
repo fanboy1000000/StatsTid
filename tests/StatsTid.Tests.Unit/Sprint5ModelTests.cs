@@ -7,7 +7,7 @@ namespace StatsTid.Tests.Unit;
 
 /// <summary>
 /// Tests for Sprint 5 models: RetroactiveCorrectionRequested event, CorrectionExportLine,
-/// SlsExportFormatter, and correction diff logic.
+/// and SlsExportFormatter.
 /// </summary>
 public class Sprint5ModelTests
 {
@@ -112,34 +112,6 @@ public class Sprint5ModelTests
     // ---------------------------------------------------------------
 
     [Fact]
-    public void CorrectionExportLine_AllRequiredFieldsSetCorrectly()
-    {
-        var line = new CorrectionExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1020",
-            OriginalHours = 3.0m,
-            CorrectedHours = 5.0m,
-            DifferenceHours = 2.0m,
-            OriginalAmount = 450.0m,
-            CorrectedAmount = 750.0m,
-            DifferenceAmount = 300.0m,
-            PeriodStart = new DateOnly(2024, 4, 8),
-            PeriodEnd = new DateOnly(2024, 4, 14),
-            OkVersion = "OK24"
-        };
-
-        Assert.Equal("EMP001", line.EmployeeId);
-        Assert.Equal("1020", line.WageType);
-        Assert.Equal(3.0m, line.OriginalHours);
-        Assert.Equal(5.0m, line.CorrectedHours);
-        Assert.Equal(2.0m, line.DifferenceHours);
-        Assert.Equal(450.0m, line.OriginalAmount);
-        Assert.Equal(750.0m, line.CorrectedAmount);
-        Assert.Equal(300.0m, line.DifferenceAmount);
-    }
-
-    [Fact]
     public void CorrectionExportLine_TraceabilityFields_AreOptional()
     {
         var line = new CorrectionExportLine
@@ -159,39 +131,6 @@ public class Sprint5ModelTests
 
         Assert.Null(line.SourceRuleId);
         Assert.Null(line.SourceTimeType);
-    }
-
-    [Fact]
-    public void CorrectionExportLine_DifferenceCalculation_Correct()
-    {
-        // Simulate: original was 3h overtime at 1.5x, corrected to 5h overtime at 1.5x
-        var originalHours = 3.0m;
-        var correctedHours = 5.0m;
-        var rate = 1.5m;
-        var originalAmount = originalHours * rate;
-        var correctedAmount = correctedHours * rate;
-
-        var line = new CorrectionExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1020",
-            OriginalHours = originalHours,
-            CorrectedHours = correctedHours,
-            DifferenceHours = correctedHours - originalHours,
-            OriginalAmount = originalAmount,
-            CorrectedAmount = correctedAmount,
-            DifferenceAmount = correctedAmount - originalAmount,
-            PeriodStart = new DateOnly(2024, 4, 8),
-            PeriodEnd = new DateOnly(2024, 4, 14),
-            OkVersion = "OK24",
-            SourceRuleId = "OVERTIME_CALC",
-            SourceTimeType = "OVERTIME_50"
-        };
-
-        Assert.Equal(2.0m, line.DifferenceHours);
-        Assert.Equal(3.0m, line.DifferenceAmount);
-        Assert.Equal("OVERTIME_CALC", line.SourceRuleId);
-        Assert.Equal("OVERTIME_50", line.SourceTimeType);
     }
 
     // ---------------------------------------------------------------
@@ -349,100 +288,5 @@ public class Sprint5ModelTests
 
         Assert.Contains("MY-EXPORT-ID", headerLine);
         Assert.Contains("2024-05-08 09:30:45", headerLine);
-    }
-
-    // ---------------------------------------------------------------
-    // Correction diff logic tests
-    // ---------------------------------------------------------------
-
-    [Fact]
-    public void CorrectionExportLine_ZeroDiff_NoCorrectionNeeded()
-    {
-        // Simulate a scenario where original and corrected are identical
-        var originalLine = new PayrollExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1010",
-            Hours = 37.0m,
-            Amount = 250.0m,
-            PeriodStart = new DateOnly(2024, 4, 8),
-            PeriodEnd = new DateOnly(2024, 4, 14),
-            OkVersion = "OK24",
-            SourceRuleId = "NORM_CHECK_37H",
-            SourceTimeType = "NORMAL_HOURS"
-        };
-
-        var correctedLine = new PayrollExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1010",
-            Hours = 37.0m,
-            Amount = 250.0m,
-            PeriodStart = new DateOnly(2024, 4, 8),
-            PeriodEnd = new DateOnly(2024, 4, 14),
-            OkVersion = "OK24",
-            SourceRuleId = "NORM_CHECK_37H",
-            SourceTimeType = "NORMAL_HOURS"
-        };
-
-        var diffHours = correctedLine.Hours - originalLine.Hours;
-        var diffAmount = correctedLine.Amount - originalLine.Amount;
-
-        Assert.Equal(0m, diffHours);
-        Assert.Equal(0m, diffAmount);
-    }
-
-    [Fact]
-    public void CorrectionExportLine_PositiveDiff_AdditionalHours()
-    {
-        // Simulate: employee had originally 3h overtime, corrected to 5h
-        var originalLine = new PayrollExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1020",
-            Hours = 3.0m,
-            Amount = 4.5m, // 3 * 1.5
-            PeriodStart = new DateOnly(2024, 4, 8),
-            PeriodEnd = new DateOnly(2024, 4, 14),
-            OkVersion = "OK24",
-            SourceRuleId = "OVERTIME_CALC",
-            SourceTimeType = "OVERTIME_50"
-        };
-
-        var correctedLine = new PayrollExportLine
-        {
-            EmployeeId = "EMP001",
-            WageType = "1020",
-            Hours = 5.0m,
-            Amount = 7.5m, // 5 * 1.5
-            PeriodStart = new DateOnly(2024, 4, 8),
-            PeriodEnd = new DateOnly(2024, 4, 14),
-            OkVersion = "OK24",
-            SourceRuleId = "OVERTIME_CALC",
-            SourceTimeType = "OVERTIME_50"
-        };
-
-        // Build CorrectionExportLine from the diff
-        var correction = new CorrectionExportLine
-        {
-            EmployeeId = originalLine.EmployeeId,
-            WageType = originalLine.WageType,
-            OriginalHours = originalLine.Hours,
-            CorrectedHours = correctedLine.Hours,
-            DifferenceHours = correctedLine.Hours - originalLine.Hours,
-            OriginalAmount = originalLine.Amount,
-            CorrectedAmount = correctedLine.Amount,
-            DifferenceAmount = correctedLine.Amount - originalLine.Amount,
-            PeriodStart = originalLine.PeriodStart,
-            PeriodEnd = originalLine.PeriodEnd,
-            OkVersion = originalLine.OkVersion,
-            SourceRuleId = originalLine.SourceRuleId,
-            SourceTimeType = originalLine.SourceTimeType
-        };
-
-        Assert.Equal(2.0m, correction.DifferenceHours);
-        Assert.Equal(3.0m, correction.DifferenceAmount);
-        Assert.Equal("OVERTIME_CALC", correction.SourceRuleId);
-        Assert.Equal("OVERTIME_50", correction.SourceTimeType);
     }
 }
