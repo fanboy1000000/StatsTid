@@ -44,8 +44,10 @@ export interface DroppedSaveNotice {
   month: number
   /** Every day (YYYY-MM-DD) whose changes were dropped, merged and sorted. */
   dates: string[]
-  /** The server's message for the latest dropped failure. */
+  /** What the latest dropped failure was told as. */
   message: string
+  /** True when a save of one of the days may have been stored. */
+  uncertain?: boolean
 }
 
 export interface SaveBatchCleared {
@@ -151,6 +153,8 @@ export type ApprovalValidationError = CoverageValidationError | AllocationValida
 
 /** A month that was sent and has not been read since. `failed`: a read of it was tried and failed. */
 export interface SentUnread {
+  /** Whose month: the mark belongs to the login that sent it. */
+  employeeId: string
   year: number
   month: number
   failed: boolean
@@ -293,7 +297,13 @@ const DANISH_SAVE_REFUSALS = [
   'skema_cell_cleared_twice',
   'absence_type_unknown',
   'Entitlement absence on a non-working day',
+  'employment_profile_missing',
+  'outside_employment_period',
 ]
+
+/** True when a save that failed this way may have been stored: no answer, or a server error. 503 is
+    the server's refusal before it stores anything. */
+const mayBeStored = (status: number) => status === 0 || (status >= 500 && status !== 503)
 
 /** Why a save failed, in Danish; the server's body is never shown. */
 function saveRefusal(status: number, errorBody: string): string {
@@ -361,12 +371,12 @@ export function useSkema(
   }, [employeeId, year, month])
 
   /** Merge a dropped save into its month's notice (one per month, days unioned). */
-  const addDroppedSave = useCallback((y: number, m: number, dates: string[], message: string) => {
+  const addDroppedSave = useCallback((y: number, m: number, dates: string[], message: string, uncertain?: boolean) => {
     setDroppedSaves((prev) => {
       const existing = prev.find((n) => n.year === y && n.month === m)
-      if (!existing) return [...prev, { year: y, month: m, dates: [...new Set(dates)].sort(), message }]
+      if (!existing) return [...prev, { year: y, month: m, dates: [...new Set(dates)].sort(), message, ...(uncertain && { uncertain }) }]
       return prev.map((n) =>
-        n === existing ? { ...n, dates: [...new Set([...n.dates, ...dates])].sort(), message } : n,
+        n === existing ? { ...n, dates: [...new Set([...n.dates, ...dates])].sort(), message, ...(uncertain && { uncertain }) } : n,
       )
     })
   }, [])
@@ -376,16 +386,16 @@ export function useSkema(
   )
 
   const failAction = useCallback(
-    (kind: SkemaActionErrorKind, message: string, y: number, m: number, dates?: string[], dropped?: boolean) => {
+    (kind: SkemaActionErrorKind, message: string, y: number, m: number, dates?: string[], dropped?: boolean, uncertain?: boolean) => {
       const here = identityRef.current
       // A save the page has DROPPED (the data it was sent under has since been replaced, or its
       // month has left the screen) is never resent: it gets a persistent notice of its own
       // instead of the one clearable slot.
       if (kind === 'save' && dates && dates.length > 0 && (dropped || here.year !== y || here.month !== m)) {
-        addDroppedSave(y, m, dates, message)
+        addDroppedSave(y, m, dates, message, uncertain)
         return
       }
-      setActionError({ kind, message, year: y, month: m, dates })
+      setActionError({ kind, message, year: y, month: m, dates, ...(uncertain && { uncertain }) })
     },
     [addDroppedSave],
   )
@@ -400,8 +410,8 @@ export function useSkema(
   const reportActionError = useCallback(
     (e: SkemaActionError) => {
       const prev = actionErrorRef.current
-      if (e.uncertain && prev?.kind === 'save' && !prev.uncertain && prev.dates && prev.dates.length > 0) {
-        addDroppedSave(prev.year, prev.month, prev.dates, prev.message)
+      if (e.uncertain && prev?.kind === 'save' && prev.dates && prev.dates.length > 0) {
+        addDroppedSave(prev.year, prev.month, prev.dates, prev.message, prev.uncertain)
       }
       setActionError(e)
     },
@@ -439,22 +449,22 @@ export function useSkema(
   // instead of leaving it in the one slot any later failure would overwrite.
   useEffect(() => {
     if (
-      actionError?.kind === 'save' && !actionError.uncertain && actionError.dates && actionError.dates.length > 0 &&
+      actionError?.kind === 'save' && actionError.dates && actionError.dates.length > 0 &&
       (actionError.year !== year || actionError.month !== month)
     ) {
-      addDroppedSave(actionError.year, actionError.month, actionError.dates, actionError.message)
+      addDroppedSave(actionError.year, actionError.month, actionError.dates, actionError.message, actionError.uncertain)
       const moved = actionError
       setActionError((p) => (p === moved ? null : p)) // clear only the error acted on
     }
   }, [actionError, year, month, addDroppedSave])
   // Every month load that lands re-hydrates the page, which drops the edits a failed save had
-  // re-queued. So a save-failure warning that carries days (one the person could still act on, not
-  // an "uvist" one) must not stay in the clearable slot across a hydration, even for the SAME month
+  // re-queued. So a save-failure warning that carries days (one the person could still act on; the
+  // "no answer in time" report carries none) must not stay in the clearable slot across a hydration, even for the SAME month
   // (March → April → March while the save was still in flight): it becomes a persistent notice then.
   useEffect(() => {
     const e = actionErrorRef.current
-    if (data && e?.kind === 'save' && !e.uncertain && e.dates && e.dates.length > 0) {
-      addDroppedSave(e.year, e.month, e.dates, e.message)
+    if (data && e?.kind === 'save' && e.dates && e.dates.length > 0) {
+      addDroppedSave(e.year, e.month, e.dates, e.message, e.uncertain)
       setActionError((p) => (p === e ? null : p)) // clear only the error acted on
     }
   }, [data, addDroppedSave])
@@ -492,7 +502,9 @@ export function useSkema(
     if (requestId !== latestDataRequestId.current) return
     loadInFlightRef.current = false
     if (result.ok) {
-      setSentUnread((s) => (s && s.year === result.data.year && s.month === result.data.month ? null : s))
+      // An answer of another month than asked is no read of it.
+      const read = result.data.year === y && result.data.month === m
+      setSentUnread((s) => (s && s.employeeId === emp && s.year === y && s.month === m ? (read ? null : { ...s, failed: true }) : s))
       setData(result.data)
       // Decided HERE, not from a later render: a fast answer can leave the state unchanged (so
       // no render follows). A wrong-month answer after the retry has been spent is reported.
@@ -500,7 +512,7 @@ export function useSkema(
         setLoadMismatch(true)
       }
     } else {
-      setSentUnread((s) => (s && s.year === y && s.month === m ? { ...s, failed: true } : s))
+      setSentUnread((s) => (s && s.employeeId === emp && s.year === y && s.month === m ? { ...s, failed: true } : s))
       setError(result.error)
     }
     setLoading(false)
@@ -626,7 +638,7 @@ export function useSkema(
         return { status: 'rejected', httpStatus: 400 }
       }
       // Everything else (400/401/403/404/409/5xx/network) — keep local edits, retry.
-      failAction('save', saveRefusal(result.status, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.())
+      failAction('save', saveRefusal(result.status, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.(), mayBeStored(result.status))
       return { status: 'failed', httpStatus: result.status, error: result.error }
     },
     [employeeId, failAction, succeedAction]
@@ -706,10 +718,10 @@ export function useSkema(
   /** After a send that succeeded: the month counts as unread until a read of it lands. */
   const readSentMonth = useCallback(
     async (y: number, m: number) => {
-      setSentUnread({ year: y, month: m, failed: false })
+      setSentUnread({ employeeId, year: y, month: m, failed: false })
       await fetchData()
     },
-    [fetchData],
+    [employeeId, fetchData],
   )
 
   const employeeApprove = useCallback(

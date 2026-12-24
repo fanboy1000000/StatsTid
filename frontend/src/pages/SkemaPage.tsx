@@ -294,6 +294,17 @@ function formatActionError(e: SkemaActionError): string {
   }
 }
 
+/** Why the row preferences were not saved; the server's body is never shown. With no answer or a
+    server error they may have been stored. */
+function prefsRefusal(status: number): string {
+  if (status === 0 || (status >= 500 && status !== 503))
+    return 'Det er uvist, om rækkeindstillingerne blev gemt. Indlæs siden igen for at se dem.'
+  const reason = status === 403 ? 'du har ikke adgang til at gemme.'
+    : status === 503 ? 'serveren kan ikke tage imod ændringen lige nu.'
+    : 'serveren afviste ændringen.'
+  return `Kunne ikke gemme rækkeindstillingerne: ${reason}`
+}
+
 /** "3. marts" from "2026-03-03". */
 function formatShortDate(dateStr: string): string {
   const day = Number(dateStr.slice(8, 10))
@@ -679,7 +690,7 @@ export function SkemaPage() {
   // not here: a holder may hold before this page mounted, and the page then starts locked.
   const heldByRegistry = useSyncExternalStore(subscribePageSaves, isPageLocked)
   // A month that was sent but not read since: the page still holds its state from before the send.
-  const unread = sentUnread && sentUnread.year === year && sentUnread.month === month ? sentUnread : null
+  const unread = sentUnread && sentUnread.employeeId === employeeId && sentUnread.year === year && sentUnread.month === month ? sentUnread : null
   const editLocked = monthMismatch || busy || loadPending || heldByRegistry || unread !== null
   const withBusy = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
     setBusyCount((c) => c + 1)
@@ -1761,9 +1772,9 @@ export function SkemaPage() {
         // With no save failed, waiting or out, only a read is out.
         const onlyReads = failedSavesRef.current === failedBefore
           && !records.unsettledKeys().some((key) => records.writing(key))
-        setPrefsSaveError(onlyReads
+        setPrefsSaveError(`Kunne ikke gemme rækkeindstillingerne: ${onlyReads
           ? 'det vides endnu ikke, hvad der er gemt, så rækkerne blev ikke ændret. Prøv igen.'
-          : 'ventende registreringer kunne ikke gemmes, så rækkerne blev ikke ændret. Prøv igen.')
+          : 'ventende registreringer kunne ikke gemmes, så rækkerne blev ikke ændret. Prøv igen.'}`)
         return 'failed' as SaveOutcome
       }
       if (!holds()) return 'failed' as SaveOutcome
@@ -1777,7 +1788,7 @@ export function SkemaPage() {
           setRowPrefsError(result.invalid) // 422 offender list → the modal's Alert
           return 'refused' as SaveOutcome
         }
-        setPrefsSaveError(result.error)
+        setPrefsSaveError(prefsRefusal(result.status))
         return 'failed' as SaveOutcome
       }
       await refetch()
@@ -2108,7 +2119,7 @@ export function SkemaPage() {
           later successful save of that month covering every listed day (in the hook). */}
       {droppedSaves.map((n) => (
         <Alert key={`${n.year}-${n.month}`} variant="error" onDismiss={() => dismissDroppedSave(n.year, n.month)}>
-          {formatActionError({ kind: 'save', message: n.message, year: n.year, month: n.month, dates: n.dates })}
+          {formatActionError({ kind: 'save', message: n.message, year: n.year, month: n.month, dates: n.dates, uncertain: n.uncertain })}
         </Alert>
       ))}
       {/* S147 fix-up 3 — the load came back with the wrong month even after the one automatic
@@ -2267,7 +2278,7 @@ export function SkemaPage() {
           inside the modal via saveError) */}
       {prefsSaveError && (
         <Alert variant="error" onDismiss={() => setPrefsSaveError(null)}>
-          Kunne ikke gemme rækkeindstillingerne: {prefsSaveError}
+          {prefsSaveError}
         </Alert>
       )}
 

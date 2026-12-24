@@ -23,9 +23,12 @@ import { approval, march, marchSummary, FRIDAYS, type Approval } from '../../tes
 import { SkemaPage } from '../SkemaPage'
 import type { SkemaMonthData } from '../../types'
 
+/** Who the page's login is. */
+const login = vi.hoisted(() => ({ employeeId: 'emp001' }))
+
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
-    user: { employeeId: 'emp001', role: 'Employee' },
+    user: { employeeId: login.employeeId, role: 'Employee' },
     role: 'Employee',
     orgId: 'STY01',
     agreementCode: 'AC',
@@ -53,6 +56,8 @@ let log: string[]
 let monthReads: number
 /** While true the month read answers 500. */
 let monthFails: boolean
+/** The month the March read answers with, when it is not March. */
+let answerAs: number | undefined
 
 const respond = ({ status, body }: Reply) => {
   const raw = typeof body === 'string' ? body : JSON.stringify(body)
@@ -86,12 +91,15 @@ beforeEach(() => {
   log = []
   monthReads = 0
   monthFails = false
+  login.employeeId = 'emp001'
+  answerAs = undefined
   mockFetch.mockReset()
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    if (url.includes('/api/skema/emp001/month')) {
+    if (/\/api\/skema\/emp00\d\/month/.test(url)) {
       monthReads++
-      if (monthFails) return respond({ status: 500, body: { error: 'boom' } })
+      if (monthFails && url.includes('month=3')) return respond({ status: 500, body: { error: 'boom' } })
+      if (answerAs !== undefined && url.includes('month=3')) return respond({ status: 200, body: { ...march(), month: answerAs } })
       return respond({ status: 200, body: url.includes('month=4') ? { ...march(), month: 4, daysInMonth: 30, dailyNorm: [], days: [], workTime: [], minimumRest: [] } : monthData })
     }
     if (url.includes('/summary')) return respond({ status: 200, body: marchSummary })
@@ -295,7 +303,7 @@ describe('S154 RED the page keeps its guards across the dialog (A-17, M28)', () 
 
     expect(sends).toHaveLength(1)
     expect(await screen.findByText(
-      'Kunne ikke gemme (marts 2026): serveren svarede med en fejl. Ændringerne er ikke gemt. Dage: 5. marts.',
+      'Kunne ikke gemme (marts 2026): serveren svarede med en fejl. Det er uvist, om ændringerne blev gemt. Dage: 5. marts.',
     )).toBeInTheDocument()
     expect(told()).not.toMatch(/boom/)
   })
@@ -596,5 +604,82 @@ describe('S154 RED a month that cannot be read says so in Danish', () => {
 
     expect(await screen.findByText('Kunne ikke indlæse skema. Prøv at genindlæse siden.')).toBeInTheDocument()
     expect(told()).not.toMatch(/boom/)
+  })
+})
+
+// S154 TASK-15410, Step 5a cycle 2: the implementer's own.
+describe('S154 the mark "sent, but not read"', () => {
+  const UNREAD = 'Måneden er sendt til godkendelse, men den kunne ikke læses igen.'
+  const monthNav = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+
+  async function sentAndUnreadable() {
+    replies.push(() => { monthFails = true; return sent() })
+    await load()
+    press()
+    await screen.findByText(UNREAD)
+  }
+
+  // GUARD (S154 GUARD): mutation: a month change drops the mark, and March offers "Godkend måned".
+  it('stays with its month across another month and back', async () => {
+    await sentAndUnreadable()
+
+    monthNav(/Næste/)
+    await screen.findByRole('button', { name: 'Godkend måned' })
+    expect(screen.queryByText(UNREAD)).toBeNull()
+    monthNav(/Forrige/)
+
+    expect(await screen.findByText(UNREAD)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Godkend måned' })).toBeNull()
+  })
+
+  // Red conditions (S154 RED): the mark is kept by month only, so the next person on the same page
+  // is told that their month was sent.
+  it('belongs to the login: another person on the page does not see it', async () => {
+    await sentAndUnreadable()
+
+    login.employeeId = 'emp002'
+    monthNav(/Næste/)
+    await screen.findByRole('button', { name: 'Godkend måned' })
+    monthNav(/Forrige/)
+    await settle()
+
+    expect(screen.queryByText(UNREAD)).toBeNull()
+  })
+
+  // Red conditions (S154 RED): the other month's data is taken as the read, the mark stays "not yet
+  // tried", and there is no "Læs måneden igen".
+  it('a read after the send that answers with another month counts as failed', async () => {
+    replies.push(() => { answerAs = 2; return sent() })
+    await load()
+
+    press()
+
+    expect(await screen.findByText(UNREAD)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Læs måneden igen' })).toBeInTheDocument()
+  })
+})
+
+describe('S154 RED the row preferences say a failure in Danish', () => {
+  const PREFIX = 'Kunne ikke gemme rækkeindstillingerne: '
+  it.each([
+    [409, PREFIX + 'serveren afviste ændringen.'],
+    [403, PREFIX + 'du har ikke adgang til at gemme.'],
+    [503, PREFIX + 'serveren kan ikke tage imod ændringen lige nu.'],
+    [500, 'Det er uvist, om rækkeindstillingerne blev gemt. Indlæs siden igen for at se dem.'],
+    [0, 'Det er uvist, om rækkeindstillingerne blev gemt. Indlæs siden igen for at se dem.'],
+  ])('%i: without the server body', async (status, sentence) => {
+    const served = mockFetch.getMockImplementation()!
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!url.includes('/row-preferences')) return served(url, init)
+      if (status === 0) throw new TypeError('Failed to fetch')
+      return respond({ status, body: { error: 'boom' } })
+    })
+    await load()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Administrer projekter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fjern Drift & support' }))
+
+    expect(await screen.findByText(sentence)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/boom/)
   })
 })
