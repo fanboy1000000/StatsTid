@@ -50,6 +50,8 @@ import styles from '../EditPersonDrawer.module.css'
 
 type ReadAgain = EntitlementRead | 'profile'
 
+// The host mounts the drawer anew for every opening (keyed by its number), so no state or late
+// answer here can belong to another person.
 interface PersonDrawerProps {
   open: boolean
   /** Edit mode — the fetched user (carries the users-row version for If-Match).
@@ -218,7 +220,7 @@ export function PersonDrawer({
 
   // The Placering options reload whenever the chosen Organisation changes (a unit
   // belongs to exactly one Organisation, so an org change invalidates the unit set).
-  // A chosen unit the forest does not hold is still in the menu, never shown as another choice.
+  // The person's own unit and a chosen one stay in the menu when the forest does not hold them.
   const unitName = (unitId: string) =>
     unitOptionsForOrg(forest, stamdata.primaryOrgId).find((o) => o.unitId === unitId)?.name ??
     (unitId === currentUnitId ? currentUnitName ?? unitId : 'enheden')
@@ -226,10 +228,14 @@ export function PersonDrawer({
     () => unitOptionsForOrg(forest, stamdata.primaryOrgId),
     [forest, stamdata.primaryOrgId],
   )
-  const placementOptions =
-    placementUnitId !== null && !forestOptions.some((o) => o.unitId === placementUnitId)
-      ? [...forestOptions, { unitId: placementUnitId, name: unitName(placementUnitId), depth: 1 }]
-      : forestOptions
+  const ownUnitId = user && stamdata.primaryOrgId === user.primaryOrgId ? currentUnitId : null
+  const missingUnitIds = [...new Set([ownUnitId, placementUnitId])].filter(
+    (id): id is string => !!id && !forestOptions.some((o) => o.unitId === id),
+  )
+  const placementOptions = [
+    ...forestOptions,
+    ...missingUnitIds.map((id) => ({ unitId: id, name: unitName(id), depth: 1 })),
+  ]
 
   // The fields whose second read is out ("Prøv igen" on a field that was not read). A field is read
   // again only when its own read has settled, so no older answer lands on a newer one.
@@ -945,6 +951,7 @@ export function PersonDrawer({
             onChange={patchStamdata}
             organizations={organizations}
             ownAgreementCode={user?.agreementCode}
+            ownOrganisationId={user?.primaryOrgId}
             userId={isNew ? undefined : user?.userId}
             disabled={busy}
             selfLockNoteId={selfLockNoteId}

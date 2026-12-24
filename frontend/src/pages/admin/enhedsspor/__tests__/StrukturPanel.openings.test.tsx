@@ -209,3 +209,41 @@ describe('[S156 RED] a transfer that half stored (B-9a, ruling 36)', () => {
     await waitFor(() => expect(rosterReads(STY03)).toBeGreaterThan(before[1]))
   })
 })
+
+// GUARD (ruling 80 a): the host mounts the drawer anew for every opening. Here the next opening is
+// made while a drawer is still open, so only that keeps the two apart.
+describe('a new opening is a new drawer (GUARD)', () => {
+  it('a held "Prøv igen" on Anna\'s profile, answered after Bo is open, leaves Bo\'s save Bo\'s', async () => {
+    server.on('profileGet', { answer: { status: 500, body: {} } })
+    renderPage()
+    await openPerson()
+    const held = server.on('profileGet', OK)
+    fireEvent.click(await screen.findByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(held.reached).toBe(true))
+    await clickPerson('bo')
+    await loaded('Bo Bondo')
+    type('ep-position', 'Chef')
+    held.release()
+    await settle()
+    save()
+    await waitFor(() => expect(server.of('profile')).toHaveLength(1))
+    expect(server.of('profile')[0]).toMatchObject({
+      path: '/api/admin/employee-profiles/bo', ifMatch: '"3"', body: { position: 'Chef' },
+    })
+  })
+
+  it('"Opret" while Anna\'s opening reads are held: the form can be used', async () => {
+    renderPage()
+    await selectUnit()
+    const held = server.on('profileGet', OK)
+    await clickPerson('anna')
+    await waitFor(() => expect(held.reached).toBe(true))
+    fireEvent.click(screen.getByTestId('person-action-create'))
+    await screen.findByTestId('pd-create-user-id')
+    expect(field('pd-create-user-id')).toBeEnabled()
+    expect(field('ep-display-name')).toBeEnabled()
+    expect(saveButton()).toBeEnabled()
+    held.release()
+  })
+})
+

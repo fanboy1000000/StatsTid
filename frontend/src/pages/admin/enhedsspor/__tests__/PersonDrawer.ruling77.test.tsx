@@ -163,6 +163,12 @@ describe('the unit menu (ruling 75 e, 77 a)', () => {
     await loaded('Anna Andersen')
     expect(field('pd-placement').value).toBe(INDKOEB)
     expect(page()).toContain('Er leder af Indkøb')
+    // Both menus still hold her own value after another one is chosen (ruling 80 b).
+    const offered = (testId: string) => Array.from((field(testId) as unknown as HTMLSelectElement).options, (o) => o.value)
+    type('pd-placement', '')
+    expect(offered('pd-placement')).toContain(INDKOEB)
+    type('ep-primary-org', STY02)
+    expect(offered('ep-primary-org')).toContain(STY03)
   })
 })
 
@@ -255,19 +261,21 @@ describe('the drawer alone (ruling 77 d)', () => {
 describe('the notice for a moved person is used once (ruling 77 g)', () => {
   const STY02_UNIT: SelectedNode = { id: VEJL, kind: 'unit', name: 'Vejledning', type: 'kontor' }
 
-  /** The panel with a list of the new organisation that does not hold the moved person while
-      `staleRef` is set, so that the reopening finds no row. */
-  function Host({ staleRef }: { staleRef: { current: boolean } }) {
+  /** The panel with its view of the new organisation's list held back: `'empty'` lacks the moved
+      person, so that the reopening finds no row; `'unread'` has not arrived. */
+  type ListView = { current: 'as read' | 'empty' | 'unread' }
+  function Host({ view }: { view: ListView }) {
     const { byOrg, loadRoster, refetchRoster } = useRoster()
     const [selected, setSelected] = useState<SelectedNode>(STY02_UNIT)
     const [focus, setFocus] = useState<string>()
     const consumed = useRef(0)
-    const lists = staleRef.current && byOrg[STY03]
-      ? { ...byOrg, [STY03]: { ...byOrg[STY03], employees: [] } }
-      : byOrg
+    const [, setSearches] = useState(0)
+    const lists = { ...byOrg }
+    if (view.current === 'unread') delete lists[STY03]
+    else if (view.current === 'empty' && lists[STY03]) lists[STY03] = { ...lists[STY03], employees: [] }
     return (
       <>
-        <button type="button" onClick={() => setFocus('anna')}>søg</button>
+        <button type="button" onClick={() => { setFocus('anna'); setSearches((n) => n + 1) }}>søg</button>
         <span data-testid="consumed">{consumed.current}</span>
         <StrukturPanel
           forest={forestOf()} selected={selected} rosterByOrg={lists} rosterLoading={false} onLoadRoster={loadRoster}
@@ -288,13 +296,12 @@ describe('the notice for a moved person is used once (ruling 77 g)', () => {
     )
   }
 
-  it('a later search opens them without the old sentences', async () => {
-    const staleRef = { current: false }
+  async function hentAfterMove(view: ListView, first: ListView['current']) {
     render(
       <CalendarTestProvider today={TODAY}>
         <MemoryRouter>
           <ToastProvider>
-            <Host staleRef={staleRef} />
+            <Host view={view} />
           </ToastProvider>
         </MemoryRouter>
       </CalendarTestProvider>,
@@ -307,14 +314,31 @@ describe('the notice for a moved person is used once (ruling 77 g)', () => {
     save()
     await expectLocked()
     await settle()
-    staleRef.current = true
+    view.current = first
     reload()
-    await waitFor(() => expect(screen.getByTestId('consumed').textContent).toBe('1'))
-    staleRef.current = false
-    closeDrawer()
+  }
+
+  const searchAgain = async (view: ListView) => {
+    view.current = 'as read'
     fireEvent.click(screen.getByRole('button', { name: 'søg' }))
     await loaded('Anna Andersen')
     expect(page()).not.toContain('Ikke gemt:')
+  }
+
+  it('a later search opens them without the old sentences', async () => {
+    const view: ListView = { current: 'as read' }
+    await hentAfterMove(view, 'empty')
+    await waitFor(() => expect(screen.getByTestId('consumed').textContent).toBe('1'))
+    closeDrawer()
+    await searchAgain(view)
+  })
+
+  it('nor after the drawer was closed before the new list arrived (ruling 80 c)', async () => {
+    const view: ListView = { current: 'as read' }
+    await hentAfterMove(view, 'unread')
+    await settle()
+    closeDrawer()
+    await searchAgain(view)
   })
 
   async function openPersonInPanel() {

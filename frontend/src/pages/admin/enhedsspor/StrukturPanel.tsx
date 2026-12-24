@@ -904,6 +904,8 @@ export function StrukturPanel({
 
   const closePersonDrawer = () => {
     newOpening()
+    // "Hent" opens without closing first, so its notice survives; a closed drawer leaves none behind.
+    reopenNoticeRef.current = null
     setPersonDrawer(null)
     setEditUser(null)
     setPersonLoading(false)
