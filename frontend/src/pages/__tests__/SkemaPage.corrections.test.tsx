@@ -9,6 +9,7 @@ import { screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { SkemaPage } from '../SkemaPage'
 import { renderWithCalendar } from '../../test/renderWithCalendar'
+import { storeTestLogin } from '../../test/login'
 import { fourFridays } from '../../test/blankDaysFixtures'
 import {
   advance, alerts, card, cell, failed, go, openMarch, press, startServer, type, typeAndSave,
@@ -362,5 +363,170 @@ describe('S155 RED j: a page that is left starts no read and leaves no timer', (
     await advance(0)
 
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+// ── What 15509 added beside ruling 25 (reports/15509.md): when a refusal's message goes, and which
+// cells it calls "Sat tilbage". ──
+
+const DRIFT5 = 'Drift & support dag 5'
+const VACATION3 = 'Ferie dag 3'
+const MESSAGES = [
+  ['a rule alert', QUOTA, /overskredet din kvote for Ferie/],
+  ['the save message', failed(422, { error: 'nope' }), /Kunne ikke gemme/],
+] as const
+
+/** One save of a vacation day and a day of hours, refused with `reply`. */
+async function refuseBoth(reply: ReturnType<typeof failed>) {
+  server.next.save = [reply]
+  type(VACATION4, '7,4')
+  await typeAndSave(DRIFT3, '7,5')
+  await advance(500)
+  expect(listed('Ikke gemt')).toContain('Drift & support, 3. marts, 7,50')
+}
+
+describe('S155 GUARD: a message stays while it names a cell no later save has carried', () => {
+  // Deliberate error (15509-X1): the next save that is sent or stored removes it.
+  it.each(MESSAGES)('%s stays after another cell is saved, and goes when its cells are', async (_what, reply, sentence) => {
+    await openMarch()
+    await refuseBoth(reply)
+
+    await typeAndSave(DRIFT5, '1')
+    await advance(500)
+    expect(said()).toMatch(sentence)
+    expect(listed('Ikke gemt')).toContain('Ferie, 4. marts')
+
+    type(VACATION4, '7,4')
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+    expect(said()).not.toMatch(sentence)
+  })
+
+  it('a rule alert stays at a change of month, can be removed, and another month\'s save leaves it', async () => {
+    await openMarch()
+    await refuseBoth(QUOTA)
+
+    await go('Næste')
+    await typeAndSave(DRIFT3, '1')
+    await advance(500)
+
+    expect(listed('Ikke gemt')).toContain('Ferie, 4. marts, 7,40')
+    const alert = screen.getAllByRole('alert').find((a) => /kvote/.test(a.textContent ?? ''))!
+    fireEvent.click(within(alert).getByRole('button', { name: 'Luk besked' }))
+    expect(said()).not.toMatch(/kvote/)
+  })
+
+  // The page keeps showing the person it was opened for; it sends nothing under another login.
+  it('after another person logs in elsewhere, the message stands and can still be removed', async () => {
+    await openMarch()
+    await refuseBoth(QUOTA)
+    const saves = server.saves.length
+
+    storeTestLogin('emp002')
+    await typeAndSave(VACATION4, '7,4')
+    await advance(500)
+
+    expect(server.saves).toHaveLength(saves)
+    expect(said()).toMatch(/du er ikke længere logget ind/)
+    const alert = screen.getAllByRole('alert').find((a) => /kvote/.test(a.textContent ?? ''))!
+    fireEvent.click(within(alert).getByRole('button', { name: 'Luk besked' }))
+    expect(said()).not.toMatch(/kvote/)
+  })
+})
+
+describe('S155 RED: a message is never wrong about a cell', () => {
+  // Today the message keeps calling a cell "not saved" after a later value of it was stored.
+  it.each(MESSAGES)('%s stops naming a cell once that cell is stored on its own', async (_what, reply) => {
+    await openMarch()
+    await refuseBoth(reply)
+
+    await typeAndSave(DRIFT3, '2')
+    await advance(500)
+
+    expect(listed('Ikke gemt')).not.toContain('Drift & support, 3. marts')
+    expect(listed('Sat tilbage')).not.toContain('Drift & support, 3. marts')
+    expect(listed('Ikke gemt')).toContain('Ferie, 4. marts, 7,40')
+  })
+
+  // Today it stays after both cells are stored, one save each.
+  it.each(MESSAGES)('%s goes when its cells have been stored one at a time', async (_what, reply, sentence) => {
+    await openMarch()
+    await refuseBoth(reply)
+
+    await typeAndSave(DRIFT3, '2')
+    await typeAndSave(VACATION4, '7,4')
+    await advance(500)
+
+    expect(said()).not.toMatch(sentence)
+  })
+
+  // Today the newer refusal of the same kind takes the place of the older: 3. marts is named nowhere.
+  it.each(MESSAGES)('%s still names the first cell after another cell is refused the same way', async (_what, reply) => {
+    await openMarch()
+    server.next.save = [reply, reply]
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+
+    await typeAndSave(VACATION4, '7,4')
+    await advance(500)
+
+    expect(said()).toContain('Ferie, 4. marts')
+    expect(said()).toContain('Drift & support, 3. marts')
+  })
+
+  // Today, once the month has been left, any save on the same DAY removes the notice.
+  it('the message of a month that was left stays when another row of the same day is saved', async () => {
+    await openMarch()
+    server.next.save = [failed(422, { error: 'nope' })]
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+    await go('Næste')
+    await go('Forrige')
+    expect(listed('Ikke gemt')).toContain('Drift & support, 3. marts, 7,50')
+
+    await typeAndSave(VACATION3, '7,4')
+    await advance(500)
+
+    expect(server.saves).toHaveLength(2)
+    expect(listed('Ikke gemt')).toContain('Drift & support, 3. marts, 7,50')
+  })
+})
+
+describe('S155 GUARD: "Sat tilbage" is said only of a cell whose stored value shows', () => {
+  // Deliberate error (15509-X2): every refused cell that was reverted is listed.
+  it('not of a cell with an earlier save of it still unanswered', async () => {
+    await openMarch()
+    server.hold('save')
+    await typeAndSave(DRIFT3, '7')
+    await advance(16_000) // the queue stops waiting for it
+    server.release('save')
+    server.next.save = [failed(422, { error: 'nope' })]
+
+    type(VACATION4, '7,4')
+    await typeAndSave(DRIFT3, '8')
+    await advance(500)
+
+    expect(listed('Ikke gemt')).toContain('Drift & support, 3. marts, 8,00')
+    expect(listed('Sat tilbage')).toContain('Ferie, 4. marts')
+    expect(listed('Sat tilbage')).not.toContain('Drift & support')
+    await server.heldOf('save')[0].answer()
+    await advance(2000)
+  })
+
+  it('not of a cell that has to be read again', async () => {
+    await openMarch()
+    server.hold('month') // the read-backs get no answer
+    server.next.save = [failed(500), failed(422, { error: 'nope' })]
+    await typeAndSave(DRIFT3, '7')
+    await advance(500)
+
+    type(VACATION4, '7,4')
+    await typeAndSave(DRIFT3, '8')
+    await advance(500)
+
+    expect(listed('Ikke gemt')).toContain('Drift & support, 3. marts, 8,00')
+    expect(listed('Sat tilbage')).toContain('Ferie, 4. marts')
+    expect(listed('Sat tilbage')).not.toContain('Drift & support')
+    await advance(20_000)
   })
 })
