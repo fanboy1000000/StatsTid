@@ -25,7 +25,7 @@
 
 ## 1. Path to production (the arc)
 
-Loosely sequenced buckets between where we are (S153, nothing is lost on the way to payroll, closed; the next sprint not chosen yet) and a system we would consider production-ready.
+Loosely sequenced buckets between where we are (S154, the send warning, the project page and the audit trail, closed; the next sprint not chosen yet) and a system we would consider production-ready.
 Not commitments or dates — direction.
 
 1. **Docs & governance cleanup** — *in progress.* Tracked in
@@ -177,7 +177,7 @@ The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, 
 13. **Checks that prove what they claim** (M): QUAL-326, QUAL-327, QUAL-328.
 14. **Documents that match the code** (M): QUAL-329; then the comment cleanup under Governance / docs.
 
-**Owner rulings needed:** part-month vacation (item 7, after the research); whether a leader may read everyone in the institution or only their own
+**Owner rulings needed:** whether the leader sees accepted blank days (QUAL-358; a mark in the list and the dates is recommended, M); part-month vacation (item 7, after the research); whether a leader may read everyone in the institution or only their own
 people (SEC-006 and RES-002; `SYSTEM_TARGET.md:162` says the institution).
 
 ### Security & access control

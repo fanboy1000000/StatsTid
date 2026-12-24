@@ -1,12 +1,24 @@
 # StatsTid Quality Grading
 
-<!-- anchor-sprint: 153 -->
+<!-- anchor-sprint: 154 -->
 > **Governance**: Updated by the Orchestrator at sprint end or during entropy scan. See **WORKFLOW.md "Quality Grading"** for grade definitions (the CLAUDE.md section this header used to cite moved there — the stale pointer was itself an S131 finding). Grades below the S131 line are **evidence-cited**: every grade names the QUAL register rows it rests on (`docs/operations/quality-finding-register.md`).
 >
 > **This file is a stack of DATED snapshots, not a living statement.** Each section records the grade *as of that sprint* and
 > is never rewritten — S142's own review proposed editing a line in the S139 section, which would have falsified what was
 > true in September. Supersede by adding a section; leave the old one standing.
 
+
+## S154 re-grade (2026-12-24) — the send warning, the project page and the audit trail
+
+No grade changes. What moved inside them:
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Security & Access Control** | A− → **A−** (held, ▲) | Changes of leader and of projects are on the audit page; four services keep an access log (SEC-048, SEC-080). |
+| **Payroll Integration** | A− → **A−** (held) | Its audit rows carry the employee's organisation. What held it back in S153 still does (QUAL-350, QUAL-354). |
+| **Frontend** | A → **A** (held) | The month page, HR's list and the project page say when it is uncertain whether something was stored. Not seen in a real browser (QUAL-BF-025). |
+| **Test Suite** | A → **A** (held, ▲) | The regression run takes about 20 minutes instead of three hours; vitest 2340 → 2604. |
+| **Governance / review effectiveness** | — | Step 7a took two cycles with no blocker. Codex blocked three tasks before they were merged (15406, 15407, 15410). |
 
 ## S153 re-grade (2026-12-23) — nothing is lost on the way to payroll
 
