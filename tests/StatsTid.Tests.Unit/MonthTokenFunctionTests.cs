@@ -219,4 +219,17 @@ public sealed class MonthTokenFunctionTests
 
         Assert.NotEqual(before, Token([entry], [absence], [work], period));
     }
+    /// <summary>"~" separates an unreadable period's two values, so a "~" inside a value is written %7E: a~b to c and a to
+    /// b~c are two texts (ruling 82). Mutation: the "~" inside a value left as it is, which gives both "?a~b~c".</summary>
+    [Fact]
+    [Trait("S157", "GATE")]
+    public void ATildeInsideAnUnreadableValue_DoesNotMoveTheBoundary()
+    {
+        var first = Token(work: [Work(Mon, ("a~b", "c"))]);
+        var second = Token(work: [Work(Mon, ("a", "b~c"))]);
+
+        Assert.Equal(Sha("v1\nP|-|-|0\nW|2026-05-04|?a%7Eb~c\n"), first);
+        Assert.NotEqual(first, second);
+    }
+
 }

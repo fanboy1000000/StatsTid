@@ -773,6 +773,67 @@ public sealed class MonthTokenTests : MonthTokenTestBase, IClassFixture<SkemaCel
 
         await AssertSentAsync(rsp);
     }
+    // ════════════════════════════════════════════════════════════════════════════════
+    //  HR and the last month of a person who has left
+    // ════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>A May with 7.4 h on the 4th, the rest covered, read by the person and then closed by their leaving on
+    /// Friday 29 May (deactivated).</summary>
+    private async Task<(string Emp, JsonElement OwnRead)> SeedLeaversMayAsync()
+    {
+        var emp = await SeedEmployeeAsync(employmentStart: new DateOnly(2024, 1, 1));
+        await CoverMayExceptAsync(emp, May(4));
+        await SaveOkAsync(emp, Save(entries: new[] { (May(4), "PRJ-1", 7.4m) },
+            workTime: new[] { (May(4), "08:00", "15:24") }, year: 2026, month: 5), "7.4 h");
+        var own = await ReadMayAsync(emp);
+        await ExecAsync(
+            "UPDATE users SET employment_end_date = DATE '2026-05-29', is_active = FALSE WHERE user_id = @e", ("e", emp));
+        return (emp, own);
+    }
+
+    /// <summary>HR's read of a leaver's month gives the token of the stored month, the same as another reader's and as the
+    /// person's own read of that content, and HR's send with it is accepted.
+    /// Red conditions: "the month read serves no monthToken". Mutation: the token made from what the reader's tier is
+    /// served or from the reader, so HR's differs or its send is refused.</summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task HrReadsALeaversMonth_AndSendsItWithThatToken()
+    {
+        var (emp, own) = await SeedLeaversMayAsync();
+        var hr = ClientFor("hr_s157", StatsTidRoles.LocalHR, Org);
+
+        var read = await ReadMayAsync(emp, hr);
+        var other = await ReadMayAsync(emp, Admin());
+
+        Assert.Equal(ContentOf(own), ContentOf(read));
+        Assert.Equal(TokenOf(own), TokenOf(read));
+        Assert.Equal(TokenOf(other), TokenOf(read));
+        await AssertSentAsync(await SendAsync(hr, "month", emp, null, TokenOf(read)));
+    }
+
+    /// <summary>Somebody else changes the leaver's month after HR read it: HR's send with the old token is 409 and writes
+    /// nothing; the new read's token is accepted.
+    /// Red conditions: "expected 409 month_changed_since_read, got 200". Mutation: the check skipped for a send on
+    /// another person's behalf or for a leaver.</summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task LeaversMonthChangedAfterHrReadIt_HrsSendIsRefused()
+    {
+        var (emp, _) = await SeedLeaversMayAsync();
+        var hr = ClientFor("hr_s157", StatsTidRoles.LocalHR, Org);
+        var read = await ReadMayAsync(emp, hr);
+        await SaveOkAsync(emp, Save(entries: new[] { (May(4), "PRJ-1", 8m) },
+            workTime: new[] { (May(4), "08:00", "16:00") }, year: 2026, month: 5),
+            "another HR officer's correction", ClientFor("hr_s157_other", StatsTidRoles.LocalHR, Org));
+
+        var rsp = await SendAsync(hr, "month", emp, null, TokenOrPlaceholder(read));
+
+        await AssertMonthChangedAsync(rsp);
+        TokenOf(read);
+        await AssertNothingWrittenAsync(emp, null);
+        await AssertSentAsync(await SendAsync(hr, "month", emp, null, TokenOf(await ReadMayAsync(emp, hr))));
+    }
+
 }
 
 /// <summary>

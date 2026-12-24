@@ -161,4 +161,53 @@ public sealed class SaveAnswerTests : SkemaCellClearTestBase, IClassFixture<Skem
         Assert.Equal(0, answer.Saved);
         Assert.Empty(answer.Days);
     }
+    /// <summary>A day that keeps its absence while its project hours, or its clock times, are cleared is in the answer with
+    /// that absence (3.7 h of vacation = 0.5 day beside 3.7 h of work).
+    /// Red conditions: "the save's answer has no days". Mutation: a day touched only by clears answers an empty list
+    /// (only posted absences returned), or is not listed.</summary>
+    [Theory]
+    [Trait("S157", "RED")]
+    [InlineData("hours")]
+    [InlineData("clock")]
+    public async Task ClearedWorkOnAnAbsenceDay_AnswersTheAbsenceThatStays(string what)
+    {
+        var emp = await SeedEmployeeAsync();
+        await SaveOkAsync(emp, what == "hours"
+            ? Save(absences: new[] { (Mon8, "VACATION", 3.7m) }, entries: new[] { (Mon8, "PRJ-1", 3.7m) })
+            : Save(absences: new[] { (Mon8, "VACATION", 3.7m) }, workTime: new[] { (Mon8, "08:00", "11:42") }),
+            "half a day of vacation and half a day of work");
+
+        var answer = await PostAsync(emp, what == "hours"
+            ? Save(clearEntries: new[] { (Mon8, "PRJ-1") })
+            : Save(clearWorkTime: new[] { Mon8 }));
+
+        AssertDays(answer.Days, (Mon8, [Vacation(Mon8, 3.7m, 0.5m)]));
+    }
+
+    /// <summary>A refused save answers no days and leaves everything as it was: one request posts hours on Tuesday, clears
+    /// a sick day on Monday and posts a whole vacation day on Wednesday, which already holds 7.4 h of work (the paid
+    /// absence day bound). Entries, absences, work time, events and audit rows are compared whole.
+    /// Mutation: the save commits what it wrote before the refusal, or answers <c>days</c> beside the refusal.</summary>
+    [Fact]
+    [Trait("S157", "GUARD")]
+    public async Task RefusedSave_NoDays_AndNothingChanged()
+    {
+        var emp = await SeedEmployeeAsync();
+        await SaveOkAsync(emp, Save(
+            absences: new[] { (Mon8, "SICK_DAY", 7.4m) },
+            entries: new[] { (Wed10, "PRJ-1", 7.4m) },
+            workTime: new[] { (Wed10, "08:00", "15:24") }), "a sick day and a worked day");
+        var before = await StoredStateAsync(emp);
+
+        var rsp = await PostSaveAsync(EmployeeClient(emp), emp, Save(
+            entries: new[] { (Tue9, "PRJ-1", 2.0m) },
+            absences: new[] { (Wed10, "VACATION", 7.4m) },
+            clearAbsences: new[] { (Mon8, "SICK_DAY") }));
+
+        var refusal = await RefusalAsync(rsp, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("paid-absence-day-bound", refusal.GetProperty("kind").GetString());
+        Assert.False(refusal.TryGetProperty("days", out _), $"a refused save answers days: {refusal}");
+        Assert.Equal(before, await StoredStateAsync(emp));
+    }
+
 }
