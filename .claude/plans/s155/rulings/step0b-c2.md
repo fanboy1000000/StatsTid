@@ -1,0 +1,13 @@
+# S155, Step 0b cycle 2: rulings (Orchestrator, 2026-12-24)
+
+Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved as draft 2 with these; they win over its text.** Building starts.
+
+1. **Project hours without clock time (Codex).** 15507-T gets a test of its own, outside the engine comparison: a weekday with norm 7.40, project hours 6.00
+   and no clock time counts -7.40. Deliberate error M37: the project-hour read left out.
+2. **Typed row builders (Fable).** They belong to the Orchestrator's regeneration commit alone. 15508-T and 15510-T start from that commit and do not
+   edit the builders. 15508-T therefore starts in W2, not W1.
+3. **15511 does not round (Fable).** Rounding lives in `DayDifference.cs`. One new unit case: a day of 7.4049 hours gives the same flex as before.
+4. **15511 goes on CI-1's branch** too, so that the flex and pay tests run on it before anything builds on it.
+5. **ADR-033, line 136:** the note says that the payout request and the waiver now refuse one's own record, and that the line's re-examination is done.
+6. The planner's readings are accepted: per-day employment lookups at most as many as at `c50530d1`; the upper limit of 24 hours unchanged; an unknown
+   `mode` on the reversal is judged after access.
