@@ -41,3 +41,9 @@
 30. **A cancelled future approver who had replaced someone:** the old line keeps its end. The 409 names the date and says that the new approver can be chosen from it and counts in the approval at once. Told, not asked. In criterion 14.
 31. **Smaller points taken:** the 400 for an organisation names code and version; `role_config_overrides` is tested at the repository; 15703's tests are new files; the owner's question says that offsetting across years "is not researched or designed, and that comes first", and that HR is not told at the correction itself.
 32. The lock-to-commit traces for the seven event types and the writer census are acceptance criteria of 15702 and 15701, not assumptions.
+
+## Draft 3
+
+33. **Ruling 24 corrected:** numbers are compared as the server stores them, which is four decimals, not two.
+34. **A save's answer returns the touched days as stored,** so that the page's "last known month" follows its own saves. The re-read of the vacation cards does not update it. An entry's activity type and start and end time are not in the token, because the month never shows them.
+35. **One extra stop is accepted:** when the answer to a working-time save was lost on a day with vacation, the page may name that day's vacation days once. Told, not asked.
