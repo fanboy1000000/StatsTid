@@ -68,6 +68,20 @@ public sealed class AgreementCodeCheckFixture : IAsyncLifetime
         cmd.Parameters.AddWithValue("status", published ? "ACTIVE" : "DRAFT");
         cmd.Parameters.AddWithValue("published", published);
         await cmd.ExecuteNonQueryAsync();
+
+        // A copy of a missing source row would insert nothing, and a refusal would then prove nothing.
+        await using var count = new NpgsqlCommand(
+            """
+            SELECT count(*) FROM agreement_configs
+            WHERE agreement_code = @code AND ok_version = @version AND applies_from = @from
+              AND status = @status AND (published_at IS NOT NULL) = @published
+            """, conn);
+        count.Parameters.AddWithValue("code", code);
+        count.Parameters.AddWithValue("version", okVersion);
+        count.Parameters.AddWithValue("from", appliesFrom);
+        count.Parameters.AddWithValue("status", published ? "ACTIVE" : "DRAFT");
+        count.Parameters.AddWithValue("published", published);
+        Assert.Equal(1L, (long)(await count.ExecuteScalarAsync())!);
     }
 }
 
@@ -75,7 +89,8 @@ public sealed class AgreementCodeCheckFixture : IAsyncLifetime
 /// S156 / TASK-15604 (REF B-19 to B-20, rulings 18, 27, 37, 38, 42; plan contract K3) — the server
 /// refuses an agreement code that has no published configuration in force on the checked date (the
 /// later of the change's first day and today), an unknown OK version on creation, and stores a cleared
-/// e-mail as null. HTTP and SQL only.
+/// e-mail as null; ruling 67 adds the planned row's own date, a missing code, the organisation routes
+/// and the e-mail on creation. HTTP and SQL only.
 ///
 /// <para>
 /// The three routes: <c>POST /api/admin/users</c> ("create"), <c>PUT /api/admin/users/{id}</c>
@@ -251,6 +266,30 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
         using var control = route == "person"
             ? await PutPersonAsync(self, userId, new { agreementCode = "HK", effectiveFrom = "2026-12-24" })
             : await PutCodeAsync(self, userId, "HK", "2026-12-24");
+        Assert.Equal(HttpStatusCode.Forbidden, control.StatusCode);
+        Assert.Equal(before, await SnapshotAsync());
+    }
+
+    /// <summary>
+    /// Moving oneself with a made-up code answers 400, not the self-transfer 403 decided inside the
+    /// transaction; the same move with a real code gets that 403. <b>Red conditions</b> (GUARD): the code
+    /// check moved into the transaction, after the self refusal, answers 403 to the first request.
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task OwnTransferWithAMadeUpCode_IsRefusedByTheCodeCheck()
+    {
+        var userId = NewId();
+        await CreateOkAsync(Admin(_fx.Christmas), userId);
+        var self = Client(_fx.Christmas, userId, StatsTidRoles.GlobalAdmin, new RoleScope(StatsTidRoles.GlobalAdmin, null, "GLOBAL"));
+        var before = await SnapshotAsync();
+
+        using var rsp = await PutPersonAsync(self, userId,
+            new { primaryOrgId = "STY02", agreementCode = "HKK", effectiveFrom = "2026-12-24" });
+        await AssertNotInForceAsync(rsp, "HKK", Christmas);
+
+        using var control = await PutPersonAsync(self, userId,
+            new { primaryOrgId = "STY02", agreementCode = "HK", effectiveFrom = "2026-12-24" });
         Assert.Equal(HttpStatusCode.Forbidden, control.StatusCode);
         Assert.Equal(before, await SnapshotAsync());
     }
@@ -579,6 +618,7 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Null(await StoredAsync("email", userId));
+        await AssertEventAndAuditEmailAsync(userId, "UserUpdated", "UPDATED", null);
         var after = await client.GetFromJsonAsync<JsonElement>($"/api/admin/users/{userId}");
         Assert.Equal(JsonValueKind.Null, after.GetProperty("email").ValueKind);
     }
@@ -599,6 +639,7 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("new@example.dk", await StoredAsync("email", userId));
+        await AssertEventAndAuditEmailAsync(userId, "UserUpdated", "UPDATED", "new@example.dk");
     }
 
     /// <summary>
@@ -621,6 +662,386 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
 
         Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
         Assert.Equal("before@example.dk", await StoredAsync("email", userId));
+        await AssertEventAndAuditEmailAsync(userId, "UserUpdated", "UPDATED", "before@example.dk");
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
+    // Ruling 67 (d) — creation stores the e-mail as change does
+    // ═════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Blank becomes null, anything else is trimmed, in the row and the audit row (<c>UserCreated</c>
+    /// carries no e-mail). <b>Red conditions.</b> At 5935ce41 the text is stored as sent:
+    /// <c>Assert.Equal() Failure</c>, the empty, blank or untrimmed text as actual.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("  new@example.dk  ", "new@example.dk")]
+    public async Task CreateStoresTheEmailAsChangeDoes(string sent, string? stored)
+        => await AssertCreatedEmailAsync(sent, stored);
+
+    /// <summary><b>Red conditions</b> (GUARD): a null e-mail stored as an empty text.</summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task CreateWithoutAnEmail_StoresNull() // mutation: a null e-mail stored as an empty text
+        => await AssertCreatedEmailAsync(null, null);
+
+    private async Task AssertCreatedEmailAsync(string? sent, string? stored)
+    {
+        var userId = NewId();
+        await CreateOkAsync(Admin(_fx.Christmas), userId, email: sent);
+
+        Assert.Equal(stored, await StoredAsync("email", userId));
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT new_data->>'email' FROM users_audit WHERE user_id = @u AND action = 'CREATED'", conn);
+        cmd.Parameters.AddWithValue("u", userId);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync(), "Creation writes a CREATED users_audit row.");
+        Assert.Equal(stored, reader.IsDBNull(0) ? null : reader.GetString(0));
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
+    // Ruling 67 (a) — "also the planned change" is checked on the planned row's own date
+    // (clock: 31 March 2026; HK planned from 15 April, in OK26)
+    // ═════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// An OK24-only code is in force on 31 March but not on 15 April: with the tick, nothing is stored,
+    /// the first write included. <b>Red conditions.</b> At 5935ce41 both writes are stored:
+    /// <c>Expected: BadRequest, Actual: OK</c>.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData("person")]
+    [InlineData("code")]
+    public async Task TickedCodeNotInForceOnThePlannedDate_IsRefused_AndNothingIsStored(string route)
+    {
+        var code = NewCode();
+        await _fx.InsertConfigAsync(code, "OK24", new DateOnly(1, 1, 1));
+        var client = Admin(_fx.TurnOfVersion);
+        var userId = await CreateWithPlannedHkAsync(client);
+        var before = await SnapshotAsync();
+
+        using var rsp = await SendFrom31MarchAsync(client, route, userId, code, tick: true);
+
+        await AssertNotInForceAsync(rsp, code, "15-04-2026");
+        Assert.Equal(before, await SnapshotAsync());
+    }
+
+    /// <summary>
+    /// The same without the tick writes no second row, and the first may run on past the version turn
+    /// (ruling 18). <b>Red conditions</b> (GUARD): a check of the planned date made whether or not the
+    /// tick is set answers 400.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "GUARD")]
+    [InlineData("person")]
+    [InlineData("code")]
+    public async Task SameCodeWithoutTheTick_IsAccepted(string route)
+    {
+        var code = NewCode();
+        await _fx.InsertConfigAsync(code, "OK24", new DateOnly(1, 1, 1));
+        var client = Admin(_fx.TurnOfVersion);
+        var userId = await CreateWithPlannedHkAsync(client);
+
+        using var rsp = await SendFrom31MarchAsync(client, route, userId, code, tick: false);
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        Assert.Equal(code, await CodeOnAsync(userId, "2026-03-31"));
+        Assert.Equal("HK", await CodeOnAsync(userId, "2026-04-15"));
+    }
+
+    /// <summary>
+    /// A code in force under both versions passes with the tick and lands in both rows.
+    /// <b>Red conditions</b> (GUARD): a tick refused outright when a change is planned answers 400 here.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "GUARD")]
+    [InlineData("person")]
+    [InlineData("code")]
+    public async Task TickedCodeInForceOnBothDates_IsAccepted(string route)
+    {
+        var client = Admin(_fx.TurnOfVersion);
+        var userId = await CreateWithPlannedHkAsync(client);
+
+        using var rsp = await SendFrom31MarchAsync(client, route, userId, "PROSA", tick: true);
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        Assert.Equal("PROSA", await CodeOnAsync(userId, "2026-03-31"));
+        Assert.Equal("PROSA", await CodeOnAsync(userId, "2026-04-15"));
+    }
+
+    private async Task<string> CreateWithPlannedHkAsync(HttpClient client)
+    {
+        var userId = NewId();
+        await CreateOkAsync(client, userId, okVersion: "OK24");
+        using var planned = await PutCodeAsync(client, userId, "HK", "2026-04-15");
+        Assert.Equal(HttpStatusCode.OK, planned.StatusCode);
+        return userId;
+    }
+
+    private Task<HttpResponseMessage> SendFrom31MarchAsync(
+        HttpClient client, string route, string userId, string code, bool tick)
+        => route == "person"
+            ? PutPersonAsync(client, userId, new
+            {
+                agreementCode = code,
+                effectiveFrom = "2026-03-31",
+                carryForwardToScheduledChange = tick,
+            })
+            : PutCodeAsync(client, userId, code, "2026-03-31", carryForward: tick);
+
+    // ═════════════════════════════════════════════════════════════════════
+    // Ruling 67 (b) — a missing, null or blank code
+    // ═════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>Red conditions.</b> At 5935ce41: left out answers 400 from body binding with no such body (the
+    /// JSON read or the property read fails); null reaches the database query and fails as a server error
+    /// (500, or the exception through the test host); blank answers <c>agreement_code_not_in_force</c>.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, "")]
+    [InlineData(true, "   ")]
+    public async Task CreateWithoutACode_IsRefused_AndNothingIsStored(bool sendMember, string? code)
+    {
+        var client = Admin(_fx.Christmas);
+        var userId = NewId();
+        var body = new Dictionary<string, object?>
+        {
+            ["userId"] = userId,
+            ["username"] = userId,
+            ["password"] = "TestPassword123!",
+            ["displayName"] = "15604 person",
+            ["primaryOrgId"] = "STY01",
+            ["okVersion"] = "OK26",
+        };
+        if (sendMember)
+            body["agreementCode"] = code;
+        var before = await SnapshotAsync();
+
+        using var rsp = await client.PostAsJsonAsync("/api/admin/users", body);
+
+        await AssertCodeRequiredAsync(rsp);
+        Assert.Equal(before, await SnapshotAsync());
+    }
+
+    /// <summary>
+    /// <b>Red conditions.</b> At 5935ce41 <c>Assert.Equal() Failure</c> on <c>error</c>: actual
+    /// <c>agreement_code_not_in_force</c>.
+    /// </summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task ChangeOfPersonWithABlankCode_IsRefused_AndNothingIsStored(string code)
+    {
+        var client = Admin(_fx.Christmas);
+        var userId = NewId();
+        await CreateOkAsync(client, userId);
+        var before = await SnapshotAsync();
+
+        using var rsp = await PutPersonAsync(client, userId, new { agreementCode = code, effectiveFrom = "2026-12-24" });
+
+        await AssertCodeRequiredAsync(rsp);
+        Assert.Equal(before, await SnapshotAsync());
+    }
+
+    /// <summary><b>Red conditions</b> (GUARD): a null code treated as blank answers 400.</summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task ChangeOfPersonWithANullCode_IsNotSent()
+    {
+        var client = Admin(_fx.Christmas);
+        var userId = NewId();
+        await CreateOkAsync(client, userId);
+
+        using var rsp = await PutPersonAsync(client, userId,
+            new { displayName = "Null code", agreementCode = (string?)null });
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        Assert.Equal("AC", await StoredAsync("agreement_code", userId));
+        Assert.Equal("Null code", await StoredAsync("display_name", userId));
+    }
+
+    private static async Task AssertCodeRequiredAsync(HttpResponseMessage rsp)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("AgreementCode is required.", body.GetProperty("error").GetString());
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
+    // Ruling 67 (c) — the OK version on the organisation routes
+    // ═════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// <b>Red conditions.</b> At 5935ce41 the organisation is created with OK99:
+    /// <c>Expected: BadRequest, Actual: Created</c>.
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task OrganisationCreateWithAnUnknownOkVersion_IsRefused_AndNothingIsStored()
+    {
+        var client = Admin(_fx.Christmas);
+        var before = await OrgSnapshotAsync();
+
+        using var rsp = await client.PostAsJsonAsync("/api/admin/organizations",
+            new { orgName = "15604 OK99", orgType = "MAO", okVersion = "OK99" });
+
+        await AssertOkVersionUnknownAsync(rsp);
+        Assert.Equal(before, await OrgSnapshotAsync());
+    }
+
+    /// <summary>
+    /// <b>Red conditions.</b> At 5935ce41 the organisation is changed:
+    /// <c>Expected: BadRequest, Actual: OK</c>.
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task OrganisationChangeToAnUnknownOkVersion_IsRefused_AndNothingIsStored()
+    {
+        var client = Admin(_fx.Christmas);
+        var orgId = await CreateOrgAsync(client);
+        var before = await OrgSnapshotAsync();
+
+        using var rsp = await client.PutAsJsonAsync($"/api/admin/organizations/{orgId}", new { okVersion = "OK99" });
+
+        await AssertOkVersionUnknownAsync(rsp);
+        Assert.Equal(before, await OrgSnapshotAsync());
+    }
+
+    /// <summary>
+    /// An empty text is sent, and no version is called that. <b>Red conditions.</b> At 5935ce41 it is
+    /// stored: <c>Expected: BadRequest, Actual: OK</c>.
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task OrganisationChangeToAnEmptyOkVersion_IsRefused_AndNothingIsStored()
+    {
+        var client = Admin(_fx.Christmas);
+        var orgId = await CreateOrgAsync(client);
+        var before = await OrgSnapshotAsync();
+
+        using var rsp = await client.PutAsJsonAsync($"/api/admin/organizations/{orgId}", new { okVersion = "" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ok_version_unknown", body.GetProperty("error").GetString());
+        Assert.Equal(before, await OrgSnapshotAsync());
+    }
+
+    /// <summary>
+    /// Today's shape and access refusals come first, although the version sent is unknown.
+    /// <b>Red conditions</b> (GUARD): the version check moved first answers 400
+    /// <c>ok_version_unknown</c> in each of them.
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task OrganisationRefusals_StillComeBeforeTheOkVersionCheck()
+    {
+        var client = Admin(_fx.Christmas);
+        var orgId = await CreateOrgAsync(client);
+        var localAdmin = Client(_fx.Christmas, "LADM_15604", StatsTidRoles.LocalAdmin,
+            new RoleScope(StatsTidRoles.LocalAdmin, "STY02", "ORG_ONLY"));
+
+        foreach (var (body, error) in new (object, string)[]
+                 {
+                     (new { orgName = "x", orgType = "NOPE", okVersion = "OK99" }, "Invalid orgType."),
+                     (new { orgName = "x", orgType = "MAO", parentOrgId = orgId, okVersion = "OK99" },
+                         "A MAO is a root organization"),
+                     (new { orgName = "x", orgType = "ORGANISATION", okVersion = "OK99" },
+                         "An ORGANISATION must have a MAO parent."),
+                 })
+        {
+            using var refused = await client.PostAsJsonAsync("/api/admin/organizations", body);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            var json = await refused.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.StartsWith(error, json.GetProperty("error").GetString());
+        }
+
+        using (var denied = await localAdmin.PostAsJsonAsync("/api/admin/organizations",
+                   new { orgName = "x", orgType = "ORGANISATION", parentOrgId = orgId, okVersion = "OK99" }))
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        using (var denied = await localAdmin.PutAsJsonAsync($"/api/admin/organizations/{orgId}", new { okVersion = "OK99" }))
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        using (var unknown = await client.PutAsJsonAsync("/api/admin/organizations/NONE15604", new { okVersion = "OK99" }))
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+
+        // The control: an actor who may, with a known version.
+        using var allowed = await client.PutAsJsonAsync($"/api/admin/organizations/{orgId}", new { okVersion = "OK26" });
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+    }
+
+    /// <summary>
+    /// Known versions and a version not sent pass, and the organisation's own agreement code is stored
+    /// unchecked. <b>Red conditions</b> (GUARD): a check of a version that was not sent, or of the
+    /// organisation's code, answers 400.
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task OrganisationWithAKnownOrNoOkVersion_AndAnyAgreementCode_IsAccepted()
+    {
+        var client = Admin(_fx.Christmas);
+        var defaulted = await CreateOrgAsync(client);
+        Assert.Equal("AC/OK24", await OrgKeysAsync(defaulted));
+
+        using (var renamed = await client.PutAsJsonAsync($"/api/admin/organizations/{defaulted}", new { orgName = "15604 renamed" }))
+            Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        Assert.Equal("AC/OK24", await OrgKeysAsync(defaulted));
+
+        using var created = await client.PostAsJsonAsync("/api/admin/organizations",
+            new { orgName = "15604 HKK", orgType = "MAO", agreementCode = "HKK", okVersion = "OK26" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var orgId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("orgId").GetString()!;
+        Assert.Equal("HKK/OK26", await OrgKeysAsync(orgId));
+    }
+
+    private static async Task<string> CreateOrgAsync(HttpClient client)
+    {
+        using var rsp = await client.PostAsJsonAsync("/api/admin/organizations",
+            new { orgName = "15604 " + NewId(), orgType = "MAO" });
+        Assert.Equal(HttpStatusCode.Created, rsp.StatusCode);
+        return (await rsp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("orgId").GetString()!;
+    }
+
+    private static async Task AssertOkVersionUnknownAsync(HttpResponseMessage rsp)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ok_version_unknown", body.GetProperty("error").GetString());
+        Assert.Equal("OK-versionen OK99 findes ikke.", body.GetProperty("message").GetString());
+    }
+
+    private async Task<string> OrgSnapshotAsync()
+    {
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT concat_ws(' / ',
+                (SELECT md5(string_agg(t::text, '|' ORDER BY t::text)) FROM organizations t),
+                (SELECT count(*) FROM outbox_events),
+                (SELECT count(*) FROM audit_projection))
+            """, conn);
+        return (string)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    private async Task<string> OrgKeysAsync(string orgId)
+    {
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "SELECT agreement_code || '/' || ok_version FROM organizations WHERE org_id = @o", conn);
+        cmd.Parameters.AddWithValue("o", orgId);
+        return (string)(await cmd.ExecuteScalarAsync())!;
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────
@@ -746,6 +1167,31 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
                 (SELECT count(*) FROM audit_projection))
             """, conn);
         return (string)(await cmd.ExecuteScalarAsync())!;
+    }
+
+    /// <summary>The e-mail in the person's latest event and latest audit row of the given kinds.</summary>
+    private async Task AssertEventAndAuditEmailAsync(string userId, string eventType, string action, string? expected)
+    {
+        await using var conn = new NpgsqlConnection(_fx.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            (SELECT 'event', event_payload::jsonb->>'email' FROM outbox_events
+             WHERE stream_id = 'user-' || @u AND event_type = @type ORDER BY outbox_id DESC LIMIT 1)
+            UNION ALL
+            (SELECT 'audit', new_data->>'email' FROM users_audit
+             WHERE user_id = @u AND action = @action ORDER BY audit_id DESC LIMIT 1)
+            """, conn);
+        cmd.Parameters.AddWithValue("u", userId);
+        cmd.Parameters.AddWithValue("type", eventType);
+        cmd.Parameters.AddWithValue("action", action);
+        var found = new Dictionary<string, string?>();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            found[reader.GetString(0)] = reader.IsDBNull(1) ? null : reader.GetString(1);
+        Assert.Equal(2, found.Count);
+        Assert.Equal(expected, found["event"]);
+        Assert.Equal(expected, found["audit"]);
     }
 
     private async Task<string?> StoredAsync(string column, string userId)
