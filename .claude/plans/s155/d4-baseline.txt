@@ -1,0 +1,223 @@
+D4 | backend | unknown-get | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | backend | unknown-post | POST /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 1
+D4 |     result=failure status=404 POST /api/__no-such-address actor=null role=null details=null
+D4 | backend | wrong-method-protected | POST /api/calendar/today
+D4 |   status 405; allow GET; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 1
+D4 |     result=failure status=405 POST /api/calendar/today actor=null role=null details=null
+D4 | backend | wrong-method-open | GET /api/auth/login
+D4 |   status 405; allow POST; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 1
+D4 |     result=failure status=405 GET /api/auth/login actor=null role=null details=null
+D4 | backend | wrong-content-type-protected | POST /api/admin/roles/grant
+D4 |   status 415; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '415 HTTP Unsupported Media Type'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '415 HTTP Unsupported Media Type'
+D4 |   audit rows 1
+D4 |     result=failure status=415 POST /api/admin/roles/grant actor=null role=null details=null
+D4 | backend | wrong-content-type-open | POST /api/auth/login
+D4 |   status 415; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '415 HTTP Unsupported Media Type'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '415 HTTP Unsupported Media Type'
+D4 |   audit rows 1
+D4 |     result=failure status=415 POST /api/auth/login actor=null role=null details=null
+D4 | backend | unknown-invalid-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=ArgumentException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX14102: Unable to decode the header '[PII of type 'Microsoft.IdentityModel.Logging.SecurityArtifact' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]' as Base64Url encoded string.
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | backend | unknown-expired-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=SecurityTokenExpiredException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX10223: Lifetime validation failed. The token is expired. ValidTo (UTC): '24-12-2026 01:39:06', Current time (UTC): '24-12-2026 02:39:07'.
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | orchestrator | unknown-get | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | orchestrator | unknown-post | POST /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 1
+D4 |     result=failure status=404 POST /api/__no-such-address actor=null role=null details=null
+D4 | orchestrator | wrong-method-protected | GET /api/orchestrator/execute
+D4 |   status 405; allow POST; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 1
+D4 |     result=failure status=405 GET /api/orchestrator/execute actor=null role=null details=null
+D4 | orchestrator | wrong-method-open | POST /health
+D4 |   status 405; allow GET; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 0
+D4 | orchestrator | wrong-content-type-protected | POST /api/orchestrator/execute
+D4 |   status 415; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '415 HTTP Unsupported Media Type'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '415 HTTP Unsupported Media Type'
+D4 |   audit rows 1
+D4 |     result=failure status=415 POST /api/orchestrator/execute actor=null role=null details=null
+D4 | orchestrator | unknown-invalid-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=ArgumentException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX14102: Unable to decode the header '[PII of type 'Microsoft.IdentityModel.Logging.SecurityArtifact' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]' as Base64Url encoded string.
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | orchestrator | unknown-expired-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=SecurityTokenExpiredException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX10223: Lifetime validation failed. The token is expired. ValidTo (UTC): '24-12-2026 01:39:07', Current time (UTC): '24-12-2026 02:39:07'.
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | external | unknown-get | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | external | unknown-post | POST /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 1
+D4 |     result=failure status=404 POST /api/__no-such-address actor=null role=null details=null
+D4 | external | wrong-method-protected | GET /api/external/send
+D4 |   status 405; allow POST; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 1
+D4 |     result=failure status=405 GET /api/external/send actor=null role=null details=null
+D4 | external | wrong-method-open | POST /health
+D4 |   status 405; allow GET; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 0
+D4 | external | wrong-content-type-protected | POST /api/external/send
+D4 |   status 401; allow -; body 
+D4 |   log lines 3
+D4 |     Information | Microsoft.AspNetCore.Authorization.DefaultAuthorizationService | template=Authorization failed. {Reason} | message=Authorization failed. These requirements were not met:
+D4 |     Warning | StatsTid.Auth.DenialLoggingAuthorizationResultHandler | template=Authorization denied: outcome={Outcome} status={Status} policy={Policy} routeClass={RouteClass} method={Method} path={Path} actor={Actor} actorRole={ActorRole} correlationId={CorrelationId} | message=Authorization denied: outcome=Challenged status=401 policy=GlobalAdminOnly routeClass=AdminOrMutating method=POST path=/api/external/send actor=anonymous actorRole=(none) correlationId=d75c25ec-585a-44cf-8a39-ecf8b1e9e996
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=AuthenticationScheme: {AuthenticationScheme} was challenged. | message=AuthenticationScheme: Bearer was challenged.
+D4 |   audit rows 1
+D4 |     result=failure status=401 POST /api/external/send actor=null role=null details={"denial": "policy-authorization", "policy": "GlobalAdminOnly", "outcome": "Challenged"}
+D4 | external | unknown-invalid-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=ArgumentException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX14102: Unable to decode the header '[PII of type 'Microsoft.IdentityModel.Logging.SecurityArtifact' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]' as Base64Url encoded string.
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | external | unknown-expired-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=SecurityTokenExpiredException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX10223: Lifetime validation failed. The token is expired. ValidTo (UTC): '24-12-2026 01:39:07', Current time (UTC): '24-12-2026 02:39:07'.
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | rule-engine | unknown-get | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 0
+D4 | rule-engine | unknown-post | POST /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 0
+D4 | rule-engine | wrong-method-protected | GET /api/rules/evaluate
+D4 |   status 405; allow POST; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 0
+D4 | rule-engine | wrong-method-open | POST /health
+D4 |   status 405; allow GET; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 0
+D4 | rule-engine | wrong-content-type-protected | POST /api/rules/evaluate
+D4 |   status 415; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '415 HTTP Unsupported Media Type'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '415 HTTP Unsupported Media Type'
+D4 |   audit rows 0
+D4 | rule-engine | unknown-invalid-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=ArgumentException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX14102: Unable to decode the header '[PII of type 'Microsoft.IdentityModel.Logging.SecurityArtifact' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]' as Base64Url encoded string.
+D4 |   audit rows 0
+D4 | rule-engine | unknown-expired-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=SecurityTokenExpiredException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX10223: Lifetime validation failed. The token is expired. ValidTo (UTC): '24-12-2026 01:39:07', Current time (UTC): '24-12-2026 02:39:07'.
+D4 |   audit rows 0
+D4 | payroll | unknown-get | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | payroll | unknown-post | POST /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 0
+D4 |   audit rows 1
+D4 |     result=failure status=404 POST /api/__no-such-address actor=null role=null details=null
+D4 | payroll | wrong-method-protected | GET /api/payroll/recalculate
+D4 |   status 405; allow POST; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 1
+D4 |     result=failure status=405 GET /api/payroll/recalculate actor=null role=null details=null
+D4 | payroll | wrong-method-open | POST /health
+D4 |   status 405; allow GET; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '405 HTTP Method Not Supported'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '405 HTTP Method Not Supported'
+D4 |   audit rows 0
+D4 | payroll | wrong-content-type-protected | POST /api/payroll/recalculate
+D4 |   status 415; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executing endpoint '{EndpointName}' | message=Executing endpoint '415 HTTP Unsupported Media Type'
+D4 |     Information | Microsoft.AspNetCore.Routing.EndpointMiddleware | template=Executed endpoint '{EndpointName}' | message=Executed endpoint '415 HTTP Unsupported Media Type'
+D4 |   audit rows 1
+D4 |     result=failure status=415 POST /api/payroll/recalculate actor=null role=null details=null
+D4 | payroll | unknown-invalid-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=ArgumentException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX14102: Unable to decode the header '[PII of type 'Microsoft.IdentityModel.Logging.SecurityArtifact' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]' as Base64Url encoded string.
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null
+D4 | payroll | unknown-expired-token | GET /api/__no-such-address
+D4 |   status 404; allow -; body 
+D4 |   log lines 2
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template=Failed to validate the token. | message=Failed to validate the token. | error=SecurityTokenExpiredException
+D4 |     Information | Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler | template={AuthenticationScheme} was not authenticated. Failure message: {FailureMessage} | message=Bearer was not authenticated. Failure message: IDX10223: Lifetime validation failed. The token is expired. ValidTo (UTC): '24-12-2026 01:39:07', Current time (UTC): '24-12-2026 02:39:07'.
+D4 |   audit rows 1
+D4 |     result=failure status=404 GET /api/__no-such-address actor=null role=null details=null

@@ -11,3 +11,5 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
 5. **ADR-033, line 136:** the note says that the payout request and the waiver now refuse one's own record, and that the line's re-examination is done.
 6. The planner's readings are accepted: per-day employment lookups at most as many as at `c50530d1`; the upper limit of 24 hours unchanged; an unknown
    `mode` on the reversal is judged after access.
+7. **Two more RED groups in CI-1** (15504-T): one's own draft month for a leader and for HR without access (409 expected, 403 today), and a departed person's own
+   approved month (another sentence today). Both follow from K2.
