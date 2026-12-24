@@ -37,38 +37,48 @@ export function useBalanceSummary(employeeId: string, year: number, month: numbe
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // S126 / F2 — stale-response guard. Month/year navigation fires overlapping requests that can
-  // resolve out of order; without this, an older month's response can land last and overwrite the
-  // balance the user is actually looking at. Same pattern (and same reason) as useYearOverview.
+  // Reads are numbered, so an older answer never replaces a newer one: not one of an earlier month
+  // (below the last visible read's number), nor one older than the answer shown.
   const latestRequestId = useRef(0)
+  const monthFloor = useRef(0)
+  const shownRequestId = useRef(0)
 
-  const fetchBalance = useCallback(async () => {
-    if (!employeeId) return
+  /** `quiet`: no loading state and, on failure, no error and no change of the figures shown.
+      Answers whether the read succeeded. */
+  const read = useCallback(async (quiet: boolean): Promise<boolean> => {
+    if (!employeeId) return true
     const requestId = ++latestRequestId.current
-    setLoading(true)
-    setError(null)
+    if (!quiet) {
+      monthFloor.current = requestId
+      setLoading(true)
+      setError(null)
+    }
     const result = await apiClient.get('/api/balance/{employeeId}/summary', {
       params: { path: { employeeId } },
       query: { year, month },
     })
-    // A newer request superseded this one while it was in flight — drop the result. Also covers the
-    // unmount case: nothing is committed after the component is gone.
-    if (requestId !== latestRequestId.current) return
+    if (requestId < monthFloor.current || requestId < shownRequestId.current || (quiet && !result.ok)) return result.ok
+    shownRequestId.current = requestId
     if (result.ok) {
       setData(result.data)
+      setError(null)
     } else {
       // A month that kept changing leaves no earlier figures beside the refusal (QUAL-309).
       if (monthChangingMessage(result.error)) setData(null)
       setError(result.error)
     }
     setLoading(false)
+    return result.ok
   }, [employeeId, year, month])
+
+  const fetchBalance = useCallback(async () => { await read(false) }, [read])
+  const refresh = useCallback(() => read(true), [read])
 
   useEffect(() => {
     fetchBalance()
   }, [fetchBalance])
 
-  return { data, loading, error, refetch: fetchBalance }
+  return { data, loading, error, refetch: fetchBalance, refresh }
 }
 
 // ════════════════════════════════════════════════════════════════════════════

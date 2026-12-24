@@ -54,6 +54,7 @@ import { BlankDaysDialog } from '../components/BlankDaysDialog'
 import { BalanceSummary } from '../components/BalanceSummary'
 import { ComplianceWarnings } from '../components/ComplianceWarnings'
 import { monthChangingMessage } from '../lib/monthVersion'
+import { withinDeadline } from '../lib/withinDeadline'
 import {
   useBalanceSummary,
   computeMonthFlexDelta,
@@ -79,6 +80,7 @@ import type {
   SkemaRowPreferenceProject,
   SkemaRowPreferenceAbsenceType,
   SkemaCatalogs,
+  SkemaMonthData,
   WorkTimeDay,
 } from '../types'
 import styles from './SkemaPage.module.css'
@@ -420,8 +422,8 @@ export function SkemaPage() {
   // fed: `orgId`/`agreementCode` were only ever arguments to the retired
   // `/api/approval/submit` payload. (`ApprovalFooter` keeps its own `useAuth()`
   // for the reopen role check.)
-  const { data: balanceData, loading: balanceLoading, error: balanceError, refetch: refetchBalance } = useBalanceSummary(employeeId, year, month)
-  const { result: complianceResult, loading: complianceLoading, error: complianceError, refetch: refetchCompliance } = useCompliance(employeeId, year, month)
+  const { data: balanceData, loading: balanceLoading, error: balanceError, refetch: refetchBalance, refresh: refreshBalance } = useBalanceSummary(employeeId, year, month)
+  const { result: complianceResult, loading: complianceLoading, error: complianceError, refetch: refetchCompliance, refresh: refreshCompliance } = useCompliance(employeeId, year, month)
   const balanceChanging = monthChangingMessage(balanceError)
   const complianceChanging = monthChangingMessage(complianceError)
 
@@ -620,6 +622,48 @@ export function SkemaPage() {
   }, [])
   const pageGone = useCallback(() => !mountedRef.current, [])
 
+  // K7: after saves, the balances, the rest warnings and the month's absences are read again, in one
+  // round. It starts when no save waits to go or is unanswered, also while an older round is out, and
+  // nothing waits for it. The month's cells are never replaced by it.
+  const figuresOwedRef = useRef(false)
+  const roundNoRef = useRef(0)
+  const roundConcludedRef = useRef(0)
+  const absenceShownRef = useRef(0)
+  const absenceFloorRef = useRef(0) // rounds begun before the month held was loaded
+  const [roundAbsences, setRoundAbsences] = useState<{ year: number; month: number; absences: SkemaMonthData['absences'] } | null>(null)
+  const [roundFailed, setRoundFailed] = useState<MonthEnv | null>(null)
+  const runRound = useCallback(async () => {
+    const no = ++roundNoRef.current
+    const absences = readMonth(year, month).then((read) => {
+      if (read && no > absenceShownRef.current && no > absenceFloorRef.current) {
+        absenceShownRef.current = no
+        setRoundAbsences({ year, month, absences: read.absences })
+      }
+      return read !== null
+    })
+    const answered = await Promise.all(
+      [absences, refreshBalance(), refreshCompliance()].map((read) => withinDeadline(read, false)),
+    )
+    if (no < roundConcludedRef.current) return
+    roundConcludedRef.current = no
+    setRoundFailed(answered.every(Boolean) ? null : { year, month })
+  }, [year, month, readMonth, refreshBalance, refreshCompliance])
+  const runRoundRef = useRef(runRound)
+  useLayoutEffect(() => { runRoundRef.current = runRound }, [runRound])
+  // Another month reads its own figures: what an earlier round says is not about it.
+  useEffect(() => {
+    roundConcludedRef.current = roundNoRef.current + 1
+    setRoundFailed(null)
+  }, [year, month])
+  const startRoundWhenSaved = useCallback(() => {
+    if (!mountedRef.current || !figuresOwedRef.current) return
+    if (saveTimerRef.current || workTimeSaveTimerRef.current || unsettledSavesRef.current.size > 0) return
+    // A save that failed and is queued to be sent again is waiting too.
+    if (pendingChangesRef.current.length > 0 || workTimeDirtyRef.current.size > 0) return
+    figuresOwedRef.current = false
+    void runRoundRef.current()
+  }, [])
+
   // S147 / QUAL-241 — rehydrate ALL editable local state (cells, work intervals) from the served data DURING RENDER ("adjust state while rendering": React
   // discards this render and re-renders at once, before anything is committed). This used
   // to be three effects, which left one committed render in which the grid and every day
@@ -664,6 +708,8 @@ export function SkemaPage() {
     workTimeAdvancedSeqRef.current = new Map()
     hydrationEpochRef.current += 1
     records.hydrate()
+    absenceFloorRef.current = roundNoRef.current
+    setRoundAbsences(null)
   }, [data, hydratedFrom, cellsFromData, workIntervalsFromData, records])
 
   // S147 / QUAL-241 fix-up 1 — the edit surfaces are locked while the displayed month and
@@ -983,6 +1029,7 @@ export function SkemaPage() {
       // No answer, or a server fault: the save may or may not be stored.
       const answer: WriteAnswer = result.status === 'ok' ? 'stored' : result.status === 'rejected' ? 'refused'
         : result.httpStatus === 0 || result.httpStatus >= 500 ? 'lost' : 'failed'
+      if (answer === 'stored' || answer === 'lost') figuresOwedRef.current = true
       /** The read-back is part of the save: a flush waits for it too. */
       const settle = () => answerClockWrites(env, writes, answer).then(() => outcomeOf(result.status))
       if (!here) {
@@ -1060,9 +1107,10 @@ export function SkemaPage() {
     void save.finally(() => {
       workTimeSavesInFlightRef.current.delete(save)
       unsettledSavesRef.current.delete(save)
+      startRoundWhenSaved()
     })
     return save
-  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites, noteRequest])
+  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites, noteRequest, startRoundWhenSaved])
 
   /** Fire a workTime save for the given dirty dates (the month on screen; the payload is built
       from the live refs NOW). A day with intervals is posted; a day whose period rows were all
@@ -1172,8 +1220,9 @@ export function SkemaPage() {
       const dates = [...workTimeDirtyRef.current]
       workTimeDirtyRef.current = new Set()
       void fireWorkTimeSave(dates)
+      startRoundWhenSaved()
     }, 1000)
-  }, [fireWorkTimeSave, markClockDirty])
+  }, [fireWorkTimeSave, markClockDirty, startRoundWhenSaved])
 
   /** `intervals` is the day's valid set; an empty set is an explicit removal of the day (the
       caller guarantees every row of the day panel is blank). */
@@ -1256,6 +1305,7 @@ export function SkemaPage() {
       // No answer, or a server fault: the save may or may not be stored.
       const answer: WriteAnswer = result.status === 'ok' ? 'stored' : result.status === 'rejected' ? 'refused'
         : result.httpStatus === 0 || result.httpStatus >= 500 ? 'lost' : 'failed'
+      if (answer === 'stored' || answer === 'lost') figuresOwedRef.current = true
       /** Records the answer for each cell and reads back those it leaves in doubt. The read is part
           of the save: a flush waits for it too. */
       const settle = (): Promise<SaveOutcome> => {
@@ -1330,9 +1380,10 @@ export function SkemaPage() {
     void save.finally(() => {
       cellSavesInFlightRef.current.delete(save)
       unsettledSavesRef.current.delete(save)
+      startRoundWhenSaved()
     })
     return save
-  }, [saveSerial, announceRemoval, records, readBack, pageGone, login, noteRequest, showCells])
+  }, [saveSerial, announceRemoval, records, readBack, pageGone, login, noteRequest, showCells, startRoundWhenSaved])
 
   const fireCellSave = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const groups = new Map<string, PendingCell[]>()
@@ -1385,11 +1436,11 @@ export function SkemaPage() {
         saveTimerRef.current = null
         const changes = [...pendingChangesRef.current]
         pendingChangesRef.current = []
-        if (changes.length === 0) return
-        void fireCellSave(changes)
+        if (changes.length > 0) void fireCellSave(changes)
+        startRoundWhenSaved()
       }, 1000)
     },
-    [fireCellSave, absenceTypeSet, records]
+    [fireCellSave, absenceTypeSet, records, startRoundWhenSaved]
   )
   const handleCellChange = useCallback(
     (rowKey: string, date: string, hours: number | null) => {
@@ -1513,8 +1564,8 @@ export function SkemaPage() {
   // as a write in flight (unknown: "?" in the sums, "Godkend måned" stopped), and the answer reads
   // it back. Declared after the hydration effect, which must have run for the same data.
   // shortcut(QUAL-330): the read after the answer updates the cells and clock times, not the figures
-  // computed from the loaded month (the balance strip's absence usage); upgrade when that read replaces
-  // the month data without dropping what is typed and unsent.
+  // computed from the loaded month (the balance strip's absence usage); upgrade when an earlier
+  // page's saves start a round of reads of their own.
   useLayoutEffect(() => {
     if (!data) return
     const env: MonthEnv = { year: data.year, month: data.month }
@@ -1894,7 +1945,10 @@ export function SkemaPage() {
     [data, cellsFromData, workIntervalsFromData, localCells, localWorkIntervals],
   )
 
-  const monthAbsenceUsage = useMemo(() => deriveMonthAbsenceUsage(data?.absences), [data])
+  const monthAbsenceUsage = useMemo(() => {
+    const newer = roundAbsences && data && roundAbsences.year === data.year && roundAbsences.month === data.month
+    return deriveMonthAbsenceUsage(newer ? roundAbsences.absences : data?.absences)
+  }, [data, roundAbsences])
 
   // S72 Step-7a W2 — the §J analysis must see locally-edited NEIGHBOR days:
   // the panel receives the LOCALLY-OVERLAID month workTime (the SAME merged
@@ -2217,6 +2271,13 @@ export function SkemaPage() {
           Administrer projekter
         </Button>
       </div>
+
+      {roundFailed?.year === year && roundFailed.month === month && (
+        <Alert variant="error">
+          Saldo, fravær og advarsler kunne ikke opdateres. Tallene kan være gamle.
+          <Button variant="ghost" size="sm" onClick={() => void runRound()}>Prøv igen</Button>
+        </Alert>
+      )}
 
       {/* The 4-card balance strip (R10 HYBRID: /summary headlines + month-GET-derived values) */}
       {balanceChanging && (
