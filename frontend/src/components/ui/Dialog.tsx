@@ -8,6 +8,13 @@ const INTERRUPTIONS = ['focusin', 'keydown', 'pointerdown'] as const
 /** Ends the one wait that may be running. */
 let endWait = () => {}
 
+/** Whether nobody has chosen where the focus is: it is on the page's body, or on a window around
+    `el`, which catches it when a window inside it closes. */
+function isUnclaimed(el: HTMLElement) {
+  const active = document.activeElement
+  return !active || active === document.body || (active.matches('[role="dialog"]') && active.contains(el))
+}
+
 /**
  * A disabled control takes no focus, so it gets it when it is enabled. The wait ends at the first
  * of: the control is enabled or gets the focus; focus, a key or a pointer press anywhere else; the
@@ -32,7 +39,7 @@ function focusOnceEnabled(el: HTMLElement) {
   const observer = new MutationObserver(() => {
     if (el.isConnected && el.matches(':disabled')) return
     end()
-    if (el.isConnected && document.activeElement === document.body) el.focus()
+    if (el.isConnected && isUnclaimed(el)) el.focus()
   })
   const timer = setTimeout(end, WAIT_MS)
   INTERRUPTIONS.forEach((type) => document.addEventListener(type, interrupted, true))
@@ -83,13 +90,13 @@ export function Dialog({
 
   const returnFocus = (event: Event) => {
     const named = returnFocusTo?.current
-    if (named?.isConnected) {
-      event.preventDefault()
-      focusOnceEnabled(named)
-    } else if (opener instanceof HTMLElement && opener.isConnected) {
-      event.preventDefault()
-      opener.focus()
-    }
+    const target = named?.isConnected ? named : opener
+    if (!(target instanceof HTMLElement) || !target.isConnected) return
+    event.preventDefault()
+    // The page may have moved the focus while closing, e.g. to a field with an error: it stays.
+    if (!isUnclaimed(target)) return
+    if (target === named) focusOnceEnabled(target)
+    else target.focus()
   }
 
   return (
