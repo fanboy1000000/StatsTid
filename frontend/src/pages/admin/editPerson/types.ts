@@ -69,17 +69,20 @@ export interface CreateCredentials {
   password: string
 }
 
-/**
- * A section's save state, which the section components can show. The drawer passes `idle`: what
- * became of a save is told in one message (`saveMessages.ts`).
- */
-export type SectionSaveStatus = 'idle' | 'committed' | 'failed'
-
-export interface SectionSaveState {
-  status: SectionSaveStatus
-  message?: string
+/** A part-time fraction as typed ("0,8" and "0.800" alike), or NaN. */
+export function readFraction(typed: string): number {
+  const t = typed.trim().replace(',', '.')
+  return t === '' ? Number.NaN : Number(t)
 }
 
-export const INITIAL_SECTION_SAVE: SectionSaveState = { status: 'idle' }
+// The one meaning of "unchanged": the save, the drawer's ticks and the planned values that follow the
+// date all compare with these, so a value typed another way is not a change in one of them only.
+export function sameFraction(a: string | number, b: string | number): boolean {
+  const read = (v: string | number) => (typeof v === 'number' ? v : readFraction(v))
+  return read(a) === read(b)
+}
+export function sameText(a: string | null | undefined, b: string | null | undefined): boolean {
+  return (a ?? '').trim() === (b ?? '').trim()
+}
 
 export type { Organization }

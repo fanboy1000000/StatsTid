@@ -164,11 +164,11 @@ export function usePlacement() {
           const status = e.status ?? 0
           // 409 is a taken id or username, not an old version: nothing is stored.
           failure = status === 409 ? 'refused' : failureKind(status)
-          error = status === 409 ? CREATE_TAKEN : refusalReason(e)
+          error = status === 409 ? CREATE_TAKEN : failure === 'uncertain' ? null : refusalReason(e)
           steps = [
             failure === 'uncertain'
               ? { field: 'created', outcome: 'uncertain' }
-              : { field: 'created', outcome: 'refused', reason: error },
+              : { field: 'created', outcome: 'refused', reason: error ?? undefined },
           ]
           return done()
         }

@@ -428,6 +428,7 @@ export function StrukturPanel({
     if (roster === undefined) return // still loading this org's roster — wait
     const row = rosterIndex.rowById.get(focusPersonId)
     if (!row) {
+      reopenNoticeRef.current = null
       onFocusConsumed?.() // moved/stale/cross-org → land on the org, no drawer
       return
     }
@@ -1858,6 +1859,7 @@ export function StrukturPanel({
           organizations={organizations}
           forest={forest}
           currentUnitId={personDrawer.row.unitId}
+          currentUnitName={personDrawer.row.unitName}
           isLeaderOfCurrentUnit={
             !!personDrawer.row.unitId && personDrawer.row.leaderIds.includes(personDrawer.row.employeeId)
           }

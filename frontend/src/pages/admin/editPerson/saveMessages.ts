@@ -28,6 +28,9 @@ function word(step: SaveStep, names: SaveNames): string {
   return WORDS[step.field]
 }
 
+/** dd-mm-yyyy: no full stop, which would end the sentence early. */
+const danishDate = (iso: string) => iso.split('-').reverse().join('-')
+
 /** The fields HR types as text, which can be cleared. */
 const CLEARABLE: SaveField[] = ['email', 'position', 'birthDate', 'hireDate']
 
@@ -53,8 +56,7 @@ function wordWithValue(step: SaveStep, names: SaveNames, locks: boolean): string
         return typed === '' ? '' : names.unit(typed)
       case 'birthDate':
       case 'hireDate':
-        // dd-mm-yyyy: no full stop, which would end the sentence early.
-        return typed.split('-').reverse().join('-')
+        return danishDate(typed)
       default:
         return ''
     }
@@ -66,8 +68,18 @@ function list(items: string[]): string {
   return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} og ${items[items.length - 1]}`
 }
 
+/** The word and value of a field that did not get stored, with the date it was to apply from when the
+    date was moved. Name and e-mail are never dated, and a unit only as part of a transfer. */
+function notStored(step: SaveStep, steps: SaveStep[], names: SaveNames, locks: boolean, movedDate: string | null): string {
+  const named = wordWithValue(step, names, locks)
+  const dated =
+    ['organisation', 'agreement', 'partTime', 'position'].includes(step.field) ||
+    (step.field === 'unit' && steps.some((s) => s.field === 'organisation'))
+  return locks && dated && movedDate !== null ? `${named} fra ${danishDate(movedDate)}` : named
+}
+
 /** "Gemt: …" and "Ikke gemt: …"; fields that share an outcome and a reason are named together. */
-function storedAndNot(steps: SaveStep[], verdict: Verdict, names: SaveNames): string[] {
+function storedAndNot(steps: SaveStep[], verdict: Verdict, names: SaveNames, movedDate: string | null): string[] {
   const out: string[] = []
   const stored = steps.filter((s) => s.outcome === 'stored')
   if (stored.length > 0) out.push(`Gemt: ${list(stored.map((s) => word(s, names)))}.`)
@@ -80,7 +92,7 @@ function storedAndNot(steps: SaveStep[], verdict: Verdict, names: SaveNames): st
     const why = step.outcome === 'notTried' ? 'ikke forsøgt' : verdict === 'conflict' ? '' : (step.reason ?? '')
     const key = `${step.outcome}|${why}`
     const last = groups[groups.length - 1]
-    const named = wordWithValue(step, names, locks)
+    const named = notStored(step, steps, names, locks, movedDate)
     if (last?.key === key) last.words.push(named)
     else groups.push({ key, words: [named], why })
   }
@@ -96,20 +108,20 @@ export function editMessage(
   steps: SaveStep[],
   verdict: Verdict,
   error: string | null,
-  /** The date was moved and nothing else is to be sent. */
-  dateAlone: boolean,
+  /** The chosen date, when it is not the one the drawer opened with. */
+  movedDate: string | null,
   names: SaveNames,
 ): string {
   if (verdict === 'nothing') {
     // One refused field: the reason. Several: each is named (ruling 43).
-    if (steps.length > 1) return storedAndNot(steps, verdict, names).join(' ')
+    if (steps.length > 1) return storedAndNot(steps, verdict, names, movedDate).join(' ')
     if (error !== null) return error
-    return dateAlone ? 'Vælg også, hvad der skal gælde fra datoen.' : 'Der er ingen ændringer at gemme.'
+    return movedDate !== null ? 'Vælg også, hvad der skal gælde fra datoen.' : 'Der er ingen ændringer at gemme.'
   }
-  const lists = storedAndNot(steps, verdict, names)
+  const lists = storedAndNot(steps, verdict, names, movedDate)
   if (verdict === 'conflict') return ['Medarbejderen er ændret af en anden.', ...lists].join(' ')
   if (verdict === 'uncertain') {
-    const unsure = list(steps.filter((s) => s.outcome === 'uncertain').map((s) => wordWithValue(s, names, true)))
+    const unsure = list(steps.filter((s) => s.outcome === 'uncertain').map((s) => notStored(s, steps, names, true, movedDate)))
     return [`Det er uvist, om ${unsure} blev gemt.`, ...lists].join(' ')
   }
   return lists.join(' ')

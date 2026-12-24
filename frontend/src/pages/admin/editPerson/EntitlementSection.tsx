@@ -8,7 +8,7 @@ import type { ChangeEvent } from 'react'
 import { ReadFailed } from '../../../components/ui'
 import { TYPE_LABELS } from '../../../lib/entitlementConstants'
 import styles from '../EditPersonDrawer.module.css'
-import type { EntitlementFields, SectionSaveState } from './types'
+import type { EntitlementFields } from './types'
 
 /** The fields read one by one, so one that failed can be read again alone. */
 export type EntitlementRead = 'birthDate' | 'employmentStartDate' | 'childSick'
@@ -16,16 +16,13 @@ export type EntitlementRead = 'birthDate' | 'employmentStartDate' | 'childSick'
 interface EntitlementSectionProps {
   fields: EntitlementFields
   onChange: (patch: Partial<EntitlementFields>) => void
-  /** Called when the child-sick toggle changes — marks it dirty in the drawer. */
+  /** Called when the child-sick toggle changes. */
   onChildSickToggle: (next: boolean) => void
   /** The fields that were not read: locked, with "Prøv igen", and never sent. */
   unread?: Partial<Record<EntitlementRead, boolean>>
-  /** The field whose second read is out. */
-  retrying?: EntitlementRead | null
+  /** The fields whose second read is out. */
+  retrying?: Partial<Record<EntitlementRead, boolean>>
   onRetry?: (field: EntitlementRead) => void
-  birthDateSave: SectionSaveState
-  employmentStartSave: SectionSaveState
-  childSickSave: SectionSaveState
   /** Id of the self-lock note: set for the logged-in user's own record; locks birth date, start date and CHILD_SICK eligibility and points them at the note. */
   selfLockNoteId?: string
   disabled?: boolean
@@ -36,11 +33,8 @@ export function EntitlementSection({
   onChange,
   onChildSickToggle,
   unread = {},
-  retrying = null,
+  retrying = {},
   onRetry,
-  birthDateSave,
-  employmentStartSave,
-  childSickSave,
   disabled = false,
   selfLockNoteId,
 }: EntitlementSectionProps) {
@@ -51,29 +45,13 @@ export function EntitlementSection({
 
   const locked = (field: EntitlementRead) => disabled || !!unread[field] || !!selfLockNoteId
   const readFailed = (field: EntitlementRead, what: string) =>
-    unread[field] && <ReadFailed what={what} busy={retrying === field} onRetry={() => onRetry?.(field)} />
+    unread[field] && <ReadFailed what={what} busy={!!retrying[field]} onRetry={() => onRetry?.(field)} />
 
   return (
     <section className={styles.section} aria-labelledby="ep-entitlement-heading">
       <h3 id="ep-entitlement-heading" className={styles.sectionLabel}>
         Berettigelse
       </h3>
-
-      {(birthDateSave.status === 'failed' ||
-        employmentStartSave.status === 'failed' ||
-        childSickSave.status === 'failed') && (
-        <div className={styles.sectionError} role="alert" data-testid="ep-entitlement-error">
-          {birthDateSave.status === 'failed' && (
-            <div>Fødselsdato kunne ikke gemmes: {birthDateSave.message}</div>
-          )}
-          {employmentStartSave.status === 'failed' && (
-            <div>Ansættelsesdato kunne ikke gemmes: {employmentStartSave.message}</div>
-          )}
-          {childSickSave.status === 'failed' && (
-            <div>{TYPE_LABELS.CHILD_SICK} kunne ikke gemmes: {childSickSave.message}</div>
-          )}
-        </div>
-      )}
 
       <div className={styles.formField}>
         <label className={styles.formLabel} htmlFor="ep-birthDate">

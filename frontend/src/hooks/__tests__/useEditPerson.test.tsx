@@ -241,7 +241,6 @@ describe('useEditPerson.saveEdit — the running users.version cursor (S141 / OQ
     const result = await run(dirtyInput(), makeLive())
 
     expect(result.ok).toBe(true)
-    expect(result.staleConflict).toBeNull()
     expect(result.error).toBeNull()
 
     // The running cursor ended at 8 (users -> 6 -> profile -> 7 -> DOB -> 8):
@@ -269,8 +268,8 @@ describe('useEditPerson.saveEdit — the running users.version cursor (S141 / OQ
     // The router's OWN discriminating guard (expectIfMatch) doubles as the
     // "real backend rejects a stale token" case: seed a live.user version the
     // users PUT does NOT expect, so step 1 itself 412s and the whole save
-    // short-circuits with the banner-with-retry shape (`staleConflict`
-    // populated) — the drawer must not report success while the server
+    // short-circuits with the verdict `conflict`; the drawer
+    // must not report success while the server
     // refused the write.
     setupRouter({
       '/api/admin/users/EMP1': {
@@ -282,7 +281,7 @@ describe('useEditPerson.saveEdit — the running users.version cursor (S141 / OQ
     const result = await run(dirtyInput(), makeLive())
 
     expect(result.ok).toBe(false)
-    expect(result.staleConflict).not.toBeNull()
+    expect(result.verdict).toBe('conflict')
     // The short-circuit means the profile/DOB PUTs — which would need a
     // users.version this save never obtained — are never attempted.
     expect(calls).toHaveLength(1)

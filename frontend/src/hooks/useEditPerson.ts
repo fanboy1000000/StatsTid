@@ -17,41 +17,16 @@ import {
   type ProfileFields,
   type EntitlementFields,
   type StamdataFields,
+  readFraction,
+  sameFraction,
+  sameText,
 } from '../pages/admin/editPerson/types'
 import { useCalendarToday } from '../contexts/CalendarContext'
 import { formatEffectiveDateLong } from '../pages/admin/editPerson/EffectiveDatePicker'
 import { UNPLACEABLE_REFUSAL } from '../components/config/profileSettingsCopy'
 
-// S34 TASK-3409 (ADR-023 D8) introduced this call as `todayIsoUtc()`, matching the backend's
-// then-UTC `same-day-only-edit` reference. S142 / TASK-14209 renamed it `todayIso()` and pointed it
-// at `copenhagenDate.ts`'s Europe/Copenhagen day. S143 / TASK-14313 (Step-7a review) found that
-// `todayIso()` was ITSELF one of the five remaining sites reading the DEVICE's clock for a value
-// that gets STORED (this hook's own headline defect: the `effective_from` on a profile edit) — the
-// zone was right, but the authority was still the browser, not the server (ADR-042). `todayIso()`
-// is deleted; both its callers now read `useCalendarToday()` directly, since that hook already
-// returns exactly the `YYYY-MM-DD` string `todayIso()` used to compute, just sourced from the
-// server-confirmed day (`contexts/CalendarContext.tsx`) instead of a client-side `Intl` call — a
-// wrapper adding nothing of its own would just be another layer of indirection:
-//   - THIS file's own use (three lines below, in `saveEdit`) — the value stamped as the write's
-//     `effective_from` when the caller omits one.
-//   - `PersonDrawer.tsx`'s render-time default (see that file's own S143 comment) — moved in the
-//     SAME commit, since it depended on this file's now-deleted export.
-//
-// `useCalendarToday()` is a HOOK, unlike the plain function it replaces — it MUST be called during
-// render (top level of a component or another hook), never inside an event-handler callback. That
-// is why `today` below is read once at the TOP of `useEditPerson()` (this hook's own render), not
-// inside `saveEdit`'s body, even though `saveEdit`'s fallback is the only place that consumes it:
-// `saveEdit` is a `useCallback`-wrapped function that RUNS LATER, on a user's Save click — well
-// after this hook's render has finished — so it closes over the already-resolved `today` instead of
-// asking the hook for it itself.
-//
-// This also retires the old "NO DEGRADED MODE" throw for this path: `copenhagenToday()` could throw
-// if the runtime could not resolve Europe/Copenhagen (a client-side `Intl` lookup, per-call).
-// `useCalendarToday()` throws for a DIFFERENT reason — a missing `CalendarContext` provider, i.e. a
-// wiring bug, not a runtime fact about this browser — and by construction (`CalendarContext.tsx`'s
-// own doc comment) it never happens here: `PersonDrawer` (this hook's only production caller, via
-// `usePlacement`) renders only under `RequireAuth`, which does not mount its children until the
-// calendar gate is `ready`.
+// `today` is the server-confirmed Europe/Copenhagen day (ADR-042). It is read by a hook, so it is
+// taken at the top of `useEditPerson` and closed over by `saveEdit`.
 
 export type StepOutcome = 'stored' | 'refused' | 'uncertain' | 'notTried'
 export type SaveField =
@@ -122,12 +97,6 @@ function userPutReason(err: StatusError): string {
     : UNPLACEABLE_REFUSAL
 }
 
-/** The part-time fraction as typed, or NaN. */
-function readFraction(typed: string): number {
-  const t = typed.trim().replace(',', '.')
-  return t === '' ? Number.NaN : Number(t)
-}
-
 const UNREADABLE_FRACTION = 'Deltid skal være et tal.'
 
 /** Live state the edit-save needs: the captured ETags / versions per section. */
@@ -196,11 +165,6 @@ export interface EditSaveInput {
   effectiveFrom?: string
 }
 
-export interface StaleConflict {
-  expected?: number
-  actual?: number
-}
-
 export interface SaveEditResult {
   /** Every request that was sent is stored. */
   ok: boolean
@@ -209,9 +173,7 @@ export interface SaveEditResult {
   steps: SaveStep[]
   /** The state with the versions the stored requests returned. */
   live: EditLiveState
-  /** Set when a request answered 412. */
-  staleConflict: StaleConflict | null
-  /** The failed request's reason; null when ok. */
+  /** The refused request's reason; null when ok, and when the outcome is unclear. */
   error: string | null
 }
 
@@ -234,10 +196,6 @@ export function useEditPerson() {
     setBirthDate,
     setEmploymentStartDate,
   } = useEntitlementEligibility()
-  // S143 / TASK-14313 — the server-confirmed Europe/Copenhagen day (ADR-042), read ONCE per render
-  // here (a hook call must happen during render, never inside `saveEdit`'s callback body below,
-  // which runs later on a Save click). `saveEdit` closes over this value as its `effectiveFrom`
-  // fallback — see this file's own header comment for why the old `todayIso()` wrapper is gone.
   const today = useCalendarToday()
 
   const [saving, setSaving] = useState(false)
@@ -261,8 +219,8 @@ export function useEditPerson() {
         !!input.applyAgreement ||
         input.stamdata.agreementCode !== (input.filled?.agreementCode ?? startLive.user.agreementCode)
       const userChanges: Change[] = []
-      if (displayName !== startLive.user.displayName.trim()) userChanges.push({ field: 'displayName', typed: displayName })
-      if (email !== (startLive.user.email ?? '').trim()) userChanges.push({ field: 'email', typed: email })
+      if (!sameText(displayName, startLive.user.displayName)) userChanges.push({ field: 'displayName', typed: displayName })
+      if (!sameText(email, startLive.user.email)) userChanges.push({ field: 'email', typed: email })
       if (orgChanged) userChanges.push({ field: 'organisation', typed: input.stamdata.primaryOrgId })
       if (agreementChanged) userChanges.push({ field: 'agreement', typed: input.stamdata.agreementCode })
       if (orgChanged && (input.unitChanged ?? input.unitId != null)) {
@@ -306,21 +264,17 @@ export function useEditPerson() {
             verdict: 'nothing' as const,
             steps: [],
             live,
-            staleConflict: null,
             error: UNREADABLE_FRACTION,
           }
         }
         const position = input.profile.position.trim()
-        const filledPtf =
-          input.filled?.partTimeFraction === undefined
-            ? profile.partTimeFraction
-            : Number(input.filled.partTimeFraction)
-        const filledPosition = (input.filled?.position ?? profile.position ?? '').trim()
+        const filledPtf = input.filled?.partTimeFraction ?? profile.partTimeFraction
+        const filledPosition = input.filled?.position ?? profile.position
         const changes: Change[] = []
-        if (input.applyProfile || ptf !== filledPtf) {
+        if (input.applyProfile || !sameFraction(ptf, filledPtf)) {
           changes.push({ field: 'partTime', typed: String(ptf).replace('.', ',') })
         }
-        if (input.applyProfile || position !== filledPosition) changes.push({ field: 'position', typed: position })
+        if (input.applyProfile || !sameText(position, filledPosition)) changes.push({ field: 'position', typed: position })
         if (changes.length > 0) {
           requests.push({
             changes,
@@ -393,7 +347,6 @@ export function useEditPerson() {
       setSaving(true)
       const steps: SaveStep[] = []
       let failure: FailureKind | null = null
-      let staleConflict: StaleConflict | null = null
       let error: string | null = null
       for (const request of requests) {
         let outcome: StepOutcome = 'notTried'
@@ -405,12 +358,9 @@ export function useEditPerson() {
           } catch (err) {
             const e = err as StatusError
             failure = failureKind(e.status ?? 0, e.body)
-            if (e.status === 412) {
-              staleConflict = { expected: e.body?.expectedVersion, actual: e.body?.actualVersion }
-            }
-            error = (request.reason ?? refusalReason)(e)
+            error = failure === 'uncertain' ? null : (request.reason ?? refusalReason)(e)
             outcome = failure === 'uncertain' ? 'uncertain' : 'refused'
-            if (failure === 'refused') reason = error
+            if (failure === 'refused') reason = error ?? undefined
           }
         }
         steps.push(
@@ -418,7 +368,7 @@ export function useEditPerson() {
         )
       }
       setSaving(false)
-      return { ok: failure === null, verdict: verdictOf(steps, failure), steps, live, staleConflict, error }
+      return { ok: failure === null, verdict: verdictOf(steps, failure), steps, live, error }
     },
     [updateUser, setBirthDate, setEmploymentStartDate, setChildSick, today],
   )

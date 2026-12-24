@@ -11,14 +11,9 @@
 // cycle-prevention — the host just hands it the fetched `user` (for the edit etag)
 // + a tree-derived lifecycle context.
 //
-// What S109 ADDS on top of the reuse: the design §3 unit fields — **Placering**
-// (the unit Select, derived from the S106 forest for the chosen Organisation,
-// incl. null = directly under the Organisation; RELOADED when the Organisation
-// changes), the **apex** ("Øverste leder — ingen overordnet") toggle, and the
-// **promote** ("Er leder af <unit>") checkbox — plus the load-bearing 4-case
-// PLACEMENT routing on save (usePlacement, TASK-10902). The reused useEditPerson
-// only sends primaryOrgId; usePlacement layers the unit-assign / transfer / the
-// version-threading / the move-then-promote ordering on top.
+// On top of those: **Placering** (the chosen Organisation's units, or directly under it), **apex**
+// ("Øverste leder — ingen overordnet") and **promote** ("Er leder af <unit>"). `useEditPerson` saves
+// the person's own fields; `usePlacement` adds the unit and leader requests (K6, S156).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
@@ -43,7 +38,8 @@ import { ScheduledChangeNotice } from '../editPerson/ScheduledChangeNotice'
 import { EffectiveDatePicker, relateToScheduled, type ScheduleRelation } from '../editPerson/EffectiveDatePicker'
 import {
   isHrCapable,
-  INITIAL_SECTION_SAVE,
+  sameFraction,
+  sameText,
   type StamdataFields,
   type ProfileFields,
   type EntitlementFields,
@@ -51,6 +47,8 @@ import {
 } from '../editPerson/types'
 import { unitOptionsForOrg } from './personDrawerData'
 import styles from '../EditPersonDrawer.module.css'
+
+type ReadAgain = EntitlementRead | 'profile'
 
 interface PersonDrawerProps {
   open: boolean
@@ -68,6 +66,8 @@ interface PersonDrawerProps {
   defaultUnitId?: string | null
   /** Edit — the person's current unit (null = Organisation-homed). */
   currentUnitId?: string | null
+  /** Edit — that unit's name, for when the view's forest does not hold it. */
+  currentUnitName?: string | null
   /** Edit — does the person currently lead `currentUnitId`? (drives the promote
       checkbox's initial state + the demote decision). */
   isLeaderOfCurrentUnit?: boolean
@@ -117,6 +117,7 @@ export function PersonDrawer({
   defaultOrgId,
   defaultUnitId,
   currentUnitId,
+  currentUnitName,
   isLeaderOfCurrentUnit = false,
   lifecycleContext,
   loading: hostLoading = false,
@@ -127,7 +128,6 @@ export function PersonDrawer({
   onReloadOrganisations,
 }: PersonDrawerProps) {
   const isNew = !user
-  const { toast, alive } = useOpeningToast(user?.displayName ?? '')
   const { role, user: authUser } = useAuth()
   const isHr = isHrCapable(role)
 
@@ -137,6 +137,7 @@ export function PersonDrawer({
 
   // ── form state ────────────────────────────────────────────────────────────────
   const [stamdata, setStamdata] = useState<StamdataFields>(EMPTY_STAMDATA)
+  const { toast, alive } = useOpeningToast(user?.displayName ?? stamdata.displayName)
   const [profile, setProfile] = useState<ProfileFields>(EMPTY_PROFILE)
   const [entitlement, setEntitlement] = useState<EntitlementFields>(EMPTY_ENTITLEMENT)
   const [creds, setCreds] = useState<CreateCredentials>(EMPTY_CREDS)
@@ -170,6 +171,8 @@ export function PersonDrawer({
   const [applyProfile, setApplyProfile] = useState(false)
   // The date the drawer opened with: a date left alone is no change, also past midnight.
   const openedDateRef = useRef('')
+  // The id the server gave the person just created, which "Hent" looks for.
+  const createdIdRef = useRef<string | null>(null)
   const [saving, setSaving] = useState(false)
   // S141 / TASK-14107 — OQ-6 (a): "apply until the scheduled change" (default,
   // unchecked) vs "also carry this edit into it" — one choice per DATED field
@@ -177,43 +180,8 @@ export function PersonDrawer({
   // every open so a stale choice from a previous edit never survives a reopen.
   const [profileCarryForward, setProfileCarryForward] = useState(false)
   const [agreementCarryForward, setAgreementCarryForward] = useState(false)
-  // S142 / TASK-14209 (census rows 60-64) — owner ruling OQ-12 (2026-09-17): `todayIso()` (the
-  // Europe/Copenhagen calendar day) threw if the runtime could not resolve that zone, deliberately
-  // — a fallback to the browser's own zone would silently reinstate the exact UTC/browser-local
-  // defect S142 removes. This drawer reads "today" in FOUR places within one render — the
-  // effective-date default just below, the open-time reset, the create-mode hire-date pre-fill, and
-  // the future/past classification further down — and previously called the (wrong) raw formula
-  // directly in each. An uncaught throw in ANY of them blanks the WHOLE drawer (Name, e-mail,
-  // Organisation, Placering, the approver section — everything), for a fault that has nothing to do
-  // with most of those fields. Resolved ONCE per render, mirroring `MondayDatePicker.tsx` (the first
-  // OQ-12 site), and reused everywhere below so all four agree with each other within the same
-  // render pass, instead of independently risking disagreement.
-  //
-  // S143 / TASK-14313 (Step-7a review) — `todayIso()` read the DEVICE's clock (right zone, wrong
-  // authority per ADR-042) and is deleted; `today` now comes from `useCalendarToday()`, the
-  // server-confirmed day. The try/catch SURVIVES this migration rather than being deleted, but its
-  // failure mode changed: `copenhagenToday()` threw for a runtime fact (no Europe/Copenhagen tz
-  // data), which every browser this product supports actually ships, making that branch already
-  // unreachable in practice. `useCalendarToday()` throws for a DIFFERENT reason — a missing
-  // `CalendarContext` provider, a WIRING BUG, not a runtime fact — and is, if anything, LESS
-  // reachable here: this drawer renders only inside `RequireAuth`'s subtree, which does not mount
-  // its children until the calendar gate reaches `ready` (`CalendarContext.tsx`'s own doc comment).
-  // So this catch is believed unreachable in the running app both before and after this change, for
-  // two different reasons — kept, not deleted, exactly as the OQ-12 "disable the control, don't
-  // blank the page" design intends, on the chance a future wiring change ever violates that
-  // guarantee. The Danish message text below (about tz data) no longer precisely describes the one
-  // failure that could still reach it, but rewriting it is a separate, non-clock-read decision this
-  // task does not make on this drawer's behalf.
-  //
-  // S143 Step-7a CORRECTION — the sentence above claimed more than this code delivers, which is the
-  // defect this whole sprint kept finding. **This catch cannot contain a missing-provider throw at
-  // all.** `usePlacement()` at :114 runs first and reaches `useEditPerson`, which calls
-  // `useCalendarToday()` outside any guard — so a missing provider throws there, before this line is
-  // ever evaluated. The protection is not merely unreachable in practice; it is unreachable by
-  // construction, and the "on the chance a future wiring change violates that guarantee" clause is
-  // therefore false as written. It is kept anyway (it costs nothing and the OQ-12 shape is right),
-  // but it is documented as ineffective rather than defensive. Making it real would mean hoisting
-  // the guard above the hook calls that can throw first — a restructure, not a comment fix.
+  // "Today" is the server-confirmed Copenhagen day (ADR-042), read once per render so every use here
+  // agrees. Without it the date controls are off rather than guessed (OQ-12).
   let today: string | null
   let zoneError: string | null
   try {
@@ -250,18 +218,29 @@ export function PersonDrawer({
 
   // The Placering options reload whenever the chosen Organisation changes (a unit
   // belongs to exactly one Organisation, so an org change invalidates the unit set).
-  const placementOptions = useMemo(
+  // A chosen unit the forest does not hold is still in the menu, never shown as another choice.
+  const unitName = (unitId: string) =>
+    unitOptionsForOrg(forest, stamdata.primaryOrgId).find((o) => o.unitId === unitId)?.name ??
+    (unitId === currentUnitId ? currentUnitName ?? unitId : 'enheden')
+  const forestOptions = useMemo(
     () => unitOptionsForOrg(forest, stamdata.primaryOrgId),
     [forest, stamdata.primaryOrgId],
   )
+  const placementOptions =
+    placementUnitId !== null && !forestOptions.some((o) => o.unitId === placementUnitId)
+      ? [...forestOptions, { unitId: placementUnitId, name: unitName(placementUnitId), depth: 1 }]
+      : forestOptions
 
-  // The field whose second read is out ("Prøv igen" on a field that was not read).
-  const [retrying, setRetrying] = useState<EntitlementRead | null>(null)
+  // The fields whose second read is out ("Prøv igen" on a field that was not read). A field is read
+  // again only when its own read has settled, so no older answer lands on a newer one.
+  const readsOutRef = useRef(new Set<ReadAgain>())
+  const [retrying, setRetrying] = useState<Partial<Record<ReadAgain, boolean>>>({})
 
   // Create: without the organisation's row there is no OK version to send, so "Opret" is not offered.
-  const orgRow = organizations.find((o) => o.orgId === stamdata.primaryOrgId)
+  const orgRow = organizations.find((o) => o.orgId === (stamdata.primaryOrgId || defaultOrgId))
   const okVersion = orgRow?.okVersion
-  const orgUnread = isNew && !okVersion
+  // Not while a person is being read for editing: there is no `user` yet then either.
+  const orgUnread = isNew && !hostLoading && !okVersion
   const [reloadingOrgs, setReloadingOrgs] = useState(false)
   // The row was missing when the drawer opened, so its default agreement is still to be taken.
   const agreementUndefaultedRef = useRef(false)
@@ -327,6 +306,8 @@ export function PersonDrawer({
       return
     }
 
+    // A default still owed to a create form is not this person's.
+    agreementUndefaultedRef.current = false
     const target = user as WithEtag<User>
     setStamdata({
       displayName: target.displayName,
@@ -431,13 +412,28 @@ export function PersonDrawer({
     if (alive.current) onClose()
   }
 
-  // Reads one field again. Only that field and its own start value and version move: the person's
-  // version never moves by a read, so a change made by somebody else is still refused at the save.
-  const retryRead = async (field: EntitlementRead) => {
-    if (!user) return
-    setRetrying(field)
+  // Reads one field again: only that field and its own start value and version move.
+  // The person's version never moves by a read, so a change made by somebody else is still refused.
+  const retryRead = async (field: ReadAgain) => {
+    if (!user || readsOutRef.current.has(field)) return
+    readsOutRef.current.add(field)
+    setRetrying((r) => ({ ...r, [field]: true }))
     try {
-      if (field === 'birthDate') {
+      if (field === 'profile') {
+        const read = await fetchEmployeeProfileState(user.userId)
+        if (read.kind === 'profile') {
+          const fields = {
+            partTimeFraction: read.snapshot.partTimeFraction.toFixed(3),
+            position: read.snapshot.position ?? '',
+          }
+          setProfile(fields)
+          profileBaselineRef.current = fields
+          setNoProfile(null)
+          setLive((l) => l && { ...l, profile: read.snapshot })
+        } else {
+          setNoProfile(read)
+        }
+      } else if (field === 'birthDate') {
         const read = await fetchBirthDate(user.userId)
         const value = read.birthDate ?? ''
         setEntitlement((e) => ({ ...e, birthDate: value }))
@@ -458,7 +454,8 @@ export function PersonDrawer({
     } catch {
       // The field stays unread and says so.
     } finally {
-      setRetrying(null)
+      readsOutRef.current.delete(field)
+      setRetrying((r) => ({ ...r, [field]: false }))
     }
   }
 
@@ -497,27 +494,6 @@ export function PersonDrawer({
       return next
     })
   }, [organizations, draftApproverId, user, currentUnitId, isLeaderOfCurrentUnit])
-  // Reads the profile alone. As with the other fields, the person's version does not move.
-  const [retryingProfile, setRetryingProfile] = useState(false)
-  const retryProfile = async () => {
-    if (!user) return
-    setRetryingProfile(true)
-    const read = await fetchEmployeeProfileState(user.userId).catch((): ProfileRead => ({ kind: 'unknown' }))
-    if (read.kind === 'profile') {
-      const fields = {
-        partTimeFraction: read.snapshot.partTimeFraction.toFixed(3),
-        position: read.snapshot.position ?? '',
-      }
-      setProfile(fields)
-      profileBaselineRef.current = fields
-      setNoProfile(null)
-      setLive((l) => l && { ...l, profile: read.snapshot })
-    } else {
-      setNoProfile(read)
-    }
-    setRetryingProfile(false)
-  }
-
   const patchProfile = useCallback((patch: Partial<ProfileFields>) => {
     setProfile((p) => ({ ...p, ...patch }))
   }, [])
@@ -551,9 +527,6 @@ export function PersonDrawer({
   // are `null` too in that case and nothing renders.
   const scheduledProfile = live?.profile?.scheduled ?? null
   const scheduledAgreement = live?.user.scheduledAgreementCode ?? null
-  // Dirty = the value HR is about to SEND differs from what a fresh open
-  // hydrated (mirrors exactly what `useEditPerson.saveEdit` sends, so the
-  // OQ-6 choice appears precisely when it would matter).
   const profileScheduledSummary = scheduledProfile
     ? `Deltidsfraktion ${scheduledProfile.partTimeFraction.toFixed(3).replace('.', ',')}${
         scheduledProfile.position ? ` · ${scheduledProfile.position}` : ''
@@ -599,8 +572,8 @@ export function PersonDrawer({
         }
   const agreementUnchanged = stamdata.agreementCode === filledAgreement
   const profileUnchanged =
-    Number(profile.partTimeFraction) === Number(filledProfile.partTimeFraction) &&
-    profile.position.trim() === filledProfile.position.trim()
+    sameFraction(profile.partTimeFraction, filledProfile.partTimeFraction) &&
+    sameText(profile.position, filledProfile.position)
 
   // The two ticks, only for a date earlier than today and only while the value is unchanged.
   const isSelf = !isNew && authUser != null && authUser.employeeId === user?.userId
@@ -639,8 +612,8 @@ export function PersonDrawer({
     const prev = profileBaselineRef.current
     setProfile((p) => ({
       partTimeFraction:
-        prev === null || p.partTimeFraction === prev.partTimeFraction ? target.partTimeFraction : p.partTimeFraction,
-      position: prev === null || (p.position.trim() || null) === (prev.position || null) ? target.position : p.position,
+        prev === null || sameFraction(p.partTimeFraction, prev.partTimeFraction) ? target.partTimeFraction : p.partTimeFraction,
+      position: prev === null || sameText(p.position, prev.position) ? target.position : p.position,
     }))
     profileBaselineRef.current = target
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -733,6 +706,7 @@ export function PersonDrawer({
           closeThisOpening()
           return
         }
+        createdIdRef.current = result.userId
         const text = createMessage(result.steps, result.verdict, result.error, placementLabel)
         // The person exists: the list is read, and "Opret" cannot be pressed again.
         const exists = result.steps.some((s) => s.field === 'created' && s.outcome === 'stored')
@@ -816,15 +790,14 @@ export function PersonDrawer({
         return
       }
       const names: SaveNames = {
-        unit: (unitId) =>
-          unitOptionsForOrg(forest, stamdata.primaryOrgId).find((o) => o.unitId === unitId)?.name ?? 'enheden',
+        unit: unitName,
         organisation: (orgId) => organizations.find((o) => o.orgId === orgId)?.orgName ?? orgId,
       }
       const text = editMessage(
         result.steps,
         result.verdict,
         result.error,
-        effectiveFrom !== openedDateRef.current,
+        effectiveFrom !== openedDateRef.current ? effectiveFrom : null,
         names,
       )
       if (alive.current) {
@@ -846,7 +819,7 @@ export function PersonDrawer({
     setListUnread(false)
     const organisationIds = [...new Set([user?.primaryOrgId ?? stamdata.primaryOrgId, stamdata.primaryOrgId])]
     const read = await onReopen({
-      userId: user?.userId ?? creds.userId,
+      userId: user?.userId ?? createdIdRef.current ?? creds.userId,
       name: user?.displayName ?? stamdata.displayName,
       organisationIds,
       notice: formError,
@@ -924,7 +897,7 @@ export function PersonDrawer({
                   value={creds.userId}
                   onChange={(e) => setCreds((c) => ({ ...c, userId: e.target.value }))}
                   placeholder="f.eks. EMP010"
-                  disabled={locked}
+                  disabled={busy}
                   data-testid="pd-create-user-id"
                 />
               </div>
@@ -940,7 +913,7 @@ export function PersonDrawer({
                   value={creds.username}
                   onChange={(e) => setCreds((c) => ({ ...c, username: e.target.value }))}
                   placeholder="Brugernavn"
-                  disabled={locked}
+                  disabled={busy}
                   data-testid="pd-create-username"
                 />
               </div>
@@ -956,7 +929,7 @@ export function PersonDrawer({
                   value={creds.password}
                   onChange={(e) => setCreds((c) => ({ ...c, password: e.target.value }))}
                   placeholder="Adgangskode"
-                  disabled={locked}
+                  disabled={busy}
                   data-testid="pd-create-password"
                 />
               </div>
@@ -1123,12 +1096,11 @@ export function PersonDrawer({
                 fields={profile}
                 onChange={patchProfile}
                 hasProfile={live?.profile != null}
-                saveState={INITIAL_SECTION_SAVE}
                 disabled={busy}
                 selfLockNoteId={selfLockNoteId}
                 noProfile={noProfile}
-                onRetry={() => void retryProfile()}
-                retrying={retryingProfile}
+                onRetry={() => void retryRead('profile')}
+                retrying={!!retrying.profile}
                 employeeId={user.userId}
                 today={today}
                 employmentStart={live?.employmentStartInitial ?? ''}
@@ -1170,9 +1142,6 @@ export function PersonDrawer({
                 }}
                 retrying={retrying}
                 onRetry={(field) => void retryRead(field)}
-                birthDateSave={INITIAL_SECTION_SAVE}
-                employmentStartSave={INITIAL_SECTION_SAVE}
-                childSickSave={INITIAL_SECTION_SAVE}
                 disabled={busy}
                 selfLockNoteId={selfLockNoteId}
               />

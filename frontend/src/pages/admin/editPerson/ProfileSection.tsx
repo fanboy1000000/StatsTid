@@ -16,15 +16,13 @@ import styles from '../EditPersonDrawer.module.css'
 import { CreateProfilePanel, CREATE_PROFILE_FORM_ID } from './CreateProfilePanel'
 import { formatEffectiveDateLong } from './EffectiveDatePicker'
 import type { EmployeeProfileSnapshot, ProfileRead } from './employeeProfileApi'
-import type { ProfileFields, SectionSaveState } from './types'
+import type { ProfileFields } from './types'
 
 interface ProfileSectionProps {
   fields: ProfileFields
   onChange: (patch: Partial<ProfileFields>) => void
   /** False when no profile snapshot was captured (no live row) — disables fields. */
   hasProfile: boolean
-  /** Per-section save outcome (committed/failed) for partial-failure honesty. */
-  saveState: SectionSaveState
   /** Id of the self-lock note: set for the logged-in user's own record; locks the fraction and position (P-26) and points them at the note. */
   selfLockNoteId?: string
   disabled?: boolean
@@ -49,7 +47,6 @@ export function ProfileSection({
   fields,
   onChange,
   hasProfile,
-  saveState,
   disabled = false,
   selfLockNoteId,
   noProfile = null,
@@ -93,12 +90,6 @@ export function ProfileSection({
       <h3 id="ep-profile-heading" className={styles.sectionLabel}>
         Profil
       </h3>
-
-      {saveState.status === 'failed' && (
-        <div className={styles.sectionError} role="alert" data-testid="ep-profile-error">
-          Profilen kunne ikke gemmes: {saveState.message}
-        </div>
-      )}
 
       {canCreate && options !== null && (
         <>
