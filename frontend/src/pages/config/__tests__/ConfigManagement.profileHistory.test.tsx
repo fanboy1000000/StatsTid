@@ -2,7 +2,8 @@
 // Red conditions: before the change the expanded history row lists three lines only, so the first
 // new line's assertion (the plus cap's "37 timer") fails. A row holding none of the new settings
 // shows "(ikke angivet)" on each of the nine, and its three existing lines are unchanged.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { forceTestTimeZone, restoreTestTimeZone } from '../../../lib/__tests__/testTimeZone'
 import { render, screen, within } from '@testing-library/react'
 import { RowWithDelta } from '../ConfigManagement'
 import type { LocalAgreementProfile } from '../../../hooks/useConfig'
@@ -106,5 +107,23 @@ describe('History row — the new settings', () => {
     ])
     expect(got).toHaveLength(12)
     for (const l of got.slice(3)) expect(l.endsWith(': (ikke angivet)')).toBe(true)
+  })
+})
+
+describe('History row — its dates in a zone west of Greenwich (ruling 86 c)', () => {
+  let previous: string
+  beforeAll(() => { previous = forceTestTimeZone('America/New_York') })
+  afterAll(() => restoreTestTimeZone(previous))
+
+  it('[S156 RED] shows the stored days, not the days before', () => {
+    render(
+      <table>
+        <tbody>
+          <RowWithDelta row={{ ...base, effectiveFrom: '2026-05-01', effectiveTo: '2026-06-01' }} expanded={false} onToggle={() => {}} />
+        </tbody>
+      </table>,
+    )
+    expect(screen.getByRole('row')).toHaveTextContent('1. maj 2026')
+    expect(screen.getByRole('row')).toHaveTextContent('1. juni 2026')
   })
 })

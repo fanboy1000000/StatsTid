@@ -79,6 +79,7 @@ const respond = (status: number, body: unknown, headers: Record<string, string> 
 const server = {
   rows: AC_ROWS as unknown[],
   constraintsFail: false,
+  orgsFail: false,
   profileFails: false,
   /** The stored profile per "agreement/version"; absent means 404, "central applies". */
   profiles: {} as Record<string, ReturnType<typeof storedProfile>>,
@@ -104,6 +105,7 @@ function hold(request: string): () => Promise<void> {
 beforeEach(() => {
   server.rows = AC_ROWS
   server.constraintsFail = false
+  server.orgsFail = false
   server.profileFails = false
   server.profiles = {}
   server.putStatus = 200
@@ -120,7 +122,9 @@ beforeEach(() => {
       ifMatch: new Headers(init?.headers).get('If-Match'),
     })
     await server.held.get(`${method} ${path}`)
-    if (path === '/api/admin/organizations') return respond(200, orgs)
+    if (path === '/api/admin/organizations') {
+      return server.orgsFail ? respond(500, { error: 'boom' }) : respond(200, orgs)
+    }
     if (path === '/api/config/constraints') {
       return server.constraintsFail ? respond(500, { error: 'boom' }) : respond(200, server.rows)
     }
@@ -480,5 +484,32 @@ describe('a failed read of the profile (ruling 83 g)', () => {
     await waitFor(() => expect(plusCap().value).toBe('10'))
     expect(screen.queryByText('Den lokale profil kunne ikke hentes.')).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Styrelsen Et' }))
+  })
+})
+
+describe('the organisations (ruling 86 b)', () => {
+  it('[S156 RED] while they are read the page says "Henter…", not "Vælg organisation"', async () => {
+    const release = hold('GET /api/admin/organizations')
+    renderWithCalendar(TODAY, <ConfigManagement />)
+    expect(combobox(/Organisation/)).toHaveTextContent('Henter…')
+    expect(pageText()).not.toContain('Vælg organisation')
+    expect(pageText()).not.toContain('Vælg en organisation')
+    await release()
+    await waitFor(() => expect(combobox(/Organisation/)).toHaveTextContent('Vælg organisation...'))
+    expect(pageText()).not.toContain('Henter…')
+  })
+
+  it('[S156 RED] a failed read says so, offers "Prøv igen" and then lists them', async () => {
+    server.orgsFail = true
+    const user = userEvent.setup()
+    renderWithCalendar(TODAY, <ConfigManagement />)
+    const failed = await screen.findByText('Organisationer kunne ikke hentes.')
+    expect(pageText()).not.toContain('Vælg organisation, overenskomst')
+
+    server.orgsFail = false
+    await user.click(within(failed.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(screen.queryByText('Organisationer kunne ikke hentes.')).toBeNull())
+    await choose(user, /Organisation/, ORG_LABEL)
+    expect(await screen.findByRole('button', { name: 'Opret profil' })).toBeInTheDocument()
   })
 })

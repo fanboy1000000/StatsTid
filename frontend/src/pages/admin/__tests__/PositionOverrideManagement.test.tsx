@@ -476,3 +476,66 @@ describe('[S156] PositionOverrideManagement — the date changes while a switch 
     expect(server.writes).toHaveLength(1)
   })
 })
+
+// Ruling 86 (a): nothing typed while a save is out can be thrown away, because nothing can be typed.
+describe('[S156] PositionOverrideManagement — the fields are off while a save is out (ruling 86 a)', () => {
+  /** Keeps every write unanswered; the returned function refuses it with a 500. */
+  function holdWrites() {
+    const answer = mockFetch.getMockImplementation()!
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!init?.method || init.method === 'GET') return answer(url, init)
+      await gate
+      return {
+        ok: false, status: 500, headers: new Headers(),
+        json: async () => ({ error: 'boom' }), text: async () => '{"error":"boom"}',
+      }
+    })
+    return () => release()
+  }
+
+  it('[S156 RED] the edit: hours, description and date are off, and on again with the text kept', async () => {
+    await openPage()
+    const { row, hours, description } = typeAnEdit()
+    const date = within(row).getByLabelText('Ændringen gælder fra')
+    const release = holdWrites()
+    fireEvent.click(within(row).getByRole('button', { name: 'Gem' }))
+    for (const field of [hours, description, date]) expect(field).toBeDisabled()
+    release()
+    await waitFor(() => expect(hours).toBeEnabled())
+    for (const field of [description, date]) expect(field).toBeEnabled()
+    expect(hours.value).toBe('34')
+    expect(description.value).toBe('Mit valg')
+  })
+
+  it('[S156 RED] the create form: every field is off, and on again with the text kept', async () => {
+    await openPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Opret ny' }))
+    const fields = [/^Aftale/, /^OK Version/, /^Stillingskode/, /^Ugentlig normtid$/, /^Beskrivelse$/, /^Gælder fra$/]
+      .map((name) => screen.getByLabelText(name) as HTMLInputElement)
+    ;['AC', 'OK24', 'SPECIAL01', '34', 'Mit valg', '2026-11-12']
+      .forEach((value, i) => fireEvent.change(fields[i], { target: { value } }))
+    const release = holdWrites()
+    fireEvent.click(screen.getByRole('button', { name: 'Opret' }))
+    for (const field of fields) expect(field).toBeDisabled()
+    release()
+    await waitFor(() => expect(fields[0]).toBeEnabled())
+    for (const field of fields) expect(field).toBeEnabled()
+    expect(fields[4].value).toBe('Mit valg')
+  })
+
+  it.each(switches)('[S156 RED] the $kind step: the date is off while the switch is out', async ({ button, label, status }) => {
+    await openPage(rowsWith(status))
+    const row = rowOf('DEPARTMENT_HEAD')
+    fireEvent.click(within(row).getByRole('button', { name: button }))
+    const date = screen.getByLabelText(label) as HTMLInputElement
+    fireEvent.change(date, { target: { value: '2026-11-11' } })
+    const release = holdWrites()
+    fireEvent.click(within(row).getByRole('button', { name: button }))
+    expect(date).toBeDisabled()
+    release()
+    await waitFor(() => expect(date).toBeEnabled())
+    expect(date.value).toBe('2026-11-11')
+  })
+})
