@@ -1076,7 +1076,7 @@ export function StrukturPanel({
     }
   }
 
-  // shortcut(pending): no toast, so an answer for a row that is off screen shows only when the row is
+  // shortcut(QUAL-370): no toast, so an answer for a row that is off screen shows only when the row is
   // back, and a success from the button leaves the focus on the page, as "Ret" does; upgrade when
   // either is met in use.
   const tooEarlyNotice = (row: RosterRow, announce: boolean) => {
