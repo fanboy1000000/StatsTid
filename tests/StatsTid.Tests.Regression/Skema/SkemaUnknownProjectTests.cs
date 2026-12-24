@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Headers;
+using StatsTid.Auth;
 using StatsTid.SharedKernel.Security;
 using StatsTid.Tests.Regression.TestSupport;
 
@@ -59,6 +61,46 @@ public sealed class SkemaUnknownProjectTests : SkemaCellClearTestBase, IClassFix
             $"Timerne den 09-06-2026 kan ikke gemmes: {code} er ikke et aktivt projekt i medarbejderens organisation.",
             body.GetProperty("message").GetString());
         Assert.Equal(before, await StoredStateAsync(emp));
+    }
+
+    /// <summary>
+    /// The list is the one of the organisation the employee is in, not the one the token names. init.sql seeds
+    /// SYSDEV-01 in STY02 only and UDV-01 in STY01 only.
+    ///
+    /// <para><b>Red conditions</b> (mutation M1b): the check reads the actor's organisation; SYSDEV-01 answers 200
+    /// where 422 is expected.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "GUARD")]
+    public async Task EmployeeWhoseTokenNamesAnotherOrganisation_IsJudgedByTheirOwn()
+    {
+        var emp = await SeedEmployeeAsync();
+        var client = ClientFor(emp, StatsTidRoles.Employee, LeaderOrg);
+
+        await AssertProjectRefusedAsync(client, emp, "SYSDEV-01");
+
+        await SaveOkAsync(emp, Save(entries: new[] { (Mon8, "UDV-01", 2m) }), "own organisation's project", client);
+        Assert.Equal("UDV-01", Assert.Single(await EntriesAsync(emp)).Task);
+    }
+
+    /// <summary>
+    /// HR whose own primary organisation is STY02, with a scope on both, saves for an employee of STY01: the
+    /// employee's projects count, HR's own do not.
+    ///
+    /// <para><b>Red conditions</b> (mutation M1b): the check reads the actor's organisation; SYSDEV-01 answers 200
+    /// where 422 is expected.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S155", "GUARD")]
+    public async Task HrSavingForSomebodyElse_IsJudgedByTheEmployeesOrganisation()
+    {
+        var emp = await SeedEmployeeAsync();
+        var hr = HrHomedInSty02ScopedOnBoth();
+
+        await AssertProjectRefusedAsync(hr, emp, "SYSDEV-01");
+
+        await SaveOkAsync(emp, Save(entries: new[] { (Mon8, "UDV-01", 2m) }), "the employee's project, by HR", hr);
+        Assert.Equal("UDV-01", Assert.Single(await EntriesAsync(emp)).Task);
     }
 
     /// <summary>
@@ -156,6 +198,41 @@ public sealed class SkemaUnknownProjectTests : SkemaCellClearTestBase, IClassFix
             await AssertStatusAsync(rsp, HttpStatusCode.Conflict, "the clear");
         }
         Assert.Equal(before, await StoredStateAsync(emp));
+    }
+
+    /// <summary>Posting <paramref name="code"/> on Monday 8 June is refused as not a project, and stores nothing.</summary>
+    private async Task AssertProjectRefusedAsync(HttpClient client, string emp, string code)
+    {
+        var before = await StoredStateAsync(emp);
+
+        var body = await RefusalAsync(
+            await PostSaveAsync(client, emp, Save(entries: new[] { (Mon8, code, 2m) })),
+            HttpStatusCode.UnprocessableEntity);
+
+        Assert.Equal("skema_project_unknown", body.GetProperty("error").GetString());
+        Assert.Equal(code, body.GetProperty("projectCode").GetString());
+        Assert.Equal(before, await StoredStateAsync(emp));
+    }
+
+    private HttpClient HrHomedInSty02ScopedOnBoth()
+    {
+        var client = Fx.Host.CreateClient();
+        var token = new JwtTokenService(new JwtSettings
+        {
+            Issuer = "statstid",
+            Audience = "statstid",
+            SigningKey = DevFallbackSigningKey,
+            ExpirationMinutes = 60,
+        }).GenerateToken(
+            employeeId: "hr_s155_org", name: "hr_s155_org", role: StatsTidRoles.LocalHR, agreementCode: "AC",
+            orgId: LeaderOrg,
+            scopes: new[]
+            {
+                new RoleScope(StatsTidRoles.LocalHR, Org, "ORG_ONLY"),
+                new RoleScope(StatsTidRoles.LocalHR, LeaderOrg, "ORG_ONLY"),
+            });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
     }
 
     /// <summary>An STY01 employee with 3 hours saved on Monday 8 June on a project of their own, real at the time.</summary>
