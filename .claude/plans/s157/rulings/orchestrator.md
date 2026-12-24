@@ -22,3 +22,9 @@
 17. **Part E.** The check is on the pair that will be stored, code and OK version, whenever either is sent and differs. Fields that are left out are kept from the row as it is when it is written, under a lock, not from the earlier read. Blank is refused also when blank is stored.
 18. **Part D waits for the owner and is not planned in detail yet.** First trace whether days owed can really stand in an earlier year, or whether used days are drawn from the oldest year first so that the example cannot happen. Then: one rule that tells a debt from days left, rounded before the sign is judged, used by the store, the choices, the list **and the two balance views** (`BalanceEndpoints.cs:422`, `:1385`), and still true after a waiver. The leaving year's debt shown as days left in the balance view today is told as a finding, and fixed by itself if Part D does not come.
 19. **The owner's question is rewritten:** it says that the debt of everybody still employed ends with the year today; it says why setting the debt off against days left in the leaving year is or is not offered; and it does not call A "no new rule". It is put after the question already open.
+
+## Draft 2
+
+20. **The token is a fingerprint of the content shown, together with S152's version of the month** (ruling 12 met; no table). It is worked out by one function from the rows of the read and from the rows under the send's lock.
+21. **15709 starts now:** a debt in the leaving year is shown as a debt in all three balance views. It does not wait for the owner.
+22. **HR's reuse of `TerminationClaimWaived`** for an earlier year is accepted if the owner chooses A, with a line in ADR-033.
