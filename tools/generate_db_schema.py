@@ -9,6 +9,7 @@ derives the schema doc mechanically so it can never silently diverge again.
 Usage:
     python tools/generate_db_schema.py            # regenerate the doc in place
     python tools/generate_db_schema.py --check    # exit 1 if the doc is stale
+    python tools/generate_db_schema.py --selftest # exit 1 if it misreads prepared SQL; writes nothing
 
 Design notes:
   - Deterministic: output depends only on init.sql content (no timestamps),
@@ -16,9 +17,13 @@ Design notes:
   - Structural, not prose: it emits columns/keys/indexes/constraints, not the
     curated "Purpose:" sentences the old doc carried. A correct structural doc
     beats a curated doc that lies.
-  - Best-effort DDL parsing tuned to this repo's init.sql conventions
-    (one column per line, `CREATE TABLE IF NOT EXISTS name (`, `-- ` comments,
-    separate `CREATE [UNIQUE] INDEX ... ON table`). Not a general PG parser.
+  - Reads the statements in file order, as a new database would run them:
+    CREATE/DROP TABLE, ALTER TABLE, CREATE/DROP INDEX, also inside DO blocks.
+    Not a general PG parser: it handles the shapes init.sql has. An ALTER TABLE
+    or added rule in another shape stops it, because a rule left out of the doc
+    would still pass --check. Conditions around a statement are not evaluated.
+  - Every rule is listed once, under the name the database holds (PostgreSQL's
+    automatic name when init.sql gives none).
 """
 from __future__ import annotations
 
@@ -30,143 +35,206 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 INIT_SQL = REPO_ROOT / "docker" / "postgres" / "init.sql"
 SCHEMA_DOC = REPO_ROOT / "docs" / "generated" / "db-schema.md"
 
-# Tokens that terminate the "type" portion of a column definition.
-TYPE_STOP = {
-    "NOT", "NULL", "PRIMARY", "REFERENCES", "UNIQUE", "DEFAULT",
-    "CHECK", "GENERATED", "COLLATE", "CONSTRAINT",
-}
-# Leading keywords that mark a table-level constraint rather than a column.
-CONSTRAINT_LEAD = ("PRIMARY KEY", "FOREIGN KEY", "UNIQUE", "CHECK", "CONSTRAINT", "EXCLUDE")
+# The words that start a clause in a column definition; the type ends at the first of them.
+CLAUSE_WORD = re.compile(
+    r"\b(CONSTRAINT\s+\w+|NOT\s+NULL|NULL|DEFAULT|CHECK|UNIQUE|PRIMARY\s+KEY|REFERENCES|GENERATED|COLLATE)\b", re.I)
+RULE_HEAD = re.compile(
+    r"(?:CONSTRAINT\s+(?P<name>\w+)\s+)?(?P<kind>PRIMARY\s+KEY|UNIQUE|CHECK|FOREIGN\s+KEY|EXCLUDE)"
+    r"\s*(?:USING\s+\w+\s*)?\(", re.I)
+STATEMENT = re.compile(
+    r"\b(?:CREATE\s+(?:(?:GLOBAL|LOCAL|TEMP|TEMPORARY|UNLOGGED|FOREIGN)\s+)*TABLE"
+    r"|CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+TABLE|DROP\s+TABLE|DROP\s+INDEX|EXECUTE)\b", re.I)
 
 
-def strip_sql_comment(line: str) -> str:
-    """Remove a trailing `-- comment`, respecting single-quoted strings."""
-    out = []
-    in_str = False
-    i = 0
-    while i < len(line):
-        ch = line[i]
-        if ch == "'":
-            in_str = not in_str
-        elif ch == "-" and i + 1 < len(line) and line[i + 1] == "-" and not in_str:
-            break
-        out.append(ch)
-        i += 1
+def mask(sql: str) -> tuple[str, str]:
+    """Return (clean, flat), both as long as sql, so that offsets fit all three.
+
+    clean has the comments blanked. flat also has the inside of quoted text blanked, so
+    that a bracket, comma, semicolon or keyword found in flat is one that SQL sees.
+    Dollar quotes are read through: the statements of a DO block are read like any other.
+    """
+    clean, flat = list(sql), list(sql)
+
+    def blank(chars: list[str], start: int, end: int) -> None:
+        chars[start:end] = [c if c == "\n" else " " for c in chars[start:end]]
+
+    for m in re.finditer(r"""--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'|"(?:[^"]|"")*"|/\*|'|\"""", sql, re.S):
+        if m[0] in ("/*", "'", '"'):
+            raise UnreadableRules(f"a quote or comment is not closed: {sql[m.start():m.start() + 80]}")
+        if m[0][0] in "-/":
+            blank(clean, *m.span())
+            blank(flat, *m.span())
+        else:
+            blank(flat, m.start() + 1, m.end() - 1)
+    return "".join(clean), "".join(flat)
+
+
+def closing(flat: str, opening: int) -> int:
+    """Offset of the bracket that closes the one at `opening`."""
+    depth = 0
+    for i in range(opening, len(flat)):
+        depth += {"(": 1, ")": -1}.get(flat[i], 0)
+        if depth == 0:
+            return i
+    raise UnreadableRules(f"a bracket is not closed: {flat[opening:opening + 80]}")
+
+
+def top_level(flat: str) -> str:
+    """flat with everything inside brackets blanked; the brackets stay."""
+    out, depth = [], 0
+    for ch in flat:
+        depth -= ch == ")"
+        out.append(" " if depth > 0 else ch)
+        depth += ch == "("
     return "".join(out)
 
 
-def split_top_level(body: str) -> list[str]:
-    """Split a CREATE TABLE body on commas that are not inside parentheses."""
-    items, depth, cur = [], 0, []
-    for ch in body:
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-        if ch == "," and depth == 0:
-            items.append("".join(cur).strip())
-            cur = []
-        else:
-            cur.append(ch)
-    if "".join(cur).strip():
-        items.append("".join(cur).strip())
-    return items
+def split_top_level(text: str) -> list[str]:
+    """Split comment-free SQL on the commas that are outside brackets and quotes."""
+    top = top_level(mask(text)[1])
+    cuts = [-1] + [i for i, ch in enumerate(top) if ch == ","] + [len(text)]
+    items = [" ".join(text[a + 1:b].split()) for a, b in zip(cuts, cuts[1:])]
+    return [i for i in items if i]
 
 
-def parse_tables(sql: str) -> list[dict]:
-    """Return [{name, columns:[...], constraints:[...]}] in file order."""
-    tables = []
-    lines = sql.splitlines()
-    i = 0
-    create_re = re.compile(r"^\s*CREATE TABLE(?:\s+IF NOT EXISTS)?\s+([a-zA-Z_][\w]*)\s*\(", re.I)
-    while i < len(lines):
-        m = create_re.match(lines[i])
-        if not m:
-            i += 1
+def parse_column(item: str) -> tuple[dict, list[tuple]]:
+    """Return the column and its rules as (kind, given name, definition, columns)."""
+    name = re.match(r"(\w+)\s+", item)
+    if not name:
+        raise UnreadableRules(f"cannot read the column: {item}")
+    col = name[1]
+    top = top_level(mask(item)[1])
+    words = []
+    for m in CLAUSE_WORD.finditer(top, name.end()):
+        before = top[:m.start()].rstrip()
+        # Not clause words: SET NULL, SET DEFAULT, GENERATED BY DEFAULT, and the value NULL or a
+        # function after DEFAULT.
+        if re.search(r"\b(SET|BY)$", before, re.I) or (re.search(r"\bDEFAULT$", before, re.I)):
             continue
-        name = m.group(1)
-        # Accumulate the body across lines until the matching close paren.
-        # Count parens on COMMENT-STRIPPED lines: a `--` comment containing an
-        # unbalanced paren would otherwise corrupt the depth counter and make
-        # this block swallow the following tables.
-        first = strip_sql_comment(lines[i])
-        depth = first.count("(") - first.count(")")
-        body_lines = [first[m.end() - 1:]]  # start at the '('
-        i += 1
-        while i < len(lines) and depth > 0:
-            s = strip_sql_comment(lines[i])
-            depth += s.count("(") - s.count(")")
-            body_lines.append(s)
-            i += 1
-        cleaned = "\n".join(body_lines)
-        # Drop the leading '(' and everything from the final ')'
-        cleaned = cleaned[cleaned.find("(") + 1:]
-        cleaned = cleaned[: cleaned.rfind(")")]
-        cols, constraints = [], []
-        for item in split_top_level(cleaned):
-            item = " ".join(item.split())  # collapse whitespace/newlines
-            if not item:
-                continue
-            upper = item.upper()
-            if any(upper.startswith(lead) for lead in CONSTRAINT_LEAD):
-                constraints.append(item)
-                continue
-            cols.append(parse_column(item))
-        tables.append({"name": name, "columns": cols, "constraints": constraints})
-    return tables
-
-
-def parse_column(item: str) -> dict:
-    toks = item.split()
-    col = toks[0]
-    # Type = tokens until the first constraint keyword.
-    type_toks = []
-    for t in toks[1:]:
-        if t.upper().rstrip("(),") in TYPE_STOP and not type_toks:
-            break
-        if t.upper() in TYPE_STOP:
-            break
-        type_toks.append(t)
-    coltype = " ".join(type_toks) if type_toks else "?"
-    upper = item.upper()
-    is_pk = "PRIMARY KEY" in upper
+        words.append(m)
+    ends = [m.start() for m in words[1:]] + [len(item)]
+    given, rules, keys, default, not_null = None, [], {}, "", False
+    for m, end in zip(words, ends):
+        word = " ".join(m[1].upper().split())
+        body = item[m.end():end].strip()
+        if word.startswith("CONSTRAINT "):
+            given = word.split()[1].lower()
+            continue
+        if word == "DEFAULT":
+            default = body
+        elif word == "NOT NULL":
+            not_null = True
+        elif word == "CHECK":
+            rules.append(("CHECK", given, f"CHECK {body}", None))
+        elif word == "PRIMARY KEY":
+            keys["PK"] = "PK"
+            rules.append(("PRIMARY KEY", given, f"PRIMARY KEY ({col}) {body}".strip(), [col]))
+        elif word == "UNIQUE":
+            keys["UNIQUE"] = "UNIQUE"
+            rules.append(("UNIQUE", given, f"UNIQUE ({col}) {body}".strip(), [col]))
+        elif word == "REFERENCES":
+            keys["FK"] = f"FK→{re.match(r'[A-Za-z_]+', body)[0]}"
+            rules.append(("FOREIGN KEY", given, f"FOREIGN KEY ({col}) REFERENCES {body}", [col]))
+        given = None
+    coltype = item[name.end():words[0].start() if words else len(item)].strip() or "?"
     # A PRIMARY KEY column is implicitly NOT NULL in PostgreSQL.
-    nullable = "No" if ("NOT NULL" in upper or is_pk) else "Yes"
-    keys = []
-    if is_pk:
-        keys.append("PK")
-    ref = re.search(r"REFERENCES\s+([a-zA-Z_][\w]*)", item, re.I)
-    if ref:
-        keys.append(f"FK→{ref.group(1)}")
-    if re.search(r"\bUNIQUE\b", upper) and "PRIMARY KEY" not in upper:
-        keys.append("UNIQUE")
-    default = ""
-    dm = re.search(r"DEFAULT\s+(.+?)(?:\s+(?:NOT NULL|CHECK\b|REFERENCES\b|UNIQUE\b)|$)", item, re.I)
-    if dm:
-        default = dm.group(1).strip()
-    return {"name": col, "type": coltype, "nullable": nullable,
-            "key": ", ".join(keys), "default": default}
+    column = {"name": col, "type": coltype, "default": default,
+              "nullable": "No" if not_null or "PK" in keys else "Yes",
+              "key": ", ".join(keys[k] for k in ("PK", "FK", "UNIQUE") if k in keys)}
+    return column, rules
 
 
-def parse_alter_columns(sql: str) -> dict[str, list[dict]]:
-    """Columns added after CREATE via `ALTER TABLE ... ADD COLUMN`.
+def table_rule(table: str, item: str) -> tuple:
+    """Read a rule written for the table as (kind, given name, definition, columns)."""
+    flat = mask(item)[1]
+    m = RULE_HEAD.match(flat)
+    if not m:
+        raise UnreadableRules(f"cannot read a rule added to {table}: {item}")
+    closing(flat, m.end() - 1)
+    kind = " ".join(m["kind"].upper().split())
+    given = m["name"].lower() if m["name"] else None
+    columns = None
+    if kind in ("PRIMARY KEY", "UNIQUE", "FOREIGN KEY"):
+        columns = [c.strip() for c in item[m.end():closing(flat, m.end() - 1)].split(",")]
+    return kind, given, item[m.start("kind"):], columns
 
-    init.sql bakes most columns into greenfield CREATE blocks but adds some via
-    guarded `ALTER TABLE <t> ADD COLUMN IF NOT EXISTS ...` (e.g. events.actor_id,
-    approval_periods deadlines, reporting_lines.scheduled_expiry). Without these
-    the generated doc would describe an incomplete schema yet still pass --check.
-    """
-    stripped = "\n".join(strip_sql_comment(l) for l in sql.splitlines())
-    result: dict[str, list[dict]] = {}
-    for m in re.finditer(r"ALTER TABLE\s+(?:IF EXISTS\s+)?(\w+)\s+(.*?);", stripped, re.I | re.S):
-        table, body = m.group(1), m.group(2)
-        # One ALTER may carry several `ADD COLUMN` actions.
-        for frag in re.split(r"(?i)\bADD COLUMN\b", body)[1:]:
-            frag = re.sub(r"(?i)^\s*IF NOT EXISTS\s+", "", frag.strip()).strip()
-            frag = " ".join(frag.split()).rstrip(",").strip()
-            if frag:
-                result.setdefault(table, []).append(parse_column(frag))
-    return result
+
+def automatic_name(first: str, second: str, label: str) -> str:
+    """PostgreSQL's makeObjectName: the parts are cut, the longer first, to fit 63 characters."""
+    room = 63 - len(label) - 1 - (1 if second else 0)
+    a, b = len(first), len(second)
+    while a + b > room:
+        if a > b:
+            a -= 1
+        else:
+            b -= 1
+    return "_".join(p for p in (first[:a], second[:b], label) if p)
+
+
+def add_rule(table: dict, rule: tuple) -> None:
+    kind, name, definition, columns = rule
+    if name is None:
+        label = {"PRIMARY KEY": "pkey", "UNIQUE": "key", "CHECK": "check", "FOREIGN KEY": "fkey"}.get(kind)
+        if not label:
+            raise UnreadableRules(f"an unnamed {kind} rule on {table['name']}: {definition}")
+        if kind == "PRIMARY KEY":
+            second = ""
+        elif kind == "CHECK":
+            # Named after the one column it reads; after no column when it reads several.
+            flat = mask(definition)[1].lower()
+            read = {w for w in re.findall(r"(?<!::)\b([a-z_]\w*)\b(?!\s*\()", flat)}
+            read &= {c["name"].lower() for c in table["columns"]}
+            second = read.pop() if len(read) == 1 else ""
+        else:
+            second = "_".join(columns)
+        name, n = automatic_name(table["name"], second, label), 0
+        while name in table["rules"]:
+            n += 1
+            name = automatic_name(table["name"], second, f"{label}{n}")
+    name = name[:63]
+    table["rules"].pop(name, None)
+    table["rules"][name] = definition
+
+
+def create_table(name: str, body: str) -> dict:
+    table = {"name": name, "columns": [], "rules": {}}
+    rules = []
+    for item in split_top_level(body):
+        upper = item.upper()
+        if re.match(r"(CONSTRAINT|PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK|EXCLUDE)\b", upper):
+            rules.append(table_rule(name, item))
+        elif upper.startswith("LIKE "):
+            raise UnreadableRules(f"cannot read a part of table {name}: {item}")
+        else:
+            column, own = parse_column(item)
+            table["columns"].append(column)
+            rules += own
+    # PostgreSQL names the CHECK rules first, then the keys, then the foreign keys.
+    order = {"CHECK": 0, "PRIMARY KEY": 1, "UNIQUE": 2, "EXCLUDE": 2, "FOREIGN KEY": 3}
+    for rule in sorted(rules, key=lambda r: order[r[0]]):
+        add_rule(table, rule)
+    return table
+
+
+def alter_table(table: dict, actions: str) -> None:
+    for action in split_top_level(actions):
+        column = re.match(r"ADD\s+COLUMN\s+(IF\s+NOT\s+EXISTS\s+)?", action, re.I)
+        drop = re.fullmatch(r"DROP\s+CONSTRAINT\s+(IF\s+EXISTS\s+)?(\w+)(?:\s+(?:CASCADE|RESTRICT))?", action, re.I)
+        if column:
+            new, rules = parse_column(action[column.end():])
+            if new["name"] not in {c["name"] for c in table["columns"]}:
+                table["columns"].append(new)
+                for rule in rules:
+                    add_rule(table, rule)
+            elif not column[1]:
+                raise UnreadableRules(f"a column is added twice to {table['name']}: {action}")
+        elif drop:
+            if table["rules"].pop(drop[2].lower()[:63], None) is None and not drop[1]:
+                raise UnreadableRules(f"{table['name']} has no rule {drop[2]} to drop")
+        elif re.match(r"ADD\s", action, re.I):
+            add_rule(table, table_rule(table["name"], action[3:].strip()))
+        elif not re.match(r"ALTER\s+COLUMN\s", action, re.I):
+            raise UnreadableRules(f"cannot read an action on {table['name']}: {action}")
 
 
 RULES_BEGIN = "-- S157-DATED-ROW-RULES-SEGMENT-BEGIN"
@@ -199,13 +267,13 @@ def parse_dated_row_rules(sql: str) -> list[tuple[str, str]]:
     else:
         raise UnreadableRules("the BEGIN and END markers must each occur once, in that order")
 
-    outside = "\n".join(strip_sql_comment(l) for l in rest)
+    outside = mask("\n".join(rest))[0]
     if re.search(r"ADD\s+CONSTRAINT\s+\S+\s+EXCLUDE\b", outside, re.I):
         raise UnreadableRules("an EXCLUDE rule is added outside the segment")
     if not segment:
         return []
 
-    code = " ".join(strip_sql_comment(l) for l in segment.splitlines())
+    code = " ".join(mask(segment)[0].splitlines())
     # Whitespace is collapsed below, which must not change a value.
     if any(re.search(r"\s{2}", v) for v in re.findall(SQL_STRING, code)):
         raise UnreadableRules("a quoted text holds repeated spaces")
@@ -272,24 +340,76 @@ def parse_dated_row_rules(sql: str) -> list[tuple[str, str]]:
     return rules
 
 
-def parse_indexes(sql: str) -> dict[str, list[str]]:
-    idx: dict[str, list[str]] = {}
-    pat = re.compile(
-        r"CREATE\s+(UNIQUE\s+)?INDEX(?:\s+IF NOT EXISTS)?\s+(\w+)\s+ON\s+(\w+)([^;]*);",
-        re.I | re.S,
-    )
-    for m in pat.finditer(sql):
-        uniq, idxname, table, rest = m.groups()
-        cols = ""
-        cm = re.search(r"\(([^;]*?)\)", rest, re.S)
-        if cm:
-            cols = " ".join(cm.group(1).split())
-        where = re.search(r"WHERE\s+(.+?)\s*$", rest.strip(), re.I | re.S)
-        label = f"`{idxname}`{' (UNIQUE)' if uniq else ''} on ({cols})"
-        if where:
-            label += f" WHERE {' '.join(where.group(1).split())}"
-        idx.setdefault(table, []).append(label)
-    return idx
+def read_schema(sql: str) -> tuple[list[dict], dict[str, list[str]]]:
+    """Return (tables, indexes by table) as a new database holds them after `sql`."""
+    segment_rules = parse_dated_row_rules(sql)
+    clean, flat = mask(sql)
+    begin = re.search(rf"^[ \t]*{RULES_BEGIN}[ \t\r]*$", sql, re.M)
+    end = re.search(rf"^[ \t]*{RULES_END}[ \t\r]*$", sql, re.M)
+    # The segment's rules are built at run time: they are taken from parse_dated_row_rules,
+    # at the segment's place in the file, and its statements are not read a second time.
+    skip = (begin.start(), end.end()) if begin else (len(sql), len(sql))
+    events = [(m.start(), m) for m in STATEMENT.finditer(flat) if not skip[0] <= m.start() < skip[1]]
+    if begin:
+        events.append((skip[0], None))
+    tables: dict[str, dict] = {}
+    indexes: dict[str, tuple[str, str]] = {}
+
+    for start, m in sorted(events, key=lambda e: e[0]):
+        if m is None:
+            for name, rule in segment_rules:
+                if name not in tables:
+                    raise UnreadableRules(f"a rule names a table that init.sql does not create: {name}")
+                add_rule(tables[name], table_rule(name, rule))
+            continue
+        semicolon = flat.find(";", start)
+        stop = len(flat) if semicolon < 0 else semicolon
+        text, plain = clean[start:stop], flat[start:stop]
+        verb = " ".join(m[0].upper().split())
+        if verb == "EXECUTE":
+            if re.search(r"ALTER\s+TABLE|\bCONSTRAINT\b|\bINDEX\b", text, re.I):
+                raise UnreadableRules(f"cannot read a rule built at run time: {' '.join(text.split())}")
+        elif verb.endswith("TABLE") and verb.startswith("CREATE"):
+            head = re.match(r"CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?(\w+)\s*\(", plain, re.I)
+            if not head:
+                raise UnreadableRules(f"cannot read: {' '.join(text.split())[:120]}")
+            body = text[head.end():closing(plain, head.end() - 1)]
+            if head[2] not in tables:
+                tables[head[2]] = create_table(head[2], body)
+        elif verb == "ALTER TABLE":
+            head = re.match(r"ALTER\s+TABLE\s+(IF\s+EXISTS\s+)?(\w+)\s+", plain, re.I)
+            if not head or (head[2] not in tables and not head[1]):
+                raise UnreadableRules(f"cannot read, or the table is unknown: {' '.join(text.split())[:120]}")
+            if head[2] in tables:
+                alter_table(tables[head[2]], text[head.end():])
+        elif verb.startswith("DROP"):
+            head = re.match(r"DROP\s+(?:TABLE|INDEX)\s+(?:IF\s+EXISTS\s+)?(\w+)(?:\s+CASCADE)?\s*$", plain, re.I)
+            if not head:
+                raise UnreadableRules(f"cannot read: {' '.join(text.split())[:120]}")
+            if verb == "DROP INDEX":
+                indexes.pop(head[1], None)
+            else:
+                tables.pop(head[1], None)
+                indexes = {k: v for k, v in indexes.items() if v[0] != head[1]}
+        else:
+            head = re.match(
+                r"CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s+ON\s+(\w+)\s*(?:USING\s+\w+\s*)?\(",
+                plain, re.I)
+            if not head:
+                raise UnreadableRules(f"cannot read the index: {' '.join(text.split())[:120]}")
+            last = closing(plain, head.end() - 1)
+            rest = " ".join(text[last + 1:].split())
+            if rest and not re.match(r"(NULLS\s+(NOT\s+)?DISTINCT\b\s*)?(WHERE\s|$)", rest, re.I):
+                raise UnreadableRules(f"cannot read the index {head[2]} after its columns: {rest}")
+            label = f"`{head[2]}`{' (UNIQUE)' if head[1] else ''} on ({' '.join(text[head.end():last].split())})"
+            if rest:
+                label += f" {rest}"
+            indexes.setdefault(head[2], (head[3], label))
+
+    by_table: dict[str, list[str]] = {}
+    for table, label in indexes.values():
+        by_table.setdefault(table, []).append(label)
+    return list(tables.values()), by_table
 
 
 def md_escape(s: str) -> str:
@@ -323,10 +443,10 @@ def render(tables: list[dict], indexes: dict[str, list[str]]) -> str:
                 f"| {md_escape(c['key'])} | {md_escape(c['default'])} |"
             )
         out.append("")
-        if t["constraints"]:
-            out.append("**Table constraints:**")
-            for c in t["constraints"]:
-                out.append(f"- {md_escape(c)}")
+        if t["rules"]:
+            out.append("**Constraints:**")
+            for name, definition in t["rules"].items():
+                out.append(f"- {md_escape(f'CONSTRAINT {name} {definition}')}")
             out.append("")
         if indexes.get(t["name"]):
             out.append("**Indexes:**")
@@ -345,30 +465,119 @@ def render(tables: list[dict], indexes: dict[str, list[str]]) -> str:
     return "\n".join(out) + "\n"
 
 
+# Prepared SQL for --selftest: the shapes the reader must get right.
+SELFTEST_SQL = """
+CREATE TABLE IF NOT EXISTS periods (
+    period_id UUID PRIMARY KEY,
+    status    TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'SENT')), -- a ) in a comment
+    note      TEXT NOT NULL DEFAULT '); --' CONSTRAINT periods_note_rule CHECK (note <> ''),
+    low       INT  DEFAULT 0,
+    high      INT  CHECK (high > low),
+    CHECK (low < high),
+    CHECK (low >= 0),
+    UNIQUE (low, high)
+);
+CREATE TABLE IF NOT EXISTS maps (
+    mapping_id UUID NOT NULL,
+    code       TEXT NOT NULL REFERENCES periods(period_id),
+    PRIMARY KEY (mapping_id)
+);
+CREATE TABLE IF NOT EXISTS entitlement_configurations_for_a_long_name (
+    entitlement_type TEXT NOT NULL,
+    agreement_code   TEXT NOT NULL,
+    ok_version       TEXT NOT NULL,
+    UNIQUE (entitlement_type, agreement_code, ok_version)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_long
+    ON periods (note, COALESCE(low, '0'), lower(status)) WHERE low IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_long ON periods (note);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_nulls ON periods (low, high) NULLS NOT DISTINCT WHERE low > 0;
+DO $$
+BEGIN
+    ALTER TABLE periods DROP CONSTRAINT IF EXISTS periods_status_check;
+    ALTER TABLE periods ADD CONSTRAINT periods_status_check
+        CHECK (status IN ('DRAFT', 'SENT', 'DONE'));
+END $$;
+ALTER TABLE periods DROP CONSTRAINT IF EXISTS periods_note_rule;
+ALTER TABLE maps DROP CONSTRAINT IF EXISTS maps_pkey;
+ALTER TABLE maps ADD CONSTRAINT maps_pkey PRIMARY KEY (mapping_id);
+ALTER TABLE periods
+    ADD COLUMN IF NOT EXISTS mode TEXT CHECK (mode IN ('A', 'B')),
+    ADD COLUMN IF NOT EXISTS status TEXT CHECK (status = 'ignored');
+"""
+
+
+def selftest(build) -> list[str]:
+    """Run the cases against `build` (SQL -> document) and return the names of those that fail."""
+    failed = []
+
+    def expect(name: str, ok: bool) -> None:
+        print(f"{'pass' if ok else 'FAIL'}: {name}")
+        if not ok:
+            failed.append(name)
+
+    lines = build(SELFTEST_SQL).splitlines()
+    rules = [l[len("- CONSTRAINT "):] for l in lines if l.startswith("- CONSTRAINT ")]
+
+    def only(name: str, definition: str) -> bool:
+        return [r for r in rules if r.split()[0] == name] == [f"{name} {definition}"]
+
+    def absent(*words: str) -> bool:
+        return not any(w in l for l in lines for w in words)
+
+    expect("a rule removed and added again shows once, with its last text",
+           only("periods_status_check", "CHECK (status IN ('DRAFT', 'SENT', 'DONE'))")
+           and absent("('DRAFT', 'SENT'))"))
+    expect("a column's rule dropped by name is gone", bool(rules) and absent("periods_note_rule"))
+    expect("a column's rule on an added column is printed", only("periods_mode_check", "CHECK (mode IN ('A', 'B'))"))
+    expect("ADD COLUMN IF NOT EXISTS on an existing column adds nothing", absent("ignored"))
+    expect("a key written for the table shows once",
+           only("maps_pkey", "PRIMARY KEY (mapping_id)") and sum("PRIMARY KEY (mapping_id)" in l for l in lines) == 1)
+    expect("a check over two columns is named after the table", only("periods_check", "CHECK (high > low)"))
+    expect("a second one with the same name is numbered", only("periods_check1", "CHECK (low < high)"))
+    expect("a check over one column is named after it", only("periods_low_check", "CHECK (low >= 0)"))
+    expect("a unique rule gets its name", only("periods_low_high_key", "UNIQUE (low, high)"))
+    expect("a foreign key gets its name",
+           only("maps_code_fkey", "FOREIGN KEY (code) REFERENCES periods(period_id)"))
+    expect("a long name is cut as PostgreSQL cuts it",
+           any(r.split()[0] == "entitlement_configurations_fo_entitlement_type_agreement_co_key" for r in rules))
+    expect("a default ends before CONSTRAINT, and quotes hide brackets and comments",
+           "| note | TEXT | No |  | '); --' |" in lines)
+    expect("a long index expression is whole",
+           "- `idx_long` (UNIQUE) on (note, COALESCE(low, '0'), lower(status)) WHERE low IS NULL" in lines)
+    expect("NULLS NOT DISTINCT stays on its index",
+           "- `idx_nulls` (UNIQUE) on (low, high) NULLS NOT DISTINCT WHERE low > 0" in lines)
+    expect("an index created twice shows once", sum(l.startswith("- `idx_long`") for l in lines) == 1)
+    for label, statement in (
+            ("an added rule it cannot read", "ADD CONSTRAINT odd_rule UNIQUE USING INDEX idx_long"),
+            ("an action it cannot read", "RENAME CONSTRAINT periods_status_check TO odd_rule")):
+        try:
+            build(SELFTEST_SQL + f"ALTER TABLE periods {statement};\n")
+            message = ""
+        except Exception as ex:
+            message = str(ex)
+        expect(f"{label} stops it and is named", "odd_rule" in message)
+    return failed
+
+
+def build_document(sql: str) -> tuple[str, int]:
+    """Return (document, number of tables)."""
+    tables, indexes = read_schema(sql)
+    return render(tables, indexes), len(tables)
+
+
 def main() -> int:
-    sql = INIT_SQL.read_text(encoding="utf-8")
-    tables = parse_tables(sql)
-    indexes = parse_indexes(sql)
-    # Merge ALTER-added columns into their tables (append if not already present).
-    alters = parse_alter_columns(sql)
-    for t in tables:
-        existing = {c["name"] for c in t["columns"]}
-        for col in alters.get(t["name"], []):
-            if col["name"] not in existing:
-                t["columns"].append(col)
-                existing.add(col["name"])
-    by_name = {t["name"]: t for t in tables}
+    if "--selftest" in sys.argv:
+        failed = selftest(lambda sql: build_document(sql)[0])
+        print(f"selftest: {len(failed)} failed")
+        return 1 if failed else 0
     try:
-        for table, rule in parse_dated_row_rules(sql):
-            if table not in by_name:
-                raise UnreadableRules(f"a rule names a table that init.sql does not create: {table}")
-            by_name[table]["constraints"].append(rule)
+        content, count = build_document(INIT_SQL.read_text(encoding="utf-8"))
     except UnreadableRules as ex:
-        print(f"ERROR: init.sql, segment S157-DATED-ROW-RULES: {ex}.")
-        print("  Every rule must be in db-schema.md: write the segment in the shape that")
-        print("  parse_dated_row_rules reads, or teach it the new shape.")
+        print(f"ERROR: init.sql: {ex}.")
+        print("  Every rule must be in db-schema.md: write it in a shape that this tool reads,")
+        print("  or teach it the new shape.")
         return 1
-    content = render(tables, indexes)
     check = "--check" in sys.argv
     if check:
         # Normalize newlines on both sides so the comparison is line-ending
@@ -378,14 +587,14 @@ def main() -> int:
             current = SCHEMA_DOC.read_text(encoding="utf-8").replace("\r\n", "\n")
         if current != content:
             print("db-schema.md is STALE vs init.sql.")
-            print(f"  init.sql defines {len(tables)} tables; regenerate with:")
+            print(f"  init.sql defines {count} tables; regenerate with:")
             print("  python tools/generate_db_schema.py")
             return 1
-        print(f"db-schema.md is in sync ({len(tables)} tables).")
+        print(f"db-schema.md is in sync ({count} tables).")
         return 0
     # Always write LF, regardless of platform, so committed output is stable.
     SCHEMA_DOC.write_text(content, encoding="utf-8", newline="\n")
-    print(f"Wrote {SCHEMA_DOC.relative_to(REPO_ROOT)} ({len(tables)} tables).")
+    print(f"Wrote {SCHEMA_DOC.relative_to(REPO_ROOT)} ({count} tables).")
     return 0
 
 

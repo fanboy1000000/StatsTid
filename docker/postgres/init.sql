@@ -2311,7 +2311,7 @@ ON CONFLICT (time_type, ok_version, agreement_code, position, effective_from) DO
 
 -- Segment manifests: persistent record of how a calculation period was split at
 -- effective-date boundaries before rule evaluation. One row per segmented calculation.
--- Audit linkage to specific export lines lives in audit_log.payload_jsonb.manifest_id
+-- Audit linkage to specific export lines lives in audit_log.details.manifest_id
 -- and in CalculationResult.ManifestId (event payload) — NOT in a payroll_export_lines
 -- column, since payroll_export_lines is an in-memory C# model, not a DB table
 -- (D10 amendment 2026-04-29 during Phase 1).
