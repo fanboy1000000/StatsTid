@@ -2787,8 +2787,8 @@ public static class AdminEndpoints
                     // S140 / TASK-14009 (PAT-028: one operation, one date) — the FAN-OUT's single
                     // BUSINESS date, read off the INJECTED TimeProvider seam, NOT from the audit
                     // stamp `now` above. It is the only date this fan-out writes, and it writes it
-                    // four times: the closed reporting line's `effective_to` (the `closeDate:`
-                    // argument below; a line not begun ends on its own start instead), the ReportingLineSuperseded event's `EffectiveTo`, the closed
+                    // four times: the closed reporting line's `effective_to` (a line
+                    // not begun ends on its own start instead), the ReportingLineSuperseded event's `EffectiveTo`, the closed
                     // `manager_vikar` rows' date, and each ManagerVikarEnded's `EffectiveTo`. One
                     // value reaches all four, so the rows and the events that must reconstruct them
                     // cannot disagree (ADR-018 D3 / auditability).
@@ -2836,18 +2836,17 @@ public static class AdminEndpoints
 
                     // (b) Re-anchor the user's OWN employee-side reporting edges: a cross-Organisation
                     // PRIMARY/ACTING edge is FORBIDDEN (the ADR-027/S95 same-Organisation reporting
-                    // invariant), so close each with NO successor (ReportingLineSuperseded, NewManagerId
+                    // invariant), so close each, also one that already ends later because a replacement was
+                    // scheduled, with NO successor (ReportingLineSuperseded, NewManagerId
                     // null) and write its audit row at the closed line's organisation, the OLD one. The
                     // manager-SIDE fan-out is already blocked (422 with-reports above), so only the user's
                     // incoming edges remain.
-                    var ownEdges = await reportingLineRepo.GetActiveByEmployeeInTxAsync(conn, tx, userId, ct);
-                    foreach (var edge in ownEdges)
+                    // Closed at the transfer's own date (`today`, read once above; PAT-028), or at the
+                    // line's own start if it has not begun: such a line then covers no days. The event
+                    // takes the end from the closed row, so the two always agree.
+                    var ownEdges = await reportingLineRepo.CloseAllForEmployeeAsync(conn, tx, userId, today, ct);
+                    foreach (var closed in ownEdges)
                     {
-                        // Closed at the transfer's own date (`today`, read once above; PAT-028), or at the
-                        // line's own start if it has not begun: such a line then covers no days. The event
-                        // takes the end from the closed row, so the two always agree.
-                        var closed = await reportingLineRepo.RemoveAsync(
-                            conn, tx, edge.Version, userId, edge.Relationship, closeDate: today, ct: ct);
                         var superseded = new ReportingLineSuperseded
                         {
                             ReportingLineId = closed.ReportingLineId,

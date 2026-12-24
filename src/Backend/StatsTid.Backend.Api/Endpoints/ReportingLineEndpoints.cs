@@ -1475,7 +1475,7 @@ public static class ReportingLineEndpoints
                     // S140 / TASK-14001 (PAT-028: one operation, one date) — THE single business
                     // date for this 5-step closure, off the injected TimeProvider seam. It is the
                     // `EffectiveFrom` of every replacement PRIMARY line AND (now) the `closeDate`
-                    // handed to every RemoveAsync below, whose UPDATE previously read the DATABASE
+                    // of every line closed below, whose UPDATE previously read the DATABASE
                     // clock (CURRENT_DATE). One request therefore cannot mix two clocks: the day a
                     // predecessor line closes is the day its successor opens, by construction. A line
                     // that starts after today is the exception: it closes on its own start, and its
@@ -1714,16 +1714,14 @@ public static class ReportingLineEndpoints
 
                     // ── Step 3: close the removed person's OWN outgoing edges (where THEY are the
                     //    employee). Both PRIMARY and ACTING. Otherwise the removed person stays
-                    //    "reporting to" someone while inactive.
-                    var ownEdges = await repo.GetActiveByEmployeeInTxAsync(conn, tx, employeeId, ct);
-                    foreach (var own in ownEdges)
+                    //    "reporting to" someone while inactive. A line that already ends later, because a
+                    //    replacement was scheduled, ends today too. One date for the closure (PAT-028).
+                    var ownEdges = await repo.CloseAllForEmployeeAsync(conn, tx, employeeId, today, ct);
+                    foreach (var closed in ownEdges)
                     {
-                        // S140 / TASK-14001 — closed at the closure's ONE date (PAT-028).
-                        var closed = await repo.RemoveAsync(
-                            conn, tx, own.Version, employeeId, own.Relationship, closeDate: today, ct: ct);
                         await InsertReportingLineAuditAsync(conn, tx, closed.ReportingLineId,
-                            own.Relationship == "ACTING" ? "ACTING_ENDED" : "SUPERSEDED",
-                            actor, versionBefore: own.Version, versionAfter: closed.Version, ct);
+                            closed.Relationship == "ACTING" ? "ACTING_ENDED" : "SUPERSEDED",
+                            actor, versionBefore: closed.Version - 1, versionAfter: closed.Version, ct);
                         await EmitWithAuditRowAsync(outbox, auditRepo, supersededAuditMapper, conn, tx, actor, $"reporting-line-{employeeId}", new ReportingLineSuperseded
                         {
                             ReportingLineId = closed.ReportingLineId,
