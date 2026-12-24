@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-24.** Everything planned is built, except TASK-15610. |
+| **Status** | **CLOSED 2026-12-24** (opened the same day). **K is `ffb42675`.** The cloud run on K is green on every job; Step 7a ended with both lenses APPROVED in cycle 2. One task is deferred: what a person sees in a month that is not over (TASK-15610) waits for the owner's answer. |
 | **Theme** | The leader sees that a month was sent with blank days; admin screens say when something failed; vacation in part months is counted by the day. Findings: QUAL-358, 322, 279, 323, 324, 320, 308, 360, 361, 362, 363. |
 | **Plan** | `.claude/plans/PLAN-s156.md` |
 | **Requirements** | `.claude/plans/s156/refinement/`. Rulings: `.claude/plans/s156/rulings/`. |
 | **Predecessor** | S155, closed 2026-12-24 at `5b59dbe8`. |
 | **Base commit (Step 7a)** | `5b59dbe8`, S155's close commit. |
 | **Orchestrator model** | Opus 5.6 seat. Drafting: `planner`. Judgment: `reviewer` on Fable 5.2, the floor. Implementation by role name. External lens: Codex. |
+| **Test Verified** | **GREEN,** run `51593591656` on K `ffb42675` (2026-12-24), every job, read from the job logs: Unit 2678 · DemoSeed 222 · Regression 4815 in ten parts, none skipped · Smoke 14 · Frontend 3041 · E2E 8. Against S155's K: Unit 2686 - 8, Regression 4659 + 156, Frontend 2728 + 313; the others unchanged. The unit count fell because TASK-15602 deleted an unused calculator with its tests, as planned. |
 
 ## Owner rulings
 
@@ -48,6 +49,13 @@ Every test task was written before its code by an agent that had not seen the co
 
 The Constraint Validator ran once, over all the code, after the task reviews: 7 PASS, 1 not applicable, 1 FAIL on file scope (ruling 84).
 
+## Step 7a
+
+| Review | Codex | Fable | What changed |
+|---|---|---|---|
+| Cycle 1 (`b757fc69`) | Server: APPROVED (0/0/1). Pages: APPROVED-WITH-WARNINGS (0/3/0) | APPROVED-WITH-WARNINGS (0/2/7) | Rulings 86 and 87: TASK-15613; the vacation cards say that everything registered is subtracted |
+| Cycle 2 (`ffb42675`, K) | APPROVED (0/0/1) | APPROVED (0/0/3) | Nothing in the code |
+
 ## Told, not asked
 
 - An empty e-mail clears the address.
@@ -77,5 +85,6 @@ The demo data loader is not run in the cloud. It can ask for more vacation than 
 |---|---|---|
 | CI-1 `51575844030` | `s156-w0`, tests without the fixes | Red on purpose: every marked test failed for its stated reason, and nothing else failed. One label was corrected (`6cea659c`) |
 | CI-2 `51589178013` | `16bdf067` | Green on every job: Regression 4815 in ten parts, Unit 2678, DemoSeed 222, Smoke 14, the page and end-to-end tests |
+| CI-3 `51593591656` | **K `ffb42675`** | Green on every job, in the second attempt. In the first, the smoke job could not fetch the base image from Microsoft's server and never started; only that job had failed |
 
 **Deliberate errors:** see the reports in `.claude/plans/s156/reports/`. On the private database: blank days, agreement codes, absence types, units and vacation, each caught by the tests meant for it.

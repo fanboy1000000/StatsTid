@@ -1,12 +1,25 @@
 # StatsTid Quality Grading
 
-<!-- anchor-sprint: 155 -->
+<!-- anchor-sprint: 156 -->
 > **Governance**: Updated by the Orchestrator at sprint end or during entropy scan. See **WORKFLOW.md "Quality Grading"** for grade definitions (the CLAUDE.md section this header used to cite moved there — the stale pointer was itself an S131 finding). Grades below the S131 line are **evidence-cited**: every grade names the QUAL register rows it rests on (`docs/operations/quality-finding-register.md`).
 >
 > **This file is a stack of DATED snapshots, not a living statement.** Each section records the grade *as of that sprint* and
 > is never rewritten — S142's own review proposed editing a line in the S139 section, which would have falsified what was
 > true in September. Supersede by adding a section; leave the old one standing.
 
+
+## S156 re-grade (2026-12-24) — blank days for the leader, honest admin screens and vacation by the day
+
+No grade changes. What moved inside them:
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Vacation and settlement** | held, ▲ | Part months count by the day, in one calculation used by the figures, the booking limit and the settlement (QUAL-308, 360). Open: a debt in a leaver's earlier year (QUAL-369), a gap before a re-hire (QUAL-364). |
+| **Approval** | held, ▲ | The leader sees that a month was sent with blank days, and which (QUAL-358). |
+| **Configuration and personnel** | held, ▲ | An agreement that does not exist is refused, and hiding an absence type leaves an audit row (QUAL-320). Open: an organisation's own agreement code (QUAL-367). |
+| **Frontend** | A → **A** (held, ▲) | The person drawer sends only what changed and says what was stored; four admin pages say when a read failed (QUAL-279, 322, 323, 324, 361, 362, 363, 365). What holds it back: nobody has looked at it in a browser (QUAL-BF-025). |
+| **Test Suite** | A → **A** (held, ▲) | Regression 4659 → 4815, unit 2686 → 2678, vitest 2728 → 3041. Every planned deliberate error was caught. |
+| **Governance / review effectiveness** | — | Step 7a took two cycles and found no blocker. The Constraint Validator ran once, after the task reviews, instead of before each. |
 
 ## S155 re-grade (2026-12-24) — true figures, true approvals and three closed access gaps
 

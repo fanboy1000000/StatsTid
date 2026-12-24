@@ -25,7 +25,7 @@
 
 ## 1. Path to production (the arc)
 
-Loosely sequenced buckets between where we are (S155, true figures, true approvals and three closed access gaps, closed; the next sprint not chosen yet) and a system we would consider production-ready.
+Loosely sequenced buckets between where we are (S156, blank days for the leader, honest admin screens and vacation by the day, closed; the next sprint not chosen yet) and a system we would consider production-ready.
 Not commitments or dates — direction.
 
 1. **Docs & governance cleanup** — *in progress.* Tracked in
