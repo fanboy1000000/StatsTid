@@ -37,8 +37,11 @@ Every test task was written before its code by an agent that had not seen the co
 | TASK-15702-T, TASK-15702 | DONE (`test-qa`, `backend-infrastructure`), merged `1a8132f3`. Step 5a: Codex BLOCKED, then APPROVED-WITH-WARNINGS (met); Fable APPROVED at the second look | A rebuild also reads what is not yet published, and names what it cannot read |
 | TASK-15703-T, TASK-15703 | DONE (`test-qa`, `backend-infrastructure`), merged `2e41b331` and `9a0f738d`. Step 5a: Fable APPROVED-WITH-WARNINGS, then APPROVED | A new approver cannot start before the person belonged to the organisation, or before the current approver did |
 | TASK-15704-T, TASK-15704 | DONE (`test-qa`, `backend-infrastructure`), merged `f838e90c`. Step 5a: Codex BLOCKED, then APPROVED-WITH-WARNINGS (met); Fable APPROVED | The server refuses to send a month whose content is not the one the page read |
+| TASK-15705-T, TASK-15705 | DONE (`ux`, two agents), merged `1c431010`. Step 5a: Codex BLOCKED, then APPROVED-WITH-WARNINGS (met); Fable APPROVED-WITH-WARNINGS twice (met) | The page reads the month again before it sends it, and names what changed |
 | TASK-15706 | DEFERRED: waits for the owner's answer on vacation days owed from an earlier year | What HR can do with such a debt |
 | TASK-15707-T, TASK-15707 | DONE (`test-qa`, `backend-infrastructure`), merged `b4a66c38`. Step 5a: Fable APPROVED-WITH-WARNINGS (met) | An organisation's agreement must exist |
 | TASK-15708 | DONE (`backend-infrastructure`), merged `99d0f31f`. Reviewed with 15701 | One shared answer when the database refuses an overlap |
 | TASK-15709-T, TASK-15709 | DONE (`test-qa`, `backend-infrastructure`), merged `16182efa`. Step 5a: Codex APPROVED-WITH-WARNINGS (met); Fable APPROVED | A leaver's debt in the leaving year is shown as owed, not as days left |
+| TASK-15710 | DONE (`ux`), merged `5aefb174`. Step 5a: Fable BLOCKED, then APPROVED-WITH-WARNINGS, then APPROVED | The page offers the first possible day for a new approver, and an answer belongs to its person |
+| TASK-15711 | DONE (`ux`), merged `e55a025c`. No review of its own; read at Step 7a | The yearly overview says "Skylder 2 dage" for a debt in a closed year |
 | TASK-15610 | DEFERRED: from S156, waits for the owner's answer on the month that is not over | What a person sees during a month |
