@@ -114,7 +114,7 @@ export interface Handle {
 
 export function forestOf(): ForestMaoNode[] {
   const unit = (unitId: string, organisationId: string) => ({
-    unitId, organisationId, parentUnitId: null, type: 'kontor', name: UNIT_NAMES[unitId],
+    unitId, organisationId, parentUnitId: null, type: 'kontor' as const, name: UNIT_NAMES[unitId],
     level: 1, version: 1, directMemberCount: 0, memberCount: 0, children: [],
   })
   const org = (orgId: string, orgName: string, agreementCode: string, units: ReturnType<typeof unit>[]) => ({
