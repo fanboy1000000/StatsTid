@@ -151,3 +151,4 @@
    - (h) The vacation-day lines get one polite live region that is always there, with no role on the items (`docs/FRONTEND.md`). The stale "red until" and "before the parameter exists" comments go.
    - (i) Codex's second point: the test "stored 6 then 7" asserts the lines and the hours before the send that succeeds, and on its own that the send clears them.
    - Accepted: after a 409 whose second read fails, the general text stands. The fake server refuses a send by status as the real one does.
+106. **15705-T's open points on ruling 105.** (a) If the read fails, the stop is the failed read's text after the name of the value. (c) A sent or approved month whose read also changed content names it after the status sentence with "Det drejer sig om: …"; statuses that still have the button keep the full text. (g) The press stops, and names the row and day when there is no line.
