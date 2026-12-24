@@ -49,3 +49,4 @@
 28. Another type set to monthly earning gets one booking test with literals, the day before and on the month's last day.
 29. C-8 compares only the same earning model and the same date; under IMMEDIATE the difference between balance and termination is on purpose and tested.
 30. One row for a year-end valuation with the last day inside the year. ADR-030 D1 also records that the rule-engine function is gone.
+31. The drawer sends only what HR has changed, and the save stops at the first refusal; the steps after it are named as not stored. Both make a half-saved change rare, which ruling 23 rests on. An effective date or a carry-forward choice counts as part of the change it belongs to. An answer that never came is "uvist" and locks the drawer.
