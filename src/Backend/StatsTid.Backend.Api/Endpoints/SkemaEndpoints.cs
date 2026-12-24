@@ -1323,9 +1323,11 @@ public static class SkemaEndpoints
             // Cleared entries are not checked, so hours on a project since closed, or left behind in a
             // former organisation, can always be removed. The check holds when it is made and takes no
             // lock: hours saved while the project is being closed equal hours saved just before.
+            // On a save for somebody else it is the organisation the access check admitted: after a move
+            // in between, the answer must not tell about the new organisation's projects.
             if (request.Entries is { Length: > 0 } postedEntries)
             {
-                var activeProjectCodes = (await projectRepo.GetByOrgAsync(user.PrimaryOrgId, ct))
+                var activeProjectCodes = (await projectRepo.GetByOrgAsync(saveAuthorisedOrgId ?? user.PrimaryOrgId, ct))
                     .Select(p => p.ProjectCode).ToHashSet(StringComparer.Ordinal);
                 foreach (var entry in postedEntries)
                 {
