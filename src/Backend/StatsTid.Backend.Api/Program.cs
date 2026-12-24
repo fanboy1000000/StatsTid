@@ -670,6 +670,7 @@ app.UseMiddleware<PolicyDenialAuditRowMiddleware>();
 app.UseAuthorization();
 app.UseMiddleware<AuditLoggingMiddleware>();
 app.UseMiddleware<ConfigLookupRefusalMiddleware>(); // the configuration lookup's two refusals → a fixed 503 or named 500 (P-13); inside the audit logger, so its row records the answered status
+app.UseMiddleware<DatedRowOverlapMiddleware>(); // the database refused two rows for the same day (23P01) → one shared 409; inside the audit logger for the same reason
 
 // ── Health + Endpoint Groups (S111 / TASK-11101: the SAME mapping the --openapi entrypoint uses, so
 //    the generated spec always reflects the exact runtime surface — they can never drift). ──
