@@ -63,3 +63,9 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
     f. **"Sat tilbage" for clock times** leaves out a day whose stored value is unknown, as for hours.
     `frontend/src/lib/pageSaves.ts` is accepted in 15509's files.
 27. **15509, a second refusal of the same kind** joins the first in the same message: the newest reason, and every cell of both that is not stored since. The two tests in `497fb963` stand.
+28. **15509 after cycle 3 (both lenses APPROVED-WITH-WARNINGS).** The last batch, tests first:
+    a. **Leaving the page ends the read of a cell at once:** the cell counts as unknown and its save as answered, so a later visit's rounds are not held.
+    b. **A round held back by a save from an earlier visit** says that the figures may be old, as for one's own waiting save.
+    c. **"Uvist" belongs to the cell.** A joined message keeps what is known of each cell: a definite refusal stays "Ikke gemt" beside an uncertain one, and when the uncertain cell is stored the rest is no longer uncertain. The reason shown is that of the cells left. This narrows 25d; never "ikke gemt" for a cell that may have been stored.
+    d. **A rule refusal of another month** than the alert on screen moves the first to its month's notice instead of dropping it.
+    Accepted as they are, for the backlog: `confirmSaved` clears by day; the unproven notes on send order and on focus when a button is removed (QUAL-BF-025's browser pass).
