@@ -37,6 +37,8 @@ interface InlineApproverControlProps {
   trigger: 'change' | 'assign'
   /** Rendered after a successful assign/reassign/remove → the page refetches. */
   onChanged: () => void
+  /** The host announces the too-early message; see `ApproverSection`. */
+  onTooEarly?: (message: string | null) => void
   /** Rendered eagerly: the read-only trigger button (the affordance). */
   className?: string
 }
@@ -50,6 +52,7 @@ export function InlineApproverControl({
   organisationId,
   trigger,
   onChanged,
+  onTooEarly,
   className,
 }: InlineApproverControlProps) {
   const [active, setActive] = useState(false)
@@ -116,6 +119,7 @@ export function InlineApproverControl({
         forbidden={forbidden}
         organisationId={organisationId}
         onChanged={handleChanged}
+        onTooEarly={onTooEarly}
         autoOpenPicker
         onPickerDismiss={() => setActive(false)}
       />

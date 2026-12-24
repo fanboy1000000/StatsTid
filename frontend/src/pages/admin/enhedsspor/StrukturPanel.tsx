@@ -28,7 +28,7 @@
 // --unit-accent-<type> / --unit-tint-<type> page-root vars; the design's amber /
 // vikar status colours are declared as scoped CSS vars on .panel.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Badge, Button, useToast } from '../../../components/ui'
 import { useAuth } from '../../../contexts/AuthContext'
 import { hasMinRole } from '../../../lib/roles'
@@ -59,6 +59,8 @@ import { formatVersionAsIfMatch } from '../../../lib/etag'
 import { useCalendarToday } from '../../../contexts/CalendarContext'
 import type { LifecycleContext } from '../editPerson/LifecycleSections'
 import { InlineApproverControl } from '../editPerson/InlineApproverControl'
+import { StartTooEarlyNotice } from '../editPerson/StartTooEarlyNotice'
+import { offerText, readStartTooEarly, type StartTooEarly } from '../../../lib/approverStart'
 import { CHILD, LABEL, ORD, type UnitType } from './typeMaps'
 import styles from './StrukturPanel.module.css'
 
@@ -353,8 +355,28 @@ export function StrukturPanel({
   const [retPicker, setRetPicker] = useState<
     { row: RosterRow; unitName: string | null; leaders: RetLeaderOption[] } | null
   >(null)
-  const [retBusy, setRetBusy] = useState(false)
+  // The error in the open dialog: only ever set for the person the dialog is open for (ruling 102).
   const [retError, setRetError] = useState<string | null>(null)
+  // Whom the dialog is open for, as it is when an answer arrives and not as it was at the send.
+  const retPickerFor = useRef<string | null>(null)
+  useEffect(() => {
+    retPickerFor.current = retPicker?.row.employeeId ?? null
+  }, [retPicker])
+  // Ruling 74: per person, the leader refused as too early, with the server's answer and the line it
+  // was answered for. The offer stands in the picker while that is open for the person, else under
+  // the person's row.
+  const [tooEarlyByPerson, setTooEarlyByPerson] = useState<
+    Record<
+      string,
+      StartTooEarly & { managerId: string; lineVersion: number | null; lineApproverId: string | null }
+    >
+  >({})
+  // The orphan card's controls hand their message up: the panel has one live region for them all.
+  const [orphanTooEarly, setOrphanTooEarly] = useState<Record<string, string | null>>({})
+  // One send per person at a time (ruling 95): person to the leader being sent. The ref guards a
+  // second press before the next render; the state is what the buttons show.
+  const retSendingRef = useRef(new Map<string, string>())
+  const [retSending, setRetSending] = useState<ReadonlyMap<string, string>>(new Map())
   // S143 / TASK-14313 (Step-7a review) — was `copenhagenToday()`, called INSIDE `submitRet` below
   // (right zone, wrong authority per ADR-042: the device's clock, not the server's). A hook must be
   // called during render, never inside an event-handler function invoked later on a click, so
@@ -392,6 +414,21 @@ export function StrukturPanel({
 
   const roster = organisationId ? rosterByOrg[organisationId] : undefined
   const rosterIndex = useMemo(() => buildRosterIndex(roster), [roster])
+
+  // An offer is gone when the person's line is no longer the one it answered (ruling 95).
+  useEffect(() => {
+    setTooEarlyByPerson((all) => {
+      const kept = Object.entries(all).filter(([employeeId, offer]) => {
+        const row = rosterIndex.rowById.get(employeeId)
+        return (
+          !row ||
+          (row.primaryReportingLineVersion === offer.lineVersion &&
+            row.structuralApproverId === offer.lineApproverId)
+        )
+      })
+      return kept.length === Object.keys(all).length ? all : Object.fromEntries(kept)
+    })
+  }, [rosterIndex, tooEarlyByPerson])
 
   // S123 T2 — best-effort scroll + brief highlight of the searched person's row
   // once it is revealed. Inline style only (no CSS-module change); jsdom has no
@@ -967,54 +1004,102 @@ export function StrukturPanel({
   // called from inside this handler at all, so the read moves back OUT to render time (the
   // `today`/`zoneError` declared near this component's other state, above), and this handler now
   // just checks the already-resolved flag instead of attempting a fresh read.
-  const submitRet = async (row: RosterRow, managerId: string) => {
-    setRetBusy(true)
-    setRetError(null)
+  const dropOtherOffer = (employeeId: string, managerId: string) => {
+    setTooEarlyByPerson((all) => {
+      if (!all[employeeId] || all[employeeId].managerId === managerId) return all
+      const next = { ...all }
+      delete next[employeeId]
+      return next
+    })
+  }
+
+  const submitRet = async (opened: RosterRow, managerId: string, from: string | null = today) => {
+    // The row as the roster has it now, for the line's current version: the picker holds it as opened.
+    const row = rosterIndex.rowById.get(opened.employeeId) ?? opened
+    if (retSendingRef.current.has(row.employeeId)) return
+    dropOtherOffer(row.employeeId, managerId)
+    const dialogIsTheirs = () => retPickerFor.current === row.employeeId
+    // A failure stands in the person's own dialog, else it is a toast that names them.
+    const tellFailure = (msg: string) => {
+      if (dialogIsTheirs()) setRetError(msg)
+      else toast({ title: 'Handlingen mislykkedes', description: `${row.displayName}: ${msg}`, variant: 'error' })
+    }
+    if (dialogIsTheirs()) setRetError(null)
     // OQ-12: confined to this action — reuses the SAME "Handlingen mislykkedes" surface this
     // handler already has for a rejected reassignment, rather than a page-blanking throw.
-    if (today === null) {
-      setRetBusy(false)
+    if (from === null) {
       const msg =
         zoneError ??
         'Dags dato kan ikke bestemmes: denne browser kan ikke bestemme den danske kalenderdag ' +
           '(tidszonedata for Europe/Copenhagen mangler). Prøv en anden browser eller opdater den.'
-      setRetError(msg)
-      if (!retPicker) toast({ title: 'Handlingen mislykkedes', description: msg, variant: 'error' })
+      tellFailure(msg)
       return
     }
     const ifMatch =
       row.primaryReportingLineVersion != null
         ? formatVersionAsIfMatch(row.primaryReportingLineVersion)
         : undefined
+    retSendingRef.current.set(row.employeeId, managerId)
+    setRetSending(new Map(retSendingRef.current))
     const result = await assignManager(
-      { employeeId: row.employeeId, managerId, effectiveFrom: today },
+      { employeeId: row.employeeId, managerId, effectiveFrom: from },
       ifMatch,
     )
-    setRetBusy(false)
+    retSendingRef.current.delete(row.employeeId)
+    setRetSending(new Map(retSendingRef.current))
+    const tooEarly = result.ok ? null : readStartTooEarly(result.status, result.body)
+    setTooEarlyByPerson((all) => {
+      const next = { ...all }
+      if (tooEarly) {
+        next[row.employeeId] = {
+          ...tooEarly,
+          managerId,
+          lineVersion: row.primaryReportingLineVersion,
+          lineApproverId: row.structuralApproverId,
+        }
+      }
+      else delete next[row.employeeId]
+      return next
+    })
     if (result.ok) {
-      setRetPicker(null)
-      setRetError(null)
+      if (dialogIsTheirs()) setRetError(null)
+      setRetPicker((open) => (open?.row.employeeId === row.employeeId ? null : open))
       toast({
         title: 'Leder rettet',
-        description: 'Medarbejderen refererer nu til en leder i egen enhed.',
+        description: `${row.displayName} refererer nu til ${resolveName(managerId)} i egen enhed.`,
         variant: 'success',
       })
       await onMutated?.(organisationId)
-    } else {
-      const msg = retMessageFor(result.status)
-      setRetError(msg)
-      // The one-click path has no inline surface → surface via toast; the picker
-      // shows the message inline (and stays open for a retry).
-      if (!retPicker) toast({ title: 'Handlingen mislykkedes', description: msg, variant: 'error' })
+    } else if (!tooEarly) {
+      // The dialog stays open for a retry.
+      tellFailure(retMessageFor(result.status))
     }
   }
 
+  // shortcut(pending): no toast, so an answer for a row that is off screen shows only when the row is
+  // back, and a success from the button leaves the focus on the page, as "Ret" does; upgrade when
+  // either is met in use.
+  const tooEarlyNotice = (row: RosterRow, announce: boolean) => {
+    const refused = tooEarlyByPerson[row.employeeId] ?? null
+    return (
+      <StartTooEarlyNotice
+        refusal={refused && { ...refused, approverName: resolveName(refused.managerId) }}
+        announce={announce}
+        busy={retSending.has(row.employeeId)}
+        onChoose={(from) => refused && void submitRet(row, refused.managerId, from)}
+      />
+    )
+  }
+
   const onRetClick = (row: RosterRow) => {
-    setRetError(null)
     const leaders: RetLeaderOption[] = row.leaderIds.map((id) => ({ id, name: resolveName(id) }))
     if (leaders.length === 1) {
       void submitRet(row, leaders[0].id)
     } else {
+      // An offer for someone who no longer leads the unit cannot be shown beside the choice.
+      const offered = tooEarlyByPerson[row.employeeId]?.managerId
+      if (offered && !row.leaderIds.includes(offered)) dropOtherOffer(row.employeeId, leaders[0]?.id ?? '')
+      setRetError(null)
       setRetPicker({ row, unitName: row.unitName, leaders })
     }
   }
@@ -1219,6 +1304,23 @@ export function StrukturPanel({
   }
   walkUnit(selectedNode, 0)
 
+  // Ruling 92: what the panel's live region says, one line per message that stands under a row or on
+  // the orphan card, with the person's name. The open picker announces its own.
+  const announced = [
+    ...nodes.flatMap((n) => {
+      if (n.t !== 'employee' || n.variant !== 'external' || !canEditUnits) return []
+      if (retPicker?.row.employeeId === n.row.employeeId) return []
+      const refused = tooEarlyByPerson[n.row.employeeId]
+      return refused
+        ? [{ row: n.row, message: offerText(resolveName(refused.managerId), refused.message) }]
+        : []
+    }),
+    ...(showSettlement ? orphanPeople : []).flatMap((row) => {
+      const message = orphanTooEarly[row.employeeId]
+      return message ? [{ row, message }] : []
+    }),
+  ]
+
   // ── derived header bits ──────────────────────────────────────────────────────
   const path = pathOf(index, selectedNode.id)
   const isMao = selectedNode.kind === 'mao'
@@ -1395,6 +1497,14 @@ export function StrukturPanel({
         </div>
       )}
 
+      <div className={styles.srOnly} role="status">
+        {announced.map(({ row, message }) => (
+          <p key={row.employeeId}>
+            {`${row.displayName}: ${message}`}
+          </p>
+        ))}
+      </div>
+
       {/* c3. SPRINT-109 / TASK-10904 — the ported period-settlement overview: the
           "Ikke indsendt" / "Ikke godkendt" status tiles (click-to-filter the
           Struktur people) + the aggregated "mangler godkender" orphan card with an
@@ -1459,6 +1569,9 @@ export function StrukturPanel({
                         onChanged={() => {
                           void onMutated?.(organisationId)
                         }}
+                        onTooEarly={(message) =>
+                          setOrphanTooEarly((all) => ({ ...all, [p.employeeId]: message }))
+                        }
                         className={styles.orphanAssign}
                       />
                     )}
@@ -1671,8 +1784,8 @@ export function StrukturPanel({
 
             if (n.t === 'employee') {
               return (
+                <Fragment key={n.key}>
                 <div
-                  key={n.key}
                   className={n.variant === 'external' ? `${styles.employeeRow} ${styles.employeeExternal}` : styles.employeeRow}
                   style={{ paddingLeft: `${indent(n.depth, n.variant === 'report' ? 34 : 6)}px` }}
                   data-testid={`employee-${n.row.employeeId}`}
@@ -1702,6 +1815,8 @@ export function StrukturPanel({
                     <button
                       type="button"
                       className={styles.retLink}
+                      // A single leader is sent at once, so a press while one is out is dropped.
+                      aria-disabled={(n.row.leaderIds.length === 1 && retSending.has(n.row.employeeId)) || undefined}
                       data-testid={`ret-${n.row.employeeId}`}
                       onClick={() => onRetClick(n.row)}
                     >
@@ -1714,6 +1829,10 @@ export function StrukturPanel({
                     </span>
                   )}
                 </div>
+                {n.variant === 'external' && canEditUnits && retPicker?.row.employeeId !== n.row.employeeId && (
+                  <div style={{ paddingLeft: `${indent(n.depth, 6)}px` }}>{tooEarlyNotice(n.row, false)}</div>
+                )}
+                </Fragment>
               )
             }
 
@@ -1879,8 +1998,13 @@ export function StrukturPanel({
           personName={retPicker.row.displayName}
           unitName={retPicker.unitName}
           leaders={retPicker.leaders}
-          busy={retBusy}
+          busy={retSending.has(retPicker.row.employeeId)}
+          initialLeaderId={
+            retSending.get(retPicker.row.employeeId) ?? tooEarlyByPerson[retPicker.row.employeeId]?.managerId
+          }
+          onSelect={(managerId) => dropOtherOffer(retPicker.row.employeeId, managerId)}
           error={retError}
+          notice={tooEarlyNotice(retPicker.row, true)}
           onClose={closeRetPicker}
           onSubmit={(managerId) => submitRet(retPicker.row, managerId)}
         />

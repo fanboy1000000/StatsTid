@@ -1,0 +1,26 @@
+/* An atomic inline box, so that a host's link underline and nowrap do not reach the text. */
+.notice {
+  display: inline-block;
+  max-width: 420px;
+  margin: var(--space-2) 0;
+  white-space: normal;
+  text-align: left;
+  text-decoration: none;
+}
+
+/* Out of the layout, still in the accessibility tree. */
+.empty {
+  position: absolute;
+}
+
+.message {
+  margin: 0;
+  color: var(--color-error);
+  font-size: 13px;
+  font-weight: var(--font-weight-regular);
+  line-height: 1.4;
+}
+
+.notice .message {
+  margin-bottom: var(--space-2);
+}
