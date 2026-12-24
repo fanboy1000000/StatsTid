@@ -451,3 +451,28 @@ describe('[S156] PositionOverrideManagement — the person\'s own write is not a
     expect(server.writes[1].ifMatch).toBe('"2"')
   })
 })
+
+// Ruling 71 (a): a switch that succeeded is done, whatever happened to its date meanwhile.
+describe('[S156] PositionOverrideManagement — the date changes while a switch is out', () => {
+  // [S156 RED] Red conditions: the step stays open, so its label is still found.
+  it.each(switches)('[S156 RED] the $kind step closes when the write succeeded', async ({ button, label, status }) => {
+    const server = await openPage(rowsWith(status))
+    const answer = mockFetch.getMockImplementation()!
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') await gate
+      return answer(url, init)
+    })
+    const row = rowOf('DEPARTMENT_HEAD')
+    fireEvent.click(within(row).getByRole('button', { name: button }))
+    fireEvent.click(within(row).getByRole('button', { name: button }))
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '2026-11-11' } })
+    const before = server.reads
+    release()
+    await waitFor(() => expect(server.reads).toBe(before + 1))
+    await waitFor(() => expect(screen.queryByLabelText(label)).toBeNull())
+    expect(screen.queryByText(CLOSED)).toBeNull()
+    expect(server.writes).toHaveLength(1)
+  })
+})

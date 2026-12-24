@@ -221,7 +221,7 @@ export function PositionOverrideManagement() {
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
     if (!form.agreementCode || !form.okVersion || !form.positionCode) {
-      setFormError('Udfyld venligst alle paakraevede felter.')
+      setFormError('Udfyld venligst alle påkrævede felter.')
       return
     }
     if (createBlocked) return
@@ -342,16 +342,9 @@ export function PositionOverrideManagement() {
     clearRefusal('row')
     setRowError(null)
     try {
-      const { version } = await (kind === 'deactivate' ? deactivate : activate)(
-        item.overrideId,
-        item.etag,
-        rowDateValue,
-      )
-      if (stillCurrent(mine)) cancelSwitch()
-      // As for an edit: the step stays open, on the person's own write.
-      else if (mine.gen === rowGen.current && version !== null) {
-        setPending((p) => (p ? { ...p, opened: { ...p.opened, version } } : p))
-      }
+      await (kind === 'deactivate' ? deactivate : activate)(item.overrideId, item.etag, rowDateValue)
+      // The switch is done whatever the date says by now, so there is nothing left to confirm.
+      if (mine.gen === rowGen.current) cancelSwitch()
     } catch (err) {
       handleMutationError(err, mine, item.overrideId, rowBound)
     } finally {
