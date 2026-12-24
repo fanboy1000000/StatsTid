@@ -69,3 +69,6 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
     c. **"Uvist" belongs to the cell.** A joined message keeps what is known of each cell: a definite refusal stays "Ikke gemt" beside an uncertain one, and when the uncertain cell is stored the rest is no longer uncertain. The reason shown is that of the cells left. This narrows 25d; never "ikke gemt" for a cell that may have been stored.
     d. **A rule refusal of another month** than the alert on screen moves the first to its month's notice instead of dropping it.
     Accepted as they are, for the backlog: `confirmSaved` clears by day; the unproven notes on send order and on focus when a button is removed (QUAL-BF-025's browser pass).
+29. **28a is narrowed** (and with it 25j and 26d): when "Godkend måned" waits for the read of a cell as the page is left, that read goes on, within its own limit of 15 seconds, and the month is sent if the answer allows it
+    (the older test in `SkemaPage.clockReads.test.tsx` stands). With no sending waiting, leaving ends the read at once. In both cases the save counts as answered in the end, so no later round is held.
+    The sentence "Det er uvist, om nogle af ændringerne blev gemt" is accepted.
