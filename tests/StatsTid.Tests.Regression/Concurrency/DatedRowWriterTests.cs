@@ -706,8 +706,8 @@ public sealed class DatedRowWriterTests : IClassFixture<DatedRowWriterTests.Back
     }
 
     /// <summary>Removing a line that has not started succeeds and leaves no open line. The end date it is given is
-    /// criterion 14/15 (TASK-15703). With the K6 rules but without that task, the route's end-before-start row is
-    /// refused and this fact is red.</summary>
+    /// criterion 14/15. <b>Red conditions.</b> A route that stores an end before the start is refused by
+    /// <c>reporting_lines_end_not_before_start</c>, and the remove does not succeed.</summary>
     [Fact]
     [Trait("S157", "GUARD")]
     public async Task Line_ScheduledThenRemoved_Succeeds()

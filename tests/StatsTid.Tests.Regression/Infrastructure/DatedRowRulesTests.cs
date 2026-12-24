@@ -55,7 +55,7 @@ public sealed class DatedRowRulesTests : IClassFixture<DatedRowRulesTests.Databa
 
     // ═══ Criterion 8 ═════════════════════════════════════════════════════════
 
-    /// <summary><b>Red conditions.</b> Without <c>{table}_no_overlap</c> (today, and M20 for one table) the second
+    /// <summary><b>Red conditions.</b> Without <c>{table}_no_overlap</c> (M20 for one table) the second
     /// row is stored: "expected a database refusal (23P01 ...), but the row was stored". The two rows start on
     /// different days and both are closed, so no unique index covers them.</summary>
     [Theory, MemberData(nameof(Tables))]
@@ -274,7 +274,7 @@ public sealed class DatedRowRulesTests : IClassFixture<DatedRowRulesTests.Databa
     }
 
     /// <summary>Ruling 58: these two tables have no start-day index, so a second row with the same start day that is
-    /// closed was accepted before and is now refused by the overlap rule. <b>Red conditions.</b> Today the row is
+    /// closed is refused by the overlap rule. <b>Red conditions.</b> Without <c>{table}_no_overlap</c> the row is
     /// stored: "expected a database refusal (23P01 ...), but the row was stored". The first row is open
     /// (<paramref name="firstIsOpen"/>) or closed.</summary>
     [Theory]
@@ -299,7 +299,8 @@ public sealed class DatedRowRulesTests : IClassFixture<DatedRowRulesTests.Databa
     // ═══ Criterion 12 ════════════════════════════════════════════════════════
 
     /// <summary>The 22 new rules exist, and applying <c>init.sql</c> a second time changes none of the constraints on
-    /// the eleven tables. <b>Red conditions.</b> Today: the expected names, actual none.</summary>
+    /// the eleven tables. <b>Red conditions.</b> Without a rule, its name is
+    /// missing from the actual list.</summary>
     [Fact]
     [Trait("S157", "RED")]
     public async Task TheTwentyTwoRules_Exist_AndASecondApplyKeepsThem()
@@ -344,8 +345,8 @@ public sealed class DatedRowRulesTests : IClassFixture<DatedRowRulesTests.Databa
     /// <c>local_agreement_profiles</c> 36 = 6 x 3 agreements x 2 OK versions, <c>customary_days</c> 18 = 6 x 3,
     /// <c>employee_hr_facts</c> 3351.</para>
     ///
-    /// <para><c>reporting_lines</c> is not compared after the second apply: see the task report (a second apply of
-    /// today's file opens the emp005 stand-in line again).</para>
+    /// <para><c>reporting_lines</c> is not compared after the second apply: there its count rests on the no-overlap rule,
+    /// without which the file opens the emp005 stand-in line again.</para>
     /// <b>Red conditions (GUARD).</b> A rule that refuses a seeded row lowers a count, or the apply throws.
     /// </summary>
     [Fact]
