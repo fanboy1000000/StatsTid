@@ -163,7 +163,7 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
     expect(screen.getByTestId('orphan-orla')).toContainElement(btn)
     expect(btn).toHaveAccessibleDescription(messageFor('01-04-2026'))
     expect(screen.getAllByRole('status')).toEqual([region])
-    expect(region.textContent).toBe(`Orla Ost: ${messageFor('01-04-2026')}`)
+    await waitFor(() => expect(region.textContent).toBe(`Orla Ost: ${messageFor('01-04-2026')}`))
     fireEvent.click(btn)
     await waitFor(() => expect(lines.assignManager).toHaveBeenLastCalledWith(
       { employeeId: 'orla', managerId: 'mgr', effectiveFrom: '2026-04-01' },

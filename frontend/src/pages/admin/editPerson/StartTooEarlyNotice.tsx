@@ -1,6 +1,7 @@
 // What the person sees when a new approver would start too early (ruling 74): the server's message
-// and a button that sends the same choice from the first possible day. The status region stays
-// mounted while there is nothing to say, so that the message is announced when it arrives.
+// and a button that sends the same choice from the first possible day. With `announce`, the message
+// is a status region that stays mounted while there is nothing to say, so that it is announced when
+// it arrives; without it, the host announces the message in its own region.
 import { useId } from 'react'
 import { Button } from '../../../components/ui'
 import type { StartTooEarly } from '../../../lib/approverStart'
@@ -10,14 +11,15 @@ interface StartTooEarlyNoticeProps {
   refusal: StartTooEarly | null
   busy: boolean
   onChoose: (earliestDate: string) => void
+  announce?: boolean
 }
 
-export function StartTooEarlyNotice({ refusal, busy, onChoose }: StartTooEarlyNoticeProps) {
+export function StartTooEarlyNotice({ refusal, busy, onChoose, announce = true }: StartTooEarlyNoticeProps) {
   const messageId = useId()
   const [year, month, day] = refusal?.earliestDate.split('-') ?? []
   return (
     <div className={refusal ? styles.notice : styles.empty}>
-      <p id={messageId} className={styles.message} role="status" data-testid="start-too-early-message">
+      <p id={messageId} className={styles.message} role={announce ? 'status' : undefined} data-testid="start-too-early-message">
         {refusal?.message}
       </p>
       {refusal && (

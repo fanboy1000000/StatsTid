@@ -1,7 +1,9 @@
 // S157 / TASK-15710 (ruling 92): the offer's button is `aria-disabled` while it sends, so that it
 // keeps the focus; the library's Button gives that state its disabled look.
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+
+type NodeFs = { readFileSync(path: string, encoding: 'utf8'): string }
+const { readFileSync } = (await import(/* @vite-ignore */ 'node:fs' as string)) as unknown as NodeFs
 
 // jsdom applies no CSS modules, so the rules are read from the file.
 const css = readFileSync('src/components/ui/Button.module.css', 'utf8')

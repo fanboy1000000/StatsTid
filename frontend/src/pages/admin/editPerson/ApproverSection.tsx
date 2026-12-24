@@ -62,6 +62,9 @@ interface ApproverSectionProps {
   /** S86 — fired when the picker is dismissed WITHOUT picking (inline wrapper
       collapses back to its trigger so the bulky section doesn't linger inline). */
   onPickerDismiss?: () => void
+  /** A host with a live region of its own: it gets the too-early message (null when it is gone),
+      and the section announces nothing itself. */
+  onTooEarly?: (message: string | null) => void
   disabled?: boolean
 }
 
@@ -83,6 +86,7 @@ export function ApproverSection({
   onChanged,
   autoOpenPicker = false,
   onPickerDismiss,
+  onTooEarly,
   disabled = false,
 }: ApproverSectionProps) {
   const { toast, alive } = useOpeningToast(personName)
@@ -121,6 +125,14 @@ export function ApproverSection({
   const [localEtag, setLocalEtag] = useState<string | null | undefined>(undefined)
   // The pick the server refused as too early, with its own message and first possible day.
   const [refused, setRefused] = useState<(StartTooEarly & { userId: string; displayName: string }) | null>(null)
+  const tooEarlyMessage = refused?.message ?? null
+  useEffect(() => {
+    if (tooEarlyMessage === null) return
+    onTooEarly?.(tooEarlyMessage)
+    return () => onTooEarly?.(null)
+    // Told once per message; the host's callback is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tooEarlyMessage])
   // After a success from the offer's button, which then disappears, "Skift" gets the focus.
   const changeRef = useRef<HTMLButtonElement>(null)
   const focusChange = useRef(false)
@@ -323,6 +335,7 @@ export function ApproverSection({
       {mode === 'edit' && (
         <StartTooEarlyNotice
           refusal={refused}
+          announce={!onTooEarly}
           busy={disabled || busy}
           onChoose={(from) => refused && void handlePick(refused.userId, refused.displayName, from)}
         />

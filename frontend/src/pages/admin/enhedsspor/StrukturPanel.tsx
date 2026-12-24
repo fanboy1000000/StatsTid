@@ -362,6 +362,8 @@ export function StrukturPanel({
   const [tooEarlyByPerson, setTooEarlyByPerson] = useState<
     Record<string, StartTooEarly & { managerId: string }>
   >({})
+  // The orphan card's controls hand their message up: the panel has one live region for them all.
+  const [orphanTooEarly, setOrphanTooEarly] = useState<Record<string, string | null>>({})
   // One send per person at a time: the offer's button stays focusable while its send is out.
   const retSending = useRef(new Set<string>())
   // S143 / TASK-14313 (Step-7a review) — was `copenhagenToday()`, called INSIDE `submitRet` below
@@ -1031,11 +1033,12 @@ export function StrukturPanel({
   // shortcut(pending): no toast, so an answer for a row that is off screen shows only when the row is
   // back, and a success from the button leaves the focus on the page, as "Ret" does; upgrade when
   // either is met in use.
-  const tooEarlyNotice = (row: RosterRow) => {
+  const tooEarlyNotice = (row: RosterRow, announce: boolean) => {
     const refused = tooEarlyByPerson[row.employeeId] ?? null
     return (
       <StartTooEarlyNotice
         refusal={refused}
+        announce={announce}
         busy={retBusy}
         // The row as the roster has it now, for the line's current version.
         onChoose={(from) =>
@@ -1255,6 +1258,21 @@ export function StrukturPanel({
   }
   walkUnit(selectedNode, 0)
 
+  // Ruling 92: what the panel's live region says, one line per message that stands under a row or on
+  // the orphan card, with the person's name. The open picker announces its own.
+  const announced = [
+    ...nodes.flatMap((n) => {
+      if (n.t !== 'employee' || n.variant !== 'external' || !canEditUnits) return []
+      if (retPicker?.row.employeeId === n.row.employeeId) return []
+      const refused = tooEarlyByPerson[n.row.employeeId]
+      return refused ? [{ row: n.row, message: refused.message }] : []
+    }),
+    ...(showSettlement ? orphanPeople : []).flatMap((row) => {
+      const message = orphanTooEarly[row.employeeId]
+      return message ? [{ row, message }] : []
+    }),
+  ]
+
   // ── derived header bits ──────────────────────────────────────────────────────
   const path = pathOf(index, selectedNode.id)
   const isMao = selectedNode.kind === 'mao'
@@ -1431,6 +1449,14 @@ export function StrukturPanel({
         </div>
       )}
 
+      <div className={styles.srOnly} role="status">
+        {announced.map(({ row, message }) => (
+          <p key={row.employeeId}>
+            {`${row.displayName}: ${message}`}
+          </p>
+        ))}
+      </div>
+
       {/* c3. SPRINT-109 / TASK-10904 — the ported period-settlement overview: the
           "Ikke indsendt" / "Ikke godkendt" status tiles (click-to-filter the
           Struktur people) + the aggregated "mangler godkender" orphan card with an
@@ -1495,6 +1521,9 @@ export function StrukturPanel({
                         onChanged={() => {
                           void onMutated?.(organisationId)
                         }}
+                        onTooEarly={(message) =>
+                          setOrphanTooEarly((all) => ({ ...all, [p.employeeId]: message }))
+                        }
                         className={styles.orphanAssign}
                       />
                     )}
@@ -1751,7 +1780,7 @@ export function StrukturPanel({
                   )}
                 </div>
                 {n.variant === 'external' && canEditUnits && retPicker?.row.employeeId !== n.row.employeeId && (
-                  <div style={{ paddingLeft: `${indent(n.depth, 6)}px` }}>{tooEarlyNotice(n.row)}</div>
+                  <div style={{ paddingLeft: `${indent(n.depth, 6)}px` }}>{tooEarlyNotice(n.row, false)}</div>
                 )}
                 </Fragment>
               )
@@ -1921,7 +1950,7 @@ export function StrukturPanel({
           leaders={retPicker.leaders}
           busy={retBusy}
           error={retError}
-          notice={tooEarlyNotice(retPicker.row)}
+          notice={tooEarlyNotice(retPicker.row, true)}
           onClose={closeRetPicker}
           onSubmit={(managerId) => submitRet(retPicker.row, managerId)}
         />
