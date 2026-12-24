@@ -192,8 +192,8 @@ public static class OvertimeEndpoints
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
-            if (request.PeriodStart >= request.PeriodEnd)
-                return Results.BadRequest(new { error = "periodStart must be before periodEnd" });
+            if (request.PeriodStart > request.PeriodEnd)
+                return Results.BadRequest(new { error = "periodStart must not be after periodEnd" });
 
             if (request.MaxHours <= 0)
                 return Results.BadRequest(new { error = "maxHours must be greater than 0" });
