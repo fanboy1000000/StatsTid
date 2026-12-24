@@ -151,7 +151,11 @@ export interface AllocationValidationError {
 
 export type ApprovalValidationError = CoverageValidationError | AllocationValidationError
 
-/** A month that was sent and has not been read since. `failed`: a read of it was tried and failed. */
+/** How long the read after a send is waited for before the month counts as unreadable. */
+const SENT_READ_LIMIT_MS = 15_000
+
+/** A month that was sent and has not been read since. `failed`: a read of it was tried and failed,
+    or has not answered within the limit. */
 export interface SentUnread {
   /** Whose month: the mark belongs to the login that sent it. */
   employeeId: string
@@ -223,10 +227,9 @@ interface UseSkemaResult {
   saveBatch: (batch: SaveBatch) => Promise<SaveMonthResult>
   readMonth: (year: number, month: number) => Promise<SkemaMonthData | null>
   employeeApprove: (periodId: string, acknowledgedBlankDays?: string[]) => Promise<ApprovalAnswer>
-  /** S127 / TASK-12707 — ZERO arguments. `/api/approval/send` takes only
-      {employeeId, year, month}; org, agreement code and OK version are all
-      server-resolved, so the old `(orgId, agreementCode)` pair is gone. The blank days the person
-      accepted go with the second send (PLAN-s154 K1). */
+  /** `/api/approval/send` takes {employeeId, year, month} and, on a send that accepts blank
+      weekdays, `acknowledgedBlankDays` (PLAN-s154 K1); org, agreement code and OK version are
+      resolved by the server (S127). */
   submitAndApprove: (acknowledgedBlankDays?: string[]) => Promise<ApprovalAnswer>
   reopenPeriod: (periodId: string, version: number, reason?: string) => Promise<void>
 }
@@ -715,11 +718,22 @@ export function useSkema(
     [fetchData, failAction, reportActionError],
   )
 
-  /** After a send that succeeded: the month counts as unread until a read of it lands. */
+  /** After a send that succeeded: the month counts as unread until a read of it lands, and the read
+      is not waited for, so the send is over once it is answered. A read with no answer within the
+      limit counts as failed; a later answer of the month still clears the mark. */
   const readSentMonth = useCallback(
-    async (y: number, m: number) => {
+    (y: number, m: number) => {
       setSentUnread({ employeeId, year: y, month: m, failed: false })
-      await fetchData()
+      const read = fetchData()
+      const requestId = latestDataRequestId.current
+      const limit = setTimeout(() => {
+        setSentUnread((s) => (s && s.employeeId === employeeId && s.year === y && s.month === m ? { ...s, failed: true } : s))
+        // Only while no newer load has taken over the loading state.
+        if (requestId === latestDataRequestId.current) setLoading(false)
+      }, SENT_READ_LIMIT_MS)
+      void read.then((d) => {
+        if (d && d.year === y && d.month === m) clearTimeout(limit)
+      })
     },
     [employeeId, fetchData],
   )
@@ -735,7 +749,7 @@ export function useSkema(
       if (result.ok) {
         setApprovalValidationError(null)
         succeedAction('approve', ay, am)
-        await readSentMonth(ay, am)
+        readSentMonth(ay, am)
         return 'ok'
       }
       return sendFailed(result.status, result.error, ay, am)
@@ -776,7 +790,7 @@ export function useSkema(
       })
       if (result.ok) {
         succeedAction('approve', year, month)
-        await readSentMonth(year, month)
+        readSentMonth(year, month)
         return 'ok'
       }
       return sendFailed(result.status, result.error, year, month)
