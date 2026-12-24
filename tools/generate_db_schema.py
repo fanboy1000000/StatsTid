@@ -199,6 +199,11 @@ def add_rule(table: dict, rule: tuple) -> None:
     if name in table["rules"]:
         raise UnreadableRules(f"the rule {name} is added to {table['name']} while one of that name stands")
     table["rules"][name] = definition
+    # PostgreSQL makes every column of a primary key NOT NULL.
+    if kind == "PRIMARY KEY":
+        for column in table["columns"]:
+            if column["name"] in columns:
+                column["nullable"] = "No"
 
 
 def create_table(name: str, body: str) -> dict:
@@ -536,6 +541,9 @@ DROP TABLE IF EXISTS gone;
 CREATE TABLE gone (b INT);
 CREATE INDEX idx_dropped ON periods (high);
 DROP INDEX IF EXISTS idx_dropped;
+CREATE TABLE keyed (k1 INT, PRIMARY KEY (k1));
+CREATE TABLE keyed_later (k2 INT);
+ALTER TABLE keyed_later ADD CONSTRAINT keyed_later_pkey PRIMARY KEY (k2);
 """
 
 # A dated-row segment in S157's shape whose rows name a table that nothing creates.
@@ -552,6 +560,10 @@ ALTER TABLE nowhere ADD CONSTRAINT n CHECK (true); END IF;
 END $$;
 {RULES_END}
 """
+
+def faulty_segment(old: str, new: str) -> str:
+    return SELFTEST_SEGMENT.replace(old, new)
+
 
 # (case, SQL added to SELFTEST_SQL, what the message must say): one for each way the reader stops.
 SELFTEST_STOPS = (
@@ -583,6 +595,23 @@ SELFTEST_STOPS = (
     ("an index it cannot read", "CREATE INDEX ON periods (low);", "cannot read the index: CREATE INDEX"),
     ("more after an index's columns", "CREATE INDEX odd ON periods (low) INCLUDE (high);", "after its columns"),
     ("a segment rule on a missing table", SELFTEST_SEGMENT, "does not create: nowhere"),
+    ("a marker twice", SELFTEST_SEGMENT + RULES_BEGIN, "must each occur once"),
+    ("an EXCLUDE rule added outside the segment",
+     "ALTER TABLE periods ADD CONSTRAINT odd EXCLUDE USING gist (low WITH =);", "added outside the segment"),
+    ("repeated spaces in a segment value", faulty_segment("('nowhere')", "('no  where')"), "holds repeated spaces"),
+    ("a segment of another shape", faulty_segment("btree_gist", "other"), "does not have the expected shape"),
+    ("a segment row with a missing value", faulty_segment("t(table_name)", "t(table_name, extra)"),
+     "a row has 1 values for 2 columns"),
+    ("an extra statement in the segment's loop", faulty_segment("END LOOP;", "RAISE NOTICE 'x'; END LOOP;"),
+     "cannot read: RAISE NOTICE 'x'"),
+    ("an extra statement after the segment's loop", faulty_segment("END $$;", "RAISE NOTICE 'y'; END $$;"),
+     "cannot read: RAISE NOTICE 'y'"),
+    ("a segment guard naming another rule", faulty_segment("conname = 'n'", "conname = 'm'"),
+     "the guard for m on nowhere"),
+    ("a format argument it cannot read", faulty_segment("r.table_name || '_c'); END IF", "lower(r.table_name)); END IF"),
+     "cannot read the format argument"),
+    ("a format text with one argument too few", faulty_segment(", r.table_name || '_c'); END IF", "); END IF"),
+     "its arguments do not fit"),
 )
 
 
@@ -632,6 +661,8 @@ def selftest(build) -> list[str]:
            only("periods_a_given_name_that_is_longer_than_the_sixty_three_charac", "CHECK (low < 9)"))
     expect("a dropped table is gone with its index", "| b | INT | Yes |  |  |" in lines and absent("idx_gone"))
     expect("a dropped index is gone", "## periods" in lines and absent("idx_dropped"))
+    expect("a column of a key written for the table is not null", "| k1 | INT | No |  |  |" in lines)
+    expect("a column of an added key is not null", "| k2 | INT | No |  |  |" in lines)
     expect("an index created twice shows once", sum(l.startswith("- `idx_long`") for l in lines) == 1)
     for label, statement, said in SELFTEST_STOPS:
         try:
