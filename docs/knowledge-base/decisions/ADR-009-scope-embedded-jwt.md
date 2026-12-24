@@ -1,8 +1,10 @@
 # ADR-009: Role Scopes Embedded in JWT Token
 
+> **Narrowed by [ADR-035](ADR-035-flat-authority-model.md) (S93).** The scopes in a token are an explicit list of organisations; none of them reaches the organisations below it. The example "Ministry X and descendants" in the context is how it was in S6. (S158, 2026-12-24, TASK-15805, QUAL-329.)
+
 | Field | Value |
 |-------|-------|
-| **Status** | approved |
+| **Status** | approved, narrowed by ADR-035 |
 | **Sprint** | S6 |
 | **Domains** | Security, Infrastructure |
 | **Tags** | jwt, rbac, scopes, authorization, stateless |
@@ -17,7 +19,7 @@ Embed role scopes in the JWT token as a `scopes` claim containing a JSON array o
 - Role changes are infrequent in the Danish state sector (monthly at most)
 - Embedding scopes avoids a DB roundtrip on every API request
 - JWT is already the authentication mechanism — adding claims is low-cost
-- Token re-issue (via re-login or refresh) handles scope changes
+- A new login handles scope changes *(corrected S158, 2026-12-24, TASK-15805: there is no refresh; a token lasts 8 hours, `JwtSettings.ExpirationMinutes`)*
 
 ## Consequences
 - JWT size increases (typically 200-400 bytes for 1-3 scope entries)

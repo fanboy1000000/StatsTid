@@ -92,16 +92,16 @@ Pure deterministic rule evaluation. Zero I/O, zero database access ([ADR-002](kn
 
 ### Backend API (`src/Backend/StatsTid.Backend.Api/`)
 
-HTTP gateway for the frontend. Endpoint groups organized by domain:
+HTTP gateway for the frontend. Endpoint groups organized by domain. The table is a selection, not a list: 33 files under `Endpoints/` hold routes (S158).
 
 | Group | Responsibility |
 |-------|----------------|
-| `AuthEndpoints` | Login, token refresh |
-| `TimeEndpoints` | Time registration CRUD |
-| `AdminEndpoints` | Org, user, role management (8 CRUD endpoints) |
+| `AuthEndpoints` | Login. There is no refresh: a token lasts 8 hours |
+| `TimeEndpoints` | Reads only; hours are saved through `SkemaEndpoints` |
+| `AdminEndpoints` | Org, user, role management (18 routes) |
 | `ApprovalEndpoints` | Two-step period approval ([ADR-012](knowledge-base/decisions/ADR-012-two-step-approval-flow.md)) |
 | `ConfigEndpoints` | Local config with central constraint validation |
-| `SkemaEndpoints` | Monthly spreadsheet data |
+| `SkemaEndpoints` | The employee's month: read it, save hours and absence |
 | `ProjectEndpoints` | Project management per org unit |
 | `BalanceEndpoints` | Employee balance summary |
 | `AgreementConfigEndpoints` | Agreement config lifecycle (GlobalAdmin) |

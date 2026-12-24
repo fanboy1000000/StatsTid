@@ -3,7 +3,7 @@
 | Field | Value |
 |-------|-------|
 | **ID** | ADR-016 |
-| **Status** | proposed (S20 analysis phase, 2026-04-29; moves to `approved` at sprint completion) |
+| **Status** | approved (S20; proposed 2026-04-29, and the status was never moved when the sprint closed: corrected S158, 2026-12-24, TASK-15805) |
 | **Sprint** | S20 |
 | **Domains** | Rule Engine, Payroll Integration, SharedKernel, Data Model |
 | **Tags** | segmentation, ok-version, retroactive, manifest, replay, period-handling, planner |
@@ -158,7 +158,7 @@ Wire-level contract checks at the RuleEngine HTTP boundary and reflection seals 
 
 **Linkage** (amended 2026-04-29 during Phase 1 — `payroll_export_lines` is an in-memory C# model, not a persisted DB table; original D10 spec wrongly assumed DB-side per-line linkage. The audit chain below covers the same need without inventing new persistence.):
 - `CalculationResult.ManifestId Guid` (additive; PAT-006 amendment) — in-memory + event payload.
-- `audit_log.payload_jsonb` calculation entries carry `manifest_id` — additive, queryable.
+- `audit_log.details` calculation entries carry `manifest_id` — additive, queryable.
 - SLS export file format carries per-line OK-version stamping in file content (TASK-2010) — file-side, not DB-side.
 - `segment_manifests` projection (queryable manifest history) joined to `audit_log` via `manifest_id` is the audit query path; per-line DB persistence of export lines is explicitly out of scope and recorded as a deferred question (revisit if/when product needs query-by-line history).
 

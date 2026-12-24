@@ -24,10 +24,10 @@ The OK version is resolved based on the time entry's date, not the current syste
 ## Consequences
 - `OkVersionResolver` must accept a date parameter and return the applicable OK version
 - Rules must never call `DateTime.Now` or `DateTime.UtcNow`
-- OK version boundaries must be configurable (not hardcoded dates)
+- OK version boundaries are written in the code, in `OkVersionResolver`: a new agreement period is a new line there *(corrected S158, 2026-12-24, TASK-15805: this said they must be configurable, which was never built)*
 - All rule evaluation paths must pass the entry date through to version resolution
 
 ## Agent Guidance
 - **Rule Engine Agent**: Always use the entry date parameter for version resolution. Never use current time.
-- **Test & QA Agent**: Include tests that prove the same entry evaluated at different "current times" produces identical results.
+- **Test & QA Agent**: Test the days on both sides of each version boundary against hand-worked figures. The resolver takes no clock, so evaluating at different "current times" proves nothing. *(Corrected S158, 2026-12-24, TASK-15805, QUAL-113.)*
 - **All agents**: If you need a "now" timestamp for non-rule purposes (e.g., audit logs), use it — but never pass it into rule evaluation.

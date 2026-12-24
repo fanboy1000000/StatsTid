@@ -19,9 +19,12 @@ Replace the single-step approval with a two-step state machine:
 
 ```
 DRAFT → EMPLOYEE_APPROVED → APPROVED
-                          → REJECTED → DRAFT (employee re-edits)
-EMPLOYEE_APPROVED → DRAFT (manager reopens with reason)
+                          → REJECTED → EMPLOYEE_APPROVED (edited while REJECTED, sent again)
+EMPLOYEE_APPROVED → DRAFT (the employee takes it back, or a manager or HR reopens it)
+APPROVED → DRAFT (a manager or HR reopens it, never the employee; not after export to payroll)
 ```
+
+*(Diagram and table corrected S158, 2026-12-24, TASK-15805, QUAL-329, to what the code does: `ApprovalEndpoints.cs`, the `/send` and `/reopen` routes. They said that only a manager could reopen, only a sent month, and that saving turned a rejected month into DRAFT.)*
 
 ### State Transitions
 
@@ -30,10 +33,13 @@ EMPLOYEE_APPROVED → DRAFT (manager reopens with reason)
 | DRAFT | EMPLOYEE_APPROVED | Employee | Self-approve (`POST /api/approval/{id}/employee-approve`) |
 | EMPLOYEE_APPROVED | APPROVED | Leader+ | Manager approve (`POST /api/approval/{id}/approve`) |
 | EMPLOYEE_APPROVED | REJECTED | Leader+ | Manager reject (`POST /api/approval/{id}/reject`) |
-| EMPLOYEE_APPROVED | DRAFT | Leader+ | Manager reopen (`POST /api/approval/{id}/reopen`) |
-| REJECTED | DRAFT | Employee | Employee re-edits (implicit on next save) |
+| EMPLOYEE_APPROVED | DRAFT | Employee, own month | Take back (`POST /api/approval/{id}/reopen`) |
+| EMPLOYEE_APPROVED or APPROVED | DRAFT | The assigned approver, or HR | Reopen (`POST /api/approval/{id}/reopen`). Refused once the month is exported to payroll, and refused for one's own approved month |
+| REJECTED | EMPLOYEE_APPROVED | Employee | Send again (`POST /api/approval/send`). The month stays REJECTED while it is edited; saving never changes a status, and a rejected month cannot be reopened |
 
 ### Manager-transition authorization (S74 / ADR-027 D13 amendment)
+
+*(Corrected S158, 2026-12-24, TASK-15805: since S94 (ADR-035) a leader may not act by organisation. The rule is: the assigned approver, or LocalHR and above by organisation. What follows is how it was in S74.)*
 
 The three **manager** transitions (`approve`, `reject`, `reopen` — the Leader+ arm) originally authorized on RBAC org-scope alone (LocalLeader+ whose scope covers the period's org). S74 (ADR-027 D13, owner ruling OQ-3a) adds an **additive OR-branch**: a manager transition is authorized if `(actor's RoleScope covers period.OrgId) OR (actor is the single resolved effective designated approver of the employee, within the same tree_root_org_id, at today)`. This lets a cross-afdeling designated approver (incl. one acting through an approver-owned vikar, ADR-027 D14) act on a report whose org their RBAC scope does not reach — bounded so cross-styrelse remains impossible (ADR-027 D2). The edge OR-branch lives ONLY in the Leader+ arm of `reopen` (its `EmployeeOrAbove`/`isEmployee` split); the **employee** transitions (`employee-approve`, and `submit`) are UNCHANGED — they do NOT inherit edge authority. The existing S50 REQUIRED-mode `428`-confirm-fallback flow is preserved. (Carries a mandatory Step-5a security review; the check-then-act revocation window is a deferred in-lock-hardening follow-up.)
 
@@ -51,7 +57,7 @@ The three **manager** transitions (`approve`, `reject`, `reopen` — the Leader+
   standardized locked-period refusals, and the ADR text lagged (caught by the S128 Step-0b
   external lens). The predicate and the 409 construction site are single-sourced in
   `ApprovalPeriodSaveLock` (S128/TASK-12803, lifted from SkemaEndpoints), and the same lock is
-  now ALSO enforced on `POST /api/time-entries` (closing the S127 FU-D1 post-send-drift carry;
+  ~~now ALSO enforced on `POST /api/time-entries`~~, a route that was retired in S148, so Skema's save is the only caller (closing the S127 FU-D1 post-send-drift carry;
   legacy `SUBMITTED` deliberately stays writable per the S127 R6 ruling)
 - **Manager reopen (→ DRAFT)**: Unlocks for employee editing again
 

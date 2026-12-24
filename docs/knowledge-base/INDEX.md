@@ -13,8 +13,8 @@
 | [ADR-005](decisions/ADR-005-explicit-type-map-polymorphic-serialization.md) | Explicit type map for polymorphic event serialization | approved | S1 | Data Model, Infrastructure | serialization, events, type-map, system-text-json |
 | [ADR-006](decisions/ADR-006-eight-service-docker-compose.md) | 8-service Docker Compose architecture | approved | S1 | Infrastructure | docker, microservices, architecture |
 | [ADR-007](decisions/ADR-007-jwt-auth-rbac-correlation-ids.md) | JWT auth with RBAC and correlation IDs | approved | S3 | Security, Infrastructure | jwt, rbac, authentication, authorization, correlation-id, audit |
-| [ADR-008](decisions/ADR-008-materialized-path-org-hierarchy.md) | Materialized path for organizational hierarchy | approved | S6 | Infrastructure, Security | organization, hierarchy, materialized-path, postgresql |
-| [ADR-009](decisions/ADR-009-scope-embedded-jwt.md) | Role scopes embedded in JWT token | approved | S6 | Security, Infrastructure | jwt, rbac, scopes, authorization, stateless |
+| [ADR-008](decisions/ADR-008-materialized-path-org-hierarchy.md) | Materialized path for organizational hierarchy (structure only: never access) | narrowed by ADR-035 (S93) | S6 | Infrastructure, Security | organization, hierarchy, materialized-path, postgresql |
+| [ADR-009](decisions/ADR-009-scope-embedded-jwt.md) | Role scopes embedded in JWT token (an explicit list of organisations) | narrowed by ADR-035 (S93) | S6 | Security, Infrastructure | jwt, rbac, scopes, authorization, stateless |
 | [ADR-010](decisions/ADR-010-local-config-merge-at-service-layer.md) | Local config merged at service layer, not in rule engine | approved | S6 | Rule Engine, Payroll, Infrastructure | local-config, rule-engine, determinism, configuration, merge |
 | [ADR-011](decisions/ADR-011-frontend-design-system-and-component-strategy.md) | Frontend design system and component strategy | approved | S8 (pre) | Frontend | frontend, design-system, shadcn, css-modules, react, accessibility |
 | [ADR-012](decisions/ADR-012-two-step-approval-flow.md) | Two-step approval flow (Employee → Manager) | approved | S9 | Backend, Frontend | approval, workflow, state-machine, period, two-step |
@@ -140,7 +140,7 @@
 | alignment | DEP-004 |
 | api | DEP-004 |
 | audit | ADR-007, PAT-004 |
-| authorization | ADR-007, ADR-009 |
+| authorization | ADR-007, ADR-009, ADR-035 |
 | c-sharp | PAT-001 |
 | claims | FAIL-001 |
 | calendar | DEP-001 |
@@ -191,11 +191,11 @@
 | priority-conflict | RES-001, RES-002 |
 | prosa | PAT-003 |
 | pure-functions | ADR-002 |
-| rbac | ADR-007, ADR-009 |
+| rbac | ADR-007, ADR-009, ADR-035 |
 | react | ADR-011 |
 | retroactive | ADR-013 |
 | rule-engine | ADR-002, PAT-002, PAT-003, PAT-006, ADR-010 |
-| scopes | ADR-009 |
+| scopes | ADR-009, ADR-035 |
 | stateless | ADR-009 |
 | service-boundary | PAT-005 |
 | serialization | ADR-005, DEP-003 |
@@ -241,5 +241,5 @@
 | Payroll | DEP-002, PAT-005, PAT-006, ADR-010, ADR-013, ADR-014, ADR-016, PAT-022, FAIL-007, PAT-023 |
 | Rule Engine | ADR-002, ADR-003, PAT-002, PAT-003, PAT-005, PAT-006, DEP-001, DEP-002, RES-001, ADR-010, ADR-014, ADR-015, ADR-016 |
 | SharedKernel | ADR-015, ADR-016, ADR-017, PAT-022, FAIL-007, PAT-023, PAT-027 |
-| Security | ADR-007, ADR-008, ADR-009, FAIL-001 |
+| Security | ADR-007, ADR-008, ADR-009, ADR-035, FAIL-001 |
 | SharedKernel | DEP-001, ADR-014, ADR-015 |
