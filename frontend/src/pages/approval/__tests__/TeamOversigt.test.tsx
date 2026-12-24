@@ -1173,3 +1173,51 @@ describe('TeamOversigt — the leader deadline is the served managerDeadline (QU
     expect(panel).not.toHaveTextContent('lederfrist 10.')
   })
 })
+
+// S156 RED, TASK-15601-T (K1; REF A-1, A-2, A-4): the blank weekdays in the column "Advarsler". The rows carry
+// `blankWeekdays` as the server serves it (null on a month that is not sent).
+// RED on the base: the column prints no mark, so each cell reads "—" or "Manglende fordeling" only
+// ("expected '—' to be '4 tomme dage'").
+describe('TeamOversigt — the mark for blank weekdays (S156)', () => {
+  const withBlank = (over: Partial<TeamOverviewRow>, blankWeekdays: string[] | null) =>
+    ({ ...row(over), blankWeekdays })
+
+  const advarsler = (employeeId: string) => {
+    const header = screen.getByRole('columnheader', { name: 'Advarsler' })
+    const index = Array.from(header.parentElement!.children).indexOf(header)
+    return screen.getByTestId(`team-row-${employeeId}`).children[index] as HTMLElement
+  }
+
+  const marked = [
+    withBlank({ periodId: 'p-1', employeeId: 'emp001', displayName: 'Anna Berg' },
+      ['2026-03-03', '2026-03-04', '2026-03-05', '2026-03-06']),
+    withBlank({ periodId: 'p-2', employeeId: 'emp002', displayName: 'Bo Dahl', hasWarning: true }, ['2026-03-03']),
+    withBlank({ periodId: 'p-3', employeeId: 'emp003', displayName: 'Carla Eng' }, []),
+    withBlank({
+      periodId: 'p-4', employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT', normRegistered: null,
+      overtime: null, hasWarning: null, ferieUsed: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld',
+    }, null),
+  ]
+
+  it('shows "4 tomme dage" and "1 tom dag"; a month without any, or not sent, shows nothing', async () => {
+    mockOverview(marked)
+    renderPage()
+    await screen.findByText('Anna Berg')
+    expect(advarsler('emp001').textContent).toBe('4 tomme dage')
+    expect(advarsler('emp002')).toHaveTextContent('1 tom dag')
+    expect(advarsler('emp002').textContent).not.toContain('tomme')
+    expect(advarsler('emp003').textContent).toBe('—')
+    expect(advarsler('emp004').textContent).toBe('—')
+  })
+
+  it('shows both marks, "Manglende fordeling" first, and no dash (A-4)', async () => {
+    mockOverview(marked)
+    renderPage()
+    await screen.findByText('Bo Dahl')
+    const cell = advarsler('emp002')
+    const fordeling = within(cell).getByText('Manglende fordeling')
+    const tom = within(cell).getByText('1 tom dag')
+    expect(fordeling.compareDocumentPosition(tom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(cell.textContent).not.toContain('—')
+  })
+})
