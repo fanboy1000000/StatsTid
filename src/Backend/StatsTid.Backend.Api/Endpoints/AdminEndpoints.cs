@@ -123,11 +123,12 @@ public static class AdminEndpoints
             // Create dialog works. AgreementCode/OkVersion are VESTIGIAL on the org tree
             // ("overenskomst is NOT a property of the org tree" per design_handoff_organisation)
             // — they do not drive employee agreements — so default them to the system
-            // defaults ('AC'/'OK24', see docker/postgres/init.sql) when blank. An explicit
-            // agreement code is stored unchecked; an explicit OK version must be a known one
-            // (checked below), because the create-person form takes it from the organisation.
+            // defaults ('AC'/'OK24', see docker/postgres/init.sql): the code when blank, the
+            // version when left out or null. An explicit agreement code is stored unchecked; a
+            // version that is sent, blank included, must be a known one (checked below), because
+            // the create-person form takes it from the organisation.
             var agreementCode = string.IsNullOrWhiteSpace(request.AgreementCode) ? "AC" : request.AgreementCode;
-            var okVersion = string.IsNullOrWhiteSpace(request.OkVersion) ? "OK24" : request.OkVersion;
+            var okVersion = request.OkVersion ?? "OK24";
 
             // S99/TASK-9900: OrgId is OPTIONAL — when blank the BACKEND owns the
             // id-generation policy (NOT the FE). Format: "ORG" + the first 8 hex chars of
@@ -195,7 +196,7 @@ public static class AdminEndpoints
                     : $"/{orgId}/";
             }
 
-            // The last refusal before the transaction. A blank version has become the default above.
+            // The last refusal before the transaction.
             if (OkVersionRefusal(okVersion) is { } versionRefusal)
                 return versionRefusal;
 
@@ -2596,8 +2597,10 @@ public static class AdminEndpoints
                     if (carryTarget is { } carryFrom)
                     {
                         // A second write with a first day of its own, so the code is asked for on that day too, on
-                        // this transaction. Refused: the first write is rolled back with it.
-                        if (await AgreementCodeInForceCheck.RefusalAsync(
+                        // this transaction. Refused: the first write is rolled back with it. A planned row that already
+                        // has the code is not written, and refuses nothing.
+                        if (await userAgreementCodeRepo.WouldChangeAsync(conn, tx, userId, request.AgreementCode!, carryFrom, ct)
+                            && await AgreementCodeInForceCheck.RefusalAsync(
                                 conn, tx, agreementConfigRepo, request.AgreementCode!, carryFrom, today, ct) is { } plannedRefusal)
                         {
                             await tx.RollbackAsync(ct);
@@ -3436,8 +3439,10 @@ public static class AdminEndpoints
                 if (carryTarget is { } carryFrom)
                 {
                     // A second write with a first day of its own, so the code is asked for on that day too, on
-                    // this transaction. Refused: the first write is rolled back with it.
-                    if (await AgreementCodeInForceCheck.RefusalAsync(
+                    // this transaction. Refused: the first write is rolled back with it. A planned row that already
+                    // has the code is not written, and refuses nothing.
+                    if (await userAgreementCodeRepo.WouldChangeAsync(conn, tx, userId, request.AgreementCode, carryFrom, ct)
+                        && await AgreementCodeInForceCheck.RefusalAsync(
                             conn, tx, agreementConfigRepo, request.AgreementCode, carryFrom, today, ct) is { } plannedRefusal)
                     {
                         await tx.RollbackAsync(ct);

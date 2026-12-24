@@ -25,7 +25,7 @@ namespace StatsTid.Backend.Api.Endpoints.Helpers;
 /// <b>Place.</b> Each route asks last before its transaction, after every refusal decided before it. Refusals the
 /// transaction decides (412, the self-change 403) come after. "Also the planned change" writes a second row with
 /// a first day of its own, known only inside the transaction, so that row is asked for there, before it is
-/// written. The answer reveals nothing: codes are public.
+/// written, and only when it would be changed. The answer reveals nothing: codes are public.
 /// </para>
 /// </summary>
 internal static class AgreementCodeInForceCheck
