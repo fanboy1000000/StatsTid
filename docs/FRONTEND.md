@@ -77,7 +77,7 @@
 ### Scratch-built Components
 | Component | File | Description |
 |-----------|------|-------------|
-| Alert | `ui/Alert.tsx` | Status messages (success, error, warning, info) |
+| Alert | `ui/Alert.tsx` | Status messages (success, error, warning, info). `role="alert"`; `announce={false}` for an item inside a live region, which announces it (S157) |
 | ReadFailed | `ui/ReadFailed.tsx` | A read that failed: "… kunne ikke hentes." with "Prøv igen", instead of an empty list or a 0. Keep it on screen while reading again (`busy`), so the keyboard focus stays |
 | Badge | `ui/Badge.tsx` | Status indicator labels |
 | Button | `ui/Button.tsx` | Primary action element |
