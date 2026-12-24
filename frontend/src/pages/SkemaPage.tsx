@@ -2397,7 +2397,7 @@ interface ApprovalFooterProps {
   onApprove: (button: HTMLElement) => void
   /** The status of a sent month, which can take the focus. */
   statusRef: Ref<HTMLSpanElement>
-  /** Sent, and not read since: `approval` is from before the send, so nothing of it is offered. */
+  /** Sent, and not read since: `approval` is from before the send, so nothing of it is shown. */
   sentUnread: boolean
   unreadFailed: boolean
   onReadAgain: () => void
@@ -2423,13 +2423,20 @@ function ApprovalFooter({ approval, statusRef, sentUnread, unreadFailed, onReadA
     }
   }, [approval?.periodId, approval?.version, approval?.status, onReopen, locked])
 
-  if (sentUnread && unreadFailed) {
+  // Sent, and not read since: the status is known from the send's answer, nothing else is. The span
+  // stands where the other status spans stand, so a focus on it outlives the change between them.
+  if (sentUnread) {
     return (
       <div className={styles.footerContent}>
-        <span ref={statusRef} tabIndex={-1} className={styles.footerText}>
-          Måneden er sendt til godkendelse, men den kunne ikke læses igen.
+        <span ref={statusRef} tabIndex={-1} className={unreadFailed ? styles.footerText : styles.footerStatus}>
+          {unreadFailed ? (
+            'Måneden er sendt til godkendelse, men den kunne ikke læses igen.'
+          ) : (<>
+            <Badge variant="info">Indsendt</Badge>
+            <span className={styles.footerText}>Afventer leder godkendelse</span>
+          </>)}
         </span>
-        <Button variant="secondary" onClick={onReadAgain}>Læs måneden igen</Button>
+        {unreadFailed && <Button variant="secondary" onClick={onReadAgain}>Læs måneden igen</Button>}
       </div>
     )
   }

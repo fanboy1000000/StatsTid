@@ -58,6 +58,8 @@ let monthReads: number
 let monthFails: boolean
 /** The month the March read answers with, when it is not March. */
 let answerAs: number | undefined
+/** While set, the March read waits for it. */
+let monthHeld: Promise<void> | undefined
 
 const respond = ({ status, body }: Reply) => {
   const raw = typeof body === 'string' ? body : JSON.stringify(body)
@@ -93,11 +95,13 @@ beforeEach(() => {
   monthFails = false
   login.employeeId = 'emp001'
   answerAs = undefined
+  monthHeld = undefined
   mockFetch.mockReset()
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (/\/api\/skema\/emp00\d\/month/.test(url)) {
       monthReads++
+      if (monthHeld && url.includes('month=3')) await monthHeld
       if (monthFails && url.includes('month=3')) return respond({ status: 500, body: { error: 'boom' } })
       if (answerAs !== undefined && url.includes('month=3')) return respond({ status: 200, body: { ...march(), month: answerAs } })
       return respond({ status: 200, body: url.includes('month=4') ? { ...march(), month: 4, daysInMonth: 30, dailyNorm: [], days: [], workTime: [], minimumRest: [] } : monthData })
@@ -681,5 +685,40 @@ describe('S154 RED the row preferences say a failure in Danish', () => {
 
     expect(await screen.findByText(sentence)).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/boom/)
+  })
+})
+
+// S154 TASK-15415: the implementer's own.
+// Red conditions (S154 RED): while the read after a successful send hangs, the page keeps the old
+// status and "Godkender...", and never says that the month could not be read.
+describe('S154 RED a send that succeeded and a month read that does not answer', () => {
+  afterEach(() => vi.useRealTimers())
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+  it('a rejected month shows as sent at once, as unreadable after 15 seconds, and as read if it then answers', async () => {
+    monthData = march({ approval: { ...approval('REJECTED'), rejectionReason: 'Mangler fredag' } })
+    const read = deferred()
+    replies.push(() => { monthHeld = read.wait; return sent() })
+    await load()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+
+    press()
+
+    await screen.findByText('Indsendt')
+    expect(screen.queryByText(/Afvist|Mangler fredag/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Godkend måned|Godkender/ })).toBeNull()
+    await waitFor(() => expect(screen.getByText('Indsendt').parentElement).toHaveFocus())
+
+    await pass(14_000)
+    expect(screen.queryByRole('button', { name: 'Læs måneden igen' })).toBeNull()
+    await pass(1_500)
+    const message = screen.getByText('Måneden er sendt til godkendelse, men den kunne ikke læses igen.')
+    expect(screen.getByRole('button', { name: 'Læs måneden igen' })).toBeInTheDocument()
+    expect(message).toHaveFocus()
+    expect(screen.queryByText('Indlæser…')).toBeNull()
+
+    await act(async () => { read.release() })
+    await screen.findByText('Indsendt')
+    expect(screen.queryByRole('button', { name: 'Læs måneden igen' })).toBeNull()
   })
 })

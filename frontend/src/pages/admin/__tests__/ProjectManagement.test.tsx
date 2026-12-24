@@ -909,6 +909,45 @@ describe('ProjectManagement: after the write, the list is read on its own', () =
 
 // ── a confirmed deactivation removes the row itself (Step 5a, cycle 3) ──
 
+// S154 TASK-15415.
+describe('ProjectManagement: a confirmed rename shows before the list is read', () => {
+  // Red conditions: the old name stays in the row and fills the edit form, because the read that
+  // would replace it never succeeds.
+  it('[S154 RED] 200, then a failing read, and the row and the edit form have the new name', async () => {
+    let broken = false
+    const { user } = await openList({ list: () => (broken ? { status: 500, text: '' } : json(rows1)) })
+    broken = true
+    await submitRename(user)
+    await screen.findByText('Projekterne kunne ikke hentes.')
+    expect(screen.queryByText('Systemudvikling')).toBeNull()
+    expect(screen.getByText('Drift og support')).toBeDefined() // control
+    await user.click(within(rowOf('Omdøbt')).getByRole('button', { name: 'Rediger' }))
+    expect(input('project-name').value).toBe('Omdøbt')
+  })
+
+  it('[S154 RED] a rename confirmed after 15 seconds shows although the read fails', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let broken = false
+      serve({ list: () => (broken ? { status: 500, text: '' } : json(rows1)) })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      render(<ProjectManagement />)
+      await screen.findByText('Systemudvikling')
+      const release = holdWrites()
+      await submitRename(user)
+      await pass(15_500)
+      expect(screen.getByText('Systemudvikling')).toBeDefined() // control: not yet confirmed
+      broken = true
+      release()
+      await pass(100)
+      expect(screen.queryByText('Systemudvikling')).toBeNull()
+      expect(screen.getByText('Omdøbt')).toBeDefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('ProjectManagement: a deactivated project is gone before the list is read', () => {
   // Red conditions: the row stays, editable, because the read that would remove it never succeeds.
   it('[S154 RED] 204, then a failing read, and the row is gone', async () => {

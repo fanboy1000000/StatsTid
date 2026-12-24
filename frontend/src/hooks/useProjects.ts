@@ -177,7 +177,11 @@ export function useProjects(orgId: string): UseProjectsResult {
             body: { projectName: data.projectName },
           }),
         'Ændringen kunne ikke gemmes.',
-        'ændringen blev gemt'
+        'ændringen blev gemt',
+        () =>
+          setProjects((list) =>
+            list.map((p) => (p.projectId === projectId ? { ...p, projectName: data.projectName } : p))
+          )
       ),
     [orgId, write]
   )
