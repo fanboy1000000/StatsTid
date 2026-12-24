@@ -27,7 +27,7 @@ Three mechanisms compose:
 ## Resolution / Mitigation
 
 1. **Fix-forward `2571550` (2026-07-02):** the three reviewed files committed verbatim; CI GREEN `28567810051` with regression 1155→**1167** (+12 = the 6 spec≡runtime + 6 matcher methods — the delta verified against both runs' runner summaries, not assumed).
-2. **Mechanical close gate:** `sprint-close-guard.ps1` gained an **UNTRACKED-SOURCE gate** — a sprint-close commit is BLOCKED while `git status --porcelain` reports `??` entries under `src/`, `tests/`, `tools/`, or `frontend/`. Waiver: `.claude/reviews/SPRINT-<N>-untracked-WAIVED.md` (document why the files legitimately stay uncommitted). Fail-open on git/infrastructure errors, per the guard's convention.
+2. **Mechanical close gate** *(widened in S158, TASK-15801: the gate now blocks every change CI would check, new, changed, staged or deleted, in more folders; the list is `$protectedPaths` in the script. What follows is the S111 form.)***:** `sprint-close-guard.ps1` gained an **UNTRACKED-SOURCE gate** — a sprint-close commit is BLOCKED while `git status --porcelain` reports `??` entries under `src/`, `tests/`, `tools/`, or `frontend/`. Waiver: `.claude/reviews/SPRINT-<N>-untracked-WAIVED.md` (document why the files legitimately stay uncommitted). Fail-open on git/infrastructure errors, per the guard's convention.
 3. **Close-protocol rule:** before declaring any commit CI-verified for a *specific artifact*, confirm the artifact is IN the commit (`git show --stat`) — and treat an unchanged CI test count where growth was expected as a red flag, not a coincidence.
 
 ## Agent Guidance

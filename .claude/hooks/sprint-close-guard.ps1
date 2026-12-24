@@ -1,18 +1,22 @@
 # sprint-close-guard.ps1
 #
 # PreToolUse hook on Bash | PowerShell tools. Blocks sprint-close git-commit
-# commands unless Step 7a review artifacts exist AND CI health is acceptable.
+# commands unless Step 7a review artifacts approve K, the source is exactly K, and K's own CI run is green.
+# K is HEAD at the close: the last version with code in it, and the parent of the close commit.
 #
 # Required artifacts per sprint N:
 #   .claude/reviews/SPRINT-{N}-step7a-codex.md
 #   .claude/reviews/SPRINT-{N}-step7a-reviewer.md
-# Each must include a `verdict:` line and a `reviewed-against-commit:` line.
+# Each carries, in its HEAD (the lines before the first blank line), exactly one `verdict:` line that approves
+# and a `reviewed-against-commit:` line. Nothing below the first blank line is read.
 #
-# Waiver (use sparingly, document reason):
+# Waiver (use sparingly). The file must hold a reason: an empty one does not count.
 #   .claude/reviews/SPRINT-{N}-step7a-WAIVED.md   -> bypasses ALL close gates
-#   .claude/reviews/SPRINT-{N}-ci-health-WAIVED.md -> bypasses the CI-health gate only
+#   .claude/reviews/SPRINT-{N}-ci-health-WAIVED.md -> bypasses the two network gates only (master in K, K's CI run)
+#   .claude/reviews/SPRINT-{N}-verdict-WAIVED.md   -> lets a verdict through that does not approve
+#   .claude/reviews/SPRINT-{N}-source-WAIVED.md    -> lets changed, staged or deleted source files through
 #   .claude/reviews/SPRINT-{N}-ci-pending-WAIVED.md -> bypasses the consecutive-CI-pending gate only
-#   .claude/reviews/SPRINT-{N}-untracked-WAIVED.md -> bypasses the untracked-source gate only
+#   .claude/reviews/SPRINT-{N}-untracked-WAIVED.md -> lets new (untracked) source files through, nothing else
 #   .claude/reviews/SPRINT-{N}-worktree-WAIVED.md  -> bypasses the worktree-teardown gate only
 #   .claude/reviews/SPRINT-{N}-ledger-WAIVED.md    -> bypasses the task-ledger gate only
 #   .claude/reviews/SPRINT-{N}-review-floor-WAIVED.md -> bypasses the Step 7a internal artifact's review-floor model check only
@@ -22,24 +26,28 @@
 # Codex + Reviewer dual-lens at every sprint-end. Advisory memory + WORKFLOW.md
 # edits were silently bypassed at S36 close. This hook makes the gate mechanical.
 #
-# S63 post-close additions (2026-06-04) — two new mechanical gates:
-#   (1) CI-HEALTH: the latest COMPLETED push-triggered CI run on master must not
-#       have conclusion 'failure' ("you cannot close sprint N+1 on top of a red
-#       sprint N"). Background: CI's regression step had been RED on every master
-#       push since >= S57 with nobody reading it — all the enforced close gates
-#       were local — letting a ~47-test deterministic-failure cluster accumulate
-#       invisibly. Fail-OPEN on infrastructure errors (gh missing/unauthenticated/
-#       network/no-runs) per this hook's best-effort convention; fail-CLOSED only
-#       on a real 'failure' conclusion.
-#       Test seam: $env:STATSTID_CI_HEALTH_MOCK ('success'|'failure') skips gh —
-#       honored ONLY when the close commit's sprint number is the harness-reserved
-#       S99 (cycle-1 Codex hardening: a leaked env var must not disable the gate).
+# Two gates about CI:
+#   (1) K'S RUN (S63; since S158 it asks about K, QUAL-326): master's tip on the remote must be contained in K,
+#       and the newest "StatsTid CI" run of K must be finished and green. A pull-request run tests K together
+#       with master, so it speaks for K only when K already contains master. Red, running, cancelled or missing
+#       blocks. A remote or GitHub that cannot be asked allows with a note (FAIL-009).
+#       Test seams, S99 only: STATSTID_REMOTE_EXE_MOCK and STATSTID_GH_EXE_MOCK name a program that is started
+#       in place of git and gh, through the same code; STATSTID_ANCESTRY_MOCK=error fails the ancestry question.
 #   (2) CONSECUTIVE-CI-PENDING: one Docker-down close may record "CI-pending" on
 #       its `**Test Verified**` header line; a SECOND consecutive one requires an
 #       explicit waiver. Three consecutive CI-pending closes (S61/S62/S63) is how
 #       the Docker-gated suite went locally unverified for weeks. Line-anchored to
 #       the Test Verified row so narrative mentions of "CI-pending" don't trigger.
 #       Test seam: $env:STATSTID_SPRINTS_DIR overrides the docs/sprints directory.
+#
+# Order: every local gate first, then the two network questions, each with a time limit of its own. Claude Code
+# stops this hook after 60 seconds and then lets the commit through, so a slow network must not hide a local gate.
+#
+# Record: .claude/telemetry/close-guard.log gets "started", and at the end one complete line with the outcome of
+# every gate. "started" alone means a stop: nothing is proven. The Orchestrator reads it before
+# master is pushed (docs/WORKFLOW.md, step 7).
+#
+# What it does not see: ignored files, `git commit --amend`, a command that edits a file and commits it in one go.
 
 $ErrorActionPreference = 'Stop'
 
@@ -211,15 +219,122 @@ $waiver     = Join-Path $reviewsDir "SPRINT-$sprintNum-step7a-WAIVED.md"
 $codex      = Join-Path $reviewsDir "SPRINT-$sprintNum-step7a-codex.md"
 $reviewer   = Join-Path $reviewsDir "SPRINT-$sprintNum-step7a-reviewer.md"
 
+# --- Record, waivers, bounded questions -----------------------------------
+
+$guardClock = [System.Diagnostics.Stopwatch]::StartNew()
+$gates      = [ordered]@{}     # gate -> outcome, in the order they are asked. BLOCKED from its start until it is passed.
+foreach ($g in 'reviews', 'ci-pending', 'source', 'worktrees', 'ledger', 'master in K', "K's run") { $gates[$g] = 'not reached' }
+$headSha    = $null
+$ciRunNote  = '-'
+$masterTip  = '-'
+
+function Write-CloseRecord([string]$text) {
+    $line = "$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')) | pid $PID | S$sprintNum | $text"
+    if ($env:STATSTID_TELEMETRY_SUPPRESS -eq '1') {
+        [Console]::Error.WriteLine("sprint-close-guard: record suppressed (test seam): $line")
+        return
+    }
+    try {
+        $dir = Join-Path $telemetryRoot '.claude/telemetry'
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        Add-Content -LiteralPath (Join-Path $dir 'close-guard.log') -Value $line -Encoding utf8
+    } catch {
+        [Console]::Error.WriteLine("sprint-close-guard: could not write the record ($($_.Exception.Message)); treat this close as not proven")
+    }
+}
+
+# A waiver counts only when it is a file with a reason in it.
+function Test-Waiver([string]$path) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+    $reason = ''
+    # In a string: Get-Content gives nothing at all for a file of zero bytes, and .Trim() on that would crash.
+    try { $reason = "$(Get-Content -LiteralPath $path -Raw -ErrorAction Stop)" } catch { }
+    if ($reason.Trim()) { return $true }
+    [Console]::Error.WriteLine("sprint-close-guard: the waiver $path holds no reason and does not count")
+    return $false
+}
+
+# Local git. With 'Stop', Windows PowerShell 5.1 turns a native program's stderr into an error that would end the
+# hook with exit 1, which lets the commit through. The caller reads $LASTEXITCODE.
+function Invoke-LocalGit([string[]]$gitArgs) {
+    $ErrorActionPreference = 'Continue'
+    & git @gitArgs 2>$null
+}
+
+# Asks a program with a time limit. Asked = $false means no answer: not found, not started, or stopped at the
+# limit. The whole process tree is ended, since `gh` can be a .cmd file that starts the real program.
+function Invoke-Bounded([string]$exe, [string]$arguments, [int]$seconds = 15) {
+    $answer = [PSCustomObject]@{ Asked = $false; ExitCode = -1; Out = ''; Why = '' }
+    try {
+        if (-not (Test-Path -LiteralPath $exe)) { $exe = (Get-Command $exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        if ($exe -match '\.(cmd|bat)$') {
+            $psi.FileName  = $env:ComSpec
+            $psi.Arguments = '/d /s /c ""' + $exe + '" ' + $arguments + '"'
+        } else {
+            $psi.FileName  = $exe
+            $psi.Arguments = $arguments
+        }
+        $psi.WorkingDirectory = (Get-Location).Path
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        # Never wait for a password: neither in the terminal nor in the credential manager's window.
+        $psi.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
+        $psi.EnvironmentVariables['GCM_INTERACTIVE'] = 'never'
+        $psi.EnvironmentVariables['GH_PROMPT_DISABLED'] = '1'
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        $proc.StandardInput.Close()
+        $out = $proc.StandardOutput.ReadToEndAsync()
+        $err = $proc.StandardError.ReadToEndAsync()
+        if (-not $proc.WaitForExit($seconds * 1000)) {
+            $answer.Why = "no answer within $seconds seconds"
+            $kill = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\taskkill.exe') -ArgumentList "/PID $($proc.Id) /T /F" -WindowStyle Hidden -PassThru
+            [void]$kill.WaitForExit(3000)
+            return $answer
+        }
+        if (-not $out.Wait(2000)) {
+            $answer.Why = 'the answer did not end'
+            return $answer
+        }
+        $answer.Out = $out.Result
+        $answer.ExitCode = $proc.ExitCode
+        if ($proc.ExitCode -ne 0) {
+            $answer.Why = "exit $($proc.ExitCode)"
+            if ($err.Wait(500)) { $answer.Why += ": $($err.Result.Trim())" }
+        }
+        $answer.Asked = $true
+    } catch {
+        $answer.Why = $_.Exception.Message
+    }
+    return $answer
+}
+
+Write-CloseRecord 'started'
+
+# From here to the end is ONE try/finally (its body is not indented): `exit` runs the finally too, so every
+# allowed or blocked close leaves a complete line, an error in the guard included. A stop leaves only "started".
+$guardResult  = 'BLOCKED'
+$guardCrashed = $false
+try {
+
 # --- Waiver short-circuit -------------------------------------------------
 
-if (Test-Path $waiver) {
-    [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum has explicit Step 7a waiver at $waiver -- allowing commit")
+if (Test-Waiver $waiver) {
+    [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum has explicit Step 7a waiver at $waiver -- allowing commit; NOTHING was checked")
+    foreach ($g in @($gates.Keys)) { $gates[$g] = 'WAIVED' }
+    $waivedHead = (Invoke-LocalGit @('rev-parse', '--verify', 'HEAD') | Out-String).Trim()   # for the record only
+    if ($waivedHead -match '^[0-9a-f]{40}$') { $headSha = $waivedHead }
+    $guardResult = 'ALLOWED'
     exit 0
 }
 
 # --- Artifact presence ----------------------------------------------------
 
+$gates['reviews'] = 'BLOCKED'
 $missing = @()
 if (-not (Test-Path $codex))    { $missing += $codex }
 if (-not (Test-Path $reviewer)) { $missing += $reviewer }
@@ -238,7 +353,7 @@ if ($missing.Count -gt 0) {
     [Console]::Error.WriteLine('')
     [Console]::Error.WriteLine('Remediation:')
     [Console]::Error.WriteLine('  1. Run dual-lens Step 7a review against the sprint diff (cycle cap 5 per lens; docs/WORKFLOW.md Step 7a).')
-    [Console]::Error.WriteLine('  2. Save artifacts to the paths above. Each must include a "verdict:" line.')
+    [Console]::Error.WriteLine('  2. Save artifacts to the paths above. Each starts with "verdict:" and "reviewed-against-commit:".')
     [Console]::Error.WriteLine('  3. Absorb any BLOCKERs in follow-up commits.')
     [Console]::Error.WriteLine('  4. Re-attempt the sprint-close commit.')
     [Console]::Error.WriteLine('')
@@ -248,15 +363,20 @@ if ($missing.Count -gt 0) {
 }
 
 # --- Resolve HEAD SHA (parent of the pending close commit) ----------------
-# Required for the staleness check below. If git fails (not a repo, etc.),
-# fail-open per existing convention (the gate is best-effort defense).
+# The reviews, the source and the CI run are all judged against it, so a HEAD that cannot be read blocks.
 
-$headSha = $null
-try {
-    $headSha = (git rev-parse HEAD 2>$null | Out-String).Trim()
-} catch {
-    [Console]::Error.WriteLine("sprint-close-guard: git rev-parse HEAD failed ($_); skipping staleness check")
+$headSha = (Invoke-LocalGit @('rev-parse', '--verify', 'HEAD') | Out-String).Trim()
+if ($headSha -notmatch '^[0-9a-f]{40}$') {
+    $headSha = $null
+    [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit: git cannot name HEAD, the version being closed.")
+    exit 2
 }
+
+# --- Verdicts that approve ------------------------------------------------
+$allowedVerdicts = @('APPROVED', 'APPROVED-WITH-WARNINGS', 'CLOSE-WITH-WARNINGS')
+$verdictWaiver = Join-Path $reviewsDir "SPRINT-$sprintNum-verdict-WAIVED.md"
+$verdictWaived = Test-Waiver $verdictWaiver
+$reviewNotes = @()
 
 # --- Review-floor waiver (S146, owner decision 2026-10-26) ------------------
 # WHY THIS EXISTS. The model check in the artifact loop below holds the Step 7a internal
@@ -279,9 +399,10 @@ try {
 # tokens and refuses any use of the sprint number in it. Inside the block the waiver is one
 # boolean on the reviewer condition.
 $reviewFloorWaiver = Join-Path $reviewsDir "SPRINT-$sprintNum-review-floor-WAIVED.md"
-$reviewFloorWaived = Test-Path $reviewFloorWaiver
+$reviewFloorWaived = Test-Waiver $reviewFloorWaiver
 if ($reviewFloorWaived) {
     [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum has a review-floor waiver at $reviewFloorWaiver -- the Step 7a internal artifact's reviewed-by-model is not checked against the floor; every other gate still applies")
+    $reviewNotes += 'model WAIVED'
 }
 
 # --- Verdict line + staleness check ---------------------------------------
@@ -311,15 +432,40 @@ foreach ($artifact in @($codex, $reviewer)) {
         exit 2
     }
 
-    if ($content -notmatch '(?im)^\s*verdict\s*:\s*\S') {
+    # Only the head counts, the lines before the first blank line (S158): a verdict, a model or a commit that is
+    # quoted further down can neither approve, block nor stand in for the real one.
+    $head = @()
+    foreach ($line in ([string]$content -split '\r?\n')) {
+        if (-not $line.Trim()) { break }
+        $head += $line
+    }
+    $content = $head -join "`n"
+
+    $verdicts = @([regex]::Matches($content, '(?im)^[ \t]*verdict[ \t]*:[ \t]*(?<word>\S*)') | ForEach-Object { $_.Groups['word'].Value })
+    if ($verdicts.Count -ne 1) {
         [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit.")
         [Console]::Error.WriteLine('')
-        [Console]::Error.WriteLine('Artifact present but lacks a "verdict:" line:')
+        [Console]::Error.WriteLine("The head of the review file holds $($verdicts.Count) verdict lines; it must hold exactly one:")
         [Console]::Error.WriteLine("  $artifact")
         [Console]::Error.WriteLine('')
-        [Console]::Error.WriteLine('Add a line in the form: verdict: <APPROVED | APPROVED-WITH-WARNINGS | BLOCKED | ...>')
-        [Console]::Error.WriteLine('Any non-empty verdict value satisfies the gate.')
+        [Console]::Error.WriteLine('The head is the lines before the first blank line. Put verdict, commit and model there, and')
+        [Console]::Error.WriteLine('keep only the last review cycle in this file.')
         exit 2
+    }
+    if ($allowedVerdicts -notcontains $verdicts[0]) {
+        if ($verdictWaived) {
+            [Console]::Error.WriteLine("sprint-close-guard: verdict '$($verdicts[0])' in $artifact is let through by the waiver at $verdictWaiver")
+            $reviewNotes += "verdict '$($verdicts[0])' WAIVED"
+        } else {
+            [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit.")
+            [Console]::Error.WriteLine('')
+            [Console]::Error.WriteLine("The review does not approve this version: verdict '$($verdicts[0])'")
+            [Console]::Error.WriteLine("  $artifact")
+            [Console]::Error.WriteLine('')
+            [Console]::Error.WriteLine("Allowed: $($allowedVerdicts -join ' | '). The first word decides.")
+            [Console]::Error.WriteLine("Fix the findings and review again, or give the reason in $verdictWaiver.")
+            exit 2
+        }
     }
 
     # Model-routing check (owner ruling 2026-09-07, WORKFLOW.md § Model Routing): the INTERNAL
@@ -380,8 +526,6 @@ foreach ($artifact in @($codex, $reviewer)) {
     }
 
     # Staleness check: artifact must declare which commit was reviewed.
-    # Skip if HEAD resolution failed above (fail-open per existing convention).
-    if (-not $headSha) { continue }
 
     $reviewedSha = $null
     if ($content -match '(?im)^\s*reviewed-against-commit\s*:\s*([0-9a-fA-F]{7,40})') {
@@ -424,88 +568,15 @@ foreach ($artifact in @($codex, $reviewer)) {
     }
 }
 
-# --- CI-health gate (S63 post-close governance) -----------------------------
-# The latest COMPLETED push-triggered CI run on master must not be a 'failure'.
-# Fail-open on infrastructure problems; fail-closed only on a real red run.
-
-$ciHealthWaiver = Join-Path $reviewsDir "SPRINT-$sprintNum-ci-health-WAIVED.md"
-if (Test-Path $ciHealthWaiver) {
-    [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum has a CI-health waiver at $ciHealthWaiver -- skipping the CI-health gate")
-} else {
-    $ciConclusion = $null
-    $ciTitle = ''
-    $ciUrl = ''
-
-    if ($env:STATSTID_CI_HEALTH_MOCK -and $sprintNum -eq '99') {
-        # Test seam for test-sprint-close-guard.ps1 — deterministic, no network.
-        # HARDENED (cycle-1 Codex WARNING): honored ONLY for the harness's reserved
-        # sprint number S99, so a leaked/persistent env var can never silently
-        # disable the gate for a real close. Loud on stderr whenever used.
-        [Console]::Error.WriteLine("sprint-close-guard: CI-health gate using MOCKED conclusion '$($env:STATSTID_CI_HEALTH_MOCK)' (test seam, S99 only)")
-        $ciConclusion = $env:STATSTID_CI_HEALTH_MOCK
-        $ciTitle = '(mocked run)'
-        $ciUrl = '(mocked)'
-    } else {
-        try {
-            # S144 close (2026-09-29): do NOT pass `--status completed`. With that filter GitHub's
-            # run-listing API served a stale answer (the S138 red run from 2026-09-03) while the
-            # newest completed push run on master was green — from PowerShell every time, from
-            # Bash once in two — and the gate blocked a close over a green master
-            # (.claude/reviews/SPRINT-144-ci-health-WAIVED.md). The unfiltered listing is
-            # consistent, so list a few runs and take the newest COMPLETED one on the client side.
-            $ghJson = gh run list --branch master --event push --limit 10 --json status,conclusion,displayTitle,url,createdAt 2>$null | Out-String
-            if ($LASTEXITCODE -eq 0 -and $ghJson.Trim()) {
-                # Capture the array FIRST: in Windows PowerShell 5.1, ConvertFrom-Json emits a JSON
-                # array as ONE pipeline object, so filtering it directly would compare the whole list.
-                $allRuns = ($ghJson | ConvertFrom-Json)
-                $ghRuns = @($allRuns | Where-Object { $_.status -eq 'completed' } | Sort-Object createdAt -Descending)
-                if ($ghRuns.Count -ge 1) {
-                    $ciConclusion = $ghRuns[0].conclusion
-                    $ciTitle = $ghRuns[0].displayTitle
-                    $ciUrl = $ghRuns[0].url
-                }
-            }
-        } catch {
-            # gh missing / unauthenticated / network down — best-effort gate, allow.
-            [Console]::Error.WriteLine("sprint-close-guard: CI-health check could not run ($_); allowing (fail-open)")
-        }
-    }
-
-    if ($ciConclusion -eq 'failure') {
-        [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit.")
-        [Console]::Error.WriteLine('')
-        [Console]::Error.WriteLine('CI is RED on master (latest completed push-triggered run):')
-        [Console]::Error.WriteLine("  $ciTitle")
-        [Console]::Error.WriteLine("  $ciUrl")
-        [Console]::Error.WriteLine('')
-        [Console]::Error.WriteLine('Per S63 post-close governance: you cannot close sprint N+1 on top of a')
-        [Console]::Error.WriteLine('red sprint N. A red CI that nobody reads is not enforcement (P8) — the')
-        [Console]::Error.WriteLine('regression step was red on every master push >= S57 while a ~47-test')
-        [Console]::Error.WriteLine('deterministic-failure cluster accumulated invisibly.')
-        [Console]::Error.WriteLine('')
-        [Console]::Error.WriteLine('Remediation:')
-        [Console]::Error.WriteLine('  1. Inspect the failing run (gh run view <id> --log-failed).')
-        [Console]::Error.WriteLine('  2. Fix the failures (or land the fix that turns master green) BEFORE close.')
-        [Console]::Error.WriteLine('  3. Re-attempt the sprint-close commit once a green master run exists.')
-        [Console]::Error.WriteLine('')
-        [Console]::Error.WriteLine('Explicit waiver (use sparingly, document reason + the tracked debt item):')
-        [Console]::Error.WriteLine("  Create $ciHealthWaiver with rationale.")
-        exit 2
-    }
-
-    if (-not $ciConclusion) {
-        [Console]::Error.WriteLine('sprint-close-guard: no completed master CI run found; allowing (fail-open)')
-    } elseif ($ciConclusion -ne 'success') {
-        # cancelled / skipped / neutral etc. — ambiguous, not a proven red; allow with a note.
-        [Console]::Error.WriteLine("sprint-close-guard: latest master CI run conclusion is '$ciConclusion' (not success, not failure); allowing with this note")
-    }
-}
+$gates['reviews'] = if ($reviewNotes) { "ok, $($reviewNotes -join ', ')" } else { 'ok' }
 
 # --- Consecutive-CI-pending gate (S63 post-close governance) -----------------
 # If the sprint log being closed AND the previous sprint's log BOTH carry
 # "CI-pending" on their `**Test Verified**` header line, require a waiver.
 # Line-anchored so narrative mentions of CI-pending elsewhere don't trigger.
 
+$gates['ci-pending'] = 'BLOCKED'
+$ciPendingNote = 'ok'
 $ciPendingWaiver = Join-Path $reviewsDir "SPRINT-$sprintNum-ci-pending-WAIVED.md"
 # Same S99-only hardening as the CI mock: a leaked STATSTID_SPRINTS_DIR (e.g. an
 # empty dir) must not be able to blind the consecutive-CI-pending check for a
@@ -533,7 +604,8 @@ $prevSprintNum = [int]$sprintNum - 1
 $prevSprintLog = Join-Path $sprintsDir "SPRINT-$prevSprintNum.md"
 
 if ((Test-CiPendingTestVerifiedLine $curSprintLog) -and (Test-CiPendingTestVerifiedLine $prevSprintLog)) {
-    if (Test-Path $ciPendingWaiver) {
+    if (Test-Waiver $ciPendingWaiver) {
+        $ciPendingNote = 'WAIVED'
         [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum is a second-consecutive CI-pending close but has a waiver at $ciPendingWaiver -- allowing")
     } else {
         [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit.")
@@ -556,61 +628,63 @@ if ((Test-CiPendingTestVerifiedLine $curSprintLog) -and (Test-CiPendingTestVerif
     }
 }
 
-# --- Untracked-source gate (FAIL-003, post-S111 governance) ------------------
-# The S111 close commit (35bcdf4) claimed the spec≡runtime gate while its three
-# test files sat UNTRACKED: local build/test globs everything on disk, so every
-# local run was green, but CI built the committed tree without them (regression
-# 1155 = S110's, unnoticed). `git commit -a` stages modifications, never
-# untracked files — new test files are exactly the class that gets missed.
-# This gate blocks a close while `??` entries exist under a source root, so the
-# tree that passed locally is provably the tree being committed.
-# Fail-open on git errors per this hook's best-effort convention.
-# Test seam: $env:STATSTID_UNTRACKED_MOCK (newline-separated paths, or 'clean')
-# skips git — honored ONLY for the harness-reserved S99, same hardening as the
-# other seams (a leaked env var must not blind the gate for a real close).
+$gates['ci-pending'] = $ciPendingNote
 
+# --- Source gate (FAIL-003; all changes since S158, QUAL-326) ----------------
+# Nothing CI checks may differ from K: not changed, staged, deleted or new. The review read K and CI ran K, so a
+# difference is code that nobody reviewed or tested, whether it is left out of the close commit or taken in.
+# (S111 closed with three test files that were only on disk; every local run was green.) Git is asked without
+# rename detection, so a moved file counts under both names. A git that cannot answer blocks: nothing is proven.
+# docs/generated and docs/api are here because CI checks them.
+# Test seam: $env:STATSTID_STATUS_MOCK (lines as `git status --porcelain` gives them, or 'clean'), S99 only.
+
+$gates['source'] = 'BLOCKED'
+$protectedPaths = @('src', 'tests', 'tools', 'frontend', 'docker', '.github', '.claude/hooks', '.claude/agents',
+    '.claude/settings.json', 'docs/generated', 'docs/api', '.editorconfig', 'StatsTid.sln', 'Directory.Build.props',
+    'global.json', 'coverlet.runsettings', '.gitleaks.toml', '.gitignore')
 $untrackedWaiver = Join-Path $reviewsDir "SPRINT-$sprintNum-untracked-WAIVED.md"
-if (Test-Path $untrackedWaiver) {
-    [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum has an untracked-source waiver at $untrackedWaiver -- skipping the untracked-source gate")
-} else {
-    $untrackedSource = @()
-    if ($env:STATSTID_UNTRACKED_MOCK -and $sprintNum -eq '99') {
-        [Console]::Error.WriteLine("sprint-close-guard: untracked-source gate using MOCKED status (test seam, S99 only)")
-        if ($env:STATSTID_UNTRACKED_MOCK -ne 'clean') {
-            $untrackedSource = @($env:STATSTID_UNTRACKED_MOCK -split "`n" | Where-Object { $_.Trim() })
-        }
-    } else {
-        try {
-            $porcelain = git status --porcelain -- src tests tools frontend 2>$null
-            if ($LASTEXITCODE -eq 0 -and $porcelain) {
-                $untrackedSource = @($porcelain | Where-Object { $_ -match '^\?\?' } | ForEach-Object { $_.Substring(3) })
-            }
-        } catch {
-            [Console]::Error.WriteLine("sprint-close-guard: untracked-source check could not run ($_); allowing (fail-open)")
-        }
-    }
+$sourceWaiver    = Join-Path $reviewsDir "SPRINT-$sprintNum-source-WAIVED.md"
 
-    if ($untrackedSource.Count -gt 0) {
-        [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit.")
-        [Console]::Error.WriteLine('')
-        [Console]::Error.WriteLine('UNTRACKED files exist under a source root (src/tests/tools/frontend):')
-        foreach ($f in $untrackedSource) {
-            [Console]::Error.WriteLine("  ?? $f")
-        }
-        [Console]::Error.WriteLine('')
-        [Console]::Error.WriteLine('Local build/test globs everything on disk, so local green does NOT prove')
-        [Console]::Error.WriteLine('these files are in the commit — CI builds only the committed tree. This is')
-        [Console]::Error.WriteLine('FAIL-003: the S111 spec≡runtime gate files were verified locally, claimed')
-        [Console]::Error.WriteLine('in the close commit, and absent from CI for two days.')
-        [Console]::Error.WriteLine('')
-        [Console]::Error.WriteLine('Remediation:')
-        [Console]::Error.WriteLine('  1. git add the files into the close commit (the usual case), OR')
-        [Console]::Error.WriteLine('  2. delete/relocate files that do not belong in the repo, OR')
-        [Console]::Error.WriteLine('  3. create an explicit waiver documenting why they legitimately stay uncommitted:')
-        [Console]::Error.WriteLine("     $untrackedWaiver")
+if ($env:STATSTID_STATUS_MOCK -and $sprintNum -eq '99') {
+    [Console]::Error.WriteLine('sprint-close-guard: source gate using MOCKED status (test seam, S99 only)')
+    $porcelain = if ($env:STATSTID_STATUS_MOCK -eq 'clean') { @() } else { $env:STATSTID_STATUS_MOCK -split '\r?\n' }
+} else {
+    $porcelain = Invoke-LocalGit (@('-c', 'core.quotepath=false', 'status', '--porcelain', '--no-renames', '--untracked-files=all', '--') + $protectedPaths)
+    if ($LASTEXITCODE -ne 0) {
+        [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit: git status failed, so it is not proven that the source is K's.")
         exit 2
     }
 }
+$differences  = @($porcelain | Where-Object { $_ -and $_.Trim() })
+$newFiles     = @($differences | Where-Object { $_.StartsWith('??') })
+$changedFiles = @($differences | Where-Object { -not $_.StartsWith('??') })
+$sourceNotes  = @()
+if ($newFiles.Count -gt 0 -and (Test-Waiver $untrackedWaiver)) {
+    $sourceNotes += "$($newFiles.Count) new WAIVED"
+    foreach ($f in $newFiles) { [Console]::Error.WriteLine("sprint-close-guard: not in K, let through by $($untrackedWaiver): $f") }
+    $newFiles = @()
+}
+if ($changedFiles.Count -gt 0 -and (Test-Waiver $sourceWaiver)) {
+    $sourceNotes += "$($changedFiles.Count) changed WAIVED"
+    foreach ($f in $changedFiles) { [Console]::Error.WriteLine("sprint-close-guard: not in K, let through by $($sourceWaiver): $f") }
+    $changedFiles = @()
+}
+if ($newFiles.Count + $changedFiles.Count -gt 0) {
+    [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit.")
+    [Console]::Error.WriteLine('')
+    [Console]::Error.WriteLine("The source differs from K ($headSha), the version that was reviewed and tested:")
+    foreach ($f in ($changedFiles + $newFiles)) { [Console]::Error.WriteLine("  $f") }
+    [Console]::Error.WriteLine('')
+    [Console]::Error.WriteLine('A close commit holds records only (FAIL-003, QUAL-326).')
+    [Console]::Error.WriteLine('Remediation:')
+    [Console]::Error.WriteLine('  1. commit the change, and review and test the new K, OR')
+    [Console]::Error.WriteLine('  2. undo it, or move files that do not belong in the repository, OR')
+    [Console]::Error.WriteLine('  3. give the reason in a waiver:')
+    if ($changedFiles.Count -gt 0) { [Console]::Error.WriteLine("     $sourceWaiver") }
+    if ($newFiles.Count -gt 0)     { [Console]::Error.WriteLine("     $untrackedWaiver") }
+    exit 2
+}
+$gates['source'] = if ($sourceNotes) { "ok, $($sourceNotes -join ', ')" } else { 'ok' }
 
 # --- Worktree-teardown gate (S141-owed, built S143 / TASK-14309) -------------
 # WHY THIS EXISTS. S141 named worktree teardown as owed work and did not gate it;
@@ -634,8 +708,11 @@ if (Test-Path $untrackedWaiver) {
 # skips git — honored ONLY for the harness-reserved S99, the same hardening every
 # other seam in this file carries. A leaked env var must not blind a real close.
 
+$gates['worktrees'] = 'BLOCKED'
+$worktreeNote = 'ok'
 $worktreeWaiver = Join-Path $reviewsDir "SPRINT-$sprintNum-worktree-WAIVED.md"
-if (Test-Path $worktreeWaiver) {
+if (Test-Waiver $worktreeWaiver) {
+    $worktreeNote = 'WAIVED'
     [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum has a worktree waiver at $worktreeWaiver -- skipping the worktree-teardown gate")
 } else {
     $leftoverWorktrees = @()
@@ -654,8 +731,9 @@ if (Test-Path $worktreeWaiver) {
                 if ($paths.Count -gt 1) {
                     $leftoverWorktrees = @($paths | Select-Object -Skip 1)
                 }
-            }
+            } else { $worktreeNote = 'not checked' }
         } catch {
+            $worktreeNote = 'not checked'
             [Console]::Error.WriteLine("sprint-close-guard: worktree check could not run ($_); allowing (fail-open)")
         }
     }
@@ -685,6 +763,8 @@ if (Test-Path $worktreeWaiver) {
     }
 }
 
+$gates['worktrees'] = $worktreeNote
+
 # --- Task-ledger gate (S141 post-close governance) ---------------------------
 # WHY THIS EXISTS. S141's plan named seventeen tasks across four waves. Waves 1,
 # 2, 3 and 3b were dispatched; WAVE 4 WAS NEVER DISPATCHED, and the sprint closed
@@ -709,8 +789,11 @@ if (Test-Path $worktreeWaiver) {
 # Test seam: $env:STATSTID_SPRINTLOG_MOCK (a path) — honored ONLY for the
 # harness-reserved S99, same hardening as the other seams.
 
+$gates['ledger'] = 'BLOCKED'
+$ledgerNote = 'ok'
 $ledgerWaiver = Join-Path $reviewsDir "SPRINT-$sprintNum-ledger-WAIVED.md"
-if (Test-Path $ledgerWaiver) {
+if (Test-Waiver $ledgerWaiver) {
+    $ledgerNote = 'WAIVED'
     [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum has a task-ledger waiver at $ledgerWaiver -- skipping the task-ledger gate")
 } else {
     $sprintLog = Join-Path (Get-Location) "docs/sprints/SPRINT-$sprintNum.md"
@@ -724,6 +807,7 @@ if (Test-Path $ledgerWaiver) {
         # (tools/check_docs.py sprint-inventory). Blocking here too would only
         # duplicate that signal with a worse message.
         [Console]::Error.WriteLine("sprint-close-guard: no sprint log at $sprintLog; skipping the task-ledger gate (the docs job owns that failure)")
+        $ledgerNote = 'not checked'
     } else {
         $logText = ''
         try {
@@ -732,6 +816,7 @@ if (Test-Path $ledgerWaiver) {
             [Console]::Error.WriteLine("sprint-close-guard: could not read $sprintLog ($_); allowing (fail-open)")
         }
 
+        if (-not $logText) { $ledgerNote = 'not checked' }
         if ($logText) {
             # Every distinct TASK-<digits> the log mentions anywhere.
             $planned = @([regex]::Matches($logText, 'TASK-(\d+)') | ForEach-Object { $_.Value } | Sort-Object -Unique)
@@ -795,5 +880,130 @@ if (Test-Path $ledgerWaiver) {
     }
 }
 
-# All checks passed
+$gates['ledger'] = $ledgerNote
+
+# --- Network gates: master in K, then K's CI run (S63; about K since S158, QUAL-326) ---
+# S63: a red CI that nobody reads is not enforcement. Until S158 this asked about master's last run, which at a
+# close is the PREVIOUS sprint's: K could be red, running or untested. A close commit has no run of its own until
+# master is pushed, so K's run is the one that speaks, together with the source gate above.
+
+$ciHealthWaiver = Join-Path $reviewsDir "SPRINT-$sprintNum-ci-health-WAIVED.md"
+if (Test-Waiver $ciHealthWaiver) {
+    [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum has a CI-health waiver at $ciHealthWaiver -- not checked: that master is in K, and K's CI run")
+    $gates['master in K'] = 'WAIVED'
+    $gates["K's run"] = 'WAIVED'
+} else {
+    # (1) Master's tip, as the remote has it now, must be in K.
+    $gates['master in K'] = 'BLOCKED'
+    $remoteExe = 'git'
+    if ($env:STATSTID_REMOTE_EXE_MOCK -and $sprintNum -eq '99') {
+        [Console]::Error.WriteLine('sprint-close-guard: master question using a MOCKED program (test seam, S99 only)')
+        $remoteExe = $env:STATSTID_REMOTE_EXE_MOCK
+    }
+    $remote = Invoke-Bounded $remoteExe 'ls-remote origin refs/heads/master'
+    if (-not $remote.Asked -or $remote.ExitCode -ne 0) {
+        [Console]::Error.WriteLine("sprint-close-guard: COULD NOT ASK the remote for master ($($remote.Why)); allowing with this note. NOT PROVEN: that K contains master.")
+        $gates['master in K'] = 'could not ask'
+    } else {
+        $masterProblem = ''
+        $remoteLines = @($remote.Out -split '\r?\n' | Where-Object { $_.Trim() })
+        if ($remoteLines.Count -ne 1 -or $remoteLines[0] -notmatch '^([0-9a-f]{40})\s+refs/heads/master\s*$') {
+            $masterProblem = 'the remote answered, but not with one readable tip of master'
+        } else {
+            $masterTip = $matches[1]
+            if ($env:STATSTID_ANCESTRY_MOCK -eq 'error' -and $sprintNum -eq '99') {
+                $ancestry = 128
+            } else {
+                # 0: contained. 1: not. Anything else (128: the tip is unknown here): not proven.
+                $null = Invoke-LocalGit @('merge-base', '--is-ancestor', $masterTip, $headSha)
+                $ancestry = $LASTEXITCODE
+            }
+            if ($ancestry -eq 1) { $masterProblem = 'master has commits that K does not have' }
+            elseif ($ancestry -ne 0) { $masterProblem = "it cannot be proven that master is in K (git exit $ancestry; run git fetch first if the tip is unknown here)" }
+        }
+        if ($masterProblem) {
+            [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit.")
+            [Console]::Error.WriteLine('')
+            [Console]::Error.WriteLine("K is not proven to contain master: $masterProblem.")
+            [Console]::Error.WriteLine("  master on the remote: $masterTip")
+            [Console]::Error.WriteLine("  K:                    $headSha")
+            [Console]::Error.WriteLine('')
+            [Console]::Error.WriteLine("A pull-request run tests K together with master, so K's green run would speak for something else.")
+            [Console]::Error.WriteLine('Merge master, then review and test the new K. Or give the reason in a waiver:')
+            [Console]::Error.WriteLine("  $ciHealthWaiver")
+            exit 2
+        }
+        $gates['master in K'] = 'ok'
+    }
+
+    # (2) K's newest "StatsTid CI" run, whatever started it, must be finished and green. The newest is chosen
+    # first and judged after. No filter on GitHub's side but the commit: in S144 a filter on status was
+    # answered with an old run. A rerun counts with its current attempt, since GitHub reports that one.
+    $gates["K's run"] = 'BLOCKED'
+    $ghExe = 'gh'
+    if ($env:STATSTID_GH_EXE_MOCK -and $sprintNum -eq '99') {
+        [Console]::Error.WriteLine('sprint-close-guard: CI-health gate using MOCKED conclusion (a prepared program, test seam, S99 only)')
+        $ghExe = $env:STATSTID_GH_EXE_MOCK
+    }
+    $gh = Invoke-Bounded $ghExe "run list --commit $headSha --limit 1000 --json databaseId,status,conclusion,createdAt,url,headSha,workflowName"
+    if (-not $gh.Asked -or $gh.ExitCode -ne 0) {
+        [Console]::Error.WriteLine("sprint-close-guard: COULD NOT ASK GitHub for K's CI run ($($gh.Why)); allowing with this note. NOT PROVEN: that K was tested.")
+        $gates["K's run"] = 'could not ask'
+    } else {
+        $runProblem = ''
+        $runs = @()
+        try {
+            if (-not $gh.Out.Trim().StartsWith('[')) { throw 'not a list' }
+            # Captured first: Windows PowerShell 5.1 sends a JSON array down the pipeline as one object.
+            $allRuns = ConvertFrom-Json $gh.Out
+            $runs = @($allRuns | Where-Object { $_.workflowName -eq 'StatsTid CI' -and $_.headSha -eq $headSha } |
+                Sort-Object createdAt, { [long]$_.databaseId } -Descending)
+        } catch {
+            $runProblem = "GitHub's answer cannot be read ($($_.Exception.Message))"
+        }
+        if (-not $runProblem) {
+            if ($runs.Count -eq 0) {
+                $runProblem = 'MISSING: K has no "StatsTid CI" run. Push K on a branch with a pull request to master.'
+            } else {
+                $newest = $runs[0]
+                $ciRunNote = "$($newest.databaseId) $($newest.status) $($newest.conclusion)".Trim()
+                if ($newest.status -ne 'completed') { $runProblem = "NOT FINISHED: K's newest run is '$($newest.status)'. Wait for it. $($newest.url)" }
+                elseif ($newest.conclusion -ne 'success') { $runProblem = "NOT GREEN: K's newest run ended with '$($newest.conclusion)'. $($newest.url)" }
+            }
+        }
+        if ($runProblem) {
+            [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit.")
+            [Console]::Error.WriteLine('')
+            [Console]::Error.WriteLine($runProblem)
+            [Console]::Error.WriteLine("  K: $headSha")
+            [Console]::Error.WriteLine('')
+            [Console]::Error.WriteLine('A sprint closes only on a version that CI has tested. Or give the reason in a waiver:')
+            [Console]::Error.WriteLine("  $ciHealthWaiver")
+            exit 2
+        }
+        $gates["K's run"] = 'ok'
+    }
+}
+
+$guardResult = 'ALLOWED'
 exit 0
+
+} catch {
+    # An error in this file blocks, and says so: an uncaught one would end the hook with exit 1, which lets the
+    # commit through. This code runs only for a close, and the full waiver above is the way past a broken guard.
+    $guardResult = "BLOCKED by an error in the guard, line $($_.InvocationInfo.ScriptLineNumber)"
+    [Console]::Error.WriteLine("sprint-close-guard: BLOCKING sprint S$sprintNum close commit: the guard itself failed at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)")
+    exit 2
+} finally {
+    # An error in here would turn a block into exit 1, so it blocks too.
+    try {
+        $kText = if ($headSha) { $headSha } else { '-' }
+        $gateText = ($gates.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; '
+        $summary = "K $kText | $guardResult | $gateText | run $ciRunNote | master $masterTip | $([int]$guardClock.Elapsed.TotalSeconds) s"
+        Write-CloseRecord $summary
+        if ($guardResult -eq 'ALLOWED') { [Console]::Error.WriteLine("sprint-close-guard: S$sprintNum $summary") }
+    } catch {
+        [Console]::Error.WriteLine("sprint-close-guard: BLOCKING: the record could not be made ($($_.Exception.Message))")
+        exit 2
+    }
+}
