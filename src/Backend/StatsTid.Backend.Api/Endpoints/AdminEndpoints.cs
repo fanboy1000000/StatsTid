@@ -44,6 +44,9 @@ public static class AdminEndpoints
     private const string MissingEffectiveFromError =
         "EffectiveFrom is required and must be a real date.";
 
+    /// <summary>The missing-code refusal of the three routes that write a person's agreement code.</summary>
+    private const string MissingAgreementCodeError = "AgreementCode is required.";
+
     // ── Role ID to hierarchy-level mapping for privilege check ──
     private static readonly Dictionary<string, int> RoleHierarchy = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -120,10 +123,12 @@ public static class AdminEndpoints
             // Create dialog works. AgreementCode/OkVersion are VESTIGIAL on the org tree
             // ("overenskomst is NOT a property of the org tree" per design_handoff_organisation)
             // — they do not drive employee agreements — so default them to the system
-            // defaults ('AC'/'OK24', see docker/postgres/init.sql) when blank. An explicit
-            // value is honored unchanged (backward-compatible).
+            // defaults ('AC'/'OK24', see docker/postgres/init.sql): the code when blank, the
+            // version when left out or null. An explicit agreement code is stored unchecked; a
+            // version that is sent, blank included, must be a known one (checked below), because
+            // the create-person form takes it from the organisation.
             var agreementCode = string.IsNullOrWhiteSpace(request.AgreementCode) ? "AC" : request.AgreementCode;
-            var okVersion = string.IsNullOrWhiteSpace(request.OkVersion) ? "OK24" : request.OkVersion;
+            var okVersion = request.OkVersion ?? "OK24";
 
             // S99/TASK-9900: OrgId is OPTIONAL — when blank the BACKEND owns the
             // id-generation policy (NOT the FE). Format: "ORG" + the first 8 hex chars of
@@ -190,6 +195,10 @@ public static class AdminEndpoints
                     ? $"{parentMaterializedPath}{orgId}/"
                     : $"/{orgId}/";
             }
+
+            // The last refusal before the transaction.
+            if (OkVersionRefusal(okVersion) is { } versionRefusal)
+                return versionRefusal;
 
             // Atomic INSERT + outbox-emit per ADR-018 D3 (S26 TASK-2605a prototype):
             // inline organizations INSERT and OrganizationCreated outbox enqueue ride
@@ -332,6 +341,10 @@ public static class AdminEndpoints
             var (allowed, reason) = await scopeValidator.ValidateOrgAccessAsync(actor, orgId, StatsTidRoles.LocalAdmin, ct);
             if (!allowed)
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
+
+            // Null or left out: unchanged. An empty text counts as sent.
+            if (request.OkVersion is not null && OkVersionRefusal(request.OkVersion) is { } versionRefusal)
+                return versionRefusal;
 
             // Atomic UPDATE + outbox-emit per ADR-018 D3 (S26 TASK-2605b):
             // inline organizations UPDATE and OrganizationUpdated outbox enqueue ride
@@ -858,6 +871,7 @@ public static class AdminEndpoints
             DbConnectionFactory dbFactory,
             IOutboxEnqueue outbox,
             UserAgreementCodeRepository userAgreementCodeRepo,
+            AgreementConfigRepository agreementConfigRepo,
             ReportingLineRepository reportingLineRepo,
             // S143 / TASK-14308 (QUAL-177, owner ruling OQ-4) — the create-person handler writes the
             // employee_profiles row through this repository's CreateAsync, the single write path shared
@@ -1009,6 +1023,19 @@ public static class AdminEndpoints
             var employmentStartDateDefaulted = request.EmploymentStartDate is null;
             var employmentStartDate = request.EmploymentStartDate ?? effectiveFrom;
 
+            // Last before the transaction, after the 409 for a known number: the OK version, then the agreement
+            // code. The code is checked on today, the first day of the row written below, also when the hire date
+            // is earlier.
+            if (OkVersionRefusal(request.OkVersion) is { } versionRefusal)
+                return versionRefusal;
+            if (string.IsNullOrWhiteSpace(request.AgreementCode))
+                return Results.BadRequest(new { error = MissingAgreementCodeError });
+            if (await AgreementCodeInForceCheck.RefusalAsync(
+                    agreementConfigRepo, request.AgreementCode, effectiveFrom, effectiveFrom, ct) is { } codeRefusal)
+                return codeRefusal;
+
+            var email = NormaliseEmail(request.Email);
+
             // S138 Step-5a (Reviewer BLOCKER, absorbed): the committed `users.version` for THIS
             // create. The users INSERT below writes version 1, but step (2c) then routes through
             // UserAgreementCodeRepository, which since S138 owns the `users.agreement_code` cache
@@ -1042,7 +1069,7 @@ public static class AdminEndpoints
                 cmd.Parameters.AddWithValue("username", request.Username);
                 cmd.Parameters.AddWithValue("passwordHash", passwordHash);
                 cmd.Parameters.AddWithValue("displayName", request.DisplayName);
-                cmd.Parameters.AddWithValue("email", (object?)request.Email ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("email", (object?)email ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("primaryOrgId", request.PrimaryOrgId);
                 cmd.Parameters.AddWithValue("agreementCode", request.AgreementCode);
                 cmd.Parameters.AddWithValue("okVersion", request.OkVersion);
@@ -1073,7 +1100,7 @@ public static class AdminEndpoints
                 var userNewData = JsonSerializer.Serialize(new
                 {
                     displayName = request.DisplayName,
-                    email = request.Email,
+                    email,
                     primaryOrgId = request.PrimaryOrgId,
                     agreementCode = request.AgreementCode,
                     employmentStartDate,
@@ -1603,7 +1630,7 @@ public static class AdminEndpoints
                 request.UserId,
                 request.Username,
                 request.DisplayName,
-                request.Email,
+                email,
                 request.PrimaryOrgId,
                 request.AgreementCode,
                 request.OkVersion,
@@ -1639,6 +1666,7 @@ public static class AdminEndpoints
             IOutboxEnqueue outbox,
             DbConnectionFactory dbFactory,
             UserAgreementCodeRepository userAgreementCodeRepo,
+            AgreementConfigRepository agreementConfigRepo,
             // S148 C-13 (ADR-040 D4) — the transfer's dated organisation write.
             UserOrganisationRepository userOrganisationRepo,
             // S138 / TASK-13803 — the HR diagnostic worklist writers (in-tx).
@@ -1800,6 +1828,14 @@ public static class AdminEndpoints
             // users.primary_org_id would otherwise disagree with the dated organisation until then.
             if (agreementCodeSupplied && request.EffectiveFrom == default)
                 return Results.UnprocessableEntity(new { error = MissingEffectiveFromError });
+
+            // The last refusals before the transaction. No code sent (left out or null): nothing to check.
+            if (agreementCodeSupplied && string.IsNullOrWhiteSpace(request.AgreementCode))
+                return Results.BadRequest(new { error = MissingAgreementCodeError });
+            if (agreementCodeSupplied
+                && await AgreementCodeInForceCheck.RefusalAsync(
+                    agreementConfigRepo, request.AgreementCode!, request.EffectiveFrom, today, ct) is { } codeRefusal)
+                return codeRefusal;
 
             // (`today` — the handler's ONE clock read — is read above the S147 departed-self guard.)
 
@@ -2198,7 +2234,8 @@ public static class AdminEndpoints
                 var newVersion = agreementResult?.UsersVersionAfter ?? (lockedVersion + 1);
                 newUserVersion = newVersion;
                 newDisplayName = request.DisplayName ?? lockedUser.DisplayName;
-                newEmail = request.Email ?? lockedUser.Email;
+                // Missing or null: unchanged. Empty or only spaces: cleared, stored as null.
+                newEmail = request.Email is null ? lockedUser.Email : NormaliseEmail(request.Email);
                 newPrimaryOrgId = request.PrimaryOrgId ?? lockedUser.PrimaryOrgId;
                 newAgreementCode = agreementResult?.NewAgreementCodeCache ?? lockedUser.AgreementCode;
 
@@ -2559,6 +2596,17 @@ public static class AdminEndpoints
                         request.CarryForwardToScheduledChange == true, agreementWrite, today);
                     if (carryTarget is { } carryFrom)
                     {
+                        // A second write with a first day of its own, so the code is asked for on that day too, on
+                        // this transaction. Refused: the first write is rolled back with it. A planned row that already
+                        // has the code is not written, and refuses nothing.
+                        if (await userAgreementCodeRepo.WouldChangeAsync(conn, tx, userId, request.AgreementCode!, carryFrom, ct)
+                            && await AgreementCodeInForceCheck.RefusalAsync(
+                                conn, tx, agreementConfigRepo, request.AgreementCode!, carryFrom, today, ct) is { } plannedRefusal)
+                        {
+                            await tx.RollbackAsync(ct);
+                            return plannedRefusal;
+                        }
+
                         SaveUserAgreementCodeResult carry;
                         (newVersion, carry) = await ApplyAgreementCarryForwardAsync(
                             conn, tx, userAgreementCodeRepo, worklistRepo, outbox, auditRepo,
@@ -2965,7 +3013,9 @@ public static class AdminEndpoints
         // (`user_agreement_codes.version` is a repository-internal row version and is never issued
         // to a client). 428 missing/malformed, 412 stale, 404 unknown user, 403 out of scope or
         // (S148 P-26) the actor changing their own code, 422 missing date or before the employment
-        // start (the latter DATE-FREE), 409 on a lost insert race or (SEC-062) organisation drift.
+        // start (the latter DATE-FREE), 400 for a missing code or one not in force (on the
+        // planned change's start too, when it is carried there), 409 on a lost insert race or
+        // (SEC-062) organisation drift.
         //
         // S141 / TASK-14104 (ADR-040 Increment 4) — two changes here. The FUTURE-DATE REFUSAL IS
         // LIFTED: this was the third of three endpoint validators that refused a date ahead before
@@ -2981,6 +3031,7 @@ public static class AdminEndpoints
             OrgScopeValidator scopeValidator,
             DbConnectionFactory dbFactory,
             UserAgreementCodeRepository userAgreementCodeRepo,
+            AgreementConfigRepository agreementConfigRepo,
             HrBackdateWorklistRepository worklistRepo,
             // S150 P-4 (TASK-15004) — the quota use re-derived under the new code.
             StatsTid.Backend.Api.Services.QuotaUseDeriver quotaUseDeriver,
@@ -3021,7 +3072,7 @@ public static class AdminEndpoints
                 return Results.Json(new { error = "Access denied", reason }, statusCode: 403);
 
             if (string.IsNullOrWhiteSpace(request.AgreementCode))
-                return Results.BadRequest(new { error = "AgreementCode is required." });
+                return Results.BadRequest(new { error = MissingAgreementCodeError });
 
             // Presence first (see the users PUT for the reasoning): an omitted non-nullable
             // DateOnly binds 0001-01-01, which any-past-date legality would otherwise turn into a
@@ -3046,6 +3097,11 @@ public static class AdminEndpoints
             if (!EtagHeaderHelper.TryParseIfMatch(
                     context.Request, out var expectedVersion, out var headerError))
                 return Results.Json(new { error = headerError }, statusCode: 428);
+
+            // The last refusal before the transaction.
+            if (await AgreementCodeInForceCheck.RefusalAsync(
+                    agreementConfigRepo, request.AgreementCode, request.EffectiveFrom, today, ct) is { } codeRefusal)
+                return codeRefusal;
 
             var actorId = actor.ActorId ?? "unknown";
             var actorRole = actor.ActorRole ?? "unknown";
@@ -3382,6 +3438,17 @@ public static class AdminEndpoints
                     request.CarryForwardToScheduledChange == true, result, today);
                 if (carryTarget is { } carryFrom)
                 {
+                    // A second write with a first day of its own, so the code is asked for on that day too, on
+                    // this transaction. Refused: the first write is rolled back with it. A planned row that already
+                    // has the code is not written, and refuses nothing.
+                    if (await userAgreementCodeRepo.WouldChangeAsync(conn, tx, userId, request.AgreementCode, carryFrom, ct)
+                        && await AgreementCodeInForceCheck.RefusalAsync(
+                            conn, tx, agreementConfigRepo, request.AgreementCode, carryFrom, today, ct) is { } plannedRefusal)
+                    {
+                        await tx.RollbackAsync(ct);
+                        return plannedRefusal;
+                    }
+
                     SaveUserAgreementCodeResult carry;
                     (newUsersVersion, carry) = await ApplyAgreementCarryForwardAsync(
                         conn, tx, userAgreementCodeRepo, worklistRepo, outbox, auditRepo,
@@ -4291,6 +4358,24 @@ public static class AdminEndpoints
         AgreementCode: org.AgreementCode,
         OkVersion: org.OkVersion);
 
+    /// <summary>The 400 for an OK version the resolver has no period for, or <c>null</c> for a known one.</summary>
+    private static IResult? OkVersionRefusal(string? okVersion)
+    {
+        if (okVersion is not null && OkVersionResolver.IsKnown(okVersion))
+            return null;
+        return Results.BadRequest(new
+        {
+            error = "ok_version_unknown",
+            message = string.IsNullOrWhiteSpace(okVersion)
+                ? "Angiv en OK-version."
+                : $"OK-versionen {okVersion} findes ikke.",
+        });
+    }
+
+    /// <summary>An e-mail as it is stored: blank is no e-mail (null), anything else is trimmed.</summary>
+    private static string? NormaliseEmail(string? email) =>
+        string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+
     // ── Request DTOs (co-located) ──
 
     private sealed class CreateOrganizationRequest
@@ -4331,7 +4416,8 @@ public static class AdminEndpoints
         public required string DisplayName { get; init; }
         public string? Email { get; init; }
         public required string PrimaryOrgId { get; init; }
-        public required string AgreementCode { get; init; }
+        // Optional on the wire so that a left-out code reaches the handler, which refuses it in words.
+        public string? AgreementCode { get; init; }
         public required string OkVersion { get; init; }
 
         // S136 / ADR-040 — OPTIONAL hire date (the wire contract is unchanged since S136).
