@@ -187,4 +187,36 @@ public sealed class ApproverLineClosersTests : IClassFixture<ApproverLineFixture
             "ReportingLineAssigned 2026-03-20..open; ReportingLineSuperseded 2026-01-01..2026-03-20",
             await _f.ScalarAsync(audited, running));
     }
+
+    /// <summary>
+    /// <b>GUARD</b> (contract K8: the earliest free day is taken from the person's lines, in any organisation).
+    /// The person is moved on 20 March, so the line in the old organisation ends that day. A new approver in the new
+    /// organisation from 1 March is refused with 20 March and nothing is stored; from 20 March it is accepted.
+    /// <para><b>Red conditions.</b> Mutation: the search for the earliest free day looks only in the new
+    /// organisation: "Expected 409, got 201".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "GUARD")]
+    public async Task AfterAMove_ANewApproverInTheNewOrganisation_CannotStartBeforeTheDayOfTheMove()
+    {
+        const string person = "s157ac_p6", old = "s157ac_a6", next = "s157ac_c6";
+        await _f.SeedPeopleAsync(person, old);
+        await _f.Base.SeedAsync(OtherOrg, next);
+        await _f.Base.SeedLineAsync(person, old);
+        var admin = _f.Admin("s157ac_admin6", Org, OtherOrg);
+        await ExpectAsync(HttpStatusCode.OK, await ReportingLineAuditFixture.SendAsync(
+            admin, HttpMethod.Put, $"/api/admin/users/{person}", new { primaryOrgId = OtherOrg },
+            ReportingLineAuditFixture.IfMatch(1)));
+        var before = await _f.StoredAsync(person);
+
+        await ApproverLineFixture.ExpectTooEarlyAsync(
+            await ApproverLineFixture.AssignAsync(admin, person, next, "2026-03-01", First),
+            "2026-03-20", "20-03-2026");
+        Assert.Equal(before, await _f.StoredAsync(person));
+
+        await ExpectAsync(HttpStatusCode.Created,
+            await ApproverLineFixture.AssignAsync(admin, person, next, "2026-03-20", First));
+        Assert.Equal(
+            $"PRIMARY {old} 2026-01-01..2026-03-20; PRIMARY {next} 2026-03-20..open", await _f.LinesAsync(person));
+    }
 }
