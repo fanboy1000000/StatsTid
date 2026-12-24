@@ -712,6 +712,7 @@ public static class BalanceEndpoints
             ConfigResolutionService configResolver,
             StatsTid.Backend.Api.Services.DailyNormCalculator dailyNormCalculator,
             DayDifference dayDifference,
+            ApprovalPeriodRepository approvalPeriodRepo,
             OrgScopeValidator scopeValidator,
             ILoggerFactory loggerFactory,
             TimeProvider timeProvider,
@@ -855,6 +856,15 @@ public static class BalanceEndpoints
                     * DayNorm.WorkingDaysPerWeek;
             }
 
+            // A leader gets a month's difference only when the month was sent and did not change while it was read, so
+            // the periods are read before the first of the hours (the absences) and again after the last
+            // (DayDifference).
+            var (leaderTierRead, _) = await ApprovalReadTier.ClassifyMonthViewTierIncludingTerminatedAsync(
+                scopeValidator, actor, employeeId, ct);
+            var leaderPeriodsBefore = leaderTierRead
+                ? await approvalPeriodRepo.GetByEmployeeAsync(employeeId, ct)
+                : null;
+
             // ── All absences for the employee (one read), mapped to entitlement type +
             // day-equivalents. The mapping is MANDATORY via the shared map (Step-0b Codex W1):
             // projection rows carry the ABSENCE type (e.g. SPECIAL_HOLIDAY_ALLOWANCE), not the
@@ -924,13 +934,10 @@ public static class BalanceEndpoints
             }
 
             // After the norm loop, which fails the request on an employment-record gap and leaves the year's
-            // configurations in the request; and after the hours above, because it reads the months' statuses last.
-            // A leader gets neither figure for a month the employee has not sent.
-            var (leaderTierRead, _) = await ApprovalReadTier.ClassifyMonthViewTierIncludingTerminatedAsync(
-                scopeValidator, actor, employeeId, ct);
+            // configurations in the request; and after the hours above, because it reads the periods last.
             var throughMonth = year < today.Year ? 12 : year == today.Year ? today.Month : 0;
             var differences = await dayDifference.ForYearAsync(
-                employeeId, year, throughMonth, workedByDate, allAbsences, leaderTierRead, ct);
+                employeeId, year, throughMonth, workedByDate, allAbsences, leaderPeriodsBefore, ct);
             foreach (var (month, hours) in differences)
                 months[month - 1] = months[month - 1] with
                 {

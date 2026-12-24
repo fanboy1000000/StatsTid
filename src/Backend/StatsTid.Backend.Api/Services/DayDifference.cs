@@ -48,14 +48,16 @@ public sealed class DayDifference
     /// <summary>
     /// The figures of January to <paramref name="throughMonth"/> of <paramref name="year"/>, by month number. A month
     /// is absent when no day in it counts, when it is wholly off the flex scheme, and for a leader when the employee
-    /// has not sent it.
+    /// has not sent it or it changed while it was read.
     /// </summary>
     /// <param name="workedByDate">Each day's clock hours. Never project hours: a day's work is its clock time
     /// (ADR-043 D10).</param>
     /// <param name="absences">The employee's current absence rows; days outside the range are ignored.</param>
-    /// <param name="leaderTierRead">True when the reader is a leader (<see cref="ApprovalReadTier"/>).</param>
-    /// <remarks>The months' statuses are read here, last, so the caller's hours are older than them: a month reopened
-    /// in between is withheld from a leader. An employment-record gap on a working day is the caller's to refuse
+    /// <param name="leaderPeriodsBefore">For a leader (<see cref="ApprovalReadTier"/>), the employee's periods as read
+    /// before any of the hours; null for every other reader.</param>
+    /// <remarks>The periods are read again here, after the hours. Every change of a month's status raises its version,
+    /// so for a leader a month with the same period and version in both reads has the hours that were sent; any other
+    /// month is withheld. An employment-record gap on a working day is the caller's to refuse
     /// (<see cref="DailyNormCalculator.ComputeRangeAsync"/> throws on it); here such a day has no known norm.</remarks>
     public async Task<IReadOnlyDictionary<int, CountedHours>> ForYearAsync(
         string employeeId,
@@ -63,7 +65,7 @@ public sealed class DayDifference
         int throughMonth,
         IReadOnlyDictionary<DateOnly, decimal> workedByDate,
         IReadOnlyList<AbsenceProjectionRow> absences,
-        bool leaderTierRead,
+        IReadOnlyList<ApprovalPeriod>? leaderPeriodsBefore,
         CancellationToken ct = default)
     {
         var months = new Dictionary<int, CountedHours>();
@@ -85,17 +87,18 @@ public sealed class DayDifference
             records = await DatedRecordTimeline.ReadAsync(conn, new[] { employeeId }, from, to, ct);
         }
 
-        var sentMonths = (await _approvalPeriodRepo.GetByEmployeeAsync(employeeId, ct))
-            .Where(p => ApprovalVisibility.IsSubmittedToManager(p.Status)
-                && p.PeriodStart.Year == year && p.PeriodStart.Day == 1
-                && p.PeriodEnd == p.PeriodStart.AddMonths(1).AddDays(-1))
-            .ToDictionary(p => p.PeriodStart.Month);
+        var leaderTierRead = leaderPeriodsBefore is not null;
+        var periodsBefore = ByMonth(leaderPeriodsBefore ?? [], year);
+        var periods = ByMonth(await _approvalPeriodRepo.GetByEmployeeAsync(employeeId, ct), year);
 
         var customs = _consumptionCalculator.CustomReader();
         for (var day = from; day <= to; day = day.AddDays(1))
         {
-            var sentMonth = sentMonths.GetValueOrDefault(day.Month);
+            var period = periods.GetValueOrDefault(day.Month);
+            var sentMonth = ApprovalVisibility.IsSubmittedToManager(period?.Status) ? period : null;
             if (leaderTierRead && sentMonth is null)
+                continue;
+            if (leaderTierRead && !IsSameVersion(periodsBefore.GetValueOrDefault(day.Month), period))
                 continue;
             if (!FlexMembership.IsOnScheme(hrFacts, day))
                 continue;
@@ -138,6 +141,16 @@ public sealed class DayDifference
 
         return months;
     }
+
+    /// <summary>The periods that are whole calendar months of <paramref name="year"/>, by month number.</summary>
+    private static Dictionary<int, ApprovalPeriod> ByMonth(IReadOnlyList<ApprovalPeriod> periods, int year) =>
+        periods
+            .Where(p => p.PeriodStart.Year == year && p.PeriodStart.Day == 1
+                && p.PeriodEnd == p.PeriodStart.AddMonths(1).AddDays(-1))
+            .ToDictionary(p => p.PeriodStart.Month);
+
+    private static bool IsSameVersion(ApprovalPeriod? before, ApprovalPeriod? after) =>
+        before?.PeriodId == after?.PeriodId && before?.Version == after?.Version;
 
     /// <summary>
     /// One day on the flex scheme whose norm is known, or null when the day does not count. The absences share the

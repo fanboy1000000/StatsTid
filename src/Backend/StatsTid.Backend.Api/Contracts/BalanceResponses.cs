@@ -245,7 +245,8 @@ public sealed record YearOverviewTiles(
 /// <paramref name="Diff"/> is the sum of Skema's day difference over the days that count and are on the flex
 /// scheme, and <paramref name="CreditedAbsenceHours"/> the absence and paid customary days counted on the same
 /// days. Both are null for a future month, a month with no day that counts, a month wholly off the flex scheme,
-/// and, for a leader, a month the employee has not sent. The daily flex cap and the days left out mean that
+/// and, for a leader, a month the employee has not sent or that changed while it was read.
+/// The daily flex cap and the days left out mean that
 /// <paramref name="WorkedHours"/> + <paramref name="CreditedAbsenceHours"/> − <paramref name="NormHours"/> is not
 /// <paramref name="Diff"/> in general.</summary>
 public sealed record YearOverviewMonth(
