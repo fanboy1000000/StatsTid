@@ -32,12 +32,12 @@ APPROVED → DRAFT (a manager or HR reopens it, never its owner; not after expor
 
 | From | To | Actor | Action |
 |------|----|-------|--------|
-| DRAFT | EMPLOYEE_APPROVED | Employee | Self-approve (`POST /api/approval/{id}/employee-approve`) |
+| DRAFT, or SUBMITTED on old rows | EMPLOYEE_APPROVED | The month's owner, in any role, or HR on the owner's behalf | Send (`POST /api/approval/send`; on an existing month also `POST /api/approval/{id}/employee-approve`) |
 | EMPLOYEE_APPROVED | APPROVED | The assigned approver or their stand-in, the leader of the employee's own unit, or HR | Manager approve (`POST /api/approval/{id}/approve`) |
 | EMPLOYEE_APPROVED | REJECTED | The assigned approver or their stand-in, the leader of the employee's own unit, or HR | Manager reject (`POST /api/approval/{id}/reject`) |
 | EMPLOYEE_APPROVED | DRAFT | The month's owner, in any role | Take back (`POST /api/approval/{id}/reopen`) |
 | EMPLOYEE_APPROVED or APPROVED | DRAFT | The assigned approver or their stand-in, the leader of the employee's own unit, or HR | Reopen (`POST /api/approval/{id}/reopen`). Refused once the month is exported to payroll, and refused for one's own approved month |
-| REJECTED | EMPLOYEE_APPROVED | Employee | Send again (`POST /api/approval/send`). The month stays REJECTED while it is edited; saving never changes a status, and a rejected month cannot be reopened |
+| REJECTED | EMPLOYEE_APPROVED | The month's owner, in any role, or HR on the owner's behalf | Send again (`POST /api/approval/send`). The month stays REJECTED while it is edited; saving never changes a status, and a rejected month cannot be reopened |
 
 ### Manager-transition authorization (S74 / ADR-027 D13 amendment)
 
