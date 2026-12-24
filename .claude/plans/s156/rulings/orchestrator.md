@@ -66,3 +66,19 @@
 39. The two ticks in K6 are approved, off by default. Without them HR would lose a real correction: the present agreement or part-time began earlier than recorded. They replace B-9c.
 40. The shared request for part-time and position is registered (QUAL-366); the drawer says so.
 41. The scope crossings are allowed: `rule-engine` changes the calls of the method in Backend and Infrastructure (15602, 15609), `backend-infrastructure` changes `OkVersionResolver.cs` (15604).
+
+## After Step 0b, cycle 1 (Codex BLOCKED 3/4/0, Fable APPROVED-WITH-WARNINGS 0/4/5)
+
+42. **Place of the agreement check:** before the transaction, after every refusal that comes before it today (scope 403, departed-self 403, 404, 428, shape 400). Every refusal decided inside the transaction comes after it: the self-change 403, a transfer's date and unit, 412, 409. Nothing is revealed: codes are public. K3 lists it per route, creation's 409 for a known number included. A test sends one's own record with a made-up code: 400.
+43. **Requests, not fields, have outcomes.** K6 lists the requests in order with the fields each can carry. All changed fields of one request share its outcome; only later requests are "ikke forsøgt". An unchanged field is never named, a transfer's name included. Rows: one request with several fields refused, and the same uncertain.
+44. **Creation:** the texts "ikke placeret" and "ikke gjort til leder" are used only for a clear refusal. After creation, a placement or promotion without a clear answer reads "Medarbejderen er oprettet. Det er uvist, om medarbejderen blev placeret i {enhed}." and correspondingly for leader; later steps "ikke forsøgt". Two rows.
+45. **Planned changes:** a carry-forward tick counts only while it is shown and its value is changed; when the value goes back or the date leaves the planned period, the tick is cleared. Today's assertions about sending the choice are kept.
+46. **Reasons for unit and leader steps** are the fixed Danish sentences `useUnitMutations.ts` already gives for the status. The file stays with 15605.
+47. **Editor inputs:** `ProfileEditor` gets `today` and `versionInForce` as props and the central row as the generated constraints type. The page reads today by the hook. 15607-T lists the six existing test files.
+48. **15602:** keeps today's argument order, `asOf` before `employmentEnd`, both required. The plan names the tests it may delete or move (Fable's list). Every other test: only the call.
+49. **The tile's label** ships with 15603 as the truth of today's rule: "Optjent med denne måned minus al registreret ferie". 15610 changes it if the answer is A or B.
+50. **M3** points at a direct method row: year from 1 January 2025, hired 1 July 2025, read 31 May 2026: 2.52.
+51. **Prerequisites:** each task's row names the commits its worktree must hold before it starts; the brief gives the sha. 15609-T1 and T2 start from the merge of 15602. The CI-1 branch is made of the merges in the plan's order.
+52. **CI-1's table** gets the missing rows. Tests that need a type the sprint creates live on the code branch and are named as such. Page fixtures typed by the generated file are merged in the commit that regenerates it.
+53. **B-22a** says how the other database error is made. 15606-T runs the six other files that show the position page.
+54. **15609 runs the DemoSeed tests.** If the demo data books more than the new limit, the data changes, not the rule.
