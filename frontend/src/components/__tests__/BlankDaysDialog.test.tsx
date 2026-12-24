@@ -365,3 +365,30 @@ describe('S154 GATE parseBlankDaysRefusal', () => {
     expect(parseBlankDaysRefusal(422, bad)).toBeNull()
   })
 })
+
+// TASK-15411's (Step 5a).
+describe('BlankDaysDialog — the name of the person', () => {
+  const view = (audience: 'self' | 'other', personName?: string) =>
+    render(
+      <BlankDaysDialog
+        refusal={refusalOf(fourFridays)}
+        audience={audience}
+        personName={personName}
+        busy={false}
+        onSendAnyway={() => {}}
+        onClose={() => {}}
+      />,
+    )
+
+  it('to HR the first sentence begins with the name, and the rest stays', () => {
+    view('other', 'Mette Leaver')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Mette Leaver har ikke registreret noget på')
+    expect(screen.getByRole('dialog')).toHaveTextContent('ændrer medarbejderens flexsaldo ved fratrædelsen')
+  })
+
+  it('to the employee the name changes nothing', () => {
+    view('self', 'Mette Leaver')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Du har ikke registreret noget på')
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('Mette')
+  })
+})

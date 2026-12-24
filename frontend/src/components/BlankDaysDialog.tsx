@@ -8,6 +8,8 @@ import styles from './BlankDaysDialog.module.css'
 export interface BlankDaysDialogProps {
   refusal: BlankDaysRefusal
   audience: 'self' | 'other'
+  /** With `audience="other"`: whose month it is, for the first sentence. */
+  personName?: string
   /** The page's; disables both buttons. */
   busy: boolean
   /** The dates shown, yyyy-MM-dd, in order. */
@@ -55,7 +57,7 @@ function reasonSentence(reason: BlankDayReason, dates: string[], self: boolean):
  * months, so each date names its month. The page owns whether the
  * window is open, `busy` and any error; a new `refusal` replaces what is shown.
  */
-export function BlankDaysDialog({ refusal, audience, busy, onSendAnyway, onClose, returnFocusTo }: BlankDaysDialogProps) {
+export function BlankDaysDialog({ refusal, audience, personName, busy, onSendAnyway, onClose, returnFocusTo }: BlankDaysDialogProps) {
   const textId = useId()
   const textRef = useRef<HTMLDivElement>(null)
   // A disabled button cannot hold the focus, so a send in progress would drop it onto the page
@@ -81,7 +83,7 @@ export function BlankDaysDialog({ refusal, audience, busy, onSendAnyway, onClose
       returnFocusTo={returnFocusTo}
     >
       <div id={textId} ref={textRef} tabIndex={-1} className={styles.body}>
-        <p className={styles.text}>{self ? 'Du' : 'Medarbejderen'} har ikke registreret noget på</p>
+        <p className={styles.text}>{self ? 'Du' : personName || 'Medarbejderen'} har ikke registreret noget på</p>
         <ul className={styles.days}>
           {dates.map((date) => <li key={date}>{shortDay(date, !self)}</li>)}
         </ul>
