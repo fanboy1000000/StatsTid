@@ -28,6 +28,10 @@ export interface SaveCell {
   key: string
   name: string
   value: string
+  /** Set in a message: the save that carried the value may have been stored. */
+  uncertain?: boolean
+  /** Set in a message: what the message said of the failure this cell is from. */
+  told?: object
 }
 
 export interface SkemaActionError {
@@ -235,7 +239,7 @@ interface UseSkemaResult {
       message that names no other day goes. */
   confirmSaved: (year: number, month: number, dates: string[]) => void
   /** These cells of a refused save show the stored value again (`cells` is the batch's own list). */
-  noteRestored: (cells: SaveCell[], keys: string[]) => void
+  noteRestored: (keys: string[]) => void
   /** A load answered with the wrong month even after the one automatic retry (recoverable via refetch). */
   loadMismatch: boolean
   clearActionError: () => void
@@ -284,7 +288,9 @@ interface UseSkemaResult {
 function letGo<T extends RefusedCells>(message: T, stored: Set<string>): T | null {
   const cells = (message.cells ?? []).filter((c) => !stored.has(c.key))
   if (cells.length === 0) return null
-  return cells.length === message.cells!.length ? message : { ...message, cells }
+  if (cells.length === message.cells!.length) return message
+  // What is said is what is true of the cells left.
+  return { ...message, ...cells[cells.length - 1].told, uncertain: cells.some((c) => c.uncertain) || undefined, cells }
 }
 
 /** Two saves' cells for one notice: the later word on a cell wins, also on whether it was put back. */
@@ -293,29 +299,36 @@ function mergeCells(
   b: { cells?: SaveCell[]; restored?: string[] },
 ) {
   const cells = new Map((a.cells ?? []).map((c) => [c.key, c]))
-  for (const c of b.cells ?? []) cells.set(c.key, c)
+  // The later word goes last: the last cell's failure is the one the message gives as its reason.
+  for (const c of b.cells ?? []) {
+    cells.delete(c.key)
+    cells.set(c.key, c)
+  }
   const later = new Set((b.cells ?? []).map((c) => c.key))
   const restored = [...(a.restored ?? []).filter((k) => !later.has(k)), ...(b.restored ?? [])]
   return { ...(cells.size > 0 && { cells: [...cells.values()] }), ...(restored.length > 0 && { restored }) }
 }
 
 /** A failed save told on top of an earlier one of the same month whose cells are still not stored:
-    one message, naming both, with the later wording. Once a save of it may have been stored, it
-    never says "not saved". */
+    one message, naming both, with the later wording. Whether a value may have been stored is said
+    per cell; a failure that names no cell says it of the whole message. */
 function joinSaves(earlier: SkemaActionError, later: SkemaActionError): SkemaActionError {
+  const merged = mergeCells(earlier, later)
+  const uncertain = [earlier, later].some((m) => !m.cells?.length && m.uncertain) || merged.cells?.some((c) => c.uncertain)
   return {
     ...later,
     dates: [...new Set([...(earlier.dates ?? []), ...(later.dates ?? [])])].sort(),
-    ...mergeCells(earlier, later),
-    ...((earlier.uncertain || later.uncertain) && { uncertain: true }),
+    ...merged,
+    uncertain: uncertain || undefined,
   }
 }
 
 /** A rule's new refusal keeps naming what an earlier one of the same month still names. */
 function joinRefusal<T extends RuleRefusal>(earlier: T | null, later: T): T {
+  const own = { ...later, cells: later.cells?.map((c) => ({ ...c, told: later })) }
   return earlier && earlier.year === later.year && earlier.month === later.month
-    ? { ...later, ...mergeCells(earlier, later) }
-    : later
+    ? { ...own, ...mergeCells(earlier, own) }
+    : own
 }
 
 /** 400 names that refuse what was typed: sending the same again can only be refused again. */
@@ -475,14 +488,13 @@ export function useSkema(
     setDroppedSaves((prev) => {
       const existing = prev.find((n) => n.year === from.year && n.month === from.month)
       const joined = existing ? joinSaves({ ...existing, kind: 'save' }, from) : from
-      const { dates = [], uncertain } = joined
       const notice: DroppedSaveNotice = {
         year: joined.year,
         month: joined.month,
-        dates,
+        dates: joined.dates ?? [],
         message: joined.message,
         ...mergeCells({}, joined),
-        ...(uncertain && { uncertain }),
+        ...(joined.uncertain && { uncertain: true }),
       }
       return existing ? prev.map((n) => (n === existing ? notice : n)) : [...prev, notice]
     })
@@ -493,7 +505,8 @@ export function useSkema(
   )
 
   const failAction = useCallback(
-    (kind: SkemaActionErrorKind, message: string, y: number, m: number, dates?: string[], dropped?: boolean, uncertain?: boolean, cells?: SaveCell[]) => {
+    (kind: SkemaActionErrorKind, message: string, y: number, m: number, dates?: string[], dropped?: boolean, uncertain?: boolean, sent?: SaveCell[]) => {
+      const cells = sent?.map((c) => ({ ...c, uncertain, told: { message } }))
       const here = identityRef.current
       // A save the page has DROPPED (the data it was sent under has since been replaced, or its
       // month has left the screen) is never resent: it gets a persistent notice of its own
@@ -503,12 +516,10 @@ export function useSkema(
         return
       }
       const next: SkemaActionError = { kind, message, year: y, month: m, dates, cells, ...(uncertain && { uncertain }) }
-      // An earlier save message of the month is kept in the new one while it names a cell the new
-      // failure does not; of a cell both name, the newer word is the only one.
-      const carried = new Set(cells?.map((c) => c.key))
+      // An earlier save message of the month is kept in the new one; of a cell both name, the newer
+      // word is the only one.
       setActionError((prev) =>
-        kind === 'save' && prev?.kind === 'save' && prev.year === y && prev.month === m
-          && prev.cells?.some((c) => !carried.has(c.key))
+        kind === 'save' && prev?.kind === 'save' && prev.cells?.length && prev.year === y && prev.month === m
           ? joinSaves(prev, next)
           : next)
     },
@@ -569,9 +580,9 @@ export function useSkema(
         : prev,
     )
   }, [])
-  const noteRestored = useCallback((cells: SaveCell[], keys: string[]) => {
+  const noteRestored = useCallback((keys: string[]) => {
     const note = <T extends RefusedCells>(prev: T | null) =>
-      prev?.cells?.some((c) => cells.includes(c))
+      prev?.cells?.some((c) => keys.includes(c.key))
         ? { ...prev, restored: [...new Set([...(prev.restored ?? []), ...keys])] }
         : prev
     setActionError(note)

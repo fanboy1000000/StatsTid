@@ -283,11 +283,12 @@ function listCells(label: string, items: string[]): string {
 /** The cells of a failed save: which were not saved and which show the stored value again, or, when
     it is unknown whether they were saved, which it is about. */
 function formatSaveCells(e: RefusedCells & { uncertain?: boolean }): string {
-  const cells = e.cells ?? []
-  if (e.uncertain) return listCells('Det drejer sig om', cells.map((c) => c.name))
+  const maybe = (e.cells ?? []).filter((c) => c.uncertain)
+  const not = (e.cells ?? []).filter((c) => !c.uncertain)
   const restored = new Set(e.restored)
-  return listCells('Ikke gemt', cells.map((c) => `${c.name}, ${c.value}`))
-    + listCells('Sat tilbage', cells.filter((c) => restored.has(c.key)).map((c) => c.name))
+  return listCells('Det drejer sig om', maybe.map((c) => c.name))
+    + listCells('Ikke gemt', not.map((c) => `${c.name}, ${c.value}`))
+    + listCells('Sat tilbage', not.filter((c) => restored.has(c.key)).map((c) => c.name))
 }
 
 /** A day's sent clock times: "08:00-16:00", or "fjernet". */
@@ -302,7 +303,8 @@ function formatActionError(e: SkemaActionError): string {
   const monthText = formatMonthLabel(e.year, e.month).toLowerCase()
   switch (e.kind) {
     case 'save': {
-      const outcome = e.uncertain ? ' Det er uvist, om ændringerne blev gemt.' : ' Ændringerne er ikke gemt.'
+      const some = e.cells?.some((c) => !c.uncertain) ? 'nogle af ' : ''
+      const outcome = e.uncertain ? ` Det er uvist, om ${some}ændringerne blev gemt.` : ' Ændringerne er ikke gemt.'
       return `Kunne ikke gemme (${monthText}): ${e.message.replace(/\.\s*$/, '')}.${outcome}${formatSaveCells(e)}`
     }
     case 'approve':
@@ -379,16 +381,12 @@ function runBounded(work: Promise<boolean>, ms: number): Promise<{ timedOut: boo
   })
 }
 
-/** Resolves `true` when `p` settles (either way) or `false` when `ms` passes first (timed out).
-    After `gone` there is no limit and no timer: only `p`'s own answer ends the wait. */
-function waitBounded(p: Promise<unknown>, ms: number, gone?: AbortSignal): Promise<boolean> {
+/** Resolves `true` when `p` settles (either way) or `false` when `ms` passes first (timed out). */
+function waitBounded(p: Promise<unknown>, ms: number): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), ms)
-    const lift = () => clearTimeout(timer)
-    gone?.addEventListener('abort', lift, { once: true })
     const done = () => {
       clearTimeout(timer)
-      gone?.removeEventListener('abort', lift)
       resolve(true)
     }
     p.then(done, done)
@@ -697,7 +695,10 @@ export function SkemaPage() {
   const startRoundWhenSaved = useCallback(() => {
     if (!mountedRef.current || !figuresOwedRef.current) return
     if (saveTimerRef.current || workTimeSaveTimerRef.current || unsettledSavesRef.current.size > 0) return
-    if (allUnansweredSaves().length > 0) return // an earlier visit's, too
+    if (allUnansweredSaves().length > 0) { // an earlier visit's: it may be long in coming
+      setFiguresHeld(true)
+      return
+    }
     if (readBacksRef.current > 0) return
     // A row change under way reads the month itself; the round follows it.
     if ([...actionsRef.current.values()].includes('preferences')) return
@@ -786,17 +787,26 @@ export function SkemaPage() {
   const unread = sentUnread && sentUnread.employeeId === employeeId && sentUnread.year === year && sentUnread.month === month ? sentUnread : null
   // Read again without an answer. A month sent and unread says so in the footer instead.
   // A rule's alert belongs to the month of the save it refused: once that month has left the
-  // screen it is that month's notice, as the save message becomes.
+  // screen, or a refusal of another month takes its place, it is that month's notice.
+  const ruleAlertsRef = useRef<(RuleRefusal | null)[]>([])
   useEffect(() => {
-    const move = (e: RuleRefusal | null, sentence: () => string, clear: () => void) => {
+    const move = <T extends RuleRefusal>(slot: number, e: T | null, sentence: (r: T) => string, clear: () => void) => {
+      const file = (r: T) => addDroppedSave({
+        kind: 'save', message: sentence(r), year: r.year, month: r.month, restored: r.restored,
+        dates: (r.cells ?? []).map((c) => c.key.slice(-10)),
+        cells: r.cells?.map((c) => ({ ...c, told: { message: sentence((c.told ?? r) as T) } })),
+      })
+      const was = ruleAlertsRef.current[slot] as T | null | undefined
+      ruleAlertsRef.current[slot] = e
+      if (was && e && (was.year !== e.year || was.month !== e.month)) file(was)
       if (!e || (e.year === year && e.month === month)) return
-      const dates = (e.cells ?? []).map((c) => c.key.slice(-10))
-      addDroppedSave({ kind: 'save', message: sentence(), year: e.year, month: e.month, dates, cells: e.cells, restored: e.restored })
+      file(e)
+      ruleAlertsRef.current[slot] = null
       clear()
     }
-    move(quotaError, () => formatQuotaError(quotaError!), clearQuotaError)
-    move(absenceRuleError, () => formatAbsenceRuleError(absenceRuleError!, (t) => data?.absenceTypes.find((x) => x.type === t)?.label ?? t), clearAbsenceRuleError)
-    move(absenceCapError, () => formatAbsenceCapError(absenceCapError!), clearAbsenceCapError)
+    move(0, quotaError, formatQuotaError, clearQuotaError)
+    move(1, absenceRuleError, (r) => formatAbsenceRuleError(r, (t) => data?.absenceTypes.find((x) => x.type === t)?.label ?? t), clearAbsenceRuleError)
+    move(2, absenceCapError, formatAbsenceCapError, clearAbsenceCapError)
   }, [year, month, data, quotaError, absenceRuleError, absenceCapError, addDroppedSave, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError])
   const readStale = !unread && staleMonth?.employeeId === employeeId && staleMonth.year === year && staleMonth.month === month
   const figuresOld = figuresHeld || (roundFailed?.year === year && roundFailed.month === month)
@@ -988,11 +998,8 @@ export function SkemaPage() {
     let month: Awaited<ReturnType<typeof readMonth>> = null
     readBacksRef.current += 1
     try {
-      // A page that is left starts no read; one already out still answers for the saves that wait
-      // for it, with no timer.
-      if (holds() && mountedRef.current) {
-        await waitBounded(readMonth(env.year, env.month).then((m) => { month = m }), SAVE_QUEUE_WAIT_MS, goneRef.current.signal)
-      }
+      // Leaving the page ends the wait at once: the value is then unknown and the save answered.
+      if (holds() && mountedRef.current) month = await withinDeadline(readMonth(env.year, env.month), null, goneRef.current.signal)
     } finally {
       readBacksRef.current -= 1
       // Whatever waited for this read may now start, once the cells below are settled.
@@ -1158,7 +1165,7 @@ export function SkemaPage() {
         }
         // Resolved: reverted to the newest outstanding save, else server truth.
         const settled = settle()
-        noteRestored(cells, putBack(revertDates.map((d) => `${CLOCK_TIMES}:${d}`)))
+        noteRestored(putBack(revertDates.map((d) => `${CLOCK_TIMES}:${d}`)))
         return settled
       }
       if (result.status === 'ok') {
@@ -1472,7 +1479,7 @@ export function SkemaPage() {
         if (reverts.length > 0) showCells(reverts.map((r) => [`${r.rowKey}:${r.date}`, r.hours ?? undefined]))
         // Resolved: the rejected deltas dropped + reverted → nothing stale.
         const settled = settle()
-        noteRestored(cells, putBack(reverts.map((r) => `${r.rowKey}:${r.date}`)))
+        noteRestored(putBack(reverts.map((r) => `${r.rowKey}:${r.date}`)))
         return settled
       }
       // status 'failed' — re-queue FROM LIVE LOCAL STATE (B2), retryable, keeping the row's
