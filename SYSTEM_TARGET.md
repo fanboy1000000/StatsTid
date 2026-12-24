@@ -467,7 +467,8 @@ governing model is **ADR-040 "Employee timeline & as-of resolution"** (owner-rat
   from "current" values, for every past-dated read and calculation.
 - **Calculation**: employment and profile-change boundaries split payroll segments (typed
   EMPLOYED/NOT_EMPLOYED segments; non-employed spans evaluate no rules and export no lines but stay
-  explicit in the manifest); monthly accrual pro-rates at start and caps at the end date —
+  explicit in the manifest); monthly accrual counts a month employed in part by the day, at the start and at the end
+  (vacation 0.07 per calendar day, særlige feriedage a share of the month's 0.42) —
   IMMEDIATE-grant entitlements (care/child-sick/senior days) keep full quota on hire pending
   Phase B domain sourcing (ADR-040 D9 ratified default).
 - **Temporal editing**: changes may be future-dated (apply on their date) or backdated (recorded

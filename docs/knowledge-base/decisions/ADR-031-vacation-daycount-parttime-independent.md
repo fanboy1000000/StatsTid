@@ -35,3 +35,7 @@ S60 (ADR-030) activated monthly vacation accrual; S61/S62 consolidated `EarnedTo
 - S62's piecewise-fraction accrual (ADR-030 D8) is reverted; its net-new code is removed. The S61 consolidation, `/summary`, and `/series` endpoints persist on the flat `EarnedToDate`.
 - The `transferable`/Oversigt dashboard (parked) resumes atop the corrected model — its figure is now correct for full-time + 5-day part-timers; the <5-day case lands with S64.
 - Open: §6 stk.2 consumption + `work_days_per_week` (ADR-032 / S64, launch-blocking); ADR-030 D7 §8/§7 payroll settlement remains separately deferred.
+
+## Amendment 2026-12-24 (S156)
+
+D2's formula `annualQuota × monthsElapsed / 12` is replaced by counting part months by the day (ADR-030, amendment 2026-12-24). D1 stands: part-time does not change the number of days, and the method no longer takes a part-time fraction.

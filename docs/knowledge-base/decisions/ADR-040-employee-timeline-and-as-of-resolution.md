@@ -668,3 +668,7 @@ by the date on two layers. Step A's switch-off stays, as a second guard and as t
 ## Note 2026-11-25 — D8 and the profile re-create (QUAL-268)
 
 A **re-create** of a closed employee profile (S148, QUAL-268) is dated today or earlier and not before the last real profile's end; every profile **change** stays future-datable as D8 rules. The re-create's GET 404 body names the day coverage ended, an HR-only profile date, never an employment date (D7). See `.claude/reviews/S148-QUAL268-briefs-adjudication.md` ruling 3.
+
+## Amendment 2026-12-24 — S156: D9 counts the days at both ends
+
+A month employed in part, at the hire or at the last day, earns by the day and not as a whole month (ADR-030, amendment 2026-12-24). The last day is a required argument of `AccrualMath.EarnedToDate`: a caller that leaves it out says so with `null`. One does, on purpose: the vacation booking limit, whose cap for leavers is in the ROADMAP.
