@@ -763,7 +763,7 @@ public sealed class S104UnitManagementTests : IAsyncLifetime
 
         Assert.True(status == 409, $"expected 409, got {status}: {body}");
         using var json = JsonDocument.Parse(body);
-        Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("error").GetString()));
+        Assert.Equal("unit_name_clash", json.RootElement.GetProperty("error").GetString());
         Assert.Equal("Drift", json.RootElement.GetProperty("unitName").GetString());
         Assert.Equal(
             "Enheden kan ikke slettes. Under den ligger Drift, og der findes allerede en enhed med det navn et niveau op. Omdøb den ene først.",
