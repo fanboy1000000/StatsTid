@@ -84,3 +84,7 @@
 54. **15609 runs the DemoSeed tests.** If the demo data books more than the new limit, the data changes, not the rule.
 55. The unit step's 409 reads "Medarbejderen er ændret af en anden.", as drafted. Removing a leader who no longer is one (404) reads "Medarbejderen er ikke længere leder af enheden."; 15605 makes that sentence.
 56. A 409 is a conflict on requests 1 to 6, except the refusal of a re-hire date, which is a refusal with the server's reason.
+
+## After Step 0b, cycle 2 (both APPROVED-WITH-WARNINGS): the plan is accepted
+
+57. After creation, 409 and 412 on the unit read "medarbejderen er ændret af en anden."; the leader step keeps its fixed sentence. Under a conflict the refused request has no second reason. The planned-change choice follows request 1 only when the agreement code is in it. C-9a's month-end row is written by 15609-T2, whatever the owner answers. 15611-T's page fixture is a commit of its own.

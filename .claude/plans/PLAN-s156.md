@@ -128,7 +128,7 @@ Requests 2 to 5 are HR's. Requests 1 to 4 and 6 each send the version the one be
 
 - The server demands both values in request 2 (QUAL-366). When the date is earlier than today and one of them is changed, a line at the date says: "Deltid og stilling gemmes sammen og gælder begge fra den valgte dato."
 - **Date earlier than today:** two ticks appear at the date, "Lad også overenskomsten gælde fra datoen" and "Lad også deltid og stilling gælde fra datoen", each only when that value is unchanged. Off by default. Ticked, the value counts as changed. These replace B-9c.
-- **A planned change:** the tick "også den planlagte ændring" is offered as today: the value is changed, and the date lies before the planned one. When it is no longer offered, it is cleared. Alone it sends nothing. When something is planned, the choice is sent as true or false with its request, as today.
+- **A planned change:** the tick "også den planlagte ændring" is offered as today: the value is changed, and the date lies before the planned one. When it is no longer offered, it is cleared. Alone it sends nothing. When something is planned, the choice is sent as true or false with its request, for request 1 only when the agreement code is in it.
 - **The date alone,** no tick and nothing changed: nothing is sent. "Vælg også, hvad der skal gælde fra datoen."
 - Nothing changed at all: nothing is sent. "Der er ingen ændringer at gemme."
 - A field that was not read is never sent, whatever its value says.
@@ -146,7 +146,7 @@ type Verdict = 'stored' | 'nothing' | 'partial' | 'conflict' | 'uncertain'
 - **Requests have outcomes, not fields.** `steps` holds the changed fields, in the order of the table. All changed fields of one request share its outcome. Only the fields of *later* requests are `notTried`. An unchanged field is never named: neither the name in a transfer, nor the part-time value sent along with a position.
 - The save stops at the first request that is not stored.
 - `conflict`: 412 on any request, and 409 on requests 1 to 6. One exception: 409 on the hire date with `recordedEmploymentEndDate` in the body is a refusal (`E/EmploymentDateEndpoints.cs:277-289`). `uncertain`: status 0, or 500 and above. All else is a refusal: `nothing` when no request was stored, else `partial`.
-- `reason`, requests 1 to 5: today's Danish sentences for a transfer's date, else the answer's `message`, else its `error`, never raw JSON. **Requests 6 and 7: the fixed Danish sentence `useUnitMutations.ts` gives for the status.** That file is 15605's.
+- `reason`, requests 1 to 5: today's Danish sentences for a transfer's date, else the answer's `message`, else its `error`, never raw JSON. **Requests 6 and 7: the fixed Danish sentence `useUnitMutations.ts` gives for the status.** That file is 15605's. Request 7, DELETE, 404: "Medarbejderen er ikke længere leder af enheden." (15605 adds it). Under `conflict` the refused request carries no reason of its own: the heading has said it.
 - When one reason covers several fields it is said once: "Ikke gemt: navn og e-mail – {årsag}."
 
 | Verdict | Drawer | Text |
@@ -158,7 +158,7 @@ type Verdict = 'stored' | 'nothing' | 'partial' | 'conflict' | 'uncertain'
 | `uncertain` | Locked | "Det er uvist, om {felt} blev gemt." then the lists above, if anything |
 | `uncertain` on "Opret" | **Not locked,** everything typed stays | "Det er uvist, om medarbejderen blev oprettet. Prøv igen: findes medarbejderen allerede, får du det at vide." |
 | 409 on "Opret" | Open | "Der findes allerede en medarbejder med dette nummer eller brugernavn." |
-| Created, unit or leader **refused** (4xx) | Locked | "Medarbejderen er oprettet, men ikke placeret i {enhed}: {årsag}" or "Medarbejderen er oprettet og placeret i {enhed}, men ikke gjort til leder: {årsag}". For 409 and 412 the reason is "medarbejderen er ændret af en anden." |
+| Created, unit or leader **refused** (4xx) | Locked | "Medarbejderen er oprettet, men ikke placeret i {enhed}: {årsag}" or "Medarbejderen er oprettet og placeret i {enhed}, men ikke gjort til leder: {årsag}". For 409 and 412 on the *unit* the reason is "medarbejderen er ændret af en anden."; the leader step always has its fixed sentence |
 | Created, unit or leader **uncertain** | Locked | "Medarbejderen er oprettet. Det er uvist, om medarbejderen blev placeret i {enhed}." or "Medarbejderen er oprettet og placeret i {enhed}. Det er uvist, om medarbejderen blev gjort til leder." |
 | In both, leader wanted but not reached | | Then: "Leder af {enhed} – ikke forsøgt." |
 
@@ -198,7 +198,7 @@ type Verdict = 'stored' | 'nothing' | 'partial' | 'conflict' | 'uncertain'
 | **15604** `backend-infrastructure` | K3, agreement code, OK version, e-mail. `E/AdminEndpoints.cs`; `SK/Calendar/OkVersionResolver.cs` | B-19 to B-20, rulings 37, 42 | – | S |
 | **15611** `backend-infrastructure` | K3, constraints and hidden types. `E/ConfigEndpoints.cs`; `Contracts/ConfigResponses.cs`; `I/AbsenceTypeVisibilityRepository.cs`; new event, mapper; `EventSerializer.cs`; `Program.cs` | B-14 (server), B-21 | – | S |
 | **15612** `backend-infrastructure` | K3, units and payroll codes. `E/UnitEndpoints.cs`; `E/WageTypeMappingEndpoints.cs` | B-22, B-22a, B-23 | – | S |
-| **15605** `ux` | K4. `AP/opfoelgning/OpfoelgningPage.tsx`, `.module.css`; `AP/RoleManagement.tsx`; `F/hooks/useUnitMutations.ts` (delete shows the server's `message` on 409) | B-1 to B-5 | 15600 | S |
+| **15605** `ux` | K4. `AP/opfoelgning/OpfoelgningPage.tsx`, `.module.css`; `AP/RoleManagement.tsx`; `F/hooks/useUnitMutations.ts` (deleting a unit shows the server's `message` on 409; the 404 sentence for removing a leader) | B-1 to B-5 | 15600 | S |
 | **15606** `ux` | K5. `AP/PositionOverrideManagement.tsx`, `.module.css` | B-6, B-7 | – | S |
 | **15607** `ux` | K7. `F/pages/config/ConfigManagement.tsx`; `F/components/config/ProfileEditor.tsx`; `F/hooks/useConfig.ts` | B-14 to B-18 | 15600, 15611, the types commit | M |
 | **15608** `ux` | K6. `AP/enhedsspor/PersonDrawer.tsx`, `StrukturPanel.tsx`; `AP/OrganisationOgMedarbejdere.tsx`; `AP/editPerson/` (all but its tests); `F/hooks/useEditPerson.ts`, `usePlacement.ts`, `useAdmin.ts`, `useRoster.ts` | B-8 to B-13, rulings 31 to 39, 43 to 46 | 15600 | L |
@@ -220,8 +220,8 @@ type Verdict = 'stored' | 'nothing' | 'partial' | 'conflict' | 'uncertain'
 |---|---|---|
 | **15601-T** (server and page) | Cases in `TeamOverviewAggregateTests`, `RejectedMonthVisibilityTests`, `TeamOversigt.test.tsx`, `TeamOversigt.bulkApprove.test.tsx`, `ManagerSkemaGrid.test.tsx`, `FollowUpLists.test.tsx` | `blankWeekdays` in the row builders of `TeamOversigt.test.tsx`, `.version`, `.bulkApprove`, `TeamRowDetail.test.tsx` and `approvalTypedWire.test.ts`; the field count in `S116ApprovalSpecRuntimeTests` |
 | **15609-T1**, unit and settlement | `U/AccrualMathTests` rewritten to the new numbers; the guard's new fingerprints; `R/Settlement/` rows C-7 to C-7e | `EntitlementPeriodResolverTests`, `TerminationSettlementTests`, `SpecialHolidayLeaverAccrualCapTests`, `SettlementReversalTests`, `SettlementAnchorCaptureTests` |
-| **15609-T2**, figures and booking | C-5, C-8, C-9 in `YearOverviewTests`, `BalanceSeriesTests`, `SkemaAccrualCapTests` | Those three, `LeaverAccrualEndCapTests`, `S120BalanceSpecRuntimeTests`; to be read: `RevaluationBalanceSeedTests`, `YearOverviewSettlementClockParityTests` |
-| **15610-T** | C-4, C-9a, C-12, the tile's new label. *After the answer* | Rows that read during a month |
+| **15609-T2**, figures and booking | C-5, C-8, C-9 in `YearOverviewTests`, `BalanceSeriesTests`, `SkemaAccrualCapTests`; C-9a on the month's last day (31 March: 1.01), which holds under every answer | Those three, `LeaverAccrualEndCapTests`, `S120BalanceSpecRuntimeTests`; to be read: `RevaluationBalanceSeedTests`, `YearOverviewSettlementClockParityTests` |
+| **15610-T** | C-4, C-9a's day before the month's end, C-12, the tile's new label. *After the answer* | Rows that read during a month |
 | **15604-T** | Cases in `AdminEndpointsAgreementCodeTests`, one's own record included; an e-mail case beside them; `OkVersionResolverTests` (GATE) | Made-up codes in *test data*, if a create or change goes through the API |
 | **15611-T** | `R/Config/AbsenceTypeVisibilityTests`; clock cases in `S119ConfigSpecRuntimeTests` | Its member count (11 to 23); `EventSerializerCoverageTests`, `G1EventSerializerGoldenTests` (GATE); `projectsConfigTypedWire.test.ts` |
 | **15612-T** | Cases in `S104UnitManagementTests`, `WageTypeMappingBlankCodeTests` | – |
@@ -243,7 +243,7 @@ type Verdict = 'stored' | 'nothing' | 'partial' | 'conflict' | 'uncertain'
 | 43 | Name, e-mail and agreement changed, request 1 refused with 422: all three "ikke gemt" with one reason, the birth date "ikke forsøgt". The same with status 500: all three "uvist". A transfer without a new name does not name the name |
 | 44 | Created, then the unit answers 500: "uvist", leader "ikke forsøgt". Created and placed, then leader answers 500: "uvist" |
 | 45 | Agreement changed, tick on, agreement changed back: nothing is sent. Changed again: the tick is off. The same when the date moves into the planned period |
-| 46 | Leader refused with 422: the hook's sentence, not the server's |
+| 46, 55, 57 | Leader refused with 422, and with 409 after creation: the hook's sentence, not the server's. Removing a leader who is gone (404): the new sentence; one row at the hook too (15605-T) |
 
 **Server test for ruling 38** (15604-T, GUARD): a change of name dated 1 November without a code leaves the November row as HK; with AC it becomes AC.
 
@@ -268,7 +268,7 @@ type Verdict = 'stored' | 'nothing' | 'partial' | 'conflict' | 'uncertain'
 | **Any time after 15609** | 15610-T, 15610 | Before K |
 
 - 15608 is the longest chain. Its `-T` starts first in W1, and it needs only 15600: it is built against the contracts, not the server tasks.
-- **Page fixtures typed by `api-types.ts`** (`projectsConfigTypedWire`, `approvalTypedWire`, the `TeamOversigt` and `TeamRowDetail` builders) wait on their `-T` branch until the types commit. Their recorded red is vitest's, not tsc's.
+- **Page fixtures typed by `api-types.ts`** (`projectsConfigTypedWire`, `approvalTypedWire`, the `TeamOversigt` and `TeamRowDetail` builders) are a commit of their own on their `-T` branch, taken up by the types commit. Their recorded red is vitest's, not tsc's.
 - W2's server tasks may start in W1, as soon as their own `-T` is committed. They only *merge* after CI-1.
 - **No answer to Question 1 when W3 is done:** ask again. If it must wait, 15610 moves to the next sprint. The running month stays as today, and the tile already says so.
 
@@ -276,7 +276,7 @@ type Verdict = 'stored' | 'nothing' | 'partial' | 'conflict' | 'uncertain'
 
 ## What must be red
 
-Branch `ci/s156-w0`: from `s156-w0`, merged in this order: 15602, 15604-T, 15611-T, 15612-T, 15601-T (server), 15609-T1, 15609-T2. Page tests are shown red locally, with `VITEST_FS_MODULE_CACHE=false`. Trait `[Trait("S156","RED"|"GUARD"|"GATE")]`: GATE needs a type or method the sprint creates and cannot compile without it, so it lives on the code branch, not here: `EventSerializerCoverageTests`, `G1EventSerializerGoldenTests` (15611) and the `IsKnown` cases in `OkVersionResolverTests` (15604). The `-T` agent writes them there once the implementer has committed the bare type. **Any other red test, or another text, stops the merges until it is explained.**
+Branch `ci/s156-w0`: from `s156-w0`, merged in this order: 15602, 15604-T, 15611-T (server), 15612-T, 15601-T (server), 15609-T1, 15609-T2. Page tests are shown red locally, with `VITEST_FS_MODULE_CACHE=false`. Trait `[Trait("S156","RED"|"GUARD"|"GATE")]`: GATE needs a type or method the sprint creates and cannot compile without it, so it lives on the code branch, not here: `EventSerializerCoverageTests`, `G1EventSerializerGoldenTests` (15611) and the `IsKnown` cases in `OkVersionResolverTests` (15604). The `-T` agent writes them there once the implementer has committed the bare type. **Any other red test, or another text, stops the merges until it is explained.**
 
 | Criterion | Class | Expected failure on CI-1 |
 |---|---|---|
@@ -385,7 +385,7 @@ A test that does not catch its error is repaired by its `-T` role before CI-3.
 ## Revision history
 
 - **Draft 1**, 2026-12-24: for Step 0b.
-- **Draft 2**, 2026-12-24: rulings 39 to 54. "For the Orchestrator" and the three open points are settled and removed.
+- **Draft 2**, 2026-12-24: rulings 39 to 56. "For the Orchestrator" and the three open points are settled and removed.
 
 | Finding (C = Codex, F = Fable) | Ruling | Where it landed |
 |---|---|---|
@@ -406,3 +406,5 @@ A test that does not catch its error is repaired by its `-T` role before CI-3.
 | F8 The demo data | 54 | 15609; CI-2 |
 | F9 Other tests of the position page | 53 | 15606-T |
 | Draft 1's three questions | 39 to 41 | K6, the ticks and the line on QUAL-366; 15602 and 15604 |
+
+- **Cycle 2,** both APPROVED-WITH-WARNINGS: ruling 57, written into K6, the ledger, the tests and the CI-1 branch by the Orchestrator.
