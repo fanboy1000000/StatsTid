@@ -13,3 +13,7 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
    `mode` on the reversal is judged after access.
 7. **Two more RED groups in CI-1** (15504-T): one's own draft month for a leader and for HR without access (409 expected, 403 today), and a departed person's own
    approved month (another sentence today). Both follow from K2.
+8. **K4, a switched-off person on the two agreement doors** (15503-T). Their access check answers 403 "Target employee not found" before anything else, and the person cannot
+   log in. That stays: no code for another sentence. The two cases become GUARD with today's text. The departed sentence holds for everyone the check lets through.
+9. **15511's review** (Fable, APPROVED): 15507 names the arguments of `DayFlex.ForDay`, never passes a cap for a day off the scheme, and compares a day that has
+   a cap, a credit and a reduction at once.
