@@ -338,10 +338,20 @@ public sealed class ReopenOwnMonthTests : MonthVersionTestBase
     [Theory]
     [Trait("S155", "GUARD")]
     [InlineData("own", "employee")]
-    [InlineData("own", "leader")]
     [InlineData("another", "approver")]
     [InlineData("another", "hr")]
-    public async Task ExportedWhileReopening_Is409PayrollLocked(string path, string who)
+    public Task ExportedWhileReopening_Is409PayrollLocked(string path, string who)
+        => ExportedWhileReopeningAsync(path, who);
+
+    /// <summary>The same on a leader's own month (real use does not reach the state, as above).
+    /// <para><b>Red conditions.</b> Before 15504 the leader never reaches the row: "A request answered 403
+    /// instead of waiting". Under M17b: "expected 409, got 200".</para></summary>
+    [Fact]
+    [Trait("S155", "RED")]
+    public Task Leader_ExportedWhileReopeningOwnMonth_Is409PayrollLocked()
+        => ExportedWhileReopeningAsync("own", "leader");
+
+    private async Task ExportedWhileReopeningAsync(string path, string who)
     {
         string id;
         Sent month;
