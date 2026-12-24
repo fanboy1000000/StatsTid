@@ -20,6 +20,8 @@
 //   - A Save button that's disabled until at least one value has changed vs the loaded
 //     profile; a first profile also needs a date. A date alone is not a change. On click,
 //     the editor PUTs its full state (22 keys); the server clears anything it omits.
+//   - A value switched on and left blank counts as a change, and the press refuses the whole
+//     save under that field (S156 K7, ruling 74 b).
 //   - 412 stale-state banner + 400 per-field error rendering.
 //
 // SCOPE: basic functional only. No visual polish — Phase 5 owns that. The
@@ -63,6 +65,8 @@ import {
 // uses the agreement's built-in values (R-8, until stage 2). Weekly norm reaches pay.
 const NOT_IN_PAY_NOTE =
   'Påvirker endnu ikke lønberegningen. Advarslerne om overarbejde bruger stadig aftalens indbyggede værdi.'
+
+const BLANK_VALUE_REFUSAL = 'Udfyld værdien, eller slå den fra.'
 
 // The overridable fields with an "Override central" toggle — they mirror the backend's
 // ProfileSaveRequest / LocalAgreementProfile. A new one requires schema + alignment-policy
@@ -111,9 +115,8 @@ const READ_ONLY_FIELDS: ReadOnlyFieldSpec[] = [
 
 // ── State shape. ──
 //
-// Per-field draft = "is the override on" + the typed value. NULL value with
-// override OFF means inherit. NULL value with override ON means the user
-// turned it on but hasn't entered anything yet (treated as still-inherited).
+// Per-field draft = "is the override on" + the typed value. Override OFF means
+// inherit. Override ON with a blank value is refused at save (BLANK_VALUE_REFUSAL).
 interface NumberDraft {
   enabled: boolean
   text: string  // raw input value; parsed on save
@@ -208,7 +211,10 @@ export function ProfileEditor({
   }, [profile, state])
 
   const effectiveFrom = state.effectiveFrom ?? (versionInForce ? today : '')
-  const valueChanged = changedFieldNames.length > 0
+  const blankFields = OVERRIDABLE_NUMBER_FIELDS.filter(
+    f => state.numbers[f.key].enabled && state.numbers[f.key].text.trim() === '',
+  )
+  const valueChanged = changedFieldNames.length > 0 || blankFields.length > 0
   const canSave = valueChanged && (profile !== null || effectiveFrom !== '')
   const weeklyNormHoursIsChanged = changedFieldNames.includes('WeeklyNormHours')
 
@@ -239,6 +245,13 @@ export function ProfileEditor({
 
   async function handleSave() {
     if (!canSave || saving) return
+    if (blankFields.length > 0) {
+      setSaveError(null)
+      setFieldErrors(Object.fromEntries(
+        blankFields.map(f => [f.backendName, { message: BLANK_VALUE_REFUSAL }]),
+      ))
+      return
+    }
     if (!effectiveFrom) {
       setSaveError('Vaelg en gaeldende-fra dato.')
       return
