@@ -105,6 +105,47 @@ public sealed partial class LoginDefaultHostTests
         }
     }
 
+    public enum Variation { IsARouteEndpoint, HasMetadata, IsNamed406 }
+
+    /// <summary>
+    /// The framework's own 405 stand-in, taken from a real 405 with its own delegate, is exempt; the same delegate is
+    /// refused once one thing about the endpoint differs. The stand-in is put on the request by a middleware before
+    /// authorization. The control rebuilds it unvaried, so a refusal comes from the variation and not from the
+    /// rebuilding.
+    /// <para><b>Red conditions</b> (GUARD): "Expected: Unauthorized, Actual: MethodNotAllowed" for one case each when
+    /// the handler no longer demands "not a RouteEndpoint" or "no metadata", or also accepts the 406 name.</para>
+    /// </summary>
+    [Theory]
+    [InlineData(Variation.IsARouteEndpoint)]
+    [InlineData(Variation.HasMetadata)]
+    [InlineData(Variation.IsNamed406)]
+    [Trait("S155", "GUARD")]
+    public async Task GenuineStandInDelegate_VariedInOneThing_Is401(Variation variation)
+    {
+        await using var host = await SmallHost.StartAsync();
+        using var real = await host.SendAsync(HttpMethod.Delete, "/unmarked", Caller.Anonymous);
+        var genuine = Assert.Single(host.Routed)!;
+        var code = genuine.RequestDelegate!;
+        var name = genuine.DisplayName;
+
+        host.Substitute = new Endpoint(code, EndpointMetadataCollection.Empty, name);
+        using var control = await host.SendAsync(HttpMethod.Get, "/substituted", Caller.Anonymous);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, control.StatusCode);
+
+        host.Substitute = variation switch
+        {
+            Variation.IsARouteEndpoint => new RouteEndpoint(
+                code, RoutePatternFactory.Parse("/substituted"), 0, EndpointMetadataCollection.Empty, name),
+            Variation.HasMetadata => new Endpoint(code, new EndpointMetadataCollection(new object()), name),
+            Variation.IsNamed406 => new Endpoint(
+                code, EndpointMetadataCollection.Empty, "406 HTTP Unsupported Encoding"),
+            _ => throw new ArgumentOutOfRangeException(nameof(variation), variation, null),
+        };
+        using var varied = await host.SendAsync(HttpMethod.Get, "/substituted", Caller.Anonymous);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, varied.StatusCode);
+    }
+
     /// <summary>A data source whose routes can be added while the host runs.</summary>
     private sealed class GrowingSource : EndpointDataSource
     {
@@ -142,6 +183,9 @@ public sealed partial class LoginDefaultHostTests
 
         public GrowingSource Growing { get; } = new();
 
+        /// <summary>The endpoint a request to <c>/substituted</c> gets before authorization.</summary>
+        public Endpoint? Substitute { get; set; }
+
         public static async Task<SmallHost> StartAsync()
         {
             var host = new SmallHost();
@@ -160,6 +204,8 @@ public sealed partial class LoginDefaultHostTests
                     context.SetEndpoint(new Endpoint(
                         _ => { host.Ran.Enqueue("copied"); return Task.CompletedTask; },
                         EndpointMetadataCollection.Empty, Name405));
+                if (context.Request.Path == "/substituted")
+                    context.SetEndpoint(host.Substitute);
                 host.Routed.Add(context.GetEndpoint());
                 await next();
             });
