@@ -7405,6 +7405,8 @@ export interface components {
             payrollExported: boolean;
             /** Format: date-time */
             payrollExportedAt: string | null;
+            /** Format: date */
+            managerDeadline: string;
             flexOutcome: components["schemas"]["StatsTid.Backend.Api.Contracts.FlexOutcomeInfo"] | null;
         };
         "StatsTid.Backend.Api.Contracts.TeamOverviewResponse": {

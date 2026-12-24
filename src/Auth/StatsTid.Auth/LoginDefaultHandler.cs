@@ -8,7 +8,7 @@ namespace StatsTid.Auth;
 /// Meets <see cref="LoginDefaultRequirement"/> for a logged-in caller, and for a request that would run no code of
 /// ours: no endpoint (404), or the framework's own 405 or 415 stand-in. Anything else refuses (SEC-081).
 /// </summary>
-// shortcut(pending): middleware that answers by itself, without an endpoint, is outside any policy (SEC-081); upgrade when such middleware is added
+// shortcut(SEC-081): middleware that answers by itself, without an endpoint, is outside any policy (SEC-081); upgrade when such middleware is added
 public sealed class LoginDefaultHandler : AuthorizationHandler<LoginDefaultRequirement>
 {
     protected override Task HandleRequirementAsync(
