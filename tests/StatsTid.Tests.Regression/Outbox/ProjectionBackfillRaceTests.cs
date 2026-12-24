@@ -315,6 +315,28 @@ public sealed class ProjectionBackfillUnreadableTests : ProjectionBackfillGateBa
     }
 
     /// <summary>
+    /// Ruling 90. One good replacement (3 days) and, after it, one without its number: the revaluation is skipped as a
+    /// whole and counted once, and the 2 days of the revaluation before it stand.
+    ///
+    /// <para>RED on 9a90254c. Red conditions: the damaged one is read as 0 and applied (days Expected: 2, Actual: 0); by
+    /// mutation, only the damaged one is left out (Expected: 2, Actual: 3).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task OneGoodAndOneDamagedReplacement_NeitherIsApplied()
+    {
+        var (emp, damaged) = await RevaluedThenDamagedAsync(good => good.Parent!.AsArray().Add(
+            (JsonNode)new JsonObject { ["absenceEventId"] = good["absenceEventId"]!.DeepClone() }));
+        var log = new RebuildLog();
+
+        var result = await log.HoursService(Fx.Db).RunAsync();
+
+        Assert.Equal(2m, Assert.Single(await AbsencesAsync(emp)).Feriedage);
+        Assert.Equal(1, result.Unreadable);
+        Assert.Single(log.ErrorsNaming("ProjectionBackfillService", damaged));
+    }
+
+    /// <summary>
     /// Ruling 86 (1), the other side: an explicit 0 is a value, and is applied.
     ///
     /// <para>GUARD. Red conditions, by mutation: a replacement is treated as unreadable when its number is 0
