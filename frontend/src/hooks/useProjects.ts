@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { apiClient } from '../lib/api'
+import { apiClient, type ApiResult } from '../lib/api'
+import { isUnknownOutcome, unknownOutcomeText } from '../lib/unknownOutcome'
 import type { components } from '../lib/api-types'
 
 // S119 / TASK-11901 (Typed API Contract retrofit Pass 6, PAT-012) — the admin
@@ -9,33 +10,63 @@ import type { components } from '../lib/api-types'
 // rendered "Inaktiv" for every row; `types.ts Project` is skema-owned by usage
 // until the Pass-7 skema drain). The rows are the GENERATED spec type.
 //
-// The update PUT body drops ONLY the never-bound `projectCode` key (the
-// backend `UpdateProjectRequest` never had the member — the S112
-// accepted-delta class); every other mutation's key set is byte-unchanged.
+// The mutations send exactly the members the contract names (S154 K2).
 // The project family is UNCONDITIONED — no If-Match/If-None-Match anywhere.
 
 /** The GENERATED spec row (list element + 201 create — ONE shared record). */
 export type ProjectItem =
   components['schemas']['StatsTid.Backend.Api.Contracts.ProjectResponse']
 
-// The spec marks `sortOrder` optional (a non-`required` C# value-type member —
-// the PAT-012 request-side honest boundary), but the FE contract has always
-// required it; the intersection keeps the S119 byte-unchanged request-key
-// guarantee enforced at the hook boundary (Step-7a Codex W1).
 export type ProjectCreateRequest =
-  components['schemas']['StatsTid.Backend.Api.Endpoints.ProjectEndpoints.CreateProjectRequest'] & {
-    sortOrder: number
-  }
+  components['schemas']['StatsTid.Backend.Api.Endpoints.ProjectEndpoints.CreateProjectRequest']
 
 export type ProjectUpdateRequest =
-  components['schemas']['StatsTid.Backend.Api.Endpoints.ProjectEndpoints.UpdateProjectRequest'] & {
-    sortOrder: number
+  components['schemas']['StatsTid.Backend.Api.Endpoints.ProjectEndpoints.UpdateProjectRequest']
+
+const FORBIDDEN = 'Du har ikke adgang til at ændre projekter i denne organisation.'
+
+/** The server's Danish sentence: `{ error }` on a 400 or 409 (S154 K2); null for anything else. */
+function serverSentence(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (typeof parsed !== 'object' || parsed === null || !('error' in parsed)) return null
+    return typeof parsed.error === 'string' && parsed.error.trim() ? parsed.error : null
+  } catch {
+    return null
   }
+}
+
+function writeFailureText(
+  failure: { status: number; error: string },
+  refused: string,
+  what: string,
+): string {
+  const { status, error } = failure
+  if (isUnknownOutcome(status)) return unknownOutcomeText(status, what)
+  if (status === 403) return FORBIDDEN
+  return (status === 400 || status === 409 ? serverSentence(error) : null) ?? refused
+}
+
+/** How long a write, or a read of the list, is waited for before it is given up on. */
+const DEADLINE_MS = 15_000
+
+/** `work`'s answer, or `late` when none has come within the deadline; a later one is ignored. */
+function withinDeadline<T>(work: Promise<T>, late: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(late), DEADLINE_MS)
+  })
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer))
+}
 
 interface UseProjectsResult {
   projects: ProjectItem[]
   loading: boolean
+  /** Why the list could not be read; raw, not for display. */
   error: string | null
+  /** Why the last write failed, as a sentence to show. */
+  writeError: string | null
+  clearWriteError: () => void
   refetch: () => void
   createProject: (data: ProjectCreateRequest) => Promise<boolean>
   updateProject: (projectId: string, data: ProjectUpdateRequest) => Promise<boolean>
@@ -46,24 +77,38 @@ export function useProjects(orgId: string): UseProjectsResult {
   const [projects, setProjects] = useState<ProjectItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [writeError, setWriteError] = useState<string | null>(null)
 
   const latestProjectsRequestId = useRef(0)
 
-  const fetchProjects = useCallback(async () => {
+  // True while a read that shows its progress and its failure is unanswered.
+  const loudRead = useRef(false)
+
+  // A silent read only brings the list up to date: no loading state, and no error of its own.
+  const fetchProjects = useCallback(async (silent = false) => {
     if (!orgId) return
     const requestId = ++latestProjectsRequestId.current
-    setLoading(true)
-    setError(null)
-    const result = await apiClient.get('/api/projects/{orgId}', {
-      params: { path: { orgId } },
-    })
+    if (!silent) {
+      loudRead.current = true
+      setLoading(true)
+      setError(null)
+    }
+    const result = await withinDeadline<ApiResult<ProjectItem[]>>(
+      apiClient.get('/api/projects/{orgId}', { params: { path: { orgId } } }),
+      { ok: false, status: 0, error: 'No answer' }
+    )
     // S126 / F2 — a newer request superseded this one while it was in flight; drop it.
     if (requestId !== latestProjectsRequestId.current) return
     if (result.ok) {
       setProjects(result.data)
-    } else {
+      setError(null)
+    } else if (loudRead.current) {
+      // Also a silent read's failure, when it took the place of a read the page is waiting for.
       setError(result.error)
+    } else {
+      return
     }
+    loudRead.current = false
     setLoading(false)
   }, [orgId])
 
@@ -71,55 +116,95 @@ export function useProjects(orgId: string): UseProjectsResult {
     fetchProjects()
   }, [fetchProjects])
 
-  const createProject = useCallback(
-    async (data: ProjectCreateRequest) => {
-      const result = await apiClient.post('/api/projects/{orgId}', {
-        params: { path: { orgId } },
-        body: data,
-      })
+  const refetch = useCallback(() => void fetchProjects(), [fetchProjects])
+
+  const clearWriteError = useCallback(() => setWriteError(null), [])
+
+  // Answers as soon as the write is answered or given up on; the list is then read on its own.
+  const write = useCallback(
+    async (
+      send: () => Promise<ApiResult<unknown>>,
+      refused: string,
+      what: string,
+      // Applies a confirmed change to the list, so that it holds also if the read fails.
+      stored?: () => void
+    ) => {
+      setWriteError(null)
+      const sent = send()
+      const unanswered: ApiResult<unknown> = { ok: false, status: 0, error: '' }
+      const result = await withinDeadline(sent, unanswered)
+      // A later answer only makes the list true.
+      if (result === unanswered) {
+        void sent.then((late) => {
+          if (late.ok) stored?.()
+          void fetchProjects(true)
+        })
+      }
       if (result.ok) {
-        await fetchProjects()
+        stored?.()
+        void fetchProjects()
         return true
       }
-      setError(result.error)
+      setWriteError(writeFailureText(result, refused, what))
+      // The change may be stored: read the list again so it shows what is there.
+      if (isUnknownOutcome(result.status)) void fetchProjects()
       return false
     },
-    [orgId, fetchProjects]
+    [fetchProjects]
+  )
+
+  const createProject = useCallback(
+    (data: ProjectCreateRequest) =>
+      write(
+        () =>
+          apiClient.post('/api/projects/{orgId}', {
+            params: { path: { orgId } },
+            body: { projectCode: data.projectCode, projectName: data.projectName },
+          }),
+        'Projektet kunne ikke oprettes.',
+        'projektet blev oprettet'
+      ),
+    [orgId, write]
   )
 
   const updateProject = useCallback(
-    async (projectId: string, data: ProjectUpdateRequest) => {
-      // The body is built explicitly so the wire carries EXACTLY the two bound
-      // keys (projectName + sortOrder) — the never-bound `projectCode` key is
-      // dropped here even if a caller's object carries extra members.
-      const result = await apiClient.put('/api/projects/{orgId}/{projectId}', {
-        params: { path: { orgId, projectId } },
-        body: { projectName: data.projectName, sortOrder: data.sortOrder },
-      })
-      if (result.ok) {
-        await fetchProjects()
-        return true
-      }
-      setError(result.error)
-      return false
-    },
-    [orgId, fetchProjects]
+    (projectId: string, data: ProjectUpdateRequest) =>
+      write(
+        // Built explicitly: a caller's object may hold more than the name.
+        () =>
+          apiClient.put('/api/projects/{orgId}/{projectId}', {
+            params: { path: { orgId, projectId } },
+            body: { projectName: data.projectName },
+          }),
+        'Ændringen kunne ikke gemmes.',
+        'ændringen blev gemt'
+      ),
+    [orgId, write]
   )
 
   const deleteProject = useCallback(
-    async (projectId: string) => {
-      const result = await apiClient.delete('/api/projects/{orgId}/{projectId}', {
-        params: { path: { orgId, projectId } },
-      })
-      if (result.ok) {
-        await fetchProjects()
-        return true
-      }
-      setError(result.error)
-      return false
-    },
-    [orgId, fetchProjects]
+    (projectId: string) =>
+      write(
+        () =>
+          apiClient.delete('/api/projects/{orgId}/{projectId}', {
+            params: { path: { orgId, projectId } },
+          }),
+        'Projektet kunne ikke deaktiveres.',
+        'projektet blev deaktiveret',
+        () => setProjects((list) => list.filter((p) => p.projectId !== projectId))
+      ),
+    [orgId, write]
   )
 
-  return { projects, loading, error, refetch: fetchProjects, createProject, updateProject, deleteProject }
+  return {
+    projects,
+    loading,
+    error,
+    writeError,
+    clearWriteError,
+    refetch,
+    createProject,
+    updateProject,
+    deleteProject,
+  }
 }

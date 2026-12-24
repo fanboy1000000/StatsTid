@@ -9,7 +9,7 @@ export function Spinner({ size = 'md' }: SpinnerProps) {
     <span
       className={`${styles.spinner} ${styles[size]}`}
       role="status"
-      aria-label="Indlaeser"
+      aria-label="Indlæser"
     />
   )
 }
