@@ -72,7 +72,8 @@ public sealed class LoginDefaultHosts : IAsyncLifetime
     private void Start<TEntry>(string name, WebApplicationFactory<TEntry> factory, Tap tap) where TEntry : class
     {
         var client = factory.CreateClient();
-        AccessLog.AssertNotOnTheOwnersDatabase(factory.Services);
+        if (name != "rule-engine") // the Rule Engine has no database
+            AccessLog.AssertNotOnTheOwnersDatabase(factory.Services);
         _hosts[name] = new Running(client, tap);
     }
 
