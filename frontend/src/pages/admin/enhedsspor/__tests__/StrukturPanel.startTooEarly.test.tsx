@@ -3,7 +3,7 @@
 // (in the picker while that is open); the press sends the same leader from `earliestDate`.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { ComponentProps } from 'react'
-import { screen, fireEvent, waitFor } from '@testing-library/react'
+import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { CalendarTestProvider, renderWithCalendar } from '../../../../test/renderWithCalendar'
 
 vi.mock('../../../../contexts/AuthContext', () => ({ useAuth: () => ({ role: 'LocalHR' }) }))
@@ -12,11 +12,12 @@ vi.mock('../../../../components/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../components/ui')>()),
   useToast: () => toasts,
 }))
-const lines = vi.hoisted(() => ({ assignManager: vi.fn() }))
+const lines = vi.hoisted(() => ({ assignManager: vi.fn(), fetchEmployeeLines: vi.fn(), searchPeople: vi.fn() }))
 vi.mock('../../../../hooks/useReportingLines', () => ({ useReportingLines: () => lines }))
 vi.mock('../../../../hooks/useAdmin', () => ({ useOrgUsers: () => ({ fetchUser: vi.fn() }) }))
 
 import { StrukturPanel } from '../StrukturPanel'
+import { ToastProvider } from '../../../../components/ui/Toast'
 import type { ForestMaoNode } from '../../../../hooks/useForest'
 import type { RosterResponse } from '../../../../hooks/useRoster'
 
@@ -87,7 +88,6 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
     const view = render(roster(['jens']))
     fireEvent.click(screen.getByTestId('ret-carl'))
     const btn = await button('01-04-2026')
-    expect(screen.getByText(messageFor('01-04-2026')).closest('[role="status"]')).not.toBeNull()
     expect(btn).toHaveAccessibleDescription(messageFor('01-04-2026'))
     expect(toasts.toast).not.toHaveBeenCalled()
 
@@ -104,6 +104,72 @@ describe('StrukturPanel: "Ret" would start too early (TASK-15710)', () => {
       '"4"',
     )
     await waitFor(() => expect(anyButton()).toBeNull())
+  })
+
+  // Catches: a region per row; a region mounted with its text already in it; an announcement that
+  // does not say whom it is about; a role left on the visible message.
+  it('one mounted region for the panel names each person, and both answers stand in it', async () => {
+    lines.assignManager
+      .mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026'))
+      .mockResolvedValueOnce(tooEarly('2026-05-01', '01-05-2026'))
+    render(roster(['jens']))
+    const region = screen.getByRole('status')
+    expect(region).toBeEmptyDOMElement()
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    await button('01-04-2026')
+    fireEvent.click(screen.getByTestId('ret-dina'))
+    await button('01-05-2026')
+    expect(screen.getAllByRole('status')).toEqual([region])
+    expect(within(region).getByText(`Carl Storm: ${messageFor('01-04-2026')}`)).toBeDefined()
+    expect(within(region).getByText(`Dina Dam: ${messageFor('01-05-2026')}`)).toBeDefined()
+    expect(screen.getByText(messageFor('01-04-2026'))).not.toHaveAttribute('role')
+  })
+
+  // Catches: the panel's region repeating what the open picker's own region says.
+  it('while the picker is open, only the picker announces the offer', async () => {
+    lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026'))
+    render(roster(['jens', 'trine']))
+    const region = screen.getByRole('status')
+    fireEvent.click(screen.getByTestId('ret-carl'))
+    fireEvent.click(screen.getByTestId('ret-leader-submit'))
+    await button('01-04-2026')
+    expect(within(screen.getByRole('dialog')).getByRole('status').textContent).toBe(messageFor('01-04-2026'))
+    expect(region).toBeEmptyDOMElement()
+    fireEvent.click(screen.getByRole('button', { name: 'Annuller' }))
+    expect(region.textContent).toBe(`Carl Storm: ${messageFor('01-04-2026')}`)
+  })
+
+  // Catches: the offer missing from the orphan card, or announced by a second region there; the
+  // announcement staying after the success.
+  it('orphan card: the message and button, announced by the panel region with the name', async () => {
+    lines.fetchEmployeeLines.mockResolvedValue({ ok: true, data: { active: [], history: [] } })
+    lines.searchPeople.mockResolvedValue({
+      ok: true,
+      data: { items: [{ userId: 'mgr', displayName: 'Mette Holm', primaryOrgName: null }], total: 1, limit: 60, offset: 0 },
+    })
+    lines.assignManager.mockResolvedValueOnce(tooEarly('2026-04-01', '01-04-2026')).mockResolvedValueOnce(ok)
+    const data = roster(['jens'])
+    data.employees.push(person('orla', 'Orla Ost', [], { structuralApproverId: null, isOrphan: true, unitId: null }))
+    renderWithCalendar(
+      '2026-03-20',
+      <ToastProvider>
+        <StrukturPanel {...props(data)} selected={{ id: 'STY02', kind: 'organisation', name: 'Styrelse', type: 'organisation' }} />
+      </ToastProvider>,
+    )
+    const region = screen.getByRole('status')
+    fireEvent.click(screen.getByTestId('inline-approver-assign-orla'))
+    fireEvent.click(await screen.findByTestId('picker-row-mgr'))
+    const btn = await button('01-04-2026')
+    expect(screen.getByTestId('orphan-orla')).toContainElement(btn)
+    expect(btn).toHaveAccessibleDescription(messageFor('01-04-2026'))
+    expect(screen.getAllByRole('status')).toEqual([region])
+    expect(region.textContent).toBe(`Orla Ost: ${messageFor('01-04-2026')}`)
+    fireEvent.click(btn)
+    await waitFor(() => expect(lines.assignManager).toHaveBeenLastCalledWith(
+      { employeeId: 'orla', managerId: 'mgr', effectiveFrom: '2026-04-01' },
+      undefined,
+    ))
+    await waitFor(() => expect(region).toBeEmptyDOMElement())
   })
 
   // Catches: one shared refusal for the panel, so that a second person's answer replaces the first.
