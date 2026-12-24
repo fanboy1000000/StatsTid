@@ -694,6 +694,14 @@ D14's "Snapshot round-trip" consequence pins the JsonElement-on-replay handling 
 
 S29's TASK-2912 fix commits — `ba2ad29` (init.sql bake S29 schema into CREATE TABLE), `c332216` (complete partial TASK-2906 seed rewrite), `3606e06` (JsonElement round-trip at PCS WtmNaturalKey consumption) — were caught by TASK-2909 D-tests and absorbed inline. The marquee D-test `ReplayAsync_StableUnderWtmMutation_ExportLinesByteIdentical` is the load-bearing proof: closes the ADR-016 D10 violation captured in `tests/StatsTid.Tests.Regression/Segmentation/ReplayDeterminismTests.cs:14-23` (the pre-S29 deferred-WTM caveat) with byte-identical assertions on hours sum + per-line wage-type column.
 
+### Amendment 2026-12-24 (S157: rebuilds read the outbox too, and a repeated publish is recovered; QUAL-274)
+
+- **D4, step 4, and its recovery:** the publisher inserts with `ON CONFLICT (event_id) DO NOTHING` and, when nothing was inserted, reads the version of the event that is already there. The code shown under D4 catches `23505` and then queries in the same transaction. PostgreSQL refuses that, because the error has already ended the transaction. The explanation there is also wrong: the event and the publication mark commit together, so a crash between them leaves neither.
+- **D4, order:** events of one stream are published in outbox order *per service*. The Backend and Payroll both write to `employee-{id}`, and no order holds between them (QUAL-373).
+- **D13, rebuilds:** a rebuild of a read table reads `events` and the unpublished rows of `outbox_events` in one snapshot, each event once. Before, a rebuild from empty tables lost what was stored but not yet published. An event that cannot be read is skipped, counted and named in an Error line; it does not stop the rebuild.
+- **Known limit:** two Backends that start together on emptied tables can still give one of them a serialization error (`40001`) in the hours rebuild, as before S157 (by reading).
+- **Pinned by** the rebuild tests of TASK-15702 (`.claude/plans/s157/reports/15702-T.md`).
+
 ## References
 
 - [ADR-001](ADR-001-event-sourcing-postgresql-npgsql.md) — augmented; outbox sits between state-change and the canonical event store.
