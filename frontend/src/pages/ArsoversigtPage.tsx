@@ -77,11 +77,10 @@ function tileDisplay(tile: TileSpec, norm: number | null): TileDisplay | null {
   return { primary: formatDanishNumber(tile.value), unit: 'dage', paren: null }
 }
 
-/** "Skylder 2 dage" (ruling 81). One decimal as elsewhere on the page, two where one would
- * write a debt as 0. */
+/** "Skylder 2 dage", "Skylder 2,92 dage". Two decimals, as the debt is stored, without a zero at the
+ * end. */
 function formatOwedDays(days: number): string {
-  const oneDecimal = formatDanishNumber(days)
-  const figure = oneDecimal === '0' ? formatDanishNumber(days, 2) : oneDecimal
+  const figure = formatDanishNumber(days, 2).replace(/(,\d)0$/, '$1')
   return `Skylder ${figure} ${figure === '1' ? 'dag' : 'dage'}`
 }
 

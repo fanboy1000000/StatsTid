@@ -706,6 +706,15 @@ describe('ArsoversigtPage — a debt of vacation days (S157 ruling 81)', () => {
     expect(show(closedYear(2.5, -2.5))[11]).toHaveTextContent(/^Skylder 2,5 dage$/)
   })
 
+  // The figure HR settles has two decimals: it is not rounded further.
+  it.each([
+    [2.92, 'Skylder 2,92 dage'],
+    [0.96, 'Skylder 0,96 dage'],
+    [2.95, 'Skylder 2,95 dage'],
+  ])('a debt of %s days reads "%s"', (days, text) => {
+    expect(show(closedYear(days, -days))[11].textContent).toBe(text)
+  })
+
   // 2,08 earned - 2,12 used = -0,04; one decimal would read "0"
   it('a debt too small for one decimal is not written as 0', () => {
     expect(show(closedYear(0.04, -0.04))[11]).toHaveTextContent(/^Skylder 0,04 dage$/)

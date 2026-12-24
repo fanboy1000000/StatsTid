@@ -39,9 +39,10 @@ Each screen still checks first and says in its own words what is wrong. If two p
 database has to refuse, `DatedRowOverlapMiddleware` turns its error (`23P01`) into one shared 409, inside the audit
 logger so that the refusal is logged as a 409.
 
-**Binding:** code that writes these tables does not use `ON CONFLICT DO NOTHING` without naming the conflict. The bare
-form also swallows an overlap, so a row can go missing without an error. `EntitlementConfigSeeder` still uses
-it (QUAL-377).
+**Binding for code that runs** (services, imports, start-up seeders): it does not write these tables with
+`ON CONFLICT DO NOTHING` without naming the conflict. The bare form also swallows an overlap, so a row can go missing
+without an error. `EntitlementConfigSeeder` still uses it. So do the seed inserts in `init.sql` and the demo data, which
+fill empty tables: a new seed row that overlaps another is then dropped in silence (QUAL-377).
 
 ## D3 — Existing databases are rebuilt, not repaired
 
