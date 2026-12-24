@@ -12,7 +12,7 @@ namespace StatsTid.SharedKernel.Events;
 /// Linkage to downstream artefacts (ADR-016 D10, amended 2026-04-29):
 /// <list type="bullet">
 ///   <item><see cref="StatsTid.SharedKernel.Models.CalculationResult.ManifestId"/> carries the manifest id end-to-end.</item>
-///   <item><c>audit_log.payload_jsonb</c> serialises <c>{"manifest_id":"&lt;guid&gt;"}</c> when the
+///   <item><c>audit_log.details</c> serialises <c>{"manifest_id":"&lt;guid&gt;"}</c> when the
 ///         manifest id is set on <c>HttpContext.Items["audit:manifest_id"]</c> (TASK-2008).</item>
 ///   <item>SLS export file content embeds the manifest id (no <c>payroll_export_lines</c> column).</item>
 /// </list>
