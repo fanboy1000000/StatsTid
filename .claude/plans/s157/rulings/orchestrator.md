@@ -62,3 +62,18 @@
 42. **15701 is built by `backend-infrastructure`,** the Orchestrator having approved the `init.sql` change (ruling 6).
 43. **A save's answer returns the absences of the touched days only** (date, type, hours, vacation days). The page uses nothing else.
 44. **The census starts before Step 0b has ended.** It is a trial on a branch of its own that is never merged; the plan's review may change the rules afterwards.
+
+## Step 0b, cycle 1 (Codex BLOCKED 2/4/2; Fable APPROVED-WITH-WARNINGS 0/5/10)
+
+45. **K3 knows its own edits; it does not infer them.** A save's answer is taken in with the list of cells that very save posted. An absence is "changed here" only if its cell is in that list.
+46. **K3, a later load of the same month** replaces the whole screen, so for every absence whose vacation days differ from the last known, the change is named, also when its hours differ too; then screen and last known month take the stored rows whole. New row in 17d: 7.4 hours and 1 day become 8 and 2 elsewhere; a load; working time saved; send: named before anything was sent.
+47. **K3, after a stop,** everything the stop named is the last known month, and the screen shows it; status and version too. When the screen takes a stored row's hours, the last known month takes that row whole. In 17 a vacation cell with "the second press sends, and no line about vacation days"; in 17b "the next press sends", where the status allows sending.
+48. **Two stored rows in one cell (Codex 2) cannot occur:** the database allows one current row per cell (`ux_time_entries_proj_current_skema_cell`, `ux_absences_proj_current_skema_cell`), and the route that wrote additive rows was removed in S148; databases are reseeded. K1 says so in one line, and what the page does if it happens all the same: the read shows two rows for one cell, so it sends nothing and names the cell. One test with a made-up answer. *(Fails closed.)*
+49. **K9:** the balance summary is not reachable for a deactivated person. It leaves criterion 26 and the RED table; the change at `:422` stays as a guard, tested on a state made by hand and named so. Criterion 27 says which view each row is read in. Whether HR should open a leaver's summary is registered, not built.
+50. **Tests:** each `-T` makes two commits, RED and GUARD first (what `ci/s157-tests` takes), GATE second in files of its own. The page's typed-wire rows (15705-T) come after the types commit, in a commit of their own.
+51. **Who changes expected values in 15701:** the census report says test or product, with the writer traced; `test-qa` rewrites the values; 15701 touches only wiring. The 5a review reads every changed value against the census list.
+52. **Deliberate errors:** M4 is split: without the snapshot the row is missing; without the event-log exclusion an event in both sources is counted in `FromOutbox` twice. M28 is caught by the settlement's state at −0.004 (SETTLED, not PENDING_REVIEW).
+53. **More tests:** a competing audit insert after the snapshot, one row and no error 40001; M9 forced by a held lock; criterion 10 also for the unique indexes on open rows, `reporting_lines` included; criterion 8's row for `customary_days` is a GUARD.
+54. **K7:** 15708 also searches for catch-alls around writes to the eleven tables, and lists them.
+55. **Scopes written out** for 15701, 15702 and 15709 (`init.sql`, `tools/ProjectionBackfill/`, `SK/Calendar/`), each authorized here. The knowledge-base entries per task are added. A quiet census is not proof of which error comes first: criterion 10 in CI-2 is.
+56. If the plan's review changes K6 after the census, the touched cases are run again.
