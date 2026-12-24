@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-23.** The plan is approved; the first tests are being written. One question is with the owner (does the leader see the accepted blank days). |
+| **Status** | **OPEN 2026-12-23.** The server work and four of the five pages are merged. One question is with the owner (does the leader see the accepted blank days). |
 | **Theme** | A blank weekday warns instead of blocking; the project page works on the organisation the person chose; the audit page shows every change. Findings: QUAL-335, QUAL-336, QUAL-283, QUAL-315, QUAL-316, SEC-080, SEC-048. |
 | **Requirements** | `.claude/plans/s154/refinement/`. Rulings: `.claude/plans/s154/rulings/`. |
 | **Predecessor** | S153, closed 2026-12-23 at `2dc05fed`. |
@@ -25,7 +25,24 @@ Requirements: `REFINEMENT-s154-r2.md`. Plan: `.claude/plans/PLAN-s154.md`. No `(
 | Task | Outcome | What |
 |---|---|---|
 | TASK-15400 | DONE (Orchestrator, a CI file and one tool). Step 5a cycle 1: Codex APPROVED, Fable APPROVED-WITH-WARNINGS, the warning corrected. Run `51436002978` (PR #119, `27e7ea79`): all ten parts green, 4206 tests as before, the slowest part 21 min 30 s against 3 h 1 min. That run's documentation check was red only because this log did not exist yet | CI runs the regression tests as ten parts |
+| TASK-15401-T to 15411-T, 15413-T, 15414-T | DONE (`test-qa`): each written before its code. The first six were red in CI-1 for the predicted reasons, apart from two set-up faults in the tests, corrected (`55631830`, `94dc8a57`) | CI-1: run `51450174213`, PR #120: 6848 passed, 154 failed, all new tests |
+| TASK-15401 | DONE (`backend-infrastructure`), merged `4db67bc9`. Step 5a: Codex and Fable approve. Database 100 of 100 | Projects by organisation, with events and audit rows |
+| TASK-15402 | DONE (`backend-infrastructure`), merged `5c16444c`. Step 5a: both approve. Database 65 of 65. Declared deviation: two test cases added by the implementer | The audit page's dates are Danish days |
+| TASK-15403 | DONE (`backend-infrastructure`), merged `b7d20fef`. Step 5a: Codex APPROVED, Fable APPROVED-WITH-WARNINGS (led to 15413). Database 34 of 34 | The access log says what the caller got |
+| TASK-15404 | DONE (`payroll-integration`), merged `f1705c0c`. Step 5a: both approve. Database 25 of 25 | Payroll's audit rows carry the employee's organisation |
+| TASK-15405 | DONE (`backend-infrastructure`), head `ed210e07`, merged `628a68c5`. Step 5a: Codex APPROVED-WITH-WARNINGS (met), Fable APPROVED. Database 99 of 99, 18 of 18 after the last tests | A month with blank weekdays can be sent when they are accepted |
+| TASK-15406 | DONE (`backend-infrastructure`), merged `785a31a1` and `dc8a8636`. Step 5a: Codex BLOCKED (a race recorded the wrong old leader); both approve in cycle 2. The race test red before the fix, green after | A change of leader is on the audit page |
+| TASK-15407 | DONE (`ux`), head `e180eedd`, merged `6bb1915c`. Step 5a: Codex BLOCKED in cycles 1 and 2 (a failed save nobody was told about; a lock of up to 30 seconds), both approve with warnings in cycle 3; the last fix (`e180eedd`) read by the Orchestrator, Step 7a covers it. The Orchestrator changed one line of the tests: the ban on "null" spares "Annuller" | The project page works on the chosen organisation |
+| TASK-15408 | DONE (`ux`), merged `d9845e7b`. Step 5a: both approve in cycles 1 and 2 | The audit page's error in Danish |
+| TASK-15409 | DONE (`ux`), merged `87da615b` and `f0de6053`. Step 5a: both approve with warnings in cycle 1; cycle 2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS (met). Its focus change broke the wage type page; found by 15411's full run, corrected at `62c0bb37` | The dialog for blank days |
+| TASK-15410 | IN PROGRESS (`ux`). Step 5a cycle 1: both approve with warnings | The month page |
+| TASK-15411 | DONE (`ux`), merged with 15408. Step 5a: both approve in cycles 1 and 2 | HR sends a leaver's last month with blank days |
+| TASK-15412 | WAITS for the owner's answer to question 2 | The leader's view |
+| TASK-15413 | DONE (`api-integration`), head `66bbaaa7`, merged `4388b46e`. Step 5a: both APPROVED in cycle 2. Database 28 of 28; two more tests red before the last fix | Opened by 15403's review: a request the caller gave up on ends as cancelled |
+| TASK-15414 | DONE (`backend-infrastructure`), head `d6ec315f`, merged `ae8c9f01`. Step 5a: Codex APPROVED-WITH-WARNINGS (met), Fable APPROVED. Database 35 of 35 | A blank project code or name is refused |
 
 ## Told, not asked
 
 - A regression test marked as skipped now turns CI red. There are none today.
+- A project's blank code or name is refused; a request the caller gives up on is logged as cancelled; HR's dialog names the person (TASK-15413, 15414 and the rulings in `5a-w1.md`).
+- Findings registered: QUAL-355, QUAL-356, QUAL-357, SEC-085.
