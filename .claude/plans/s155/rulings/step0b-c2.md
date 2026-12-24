@@ -62,3 +62,4 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
     e. **Focus moves to the month title** only when the button that disappeared had it. A person working in the grid is not moved.
     f. **"Sat tilbage" for clock times** leaves out a day whose stored value is unknown, as for hours.
     `frontend/src/lib/pageSaves.ts` is accepted in 15509's files.
+27. **15509, a second refusal of the same kind** joins the first in the same message: the newest reason, and every cell of both that is not stored since. The two tests in `497fb963` stand.
