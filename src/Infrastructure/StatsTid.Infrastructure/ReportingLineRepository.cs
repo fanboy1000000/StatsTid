@@ -166,9 +166,7 @@ public sealed class ReportingLineRepository
     /// In-transaction sibling overload: returns BOTH active PRIMARY and ACTING lines where the
     /// employee is the SUBJECT (employee_id), reusing the caller-supplied
     /// <paramref name="conn"/> + <paramref name="tx"/> so the read participates in the same
-    /// atomic transaction. Used by the S74 R10 delete-with-reassignment to find + close the
-    /// removed person's OWN outgoing edges within the closure tx (and to see any same-tx
-    /// changes already applied).
+    /// atomic transaction. The assigning routes use it to name the line an assignment closes.
     /// </summary>
     public async Task<IReadOnlyList<ReportingLine>> GetActiveByEmployeeInTxAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx, string employeeId, CancellationToken ct = default)
@@ -446,6 +444,36 @@ public sealed class ReportingLineRepository
         if (effectiveTo < current.EffectiveFrom)
             effectiveTo = current.EffectiveFrom;
         return await CloseAndReturnLineAsync(conn, tx, current.ReportingLineId, effectiveTo, ct);
+    }
+
+    /// <summary>
+    /// Ends every line of the person, of both kinds, on <paramref name="closeDate"/>: for a person who leaves the
+    /// organisation. That is the open lines and also any line that already has a later end, because a replacement
+    /// was scheduled; left alone it would outlast the person's time in the organisation. As in
+    /// <see cref="RemoveAsync(NpgsqlConnection, NpgsqlTransaction, long, string, string, DateOnly?, CancellationToken)"/>,
+    /// a line that has not begun ends on its own start and covers no days. Each version is raised by one. The
+    /// caller holds the organisation's reporting lock.
+    /// </summary>
+    /// <returns>The changed lines. The caller's event for each must carry its stored <c>EffectiveTo</c>.</returns>
+    public async Task<IReadOnlyList<ReportingLine>> CloseAllForEmployeeAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        string employeeId, DateOnly closeDate, CancellationToken ct = default)
+    {
+        // The last condition leaves out lines that already cover no days: they were closed before.
+        await using var cmd = new NpgsqlCommand(
+            """
+            WITH closed AS (
+                UPDATE reporting_lines
+                SET effective_to = GREATEST(effective_from, @closeDate), version = version + 1
+                WHERE employee_id = @employeeId
+                  AND (effective_to IS NULL OR effective_to > @closeDate)
+                  AND effective_to IS DISTINCT FROM effective_from
+                RETURNING *)
+            SELECT * FROM closed ORDER BY relationship, effective_from
+            """, conn, tx);
+        cmd.Parameters.AddWithValue("employeeId", employeeId);
+        cmd.Parameters.AddWithValue("closeDate", closeDate);
+        return await ReadLinesAsync(cmd, ct);
     }
 
     // ──────────────────────────────────────────────────────────────────────
