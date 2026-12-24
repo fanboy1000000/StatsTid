@@ -5,15 +5,18 @@ interface AlertProps {
   variant: 'info' | 'success' | 'warning' | 'error'
   children: ReactNode
   onDismiss?: () => void
+  /** False: no role, for an item of a live region, which announces it (docs/FRONTEND.md). */
+  announce?: boolean
 }
 
 export function Alert({
   variant,
   children,
   onDismiss,
+  announce = true,
 }: AlertProps) {
   return (
-    <div className={`${styles.alert} ${styles[variant]}`} role="alert">
+    <div className={`${styles.alert} ${styles[variant]}`} role={announce ? 'alert' : undefined}>
       <div className={styles.content}>{children}</div>
       {onDismiss && (
         <button

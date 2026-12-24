@@ -79,6 +79,8 @@ describe('S155 GUARD A-10: sending never waits for the re-reads, and still waits
     server.next.save = [failed(422, { error: 'nope' })]
     server.hold('save')
     type(DRIFT3, '6')
+    // The press reads the month itself, also for a refused value (ruling 105 (a)): that read answers.
+    server.release('month')
 
     await press('Godkend måned')
     await server.heldOf('save')[0].answer()

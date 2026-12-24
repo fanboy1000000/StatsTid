@@ -69,7 +69,7 @@ import {
 import { Button } from '../components/ui/Button'
 import { formatMonthLabel } from '../lib/locale'
 import { CLOCK_TIMES, CellRecords, type WriteAnswer } from '../lib/cellRecords'
-import { MonthSeen, dashDate, daysLineText, screenDifferences } from '../lib/monthSeen'
+import { MonthSeen, dashDate, daysLineText, round4, screenDifferences } from '../lib/monthSeen'
 import { allUnansweredSaves, currentLogin, isPageLocked, loginHolds, registerPageSaves, subscribePageSaves, trackSave, unansweredSaves, worstOutcome, type SaveKind, type SaveOutcome, type SaveReport } from '../lib/pageSaves'
 import { entitlementBalanceLabel } from '../lib/entitlementConstants'
 import { Badge } from '../components/ui/Badge'
@@ -448,10 +448,14 @@ export function SkemaPage() {
   useSyncExternalStore(seen.subscribe, seen.getVersion)
   /** The lines as they were when "Godkend måned" was last pressed. */
   const pressedLinesRef = useRef(new Map<string, number>())
-  const namesOnLoad = useCallback(
-    (read: SkemaMonthData) => seen.wouldName(read) || seen.namedSince(pressedLinesRef.current),
-    [seen],
-  )
+  // The reload after a blank-days refusal is compared with what was sent: the press sets the
+  // comparison, which answers with the stop to show, or null.
+  const compareSentRef = useRef<(reload: SkemaMonthData) => string | null>(() => null)
+  const reloadStopRef = useRef<string | null>(null)
+  const namesOnLoad = useCallback((reload: SkemaMonthData) => {
+    reloadStopRef.current = compareSentRef.current(reload)
+    return reloadStopRef.current !== null
+  }, [])
   const { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, settleDoubt, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, adoptMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle, namesOnLoad)
   const { data: balanceData, loading: balanceLoading, error: balanceError, refetch: refetchBalance, refresh: refreshBalance } = useBalanceSummary(employeeId, year, month)
   const { result: complianceResult, loading: complianceLoading, error: complianceError, refetch: refetchCompliance, refresh: refreshCompliance } = useCompliance(employeeId, year, month)
@@ -1066,7 +1070,7 @@ export function SkemaPage() {
         ? answered.absences.find((a) => a.absenceType === c.rowKey && a.date === c.date)?.hours
         : answered.entries.find((e) => (e.projectCode ?? '') === c.rowKey && e.date === c.date)?.hours
       const value = found === 0 ? undefined : found
-      if (c.posted !== undefined && c.posted === (value ?? 0)) posted.set(key, c.posted)
+      if (c.posted !== undefined && round4(c.posted) === round4(value ?? 0)) posted.set(key, c.posted)
       if (value === undefined) serverCellsRef.current.delete(key)
       else serverCellsRef.current.set(key, value)
       const wanted = c.hours === 0 ? undefined : (c.hours ?? undefined)
@@ -2300,50 +2304,88 @@ export function SkemaPage() {
             .filter((date) => !workTimeDayEquals(pressed.days.get(date) ?? [], now.days.get(date) ?? []))
             .map((date) => `${CLOCK_TIMES}:${date}`),
         ]
-        if (changed.length > 0)
-          return block(`en værdi blev ændret, efter du trykkede, i: ${changed.map(cellName).join(', ')}. Se efter, og tryk »Godkend måned« igen.`)
+        // A value a save changed or refused is told in one stop with whatever the read below finds.
+        const changedNames = changed.map(cellName)
+        const valueChanged = changedNames.length > 0
+          ? `en værdi blev ændret, efter du trykkede, i: ${changedNames.join(', ')}.`
+          : null
         if (!holds()) return 'failed'
 
         // The month is read again (K3). The wait is not cancelled with the page: a person who has
         // left it still sends.
+        // A read without a token counts as failed: a send would go unchecked.
         const readAgain = () => {
           records.loadBegins()
-          return withinDeadline(readMonth(year, month), null)
+          return withinDeadline(readMonth(year, month), null).then((read) => (read?.monthToken ? read : null))
         }
         // Everything in which the month read differs from what the person has been shown.
-        const differences = (read: SkemaMonthData): string[] => {
-          const found = screenDifferences(read, shownValues(), sameIntervals)
+        const differences = (read: SkemaMonthData, shown: ReturnType<typeof shownValues>, known: MonthSeen) => {
+          const found = screenDifferences(read, shown, sameIntervals)
+          // Changed vacation days are told by their lines; a value back at the first one named has
+          // none, so its cell is named.
+          const days = known.daysChanges(read)
+          const unlined = days.filter(([key, , now]) => !seen.hasLine(key, now)).map(([key]) => key)
           const readRows = deriveSkemaRowBasis(read).rows
           const nameOf = (key: string) => {
             const rowKey = key.slice(0, -11)
             const label = (rows.find((r) => r.key === rowKey) ?? readRows.find((r) => r.key === rowKey))?.label ?? rowKey
             return `${label} ${formatShortDate(key.slice(-10))}`
           }
-          const status = seen.statusChange(read)
-          return [
-            ...found.doubled.map((key) => `Der er gemt mere end én registrering i ${nameOf(key)}`),
-            ...found.cells.map(nameOf),
-            ...found.times.map((date) => `Arbejdstiden for ${dashDate(date)} er ændret`),
-            ...(status ? [status] : []),
-            ...(seen.wouldName(read) || seen.namedSince(pressedLinesRef.current) ? ['feriedage (se linjerne)'] : []),
-          ]
+          return {
+            places: [
+              ...found.doubled.map((key) => `Der er gemt mere end én registrering i ${nameOf(key)}`),
+              ...[...new Set([...found.cells, ...unlined])].map(nameOf),
+              ...found.times.map((date) => `Arbejdstiden for ${dashDate(date)} er ændret`),
+            ],
+            status: known.statusChange(read),
+            lines: days.length > unlined.length || seen.namedSince(pressedLinesRef.current)
+              ? ['feriedage (se linjerne)']
+              : [],
+          }
+        }
+        type Found = ReturnType<typeof differences>
+        const listed = (found: Found) => [...found.places, ...(found.status ? [found.status] : []), ...found.lines]
+        // A sent or approved month has no button: its status is said alone, without the call to press,
+        // and whatever else differs is named after it.
+        const lockedText = (read: SkemaMonthData, found: Found, changedToo: string[]): string | null => {
+          if (!found.status || !isPeriodLocked(read.approval?.status)) return null
+          const also = [...new Set([...changedToo, ...found.places, ...found.lines])]
+          return also.length > 0 ? `${found.status}. Det drejer sig om: ${also.join(', ')}.` : found.status
+        }
+        /** The one stop for a read: null when it differs in nothing and no value was changed. */
+        const stopText = (read: SkemaMonthData, found: Found, changedToo: string[], changedSentence: string | null) => {
+          const locked = lockedText(read, found, changedToo)
+          if (locked) return locked
+          const others = listed(found).filter((name) => !changedToo.includes(name))
+          if (changedSentence)
+            return `${NOT_SENT}${changedSentence}${others.length > 0 ? ` Desuden: ${others.join(', ')}.` : ''} ${LOOK_AND_PRESS}`
+          return others.length > 0 ? `${NOT_SENT}${others.join(', ')}. ${LOOK_AND_PRESS}` : null
         }
 
         setApproving(true)
         try {
           const read = await readAgain()
+          // Asked before anything of the read is taken in: the login may be another person's by now.
+          if (!holds()) return 'failed'
           const moved = cannotSend()
           if (moved) return block(moved)
           if (!read) {
-            setApprovalBlocked(`${NOT_SENT}måneden kunne ikke læses igen. Prøv igen.`)
+            setApprovalBlocked(`${NOT_SENT}${valueChanged ? `${valueChanged} Måneden` : 'måneden'} kunne ikke læses igen. Prøv igen.`)
             return 'failed'
           }
-          const found = differences(read)
-          if (found.length > 0) {
+          const stop = stopText(read, differences(read, shownValues(), seen), changedNames, valueChanged)
+          if (stop) {
             adoptMonth(read) // the screen and the last known month take the month just read
-            return block(`${found.join(', ')}. ${LOOK_AND_PRESS}`)
+            setApprovalBlocked(stop)
+            return 'refused'
           }
-          if (!holds()) return 'failed'
+          // What was shown when the month was sent, for the reload after a blank-days refusal.
+          const sentScreen = shownValues()
+          const sentKnown = new MonthSeen()
+          sentKnown.load(read)
+          compareSentRef.current = (reload) => reload.year === year && reload.month === month
+            ? stopText(reload, differences(reload, sentScreen, sentKnown), [], null)
+            : null
           let answer: ApprovalAnswer
           if (read.approval?.periodId) {
             answer = await employeeApprove(read.approval.periodId, acknowledgedBlankDays, read.monthToken)
@@ -2362,17 +2404,21 @@ export function SkemaPage() {
           // The server found the month changed after the read: the load that follows is a stop.
           if (answer === 'monthChanged') {
             const after = await readAgain()
+            if (!holds()) return 'failed'
             const left = cannotSend()
             if (left) return block(left)
-            const changedSince = after ? differences(after) : []
-            if (after) adoptMonth(after)
-            else if (mountedRef.current) void refetch(true)
-            setApprovalBlocked(changedSince.length > 0
-              ? `${CHANGED_SINCE_READ} Det drejer sig om: ${changedSince.join(', ')}.`
-              : CHANGED_SINCE_READ)
+            let said = CHANGED_SINCE_READ
+            if (after) {
+              const found = differences(after, shownValues(), seen)
+              const names = listed(found)
+              said = lockedText(after, found, [])
+                ?? (names.length > 0 ? `${CHANGED_SINCE_READ} Det drejer sig om: ${names.join(', ')}.` : CHANGED_SINCE_READ)
+              adoptMonth(after)
+            } else if (mountedRef.current) void refetch(true)
+            setApprovalBlocked(said)
           }
-          // The read after the refusal for blank days named a change: the lines, not the dialog.
-          if (answer === 'blankDaysNamed') block(`feriedage (se linjerne). ${LOOK_AND_PRESS}`)
+          // The reload after the refusal for blank days differs from what was sent: no dialog.
+          if (answer === 'blankDaysNamed') setApprovalBlocked(reloadStopRef.current)
           // Refused for blank days after the month was left: no dialog opens, so the page says it.
           if (answer === 'blankDays' && mountedRef.current && chosenMonthRef.current !== shownMonth)
             setApprovalBlocked(NOT_SENT + leftBeforeSent())
@@ -2491,13 +2537,15 @@ export function SkemaPage() {
       )}
       {/* Vacation days changed since they were last seen: each line stays until the month is sent,
           another month is chosen, or it is closed. */}
-      {seen.lines()
-        .filter((line) => line.date.startsWith(`${year}-${String(month).padStart(2, '0')}-`))
-        .map((line) => (
-          <Alert key={line.key} variant="warning" onDismiss={() => seen.dismiss(line.key)}>
-            {daysLineText(line, rows.find((r) => r.key === line.type)?.label ?? line.type)}
-          </Alert>
-        ))}
+      <div aria-live="polite" className={styles.dayLines}>
+        {seen.lines()
+          .filter((line) => line.date.startsWith(`${year}-${String(month).padStart(2, '0')}-`))
+          .map((line) => (
+            <Alert key={line.key} variant="warning" announce={false} onDismiss={() => seen.dismiss(line.key)}>
+              {daysLineText(line, rows.find((r) => r.key === line.type)?.label ?? line.type)}
+            </Alert>
+          ))}
+      </div>
       {/* Hours cells in doubt (QUAL-312): these stay until the cell is settled or dismissed */}
       {[...new Set([...unknownCells, ...notices.keys()])]
         .filter((key) => key.slice(-10).startsWith(`${year}-${String(month).padStart(2, '0')}-`))

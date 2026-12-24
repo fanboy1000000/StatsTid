@@ -90,7 +90,9 @@ export class MonthSeen {
     return [...this.named].some(([key, line]) => mark.get(key) !== line.to)
   }
 
-  private daysChanges(data: SkemaMonthData): [string, number, number][] {
+  /** The cells whose vacation days in `data` (of the month held) differ from the ones known: key, the
+      days known, the days read. */
+  daysChanges(data: SkemaMonthData): [string, number, number][] {
     const stored = new Map(data.absences.map((a) => [keyOf(a), a]))
     return [...new Set([...this.known.keys(), ...stored.keys()])].flatMap((key): [string, number, number][] => {
       const was = this.known.get(key)?.days ?? 0
@@ -99,9 +101,10 @@ export class MonthSeen {
     })
   }
 
-  /** True when loading `data`, of the month held, would name a change. */
-  wouldName(data: SkemaMonthData): boolean {
-    return this.month === monthOf(data) && this.daysChanges(data).length > 0
+  /** True when the cell has a line once its vacation days are `days`: none for a value back at the
+      first one named. Holds before and after a load of that value. */
+  hasLine(key: string, days: number): boolean {
+    return !same(this.named.get(key)?.from ?? this.known.get(key)?.days, days)
   }
 
   /** A month was loaded. Another month than the one held is taken in silence; the one held names each
