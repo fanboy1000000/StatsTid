@@ -240,7 +240,7 @@ app.UseAuthorization();
 // audit_log.details carries {"manifest_id":"<guid>"} — creating the ADR-016 D10 linkage.
 app.UseMiddleware<AuditLoggingMiddleware>();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "payroll-integration" }));
+app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "payroll-integration" })).AllowAnonymous(); // containers probe it without a token
 
 // S147 TASK-14716 (SEC-054 step 2; owner OQ-3 = (a)): the raw POST /api/payroll/export and /api/payroll/export-period
 // routes are retired, with what only they used (their plan-only guard, their export-context builder and their

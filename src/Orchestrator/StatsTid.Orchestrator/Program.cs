@@ -44,7 +44,7 @@ app.UseMiddleware<PolicyDenialAuditRowMiddleware>();
 app.UseAuthorization();
 app.UseMiddleware<AuditLoggingMiddleware>();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "orchestrator" }));
+app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "orchestrator" })).AllowAnonymous(); // containers probe it without a token
 
 // /execute runs scoped per-user tasks: rule-evaluation, the one type on OrchestratorScopeHelpers.AllowedExecuteTaskTypes.
 // TASK-1901: the caller's scope MUST cover the target employee in the request
