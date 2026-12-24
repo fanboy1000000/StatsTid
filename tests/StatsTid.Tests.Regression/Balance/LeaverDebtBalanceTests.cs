@@ -200,6 +200,38 @@ public sealed class LeaverDebtBalanceTests : IClassFixture<LeaverDebtBalanceTest
         Assert.Single(logs.Snapshot().Where(l => l.Level >= LogLevel.Error).Skip(errorsAtStart).ToList());
     }
 
+    /// <summary>
+    /// The same unreadable row read by two views: in December 2025 the year overview for 2026 takes
+    /// both the tile (today's ferieår 2025) and the closed year from the 2025 row. Today's answer in
+    /// both, and one Error line for the answer, not one per view (ruling 81).
+    /// <para><b>Red conditions.</b> Deliberate error: each view judges the row for itself;
+    /// <c>Assert.Single() Failure: The collection contained 2 items</c>. Before TASK-15709 nothing
+    /// reads the snapshot and the collection is empty.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task UnreadableSnapshot_TileAndClosedYearSameRow_OneErrorLine()
+    {
+        var person = await _fx.NewLeaverAsync();
+        await _fx.SettlementAsync(person, 2025, "TERMINATION", "PENDING_REVIEW", forfeit: 2m, "[]");
+        var logs = new OvertimeSelfDecisionFixture.CapturingLogProvider();
+        using var host = _fx.December.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<ILoggerProvider>(logs)));
+        using var self = S120ContractAssert.EmployeeClient(host, person, Org);
+        var errorsAtStart = logs.Snapshot().Count(l => l.Level >= LogLevel.Error);
+
+        var body = await GetOverviewAsync(self, person, 2026);
+
+        Assert.Equal(2m, body.GetProperty("tiles").GetProperty("ferieRemaining").GetDecimal());
+        var vacation = Category(body, Vacation);
+        Assert.Equal(2m, vacation.GetProperty("expiring").GetDecimal());
+        var settlement = vacation.GetProperty("settlement");
+        Assert.Equal("PENDING_REVIEW", settlement.GetProperty("state").GetString());
+        Assert.Equal(2m, settlement.GetProperty("forfeitDays").GetDecimal());
+        Assert.True(settlement.GetProperty("forfeitPending").GetBoolean());
+        Assert.Single(logs.Snapshot().Where(l => l.Level >= LogLevel.Error).Skip(errorsAtStart).ToList());
+    }
+
     // ═══ 27: no debt, what is true today stays true ═══
 
     /// <summary>
