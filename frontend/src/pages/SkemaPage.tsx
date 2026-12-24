@@ -998,8 +998,14 @@ export function SkemaPage() {
     let month: Awaited<ReturnType<typeof readMonth>> = null
     readBacksRef.current += 1
     try {
-      // Leaving the page ends the wait at once: the value is then unknown and the save answered.
-      if (holds() && mountedRef.current) month = await withinDeadline(readMonth(env.year, env.month), null, goneRef.current.signal)
+      if (holds() && mountedRef.current) {
+        // Leaving the page ends the wait at once, unless "Godkend måned" is waiting: then it runs to
+        // its limit. Either way the value is read or unknown, and the save answered.
+        const ended = new AbortController()
+        const leave = () => { if (![...actionsRef.current.values()].includes('approve')) ended.abort() }
+        goneRef.current.signal.addEventListener('abort', leave, { once: true })
+        month = await withinDeadline(readMonth(env.year, env.month), null, ended.signal)
+      }
     } finally {
       readBacksRef.current -= 1
       // Whatever waited for this read may now start, once the cells below are settled.
