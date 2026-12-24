@@ -18,9 +18,10 @@ export type SkemaDayRow = components['schemas']['StatsTid.Backend.Api.Contracts.
     failed month LOAD (`error`). The page words each kind in Danish and shows it in its own
     dismissible alert; each kind clears on the next success of the same kind. */
 export type SkemaActionErrorKind = 'save' | 'approve' | 'reopen'
-/** How an approval request ended: sent, refused for blank weekdays, refused with another validation
-    answer (422), or failed. */
-export type ApprovalAnswer = 'ok' | 'blankDays' | 'rejected' | 'failed'
+/** How an approval request ended: sent, refused for blank weekdays (with the dialog, or without it
+    because the read for it was retired or overtaken), refused with another validation answer (422),
+    or failed. */
+export type ApprovalAnswer = 'ok' | 'blankDays' | 'blankDaysUnshown' | 'rejected' | 'failed'
 
 /** One cell of a save, as the person knows it: `name` is the row and date, `value` what was sent. */
 export interface SaveCell {
@@ -88,7 +89,13 @@ export interface SaveBatch {
   isDropped?: () => boolean
 }
 
-export interface QuotaError {
+/** The cells of a refused save, for the alerts of one rule (quota, full day, day cap). */
+export interface RefusedCells {
+  cells?: SaveCell[]
+  restored?: string[]
+}
+
+export interface QuotaError extends RefusedCells {
   absenceType: string
   remaining: number
   requested: number
@@ -111,7 +118,7 @@ export type SaveMonthResult =
  * S73 R4 — the typed body of an `absence_full_day_only` 422 (TASK-7301's served
  * shape) and the `absence_type_not_eligible` family. Surfaced as a Danish alert.
  */
-export interface AbsenceRuleError {
+export interface AbsenceRuleError extends RefusedCells {
   error: 'absence_full_day_only' | 'absence_type_not_eligible'
   absenceType: string
   date?: string
@@ -127,7 +134,7 @@ export interface AbsenceRuleError {
  * Without this branch the cap 422 fell through to `setError`, which the page
  * swallows once data is loaded (no alert).
  */
-export interface AbsenceCapError {
+export interface AbsenceCapError extends RefusedCells {
   date?: string
   totalHours: number
   maxHours: number
@@ -264,6 +271,10 @@ interface UseSkemaResult {
   reopenPeriod: (periodId: string, version: number, reason?: string) => Promise<void>
 }
 
+/** True when a save carrying `keys` carried every cell the message names (or it names none). */
+const allCarried = (e: { cells?: SaveCell[] }, keys?: Set<string>) =>
+  (e.cells ?? []).every((c) => keys?.has(c.key))
+
 /** Two saves' cells for one notice: the later word on a cell wins, also on whether it was put back. */
 function mergeCells(
   a: { cells?: SaveCell[]; restored?: string[] },
@@ -344,6 +355,7 @@ const DANISH_SAVE_REFUSALS = [
   'Entitlement absence on a non-working day',
   'employment_profile_missing',
   'outside_employment_period',
+  'skema_project_unknown',
 ]
 
 /** True when a save that failed this way may have been stored: no answer, or a server error. 503 is
@@ -428,7 +440,8 @@ export function useSkema(
         dates: [...new Set([...(existing?.dates ?? []), ...dates])].sort(),
         ...mergeCells(existing ?? {}, from),
         message,
-        ...(uncertain && { uncertain }),
+        // Once a save of the notice may have been stored, it never says "not saved".
+        ...((uncertain || existing?.uncertain) && { uncertain: true }),
       }
       return existing ? prev.map((n) => (n === existing ? notice : n)) : [...prev, notice]
     })
@@ -478,8 +491,11 @@ export function useSkema(
   // A failure clears only on a later success of the same kind FOR THE SAME MONTH (or when the
   // person dismisses it): a success in another month says nothing about the month that failed.
   const succeedAction = useCallback(
-    (kind: SkemaActionErrorKind, y: number, m: number, coveredDates?: string[]) => {
-      setActionError((prev) => (prev?.kind === kind && prev.year === y && prev.month === m ? null : prev))
+    (kind: SkemaActionErrorKind, y: number, m: number, coveredDates?: string[], coveredKeys?: Set<string>) => {
+      // A save's message stays while it names a cell the successful save did not carry: that value
+      // is still not saved, and the message is the only place it is told.
+      setActionError((prev) =>
+        prev?.kind === kind && prev.year === y && prev.month === m && allCarried(prev, coveredKeys) ? null : prev)
       if (kind === 'save' && coveredDates) {
         // A dropped-save notice goes only when this success covers EVERY day it lists.
         const covered = new Set(coveredDates)
@@ -498,7 +514,11 @@ export function useSkema(
     )
   }, [])
   const noteRestored = useCallback((cells: SaveCell[], keys: string[]) => {
-    setActionError((prev) => (prev?.cells === cells ? { ...prev, restored: keys } : prev))
+    const note = <T extends RefusedCells>(prev: T | null) => (prev?.cells === cells ? { ...prev, restored: keys } : prev)
+    setActionError(note)
+    setQuotaError(note)
+    setAbsenceRuleError(note)
+    setAbsenceCapError(note)
   }, [])
   // A retryable save failure whose month the person has since left is DROPPED by the page (its
   // pending edits are cleared when the other month hydrates): move it to the persistent notices
@@ -527,6 +547,13 @@ export function useSkema(
   const clearActionError = useCallback(() => setActionError(null), [])
 
   const latestDataRequestId = useRef(0)
+  /** Aborted when the page is left. Declared before the load effect, which must find it live. */
+  const goneRef = useRef(new AbortController())
+  useEffect(() => {
+    const gone = new AbortController()
+    goneRef.current = gone
+    return () => gone.abort()
+  }, [])
   /** Per month, the number of the newest read asked for. */
   const newestReadRef = useRef(new Map<string, number>())
   /** The identity the one automatic wrong-month retry has already been spent on. */
@@ -542,6 +569,9 @@ export function useSkema(
   // request counter) and leave the old month's data under the new month's title. The ref is
   // written in a layout effect, which runs before the passive effect that triggers the load.
   const fetchData = useCallback(async (limited = false): Promise<MonthRead> => {
+    // A page that has been left reads nothing more.
+    const unread: MonthRead = { late: true, replaced: true }
+    if (goneRef.current.signal.aborted) return unread
     const requestId = ++latestDataRequestId.current
     loadInFlightRef.current = true
     setLoading(true)
@@ -551,6 +581,7 @@ export function useSkema(
     // Saves the person has already made are ordered BEFORE this read.
     const asked = identityRef.current
     if (awaitSavesIdleRef.current) await awaitSavesIdleRef.current(asked.year, asked.month)
+    if (goneRef.current.signal.aborted) return unread
     // The identity is read AFTER the wait, so the load targets the month that is current now.
     const { employeeId: emp, year: y, month: m } = identityRef.current
     const key = `${emp}:${y}-${m}`
@@ -559,7 +590,7 @@ export function useSkema(
       params: { path: { employeeId: emp } },
       query: { year: y, month: m },
     })
-    const result = limited ? await withinDeadline(get, null) : await get
+    const result = limited ? await withinDeadline(get, null, goneRef.current.signal) : await get
     const replaced = newestReadRef.current.get(key) !== requestId
     if (result === null) {
       // Retired: the answer, when it comes, is not used. The person's typing is theirs from here.
@@ -626,9 +657,12 @@ export function useSkema(
 
   const saveBatch = useCallback(
     async (batch: SaveBatch): Promise<SaveMonthResult> => {
-      setQuotaError(null)
-      setAbsenceRuleError(null)
-      setAbsenceCapError(null)
+      // A rule's alert goes when its cells are sent again; another save leaves it standing.
+      const keys = new Set(batch.cells?.map((cell) => cell.key))
+      const keep = <T extends RefusedCells>(prev: T | null) => (prev && !allCarried(prev, keys) ? prev : null)
+      setQuotaError(keep)
+      setAbsenceRuleError(keep)
+      setAbsenceCapError(keep)
 
       const c = batch.cleared
       const cleared =
@@ -651,7 +685,7 @@ export function useSkema(
         },
       })
       if (result.ok) {
-        succeedAction('save', batch.year, batch.month, batchDates(batch))
+        succeedAction('save', batch.year, batch.month, batchDates(batch), keys)
         return { status: 'ok' }
       }
       // S73 R4 — a 422 is a server REJECTION (revert-and-resolve), discriminated
@@ -663,12 +697,14 @@ export function useSkema(
           const body = JSON.parse(result.error)
           if (body.absenceType && body.remaining !== undefined && body.requested !== undefined) {
             setQuotaError({
+              cells: batch.cells,
               absenceType: body.absenceType,
               remaining: body.remaining,
               requested: body.requested,
             })
           } else if (body.error === 'absence_full_day_only' || body.error === 'absence_type_not_eligible') {
             setAbsenceRuleError({
+              cells: batch.cells,
               error: body.error,
               absenceType: body.absenceType,
               date: body.date,
@@ -688,6 +724,7 @@ export function useSkema(
             // overstiger normtiden 24 t" — nonsense). Step-7a Reviewer WARNING. The
             // work-time 422 now falls through to the raw-text branch (its prior home).
             setAbsenceCapError({
+              cells: batch.cells,
               date: body.date,
               totalHours: body.totalHours,
               maxHours: body.maxHours,
@@ -765,7 +802,8 @@ export function useSkema(
         // After the read, so the dialog does not open over a page that is still sending. A read
         // that was retired or overtaken by a newer one of this month opens nothing.
         const read = await fetchData(true)
-        if (!read.late && !read.replaced) setBlankDays({ refusal, year: y, month: m })
+        if (read.late || read.replaced) return 'blankDaysUnshown'
+        setBlankDays({ refusal, year: y, month: m })
         return 'blankDays'
       }
       if (status === 422) {
@@ -794,6 +832,8 @@ export function useSkema(
       limit counts as failed; a later answer of the month still clears the mark. */
   const readSentMonth = useCallback(
     (y: number, m: number) => {
+      const gone = goneRef.current.signal
+      if (gone.aborted) return
       setSentUnread({ employeeId, year: y, month: m, failed: false })
       const read = fetchData()
       const requestId = latestDataRequestId.current
@@ -802,6 +842,7 @@ export function useSkema(
         // Only while no newer load has taken over the loading state.
         if (requestId === latestDataRequestId.current) setLoading(false)
       }, SENT_READ_LIMIT_MS)
+      gone.addEventListener('abort', () => clearTimeout(limit), { once: true })
       void read.then(({ data: d }) => {
         if (d && d.year === y && d.month === m) clearTimeout(limit)
       })
