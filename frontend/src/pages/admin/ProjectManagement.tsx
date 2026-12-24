@@ -133,17 +133,33 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
   const [sort, setSort] = useState<Sort>({ key: 'projectCode', ascending: true })
 
   const locked = busy !== null
+  // A row of the list being read again may be out of date, so it cannot be changed meanwhile.
+  const rowsLocked = locked || loading
+  const editLocked = locked || (editingId !== null && loading)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const openerRef = useRef<HTMLElement | null>(null)
 
   // Where the focus goes once the page shows the next state; the heading if that element is gone.
   const [focusRequest, setFocusRequest] = useState<{ target: () => HTMLElement | null } | null>(null)
+  const answered = useRef<object | null>(null)
+  const waited = useRef<object | null>(null)
+  const placed = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    if (!focusRequest) return
-    const element = focusRequest.target()
-    ;(element?.isConnected ? element : headingRef.current)?.focus()
-  }, [focusRequest])
-  const keepFocus = useKeepFocus(locked)
+    if (!focusRequest || answered.current === focusRequest) return
+    const target = focusRequest.target()
+    const element = target?.isConnected ? target : headingRef.current
+    // A row's button is disabled while the list is read; wait for the read.
+    if (element?.matches(':disabled')) {
+      waited.current = focusRequest
+      return
+    }
+    answered.current = focusRequest
+    // After a wait, whatever the person has focused meanwhile is left alone.
+    if (waited.current === focusRequest && document.activeElement !== document.body) return
+    element?.focus()
+    placed.current = element
+  }, [focusRequest, loading, projects])
+  const keepFocus = useKeepFocus(editLocked)
 
   const openForm = useCallback(
     (project: ProjectItem | null, opener: HTMLElement) => {
@@ -180,7 +196,7 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
     setFocusRequest({ target: () => document.getElementById(`deactivate-${projectId}`) })
 
   const handleSubmit = async () => {
-    if (locked) return
+    if (editLocked) return
     const projectCode = formData.projectCode.trim()
     const projectName = formData.projectName.trim()
     if (!projectCode || !projectName) {
@@ -208,7 +224,7 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
   }
 
   const handleDelete = async (projectId: string) => {
-    if (locked) return
+    if (rowsLocked) return
     setBusy('deactivate')
     const success = await deleteProject(projectId)
     setBusy(null)
@@ -225,6 +241,34 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
     if (editingId === projectId) closeForm()
     setFocusRequest({ target: () => headingRef.current })
   }
+
+  // After a read: a form or confirmation whose project is gone closes.
+  useEffect(() => {
+    if (loading) return
+    const gone = (id: string | null) => id !== null && !projects.some((p) => p.projectId === id)
+    const formGone = gone(editingId)
+    const confirmGone = gone(confirmDeleteId)
+    if (formGone) {
+      setShowForm(false)
+      setEditingId(null)
+      setFormData(emptyForm)
+      setFormError(null)
+    }
+    if (confirmGone) setConfirmDeleteId(null)
+    if (formGone || confirmGone) {
+      // Judged after the next render, when the closed form or confirmation has left the page.
+      setFocusRequest({
+        // No element means the heading.
+        target: () => {
+          const current = document.activeElement
+          return current instanceof HTMLElement && current !== document.body ? current : null
+        },
+      })
+    } else if (document.activeElement === document.body && placed.current?.isConnected === false) {
+      headingRef.current?.focus()
+    }
+    // Only a new read is judged: a form or confirmation is opened from a row that is there.
+  }, [projects, loading])
 
   const term = search.trim().toLocaleLowerCase('da')
   const rows = projects
@@ -300,7 +344,7 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
               type="submit"
               variant="primary"
               size="sm"
-              disabled={locked}
+              disabled={editLocked}
               aria-busy={busy === 'save' || undefined}
             >
               {busy === 'save' ? 'Gemmer…' : editingId ? 'Gem ændringer' : 'Opret'}
@@ -316,11 +360,17 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
         <Alert variant="error">
           Projekterne kunne ikke hentes.
           <div className={styles.retry}>
-            <Button variant="secondary" size="sm" onClick={refetch}>
+            <Button variant="secondary" size="sm" disabled={locked} onClick={refetch}>
               Prøv igen
             </Button>
           </div>
         </Alert>
+      )}
+
+      {projects.length > 0 && loading && (
+        <div className={styles.loadingContainer}>
+          <Spinner />
+        </div>
       )}
 
       {projects.length === 0 && (loading || error) ? (
@@ -336,6 +386,7 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
             <Input
               id="project-search"
               type="search"
+              disabled={locked}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -352,6 +403,7 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
                         <button
                           type="button"
                           className={styles.sortButton}
+                          disabled={locked}
                           onClick={() =>
                             setSort({ key, ascending: sorted ? !sort.ascending : true })
                           }
@@ -384,7 +436,7 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
                           <Button
                             variant="ghost"
                             size="sm"
-                            disabled={locked}
+                            disabled={rowsLocked}
                             onClick={(e) => openForm(project, e.currentTarget)}
                           >
                             Rediger
@@ -394,7 +446,7 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
                               <Button
                                 variant="danger"
                                 size="sm"
-                                disabled={locked}
+                                disabled={rowsLocked}
                                 aria-busy={busy === 'deactivate' || undefined}
                                 onClick={() => handleDelete(project.projectId)}
                               >
@@ -418,7 +470,7 @@ function ProjectList({ orgId, orgName, busy, setBusy }: ProjectListProps) {
                               id={`deactivate-${project.projectId}`}
                               variant="danger"
                               size="sm"
-                              disabled={locked}
+                              disabled={rowsLocked}
                               onClick={() => setConfirmDeleteId(project.projectId)}
                             >
                               Deaktiver

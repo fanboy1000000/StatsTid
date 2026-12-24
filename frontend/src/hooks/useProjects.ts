@@ -47,14 +47,14 @@ function writeFailureText(
   return (status === 400 || status === 409 ? serverSentence(error) : null) ?? refused
 }
 
-/** How long a write, and the read that follows it, hold the page before they are given up on. */
-const WRITE_DEADLINE_MS = 15_000
+/** How long a write, or a read of the list, is waited for before it is given up on. */
+const DEADLINE_MS = 15_000
 
 /** `work`'s answer, or `late` when none has come within the deadline; a later one is ignored. */
 function withinDeadline<T>(work: Promise<T>, late: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(late), WRITE_DEADLINE_MS)
+    timer = setTimeout(() => resolve(late), DEADLINE_MS)
   })
   return Promise.race([work, deadline]).finally(() => clearTimeout(timer))
 }
@@ -81,21 +81,34 @@ export function useProjects(orgId: string): UseProjectsResult {
 
   const latestProjectsRequestId = useRef(0)
 
-  const fetchProjects = useCallback(async () => {
+  // True while a read that shows its progress and its failure is unanswered.
+  const loudRead = useRef(false)
+
+  // A silent read only brings the list up to date: no loading state, and no error of its own.
+  const fetchProjects = useCallback(async (silent = false) => {
     if (!orgId) return
     const requestId = ++latestProjectsRequestId.current
-    setLoading(true)
-    setError(null)
-    const result = await apiClient.get('/api/projects/{orgId}', {
-      params: { path: { orgId } },
-    })
+    if (!silent) {
+      loudRead.current = true
+      setLoading(true)
+      setError(null)
+    }
+    const result = await withinDeadline<ApiResult<ProjectItem[]>>(
+      apiClient.get('/api/projects/{orgId}', { params: { path: { orgId } } }),
+      { ok: false, status: 0, error: 'No answer' }
+    )
     // S126 / F2 — a newer request superseded this one while it was in flight; drop it.
     if (requestId !== latestProjectsRequestId.current) return
     if (result.ok) {
       setProjects(result.data)
-    } else {
+      setError(null)
+    } else if (loudRead.current) {
+      // Also a silent read's failure, when it took the place of a read the page is waiting for.
       setError(result.error)
+    } else {
+      return
     }
+    loudRead.current = false
     setLoading(false)
   }, [orgId])
 
@@ -103,14 +116,21 @@ export function useProjects(orgId: string): UseProjectsResult {
     fetchProjects()
   }, [fetchProjects])
 
+  const refetch = useCallback(() => void fetchProjects(), [fetchProjects])
+
   const clearWriteError = useCallback(() => setWriteError(null), [])
 
+  // Answers as soon as the write is answered or given up on; the list is then read on its own.
   const write = useCallback(
     async (send: () => Promise<ApiResult<unknown>>, refused: string, what: string) => {
       setWriteError(null)
-      const result = await withinDeadline(send(), { ok: false, status: 0, error: '' })
+      const sent = send()
+      const unanswered: ApiResult<unknown> = { ok: false, status: 0, error: '' }
+      const result = await withinDeadline(sent, unanswered)
+      // A later answer only makes the list true.
+      if (result === unanswered) void sent.then(() => fetchProjects(true))
       if (result.ok) {
-        await withinDeadline(fetchProjects(), undefined)
+        void fetchProjects()
         return true
       }
       setWriteError(writeFailureText(result, refused, what))
@@ -169,7 +189,7 @@ export function useProjects(orgId: string): UseProjectsResult {
     error,
     writeError,
     clearWriteError,
-    refetch: fetchProjects,
+    refetch,
     createProject,
     updateProject,
     deleteProject,

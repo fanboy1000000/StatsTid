@@ -4,7 +4,7 @@
 //
 // Tags: [S154 RED] failed before the page task; [S154 GUARD] passed before it, and the comment above
 // it names the mutation that turns it red.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ProjectManagement } from '../ProjectManagement'
@@ -769,5 +769,140 @@ describe('ProjectManagement: focus, Enter and what is sent', () => {
   // Red conditions: the empty text is gray-400, which FRONTEND.md keeps for UI, not text.
   it('[S154 RED] the empty row uses the secondary text colour', () => {
     expect(pageCss.match(/\.emptyRow\s*\{[^}]*\}/)![0]).toContain('color: var(--color-text-secondary);')
+  })
+})
+
+// ── the lock covers the write; the list is read on its own (Step 5a, cycle 2) ──
+
+/** Holds the answer to every project read from now on until `release` is called. */
+function holdReads() {
+  const answer = mockFetch.getMockImplementation()!
+  let release = () => {}
+  const released = new Promise<void>((resolve) => { release = resolve })
+  mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    const response = await answer(url, init)
+    if ((init?.method ?? 'GET') === 'GET' && url.startsWith('/api/projects/')) await released
+    return response
+  })
+  return () => release()
+}
+
+const READ_FAILED = 'Projekterne kunne ikke hentes.'
+
+/** The page on a clock the test moves; the list is what `rows` holds at each read. */
+async function openOnClock(rows: () => unknown, write?: Server['write']) {
+  serve({ list: () => json(rows()), write })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  render(<ProjectManagement />)
+  await screen.findByText('Systemudvikling')
+  return user
+}
+
+const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+describe('ProjectManagement: after the write, the list is read on its own', () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  // Red conditions: the lock waits for the read, or the read has no limit, or old rows can be edited.
+  it('[S154 RED] answered at second 14 with a hanging read: unlocked at 14, the read error at 29', async () => {
+    const user = await openOnClock(() => rows1)
+    const releaseWrite = holdWrites()
+    await submitNew(user)
+    await pass(14_000)
+    const releaseRead = holdReads()
+    releaseWrite()
+    await pass(100)
+    expect(toastSpy).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('combobox')).toBeEnabled()
+    expect(button('Tilføj projekt')).toBeEnabled()
+    for (const b of rowButtons()) expect(b).toBeDisabled()
+    expect(screen.getByRole('status')).toBeDefined()
+
+    await pass(13_900)
+    expect(screen.queryByText(READ_FAILED)).toBeNull() // control: still waiting
+    await pass(1_500)
+    expect(screen.getByText(READ_FAILED)).toBeDefined()
+    expect(button('Prøv igen')).toBeEnabled()
+    for (const b of rowButtons()) expect(b).toBeEnabled()
+    expect(screen.queryByRole('status')).toBeNull()
+
+    releaseRead()
+    await pass(100)
+    expect(screen.getByText(READ_FAILED)).toBeDefined() // the late answer is dropped
+  })
+
+  // Red conditions: the late answer causes no read, so the list stays as it was.
+  it('[S154 RED] a write answered after 15 seconds causes one silent read and nothing else', async () => {
+    let rows = rows1
+    const user = await openOnClock(() => rows)
+    const release = holdWrites()
+    await submitNew(user)
+    await pass(15_500)
+    const reads = projectReads().length
+    rows = [...rows1, project('p-3', 'NY-1', 'Nyt fra serveren')]
+    release()
+    await pass(100)
+    expect(projectReads().length).toBe(reads + 1)
+    expect(screen.getByText('Nyt fra serveren')).toBeDefined()
+    expect(screen.getByText('Nyt projekt')).toBeDefined() // the form stays
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(toastSpy).not.toHaveBeenCalled()
+  })
+
+  it.each(['form', 'confirmation'] as const)(
+    '[S154 RED] a read without the project closes its open %s and focuses the heading', async (what) => {
+      let rows = rows1
+      const user = await openOnClock(() => rows)
+      const release = holdWrites()
+      await submitNew(user)
+      await pass(15_500)
+      await user.click(button('Annuller'))
+      const row = rowOf('Systemudvikling')
+      await user.click(within(row).getByRole('button', { name: what === 'form' ? 'Rediger' : 'Deaktiver' }))
+      rows = [rows1[0]]
+      release()
+      await pass(100)
+      expect(screen.queryByText('Rediger projekt')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Bekræft' })).toBeNull()
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: /Styrelsen Et/ }))
+    })
+
+  it('[S154 RED] an unanswered deactivation whose re-read removes the row focuses the heading', async () => {
+    let rows = rows1
+    const user = await openOnClock(() => rows, () => 'offline')
+    rows = [rows1[0]]
+    const release = holdReads()
+    await confirmDeactivate(user)
+    await pass(100)
+    release()
+    await pass(100)
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: /Styrelsen Et/ }))
+  })
+
+  // Red conditions: search, a sort header or "Prøv igen" stays enabled while a write is out.
+  it('[S154 RED] search and sorting are locked during a write', async () => {
+    const user = await openOnClock(() => rows1)
+    const release = holdWrites()
+    await submitNew(user)
+    expect(searchBox()).toBeDisabled()
+    for (const name of ['Projektkode', 'Projektnavn']) expect(button(new RegExp(`^${name}`))).toBeDisabled()
+    release()
+    await pass(100)
+    expect(searchBox()).toBeEnabled()
+    expect(button(/^Projektnavn/)).toBeEnabled()
+  })
+
+  it('[S154 RED] "Prøv igen" is locked during a write', async () => {
+    serve({ list: () => ({ status: 500, text: '' }) })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<ProjectManagement />)
+    await screen.findByText(READ_FAILED)
+    const release = holdWrites()
+    await submitNew(user)
+    expect(button('Prøv igen')).toBeDisabled()
+    release()
+    await pass(100)
+    expect(button('Prøv igen')).toBeEnabled()
   })
 })
