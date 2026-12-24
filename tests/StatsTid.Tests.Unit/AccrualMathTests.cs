@@ -3,256 +3,328 @@ using StatsTid.SharedKernel.Calendar;
 namespace StatsTid.Tests.Unit;
 
 /// <summary>
-/// S61 / TASK-6101 / ADR-030 — direct unit matrix for the SharedKernel monthly-accrual math
-/// <see cref="AccrualMath.EarnedToDate"/> (Ferieloven <em>samtidighedsferie</em>).
+/// Direct rows for <see cref="AccrualMath.EarnedToDate"/>: vacation counted by the day (S156, QUAL-308
+/// and QUAL-360; REFINEMENT-s156-r3 C1 and C2, rulings 9 to 12). Every expected number is a literal
+/// worked out by hand from the state's rule; no row asks the method for its own answer.
 ///
-/// <para>
-/// This suite locks the SOURCE of truth itself, calling <see cref="AccrualMath"/> directly.
-/// It pins the exact-fractional earning curve (NO rounding in the calc — rounding is a display
-/// concern), mid-ferieår-hire pro-ration (accrue from
-/// <c>max(accrualYearStart, employmentStart)</c>), the null-employmentStart full-ferieår fallback
-/// (deliberately NOT fail-closed — a missing hire date must not deny already-earned vacation),
-/// the asOf-before-ferieår ⇒ 0 and employmentStart-after-asOf ⇒ 0 edges, and repeat-call
-/// determinism (priority #2/#4: pure function of its arguments).
-/// </para>
+/// <para>The rule, per month of the earning year, over the days the person was employed in it:
+/// vacation 2.08 for a whole month, else 0.07 x days (at most 2.08); any other type 0.42 x days /
+/// days in the month; both x quota / 25 (vacation) or / 5 (others). Twelve whole months are exactly the
+/// quota, the sum never exceeds it, only the twelve months from the year start count, and the total is
+/// rounded once, to two decimals, ties to even.</para>
+///
+/// <para>No row here reads a day inside a month, except a person's own last day: what a month that is
+/// not over gives is a separate question (15610).</para>
 /// </summary>
 public class AccrualMathTests
 {
-    // VACATION ferieår: 1 Sep. Annual 25 d full-time ⇒ 25/12 ≈ 2,0833 d/md.
-    private static readonly DateOnly FerieaarStart = new(2025, 9, 1);
+    private const string Vacation = "VACATION";
+    private const string SpecialHoliday = "SPECIAL_HOLIDAY";
 
+    // The vacation year runs from 1 September; særlige feriedage are earned by calendar year.
+    private static readonly DateOnly VacationYear = new(2025, 9, 1);
+    private static readonly DateOnly Calendar2025 = new(2025, 1, 1);
+    private static readonly DateOnly Calendar2026 = new(2026, 1, 1);
+
+    private static decimal Earned(
+        string type, decimal quota, DateOnly yearStart, DateOnly asOf,
+        DateOnly? hired = null, DateOnly? lastDay = null)
+        => AccrualMath.EarnedToDate(type, quota, yearStart, hired, asOf, lastDay);
+
+    private static DateOnly D(int y, int m, int d) => new(y, m, d);
+
+    // ── C-1: hired 31 March 2026, last day 1 May 2026 ──
+
+    /// <summary>Red conditions: today 3 whole months (Mar to May) = 25 x 3/12 = 6.25.
+    /// March 1 day 0.07, April whole 2.08, May 1 day 0.07 = 2.22.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void Vacation_HiredOnTheLastDayOfAMonth_LeftOnTheFirstDayOfAMonth_Is2Point22()
+        => Assert.Equal(2.22m, Earned(Vacation, 25m, VacationYear, D(2026, 8, 31), D(2026, 3, 31), D(2026, 5, 1)));
+
+    /// <summary>Red conditions: today 5 x 3/12 = 1.25. March 0.42 x 1/31 = 0.013548, April 0.42,
+    /// May 0.013548; sum 0.447097, rounded 0.45.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void SpecialHoliday_TwoSingleDaysAndAWholeMonth_Is0Point45()
+        => Assert.Equal(0.45m, Earned(SpecialHoliday, 5m, Calendar2026, D(2026, 12, 31), D(2026, 3, 31), D(2026, 5, 1)));
+
+    // ── C-2: part months of vacation ──
+
+    /// <summary>Red conditions: today 25/12 = 2.0833... . "Whole month" is tested first: 28 days x 0.07
+    /// would give 1.96, the failure M2 ("whole month is not tested first") must produce.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void Vacation_AWholeFebruary_Is2Point08()
+        => Assert.Equal(2.08m, Earned(Vacation, 25m, VacationYear, D(2026, 2, 28), hired: D(2026, 2, 1)));
+
+    /// <summary>Red conditions: today 25/12 = 2.0833... . Hired 2 February: 27 days x 0.07 = 1.89.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void Vacation_TwentySevenDaysOfFebruary_Is1Point89()
+        => Assert.Equal(1.89m, Earned(Vacation, 25m, VacationYear, D(2026, 2, 28), hired: D(2026, 2, 2)));
+
+    /// <summary>Red conditions: today 25/12 = 2.0833... . Hired 2 March: 30 of 31 days is
+    /// 30 x 0.07 = 2.10, held at 2.08.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void Vacation_ThirtyOfThirtyOneDays_IsCappedAtAWholeMonth()
+        => Assert.Equal(2.08m, Earned(Vacation, 25m, VacationYear, D(2026, 3, 31), hired: D(2026, 3, 2)));
+
+    /// <summary>Red conditions: today 25/12 = 2.0833... . Hired 15 March: 17 days x 0.07 = 1.19.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void Vacation_HiredThe15th_TheMonthAloneIs1Point19()
+        => Assert.Equal(1.19m, Earned(Vacation, 25m, VacationYear, D(2026, 3, 31), hired: D(2026, 3, 15)));
+
+    /// <summary>Red conditions: today 25 x 7/12 = 14.5833... . Sep to Feb 6 x 2.08 = 12.48, March 1 to 15
+    /// 15 x 0.07 = 1.05; 13.53.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void Vacation_FromSeptemberToTheLastDay15March_Is13Point53()
+        => Assert.Equal(13.53m, Earned(Vacation, 25m, VacationYear, D(2026, 3, 15), lastDay: D(2026, 3, 15)));
+
+    /// <summary>Red conditions: today 25 x 11/12 = 22.9166... . 11 x 2.08 = 22.88.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void Vacation_ElevenWholeMonths_Is22Point88()
+        => Assert.Equal(22.88m, Earned(Vacation, 25m, VacationYear, D(2026, 7, 31)));
+
+    /// <summary>GUARD: passes today. Mutation: sum 12 x 2.08 = 24.96 instead of giving twelve whole months
+    /// the whole quota.</summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public void Vacation_TwelveWholeMonths_IsExactlyTheQuota()
+        => Assert.Equal(25m, Earned(Vacation, 25m, VacationYear, D(2026, 8, 31)));
+
+    /// <summary>Red conditions: today 25 (12 months). Hired 2 September: September 29 days x 0.07 = 2.03,
+    /// plus 11 x 2.08 = 22.88; 24.91. A year that has a part month is not "twelve whole months".</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void Vacation_AYearWithOneDayMissing_Is24Point91_NotTheFullQuota()
+        => Assert.Equal(24.91m, Earned(Vacation, 25m, VacationYear, D(2026, 8, 31), hired: D(2025, 9, 2)));
+
+    /// <summary>Month by month, employed for the whole year, read at each month's end. Red conditions:
+    /// today k x 25/12 (2.0833..., 4.1666..., ...).</summary>
     [Theory]
-    // monthsElapsed is inclusive of the start month, clamped [0,12]. asOf in Sep (month 1) ⇒ 25*1/12.
-    [InlineData(2025, 9, 1)]   // Sep — 1 month
-    [InlineData(2025, 10, 2)]  // Oct — 2 months
-    [InlineData(2025, 11, 3)]
-    [InlineData(2025, 12, 4)]
-    [InlineData(2026, 1, 5)]
-    [InlineData(2026, 2, 6)]
-    [InlineData(2026, 3, 7)]
-    [InlineData(2026, 4, 8)]
-    [InlineData(2026, 5, 9)]
-    [InlineData(2026, 6, 10)]
-    [InlineData(2026, 7, 11)]
-    [InlineData(2026, 8, 12)]  // Aug — full ferieår, 12 months
-    public void EarnedToDate_Vacation_FullTime_ProgressesMonthByMonth_ExactFractional(
-        int asOfYear, int asOfMonth, int expectedMonths)
-    {
-        var asOf = new DateOnly(asOfYear, asOfMonth, 15);
-        var earned = AccrualMath.EarnedToDate(
-            entitlementType: "VACATION", annualQuota: 25m,
-            accrualYearStart: FerieaarStart, employmentStart: null, asOf: asOf, employmentEnd: null);
+    [Trait("S156", "RED")]
+    [InlineData(2025, 9, 30, "2.08")]
+    [InlineData(2025, 10, 31, "4.16")]
+    [InlineData(2025, 11, 30, "6.24")]
+    [InlineData(2025, 12, 31, "8.32")]
+    [InlineData(2026, 1, 31, "10.40")]
+    [InlineData(2026, 2, 28, "12.48")]
+    [InlineData(2026, 3, 31, "14.56")]
+    [InlineData(2026, 4, 30, "16.64")]
+    [InlineData(2026, 5, 31, "18.72")]
+    [InlineData(2026, 6, 30, "20.80")]
+    [InlineData(2026, 7, 31, "22.88")]
+    public void Vacation_AtEachMonthEnd_Is2Point08PerMonth(int y, int m, int d, string expected)
+        => Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            Earned(Vacation, 25m, VacationYear, D(y, m, d)));
 
-        var expected = 25m * expectedMonths / 12m; // exact fractional — NOT rounded
-        Assert.Equal(expected, earned);
-    }
+    // ── C-3: særlige feriedage ──
 
+    /// <summary>Red conditions: today 5/12 = 0.41666... . Hired 10 October: 22 of 31 days,
+    /// 0.42 x 22/31 = 0.298, rounded 0.30.</summary>
     [Fact]
-    public void EarnedToDate_FirstMonth_IsExactTwentyFiveTwelfths_NotRounded()
-    {
-        // Explicitly pin the "~2,08" first-month value as the exact unrounded fraction.
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, new DateOnly(2025, 9, 30), employmentEnd: null);
-        Assert.Equal(25m / 12m, earned);
-        // Guard against an accidental Math.Round creeping into the calc: the exact value is not 2.08.
-        Assert.NotEqual(2.08m, earned);
-    }
+    [Trait("S156", "RED")]
+    public void SpecialHoliday_HiredThe10th_TheMonthAloneIs0Point30()
+        => Assert.Equal(0.30m, Earned(SpecialHoliday, 5m, Calendar2025, D(2025, 10, 31), hired: D(2025, 10, 10)));
 
+    /// <summary>Red conditions: today 5 x 7/12 = 2.9166... . June to December, 7 x 0.42 = 2.94.</summary>
     [Fact]
-    public void EarnedToDate_ClampsAtTwelveMonths_NeverExceedsAnnual()
-    {
-        // asOf well past the ferieår end ⇒ clamps to 12 months = full annual quota.
-        var asOf = new DateOnly(2027, 3, 1);
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, asOf, employmentEnd: null);
-        Assert.Equal(25m, earned);
-    }
+    [Trait("S156", "RED")]
+    public void SpecialHoliday_SevenWholeMonths_Is2Point94()
+        => Assert.Equal(2.94m, Earned(SpecialHoliday, 5m, Calendar2025, D(2025, 12, 31), hired: D(2025, 6, 1)));
 
+    /// <summary>GUARD: passes today (12 months of 5/12). Mutation: drop the cap at the quota, giving
+    /// January 0.42 x 30/31 = 0.406452 plus 11 x 0.42 = 4.62, together 5.03.</summary>
     [Fact]
-    public void EarnedToDate_SpecialHoliday_FullTime_UsesGenericQuota()
-    {
-        // SPECIAL_HOLIDAY annual 5 d ⇒ 5/12 ≈ 0,4167 d/md. Falls out of the generic quota.
-        var asOf = new DateOnly(2025, 9, 1); // 1 month
-        var earned = AccrualMath.EarnedToDate("SPECIAL_HOLIDAY", 5m, FerieaarStart, null, asOf, employmentEnd: null);
-        Assert.Equal(5m * 1 / 12m, earned);
-    }
+    [Trait("S156", "GUARD")]
+    public void SpecialHoliday_HiredThe2ndOfJanuary_NeverExceedsTheQuotaOf5()
+        => Assert.Equal(5m, Earned(SpecialHoliday, 5m, Calendar2025, D(2025, 12, 31), hired: D(2025, 1, 2)));
 
+    /// <summary>Red conditions: today 5 x 11/12 = 4.5833... . Hired 26 February 2026: February 3 of 28 days
+    /// 0.42 x 3/28 = 0.045, plus 10 x 0.42 = 4.2, total 4.245; a tie goes to the even digit, 4.24
+    /// (away from zero would give 4.25, the failure M4 must produce).</summary>
     [Fact]
-    public void EarnedToDate_MidFerieaarHire_AccruesFromEmploymentStart()
-    {
-        // Hired 1 Nov (3rd month of the ferieår). At Feb (month 6 of ferieår), accrual months
-        // count from Nov ⇒ Nov,Dec,Jan,Feb = 4 months. Pro-rated, not the full 6.
-        var employmentStart = new DateOnly(2025, 11, 1);
-        var asOf = new DateOnly(2026, 2, 1);
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, employmentStart, asOf, employmentEnd: null);
-        Assert.Equal(25m * 4 / 12m, earned);
-    }
+    [Trait("S156", "RED")]
+    public void SpecialHoliday_ATie_RoundsToEven_4Point24()
+        => Assert.Equal(4.24m, Earned(SpecialHoliday, 5m, Calendar2026, D(2026, 12, 31), hired: D(2026, 2, 26)));
 
+    // ── C-5: only the twelve months of the earning year count (the method's own row) ──
+
+    /// <summary>Red conditions: today 11 months from July 2025 to May 2026 = 5 x 11/12 = 4.5833... .
+    /// Earning year 2025, hired 1 July: July to December, 6 x 0.42 = 2.52, also when read in May 2026.
+    /// M3 ("the year's end is not a limit") gives 4.62 here.</summary>
     [Fact]
-    public void EarnedToDate_EmploymentStartBeforeFerieaar_UsesFerieaarStart()
-    {
-        // Hired before the ferieår started ⇒ accrual begins at ferieårStart (the max of the two).
-        var employmentStart = new DateOnly(2024, 3, 1);
-        var asOf = new DateOnly(2025, 9, 1); // 1 month into ferieår
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, employmentStart, asOf, employmentEnd: null);
-        Assert.Equal(25m * 1 / 12m, earned);
-    }
+    [Trait("S156", "RED")]
+    public void SpecialHoliday_ReadAfterTheEarningYear_CountsOnlyThatYearsMonths_2Point52()
+        => Assert.Equal(2.52m, Earned(SpecialHoliday, 5m, Calendar2025, D(2026, 5, 31), hired: D(2025, 7, 1)));
 
-    [Fact]
-    public void EarnedToDate_NullEmploymentStart_AssumesFullFerieaar_DoesNotFailClosed()
-    {
-        var asOf = new DateOnly(2026, 8, 1); // 12 months
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, asOf, employmentEnd: null);
-        Assert.Equal(25m, earned); // full annual — a missing hire date must not deny earned vacation
-    }
+    // ── C-6: another quota than 25 or 5 (a default, ruling 12: no agreement has one today) ──
 
-    [Fact]
-    public void EarnedToDate_EmploymentStartAfterAsOf_ReturnsZero()
-    {
-        // Hired in the future relative to asOf ⇒ nothing earned yet.
-        var employmentStart = new DateOnly(2026, 6, 1);
-        var asOf = new DateOnly(2026, 2, 1);
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, employmentStart, asOf, employmentEnd: null);
-        Assert.Equal(0m, earned);
-    }
-
-    [Fact]
-    public void EarnedToDate_AsOfBeforeFerieaarStart_ReturnsZero()
-    {
-        var asOf = new DateOnly(2025, 8, 31); // day before the ferieår starts
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, asOf, employmentEnd: null);
-        Assert.Equal(0m, earned);
-    }
-
-    [Fact]
-    public void EarnedToDate_AsOfInSameMonthAsAccrualStart_CountsThatMonth()
-    {
-        // asOf earlier in the SAME calendar month as the ferieår start still counts month 1
-        // (MonthIndex is month-granular: day-of-month does not change the elapsed-month count).
-        var asOf = new DateOnly(2025, 9, 1);
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, asOf, employmentEnd: null);
-        Assert.Equal(25m * 1 / 12m, earned);
-    }
-
-    [Fact]
-    public void EarnedToDate_IsPureAndDeterministic_OnRepeatedCalls()
-    {
-        var asOf = new DateOnly(2026, 1, 10);
-        var a = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, new DateOnly(2025, 10, 1), asOf, employmentEnd: null);
-        var b = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, new DateOnly(2025, 10, 1), asOf, employmentEnd: null);
-        var c = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, new DateOnly(2025, 10, 1), asOf, employmentEnd: null);
-        Assert.Equal(a, b);
-        Assert.Equal(b, c);
-    }
-
-    // ════════════════════════════════════════════════════════════════════════
-    // S137 / ADR-040 D9 — the employment END-cap (accrual stops at the last employed day).
-    // ════════════════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// The marquee D9 case: a leaver whose last employed day is 15 Mar 2026, read at the ferieår's
-    /// end (31 Aug 2026). Without the cap the read would show the full 12 months (25 d); with it
-    /// the as-of is clamped to 15 Mar, so Sep..Mar = 7 accrual months ⇒ 25 × 7/12. The running
-    /// balance stops rising at the leave date.
-    /// </summary>
-    [Fact]
-    public void EarnedToDate_AsOfAfterEmploymentEnd_ClampsToEmploymentEnd()
-    {
-        var employmentEnd = new DateOnly(2026, 3, 15);
-        var asOf = new DateOnly(2026, 8, 31);
-
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, asOf, employmentEnd);
-
-        Assert.Equal(25m * 7 / 12m, earned);
-        // And the uncapped read really would have been the full year — the cap is load-bearing.
-        Assert.Equal(25m, AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, asOf, employmentEnd: null));
-    }
-
-    /// <summary>
-    /// A leaver's curve PLATEAUS: every month-end AFTER the leave date yields the same earned as the
-    /// leave month itself (the Balance /series and year-overview matrix pin this end-to-end).
-    /// </summary>
+    /// <summary>Red conditions: today quota x months / 12 (vacation 30: one month is 2.5 exactly, so that
+    /// row passes today; 30 x 11/12 = 27.50). Vacation 30: a month 2.496, a day 0.084; vacation 20: 1.664
+    /// and 0.056. Each total rounded once.</summary>
     [Theory]
+    [Trait("S156", "RED")]
+    // one whole month (September), 2.496 and 1.664
+    [InlineData(30, 2025, 9, 1, 2025, 9, 30, "2.50")]
+    [InlineData(20, 2025, 9, 1, 2025, 9, 30, "1.66")]
+    // 10 days (21 to 30 April): 10 x 0.084 and 10 x 0.056
+    [InlineData(30, 2026, 4, 21, 2026, 4, 30, "0.84")]
+    [InlineData(20, 2026, 4, 21, 2026, 4, 30, "0.56")]
+    // eleven whole months: 27.456 and 18.304
+    [InlineData(30, 2025, 9, 1, 2026, 7, 31, "27.46")]
+    [InlineData(20, 2025, 9, 1, 2026, 7, 31, "18.30")]
+    public void Vacation_AnotherQuota_ScalesByQuotaOver25(
+        int quota, int hy, int hm, int hd, int ay, int am, int ad, string expected)
+        => Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            Earned(Vacation, quota, VacationYear, D(ay, am, ad), hired: D(hy, hm, hd)));
+
+    /// <summary>Red conditions: today 6 x months / 12 (one month 0.50 passes today; the 15-day row gives
+    /// 0.50, eleven months 5.50). Quota 6: a month 0.504, half of April (15 of 30 days) 0.252, eleven
+    /// months 5.544.</summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData(2026, 1, 1, 2026, 1, 31, "0.50")]
+    [InlineData(2026, 4, 16, 2026, 4, 30, "0.25")]
+    [InlineData(2026, 1, 1, 2026, 11, 30, "5.54")]
+    public void SpecialHoliday_QuotaOf6_ScalesByQuotaOver5(
+        int hy, int hm, int hd, int ay, int am, int ad, string expected)
+        => Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            Earned(SpecialHoliday, 6m, Calendar2026, D(ay, am, ad), hired: D(hy, hm, hd)));
+
+    /// <summary>GUARD: passes today. Mutation: scale by the month count only, or cap at the wrong quota;
+    /// twelve whole months are exactly the quota for every quota.</summary>
+    [Theory]
+    [Trait("S156", "GUARD")]
+    [InlineData(Vacation, 30, 2025, 9, 2026, 8, 31)]
+    [InlineData(Vacation, 20, 2025, 9, 2026, 8, 31)]
+    [InlineData(SpecialHoliday, 6, 2025, 1, 2025, 12, 31)]
+    public void TwelveWholeMonths_IsExactlyAnyQuota(
+        string type, int quota, int startYear, int startMonth, int ay, int am, int ad)
+        => Assert.Equal((decimal)quota, Earned(type, quota, D(startYear, startMonth, 1), D(ay, am, ad)));
+
+    /// <summary>Red conditions: today 5 x months / 12 for the SPECIAL_HOLIDAY rows (0.41666..., 4.5833...).
+    /// Quota 5: a month 0.42, eleven months 4.62.</summary>
+    [Theory]
+    [Trait("S156", "RED")]
+    [InlineData(1, "0.42")]
+    [InlineData(11, "4.62")]
+    public void SpecialHoliday_WholeMonths_Are0Point42Each(int months, string expected)
+    {
+        var asOf = Calendar2025.AddMonths(months).AddDays(-1);
+        Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            Earned(SpecialHoliday, 5m, Calendar2025, asOf));
+    }
+
+    /// <summary>Another monthly-earning type follows the særlige pattern, scaled the same way (ruling 13,
+    /// C2). Red conditions: today 4 x 3/12 = 1. Quota 4, calendar year, three whole months:
+    /// 3 x 0.42 x 4/5 = 1.008, rounded 1.01.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void AnotherMonthlyType_EarnsTheShareOfTheMonth_Scaled_1Point01AtEndOfMarch()
+        => Assert.Equal(1.01m, Earned("CARE_DAY", 4m, Calendar2026, D(2026, 3, 31)));
+
+    /// <summary>GUARD: passes today. Mutation: divide by the quota instead of multiplying, or drop the
+    /// zero case.</summary>
+    [Theory]
+    [Trait("S156", "GUARD")]
+    [InlineData(Vacation)]
+    [InlineData(SpecialHoliday)]
+    public void QuotaZero_IsZero(string type)
+        => Assert.Equal(0m, Earned(type, 0m, Calendar2025, D(2025, 12, 31)));
+
+    // ── hire and leaver edges ──
+
+    /// <summary>A missing hire date means a full year (ruling 10). GUARD: mutation is returning 0 (fail
+    /// closed) for a null hire date.</summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public void NullHireDate_AssumesTheWholeYear()
+        => Assert.Equal(25m, Earned(Vacation, 25m, VacationYear, D(2026, 8, 31)));
+
+    /// <summary>Red conditions: today 25 x 4/12 = 8.333... . Hired 1 November, read end of February:
+    /// Nov to Feb 4 x 2.08 = 8.32.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void HiredDuringTheYear_CountsFromTheHire()
+        => Assert.Equal(8.32m, Earned(Vacation, 25m, VacationYear, D(2026, 2, 28), hired: D(2025, 11, 1)));
+
+    /// <summary>Red conditions: today 25/12 = 2.0833... . A hire before the year starts the count at the
+    /// year's start: September alone, 2.08.</summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public void HiredBeforeTheYear_CountsFromTheYearStart()
+        => Assert.Equal(2.08m, Earned(Vacation, 25m, VacationYear, D(2025, 9, 30), hired: D(2024, 3, 1)));
+
+    /// <summary>GUARD: passes today. Mutation: count a person before the hire or before the year.</summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public void HireAfterTheDateRead_OrDateBeforeTheYear_IsZero()
+    {
+        Assert.Equal(0m, Earned(Vacation, 25m, VacationYear, D(2026, 2, 28), hired: D(2026, 6, 1)));
+        Assert.Equal(0m, Earned(Vacation, 25m, VacationYear, D(2025, 8, 31)));
+    }
+
+    /// <summary>GUARD: passes today (12 months, capped). Mutation: keep counting past the year's end.</summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public void ReadLongAfterTheYear_IsTheQuota_NeverMore()
+        => Assert.Equal(25m, Earned(Vacation, 25m, VacationYear, D(2027, 3, 31)));
+
+    /// <summary>Red conditions: today 25 x 7/12 = 14.5833... . Nothing is earned after the last day
+    /// (ADR-040 D9): 6 x 2.08 = 12.48 plus 15 x 0.07 = 1.05, the same 13.53 at every later date.</summary>
+    [Theory]
+    [Trait("S156", "RED")]
     [InlineData(2026, 3, 31)]
     [InlineData(2026, 4, 30)]
     [InlineData(2026, 6, 30)]
     [InlineData(2026, 8, 31)]
     [InlineData(2027, 1, 31)]
-    public void EarnedToDate_EveryAsOfAfterEmploymentEnd_EqualsTheLeaveMonthValue(int y, int m, int d)
-    {
-        var employmentEnd = new DateOnly(2026, 3, 15);
-        var atLeaveDate = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, employmentEnd, employmentEnd);
+    public void ReadAfterTheLastDay_StaysAtTheLastDaysValue(int y, int m, int d)
+        => Assert.Equal(13.53m, Earned(Vacation, 25m, VacationYear, D(y, m, d), lastDay: D(2026, 3, 15)));
 
-        var later = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, new DateOnly(y, m, d), employmentEnd);
-
-        Assert.Equal(atLeaveDate, later);
-        Assert.Equal(25m * 7 / 12m, later);
-    }
-
-    /// <summary>
-    /// Idempotence pin (the sites-9/10 argument): when asOf is ON or BEFORE the employment end, the
-    /// cap is a no-op — the call with the end date equals the call with a null end exactly. This
-    /// is why the ADR-033 settlement rails that already valuate AT the end date are unaffected by opting in.
-    /// </summary>
+    /// <summary>A month before the leaving month is untouched by the last day. GUARD: passes today.
+    /// Mutation: cap the read at the last day even when the date read is earlier.</summary>
     [Theory]
-    [InlineData(2025, 9, 30)]   // well before the end
+    [Trait("S156", "GUARD")]
+    [InlineData(2025, 9, 30)]
     [InlineData(2026, 1, 31)]
-    [InlineData(2026, 3, 14)]   // day before the end
-    [InlineData(2026, 3, 15)]   // ON the end date (inclusive — the last employed day counts)
-    public void EarnedToDate_AsOfOnOrBeforeEmploymentEnd_IsIdentity(int y, int m, int d)
+    [InlineData(2026, 2, 28)]
+    public void MonthsBeforeTheLeavingMonth_AreTheSameWithAndWithoutALastDay(int y, int m, int d)
+        => Assert.Equal(
+            Earned(Vacation, 25m, VacationYear, D(y, m, d)),
+            Earned(Vacation, 25m, VacationYear, D(y, m, d), lastDay: D(2026, 3, 15)));
+
+    /// <summary>GUARD: passes today. Mutation: count months for a person who had left before the year, or
+    /// whose last day is before the hire.</summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public void LeftBeforeTheYear_OrBeforeTheHire_IsZero()
     {
-        var employmentEnd = new DateOnly(2026, 3, 15);
-        var asOf = new DateOnly(y, m, d);
-
-        var capped = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, asOf, employmentEnd);
-        var uncapped = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, asOf, employmentEnd: null);
-
-        Assert.Equal(uncapped, capped);
+        Assert.Equal(0m, Earned(Vacation, 25m, VacationYear, D(2026, 2, 28), lastDay: D(2025, 6, 30)));
+        Assert.Equal(0m, Earned(Vacation, 25m, VacationYear, D(2026, 8, 31), D(2026, 2, 1), D(2025, 12, 31)));
     }
 
-    /// <summary>
-    /// An employment end BEFORE the ferieår start ⇒ 0: the person had already left when this
-    /// ferieår began, so nothing of it was earned (the mirror of "start after asOf ⇒ 0").
-    /// </summary>
+    /// <summary>Red conditions: today 25 x 4/12 = 8.333... . Hired 1 November, last day 15 February:
+    /// Nov to Jan 3 x 2.08 = 6.24 plus 15 x 0.07 = 1.05; 7.29.</summary>
     [Fact]
-    public void EarnedToDate_EmploymentEndBeforeFerieaarStart_ReturnsZero()
-    {
-        var employmentEnd = new DateOnly(2025, 6, 30); // left before 1 Sep 2025
-        var asOf = new DateOnly(2026, 2, 28);
+    [Trait("S156", "RED")]
+    public void HiredAndLeftDuringTheYear_IsHireToLastDay_7Point29()
+        => Assert.Equal(7.29m, Earned(Vacation, 25m, VacationYear, D(2026, 8, 31), D(2025, 11, 1), D(2026, 2, 15)));
 
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, null, asOf, employmentEnd);
-
-        Assert.Equal(0m, earned);
-    }
-
-    /// <summary>
-    /// End-cap and start pro-ration compose: hired 1 Nov 2025, left 15 Feb 2026, read in August ⇒
-    /// Nov,Dec,Jan,Feb = 4 months.
-    /// </summary>
+    /// <summary>Same arguments, same answer (pure function). Red conditions: today 25 x 4/12 = 8.333... .
+    /// Oct to Jan 4 x 2.08 = 8.32.</summary>
     [Fact]
-    public void EarnedToDate_MidFerieaarHireAndLeaver_ComposesStartAndEnd()
+    [Trait("S156", "RED")]
+    public void RepeatedCalls_GiveTheSameHandCountedAnswer()
     {
-        var employmentStart = new DateOnly(2025, 11, 1);
-        var employmentEnd = new DateOnly(2026, 2, 15);
-        var asOf = new DateOnly(2026, 8, 31);
-
-        var earned = AccrualMath.EarnedToDate("VACATION", 25m, FerieaarStart, employmentStart, asOf, employmentEnd);
-
-        Assert.Equal(25m * 4 / 12m, earned);
-    }
-
-    /// <summary>
-    /// An end date before the hire date (inconsistent data) yields 0 rather than a negative or a
-    /// throw — the clamp moves asOf before the accrual start, and the existing "before start ⇒ 0"
-    /// edge absorbs it.
-    /// </summary>
-    [Fact]
-    public void EarnedToDate_EmploymentEndBeforeEmploymentStart_ReturnsZero_NeverNegative()
-    {
-        var earned = AccrualMath.EarnedToDate(
-            "VACATION", 25m, FerieaarStart,
-            employmentStart: new DateOnly(2026, 2, 1),
-            asOf: new DateOnly(2026, 8, 31),
-            employmentEnd: new DateOnly(2025, 12, 31));
-
-        Assert.Equal(0m, earned);
+        decimal Read() => Earned(Vacation, 25m, VacationYear, D(2026, 1, 31), hired: D(2025, 10, 1));
+        Assert.Equal(8.32m, Read());
+        Assert.Equal(8.32m, Read());
     }
 }
