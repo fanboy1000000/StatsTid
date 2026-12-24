@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+index dad12f4e..072b4f0a 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+@@ -3940,7 +3940,7 @@ public static class AdminEndpoints
+                     ActorPrimaryOrgId: actor.OrgId,
+                     CorrelationId: actor.CorrelationId,
+                     OccurredAt: new DateTimeOffset(@event.OccurredAt),
+-                    ResolvedTargetOrgId: affectedUser?.PrimaryOrgId
++                    ResolvedTargetOrgId: actor.OrgId
+                         ?? throw new InvalidOperationException(
+                             $"RoleAssignmentRevoked: affected user {assignmentUserId} disappeared mid-revoke; cannot resolve primary_org_id for audit projection."));
+                 var revokeAuditRow = auditMapper.Map(@event, revokeAuditCtx);

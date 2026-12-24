@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+index dad12f4e..0852cbc7 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+@@ -3936,7 +3936,7 @@ public static class AdminEndpoints
+                 var revokeOutboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, $"user-{assignmentUserId}", @event, ct);
+                 var affectedUser = await userRepo.GetByIdAsync(conn, tx, assignmentUserId, ct);
+                 var revokeAuditCtx = new AuditProjectionContext(
+-                    ActorId: actor.ActorId,
++                    ActorId: assignmentUserId,
+                     ActorPrimaryOrgId: actor.OrgId,
+                     CorrelationId: actor.CorrelationId,
+                     OccurredAt: new DateTimeOffset(@event.OccurredAt),

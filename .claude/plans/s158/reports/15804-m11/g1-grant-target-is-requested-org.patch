@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+index dad12f4e..f0974559 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+@@ -3770,7 +3770,7 @@ public static class AdminEndpoints
+                     ActorPrimaryOrgId: actor.OrgId,
+                     CorrelationId: actor.CorrelationId,
+                     OccurredAt: new DateTimeOffset(@event.OccurredAt),
+-                    ResolvedTargetOrgId: targetUser.PrimaryOrgId);
++                    ResolvedTargetOrgId: request.OrgId);
+                 var grantAuditRow = auditMapper.Map(@event, grantAuditCtx);
+                 await auditRepo.InsertAsync(conn, tx, @event.EventId, grantOutboxId, @event.EventType, grantAuditRow, grantAuditCtx, ct);
+ 

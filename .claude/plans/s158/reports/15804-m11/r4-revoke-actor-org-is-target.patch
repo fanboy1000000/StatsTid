@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+index dad12f4e..39031e7f 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+@@ -3937,7 +3937,7 @@ public static class AdminEndpoints
+                 var affectedUser = await userRepo.GetByIdAsync(conn, tx, assignmentUserId, ct);
+                 var revokeAuditCtx = new AuditProjectionContext(
+                     ActorId: actor.ActorId,
+-                    ActorPrimaryOrgId: actor.OrgId,
++                    ActorPrimaryOrgId: affectedUser?.PrimaryOrgId,
+                     CorrelationId: actor.CorrelationId,
+                     OccurredAt: new DateTimeOffset(@event.OccurredAt),
+                     ResolvedTargetOrgId: affectedUser?.PrimaryOrgId

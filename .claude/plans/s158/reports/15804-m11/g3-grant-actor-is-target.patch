@@ -1,0 +1,13 @@
+diff --git a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+index dad12f4e..ad47f452 100644
+--- a/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
++++ b/src/Backend/StatsTid.Backend.Api/Endpoints/AdminEndpoints.cs
+@@ -3766,7 +3766,7 @@ public static class AdminEndpoints
+                 // catalog L59). targetUser fetched at L1410 carries PrimaryOrgId.
+                 var grantOutboxId = await outbox.EnqueueAndReturnIdAsync(conn, tx, $"user-{request.UserId}", @event, ct);
+                 var grantAuditCtx = new AuditProjectionContext(
+-                    ActorId: actor.ActorId,
++                    ActorId: targetUser.UserId,
+                     ActorPrimaryOrgId: actor.OrgId,
+                     CorrelationId: actor.CorrelationId,
+                     OccurredAt: new DateTimeOffset(@event.OccurredAt),

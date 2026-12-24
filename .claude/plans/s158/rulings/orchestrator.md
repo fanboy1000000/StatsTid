@@ -66,3 +66,10 @@
 49. **The check before master is pushed becomes a standing rule** (Fable, cycle 2): `docs/WORKFLOW.md:39` joins 15801, with the four points and "no complete line, no push".
 50. **Both record lines carry the process id.** "Fresh" means written after the close command was given (note 1).
 51. **M11's case also checks the actor's home organisation,** `actor_primary_org_id` = MIN01 (note 3). **M10:** each new behaviour fails on the old functions; assertions that pass there are named as existing (note 4). 15802's late line is covered by Step 7a (note 5).
+
+**During the build.**
+
+52. **15803 also corrects the comments it found untrue:** six in `init.sql`, one more at `init.sql:1044`, and one in `SegmentManifestCreated.cs`. Comments only.
+53. **15803, step 5a (Fable APPROVED-WITH-WARNINGS 0/3/3; the validator's FAIL on point 5 is the first warning and the comment at 1044).** All three warnings are met: later changes to a column are applied or stop the tool; a rule added under a name that already stands stops it; every stop has a self-test case. Of the notes, the message on a Windows console, the docstring and the comment on sorting are corrected. Not built: evaluating conditions, and automatic check names in shapes `init.sql` does not have. The comparison with a real database as a CI step is worth a row in the register, not a task here.
+54. **15804, step 5a (Fable APPROVED, the validator PASS).** The trial run misspells an address without a neighbour that takes any text (`/admin/auditlog`). Two more deliberate errors cover the actor's own organisation. `ApplySchemaAsync` and the class name stay.
+55. **15802: a third step runs the schema reader's own test in the documentation job**, because the reader now decides what the document may leave out.

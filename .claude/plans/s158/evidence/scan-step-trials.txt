@@ -1,0 +1,12 @@
+The scan step's text from ci.yml, run with bash -e. Only the program 'dotnet' is prepared.
+real good log: exit 0, expected 0 OK | 
+bad status, reassuring text: exit 1, expected 1 OK | ::error::The vulnerability scan ended with status 1, so nothing is proven
+one project without an answer: exit 1, expected 1 OK | ::error::The vulnerability scan answered for 15 of 16 projects
+no text at all: exit 1, expected 1 OK | ::error::The vulnerability scan answered for 0 of 16 projects
+High: exit 1, expected 1 OK | ::error::High or Critical severity CVE detected — see log above
+Critical: exit 1, expected 1 OK | ::error::High or Critical severity CVE detected — see log above
+Moderate: exit 0, expected 0 OK | ::warning::Low or Moderate severity CVE detected (logged, not failing)
+Low: exit 0, expected 0 OK | ::warning::Low or Moderate severity CVE detected (logged, not failing)
+-- the OLD step
+OLD: bad status: exit 0, expected 0 OK | 
+OLD: no text at all: exit 0, expected 0 OK | 
