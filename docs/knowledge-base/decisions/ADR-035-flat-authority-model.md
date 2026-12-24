@@ -40,7 +40,7 @@ S74–S91 built a designated-approver + same-tree-containment + `ORG_AND_DESCEND
 | ADR-027 item | S92 status | Final |
 |---|---|---|
 | D2 tree boundary per MINISTRY/STYRELSE | ~~transitional~~ | **SUPERSEDED (S95)** — `ResolveTreeRootOrgIdAsync` deleted; same-tree → same-Organisation (`primary_org` equality) |
-| D9 root invariant | ~~transitional~~ | **SUPERSEDED (S95)** — the walk is gone; a user's `primary_org` IS the (Organisation) root |
+| D9 root invariant | ~~transitional~~ | **SUPERSEDED (S95)** — the walk is gone; a user's `primary_org` IS the (Organisation) root. The last check of "at most one top manager", on removing an approver, went in S155 (TASK-15502) |
 | D11 REQUIRED-mode enforcement (`reporting_line_tree_settings`) | ~~kept (live)~~ | **RETIRED (S94, OQ6)** — table + admin endpoints + FE toggle + the 428 gate + `explicit_fallback_confirmation` all deleted |
 | D13 designated-edge approve-authority within the styrelse | ~~kept (live)~~ | **RESHAPED (S94)** to `CanApprove = edge OR HR/Admin-over-emp-Org`; the unfloored leader-by-org-scope branch retired |
 | D15 write-time integrity (cycle guard + locks) | ~~kept (live)~~ | **RE-KEYED (S95)** — the advisory derives from `primary_org` (the Organisation), not the walk; `GuardNoCycleAsync` unchanged; same domain, same serialization |

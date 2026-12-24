@@ -11,3 +11,23 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
 5. **ADR-033, line 136:** the note says that the payout request and the waiver now refuse one's own record, and that the line's re-examination is done.
 6. The planner's readings are accepted: per-day employment lookups at most as many as at `c50530d1`; the upper limit of 24 hours unchanged; an unknown
    `mode` on the reversal is judged after access.
+7. **Two more RED groups in CI-1** (15504-T): one's own draft month for a leader and for HR without access (409 expected, 403 today), and a departed person's own
+   approved month (another sentence today). Both follow from K2.
+8. **K4, a switched-off person on the two agreement doors** (15503-T). Their access check answers 403 "Target employee not found" before anything else, and the person cannot
+   log in. That stays: no code for another sentence. The two cases become GUARD with today's text. The departed sentence holds for everyone the check lets through.
+9. **15511's review** (Fable, APPROVED): 15507 names the arguments of `DayFlex.ForDay`, never passes a cap for a day off the scheme, and compares a day that has
+   a cap, a credit and a reduction at once.
+10. **More RED in CI-1** (15507-T): a month wholly off the scheme (null expected, a number today) and the extra cases pinning K6's sentences are accepted as listed in `reports/15507-T.md`.
+11. **Due at the merge of 15504**, beside the plan's list: `docs/SECURITY.md:128-133`, ADR-034 lines 45 and 91, ADR-027 line 182 and SEC-062's "no case" row say "Employee arm" where it is now "one's own month, in every role".
+12. **15503's review** (Fable, APPROVED): the service's own check also refuses a reversal without an end date (`SettlementReversalService.cs:162-173`), and the decision door's body row gets a `MODREGNING` case. Made with Codex's findings.
+13. **15506's review** (Fable): on a save for somebody else the project list is read for the organisation the access check admitted; tests added for whose organisation counts.
+    CI-0 is run once more with a throwaway commit that answers 418 in place of 422, so that a test asserting only "422" cannot hide the new refusal.
+14. **K4 and unreadable bodies** (Codex's BLOCKER on 15503; Fable's fourth NOTE). The order access, own settlement, body, headers is about what the handler judges. A body the framework
+    cannot read (broken JSON, a missing required member, a wrong type) gets the framework's 400 before any handler, after login and the role policy, as on every route.
+    It reads nothing, writes nothing and says nothing about a person or a settlement, so no access rule rests on it. K4 gets this exception; reading bodies by hand on five doors would be a pattern of its own for no gain. `docs/SECURITY.md` says it at the merge.
+15. **A-5's limit for employment records is 256**, not 255: measured on the code before 15507 (the run on `37d7c765`), where 255 came from reading. The rule is unchanged: no more than today.
+16. **15504's tests** (Codex): an export that lands while the reopening waits, on both paths, and the two warnings. **15502's tests** (Fable): the new overtime text, and a middle manager's approver removed.
+17. **CI-1 is the merged wave**, not the RED tests alone. Every RED test was seen red for its stated reason on the private database (15503-T, 15504-T, 15507-T; 15501-T and 15502-T beside the merge),
+    and the code is reviewed. A cloud run of tests that must fail would add nothing. 15505 is reviewed with 15502 and merges with it. Merge order: 15506, 15511, 15501, 15503, 15504, 15502.
+    Deliberate errors run on the merged code, one from each task per round: their tests are disjoint.
+18. **15501's evidence column** (Fable): M4 is caught by the small host and on the database; M7 and M8 on the database only.

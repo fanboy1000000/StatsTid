@@ -11508,6 +11508,7 @@
           "flexBalanceState",
           "flexOutcome",
           "hasWarning",
+          "managerDeadline",
           "normExpected",
           "normRegistered",
           "overtime",
@@ -11618,6 +11619,10 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "managerDeadline": {
+            "type": "string",
+            "format": "date"
           },
           "flexOutcome": {
             "type": "object",

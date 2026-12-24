@@ -25,7 +25,7 @@ app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "rule-engine" }));
+app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "rule-engine" })).AllowAnonymous(); // containers probe it without a token
 
 app.MapPost("/api/rules/evaluate", (EvaluateRequest request, RuleRegistry registry) =>
 {

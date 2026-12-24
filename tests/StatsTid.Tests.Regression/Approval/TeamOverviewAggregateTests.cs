@@ -673,6 +673,41 @@ public sealed class TeamOverviewAggregateTests : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, row.GetProperty("rejectionReason").ValueKind);
     }
 
+    /// <summary>S155 (B-8; contract K2): each row carries the leader's deadline as `yyyy-MM-dd`, never null:
+    /// the month's stored one, else month end plus 5 days (`SYSTEM_TARGET.md:195`), also with no period row.
+    /// <para><b>Red conditions.</b> Before 15504 the row has no `managerDeadline` member: "managerDeadline is
+    /// missing". Ignoring the stored deadline (mutation): the first row answers 2026-04-05.</para></summary>
+    [Fact]
+    [Trait("S155", "RED")]
+    public async Task ManagerDeadline_IsTheStoredOne_ElseMonthEndPlusFiveDays()
+    {
+        var march = new DateOnly(2026, 3, 1);
+        var marchEnd = new DateOnly(2026, 3, 31);
+        var withStored = await InsertPeriodAsync(Emp, "STY02", "SUBMITTED", march, marchEnd);
+        await InsertPeriodAsync(EmpIm, "STY02", "SUBMITTED", march, marchEnd); // stored deadline NULL
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                "UPDATE approval_periods SET manager_deadline = DATE '2026-04-12' WHERE period_id = @id", conn);
+            cmd.Parameters.AddWithValue("id", withStored);
+            Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
+        }
+
+        var rows = await GetTeamOverviewAsync(Mgr, 2026, 3);
+
+        string? Deadline(string employeeId)
+        {
+            var row = rows.Single(r => EmployeeId(r) == employeeId);
+            Assert.True(row.TryGetProperty("managerDeadline", out var value), "managerDeadline is missing");
+            return value.GetString();
+        }
+
+        Assert.Equal("2026-04-12", Deadline(Emp));         // stored wins
+        Assert.Equal("2026-04-05", Deadline(EmpIm));       // period without a stored deadline
+        Assert.Equal("2026-04-05", Deadline(EmpNoPeriod)); // no period at all
+    }
+
     [Fact]
     public async Task AwayToday_True_ForEmployeeWithTodayCoveringAbsence()
     {

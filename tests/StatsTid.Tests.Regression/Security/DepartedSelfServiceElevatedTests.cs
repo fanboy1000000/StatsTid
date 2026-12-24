@@ -9,7 +9,7 @@ namespace StatsTid.Tests.Regression.Security;
 /// <summary>
 /// S147 / TASK-14703-T (AC-230-5, the LocalHR self-service bullet; R-30, R-32) — a departed person who is
 /// HR-tier reaches their OWN month through the SELF-SERVICE screens (Skema save, send,
-/// reopen), and through the leader arm of reopen. These routes ask the shared organisation-scope
+/// reopen). The reopening of one's own month carries its own departed check, in every role. The others ask the shared organisation-scope
 /// check "may this actor act on this employee?" through its EMPLOYEE overloads
 /// (<c>SkemaEndpoints.cs:658</c>, <c>ApprovalEndpoints.cs:1986</c>,
 /// <c>:1658</c>; the time-entry route that was a fourth is retired, S148 R-20), so the clause inside the validator closes them with no handler change.
@@ -97,12 +97,11 @@ public sealed class DepartedSelfServiceElevatedTests : SendCommandMatrixTestBase
     }
 
     /// <summary>
-    /// Kind F. Mette as LocalHR reopens HER OWN EMPLOYEE_APPROVED month through the LEADER arm (an HR-tier
-    /// actor is never the exact "Employee" role, so the leader arm is where she lands): 403 with the CLAUSE's
-    /// reason, the period unchanged. The SEC-009 self-decision guard does not fire for this source state
-    /// (it covers APPROVED only), so the validator clause is the only thing that refuses it, which is what this
-    /// fact pins. Red conditions: <c>Assert 403</c> and the unchanged status — today the active-only validator
-    /// admits the covered HR self and the month is reopened to DRAFT (200).
+    /// Kind F. Mette as LocalHR reopens HER OWN EMPLOYEE_APPROVED month. One's own month takes the same path in
+    /// every role and never asks the validator: 403 with the departed sentence, the period unchanged. The
+    /// SEC-009 self-decision guard does not fire for this source state (it covers APPROVED only), so the
+    /// departed check on one's own month is the only thing that refuses it, which is what this fact pins. Red
+    /// conditions (mutation): drop that check, and the month is reopened to DRAFT (200).
     /// </summary>
     [Fact]
     public async Task LocalHr_LeaderArmReopenOwnMonth_403()

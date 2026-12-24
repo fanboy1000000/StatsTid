@@ -77,6 +77,7 @@ function row(over: Partial<TeamOverviewRow> = {}): TeamOverviewRow {
     flexBalance: 3.5,
     flexBalanceMonth: '2026-02', // S146 fixture shape: the regenerated contract requires the month + state
     flexBalanceState: 'recorded',
+    managerDeadline: '2026-04-05',
     flexOutcome: null,
     overtime: 0,
     ferieUsed: 5,

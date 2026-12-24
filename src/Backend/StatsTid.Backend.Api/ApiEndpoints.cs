@@ -15,7 +15,7 @@ public static class ApiEndpoints
     public static void MapAll(WebApplication app, bool useDbAuth)
     {
         // ── Health ──
-        app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "backend-api" }));
+        app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "backend-api" })).AllowAnonymous(); // containers probe it without a token
 
         // ── Endpoint Groups ──
         app.MapAuthEndpoints(useDbAuth);

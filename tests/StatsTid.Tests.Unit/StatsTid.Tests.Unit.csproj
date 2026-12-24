@@ -27,6 +27,8 @@
   <ItemGroup>
     <!-- The shared engine-request helper has one source file, in the Regression project (S148 R-10). -->
     <Compile Include="..\StatsTid.Tests.Regression\TestSupport\EngineConfigRequests.cs" Link="TestSupport\EngineConfigRequests.cs" />
+    <!-- The route checker of S155 D-1, shared with the route test over the real hosts. -->
+    <Compile Include="..\StatsTid.Tests.Regression\TestSupport\RouteAccessCheck.cs" Link="TestSupport\RouteAccessCheck.cs" />
   </ItemGroup>
 
   <ItemGroup>

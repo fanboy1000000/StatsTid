@@ -204,6 +204,7 @@ public static class AuthEndpoints
                 });
             }
         })
+        .AllowAnonymous() // the caller has no token yet (SEC-081)
         .Produces<LoginResponse>(StatusCodes.Status200OK); // S118 / TASK-11800 — both success sites already return the named LoginResponse (in-memory branch serializes orgId: null)
 
         return app;
