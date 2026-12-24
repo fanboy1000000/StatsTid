@@ -70,6 +70,41 @@ public sealed class DatedRowRulesTests : IClassFixture<DatedRowRulesTests.Databa
         AssertRefused(refusal, "23P01", $"{table}_no_overlap");
     }
 
+    /// <summary>A changed row is held to the rule too: a closed row whose end is moved into the next row's days.
+    /// <b>Red conditions.</b> Without <c>employee_profiles_no_overlap</c> the change is stored. Both rows stay closed,
+    /// so no unique index covers them.</summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task ClosedRowGrownIntoItsNeighbour_IsRefused()
+    {
+        var row = await NewRowAsync("employee_profiles");
+        await InsertAsync("employee_profiles", row, D(1, 1), D(3, 1));
+        await InsertAsync("employee_profiles", row, D(3, 1), D(5, 1));
+
+        var refusal = await Record.ExceptionAsync(() => ExecuteAsync(
+            "UPDATE employee_profiles SET effective_to = @to WHERE employee_id = @k AND effective_from = @from",
+            ("to", D(4, 1)), ("k", row["employee_id"]), ("from", D(1, 1))));
+
+        AssertRefused((PostgresException?)refusal, "23P01", "employee_profiles_no_overlap");
+    }
+
+    /// <summary>A voided row over an active one's days cannot be made active again. <b>Red conditions.</b> Without
+    /// <c>employee_hr_facts_no_overlap</c> the change is stored.</summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task VoidedRowMadeActiveOverAnother_IsRefused()
+    {
+        var row = await NewRowAsync("employee_hr_facts");
+        await InsertAsync("employee_hr_facts", row, D(1, 1), D(3, 1));
+        await InsertAsync("employee_hr_facts", new Dictionary<string, object>(row) { ["status"] = "VOIDED" }, D(2, 1), D(4, 1));
+
+        var refusal = await Record.ExceptionAsync(() => ExecuteAsync(
+            "UPDATE employee_hr_facts SET status = 'ACTIVE' WHERE employee_id = @k AND status = 'VOIDED'",
+            ("k", row["employee_id"])));
+
+        AssertRefused((PostgresException?)refusal, "23P01", "employee_hr_facts_no_overlap");
+    }
+
     /// <summary><b>Red conditions (GUARD, M18).</b> A rule over <c>[]</c> instead of <c>[)</c> counts the end day, so
     /// the row starting that day is refused and the insert throws 23P01.</summary>
     [Theory, MemberData(nameof(Tables))]
@@ -345,8 +380,6 @@ public sealed class DatedRowRulesTests : IClassFixture<DatedRowRulesTests.Databa
     /// <c>local_agreement_profiles</c> 36 = 6 x 3 agreements x 2 OK versions, <c>customary_days</c> 18 = 6 x 3,
     /// <c>employee_hr_facts</c> 3351.</para>
     ///
-    /// <para><c>reporting_lines</c> is not compared after the second apply: there its count rests on the no-overlap rule,
-    /// without which the file opens the emp005 stand-in line again.</para>
     /// <b>Red conditions (GUARD).</b> A rule that refuses a seeded row lowers a count, or the apply throws.
     /// </summary>
     [Fact]
@@ -359,19 +392,19 @@ public sealed class DatedRowRulesTests : IClassFixture<DatedRowRulesTests.Databa
             "employee_profiles=0 user_agreement_codes=0 user_organisations=0 local_agreement_profiles=0 "
             + "wage_type_mappings=269 entitlement_configs=50 role_config_overrides=8 "
             + "employee_entitlement_eligibility=0 employee_hr_facts=19 customary_days=0 reporting_lines=14",
-            await SeededCountsAsync(cs, includeReportingLines: true));
+            await SeededCountsAsync(cs));
 
         var demo = await File.ReadAllTextAsync(Locate("99-demo-seed.sql"));
         await ExecuteScriptAsync(cs, demo);
         const string AfterDemo =
             "employee_profiles=0 user_agreement_codes=0 user_organisations=0 local_agreement_profiles=36 "
             + "wage_type_mappings=269 entitlement_configs=50 role_config_overrides=8 "
-            + "employee_entitlement_eligibility=0 employee_hr_facts=3370 customary_days=18";
-        Assert.Equal(AfterDemo + " reporting_lines=14", await SeededCountsAsync(cs, includeReportingLines: true));
+            + "employee_entitlement_eligibility=0 employee_hr_facts=3370 customary_days=18 reporting_lines=14";
+        Assert.Equal(AfterDemo, await SeededCountsAsync(cs));
 
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(cs);
         await ExecuteScriptAsync(cs, demo);
-        Assert.Equal(AfterDemo, await SeededCountsAsync(cs, includeReportingLines: false));
+        Assert.Equal(AfterDemo, await SeededCountsAsync(cs));
     }
 
     // ═══ Rows ════════════════════════════════════════════════════════════════
@@ -535,16 +568,14 @@ public sealed class DatedRowRulesTests : IClassFixture<DatedRowRulesTests.Databa
         ORDER BY 1
         """);
 
-    private static async Task<string> SeededCountsAsync(string cs, bool includeReportingLines)
+    private static async Task<string> SeededCountsAsync(string cs)
     {
-        var tables = new List<string>
+        var tables = new[]
         {
             "employee_profiles", "user_agreement_codes", "user_organisations", "local_agreement_profiles",
             "wage_type_mappings", "entitlement_configs", "role_config_overrides", "employee_entitlement_eligibility",
-            "employee_hr_facts", "customary_days",
+            "employee_hr_facts", "customary_days", "reporting_lines",
         };
-        if (includeReportingLines)
-            tables.Add("reporting_lines");
         var counts = new List<string>();
         foreach (var table in tables)
             counts.Add($"{table}={await ScalarAsync(cs, $"SELECT COUNT(*) FROM {table}")}");

@@ -193,6 +193,42 @@ public sealed class DatedRowWriterTests : IClassFixture<DatedRowWriterTests.Back
         Assert.Equal("0001-01-01..2026-06-30=1.000 2026-06-30..=0.600", await ProfileRowsAsync(person));
     }
 
+    /// <summary>A profile put back today, after a cancel that retired a scheduled change, holds on every day from
+    /// today on, the scheduled day and past it included (QUAL-268). <b>Red conditions (GUARD).</b> A put-back that
+    /// stops at the retired row (no second write reopening it in the profile PUT) gives 2026-08-03 as the first day
+    /// without a profile.</summary>
+    [Fact]
+    [Trait("S157", "GUARD")]
+    public async Task Profile_PutBackAfterACancelledScheduledChange_HoldsOnEveryDayFromToday()
+    {
+        var person = await SeedAsync();
+        await PutProfileAsync(person, new DateOnly(2026, 8, 3), 0.8m);
+        await DeleteProfileAsync(person);
+        var req = JsonRequest(HttpMethod.Put, $"/api/admin/employee-profiles/{person}",
+            new { effectiveFrom = "2026-06-30", partTimeFraction = 0.6m }, ifNoneMatch: true);
+
+        await SendOkAsync(req, HttpStatusCode.OK, "the re-create");
+
+        // The first day without a profile is today or some row's end; empty means there is none.
+        var firstUncovered = await ScalarStringAsync(
+            """
+            SELECT COALESCE(to_char(min(d.day), 'YYYY-MM-DD'), '')
+            FROM (SELECT DATE '2026-06-30' AS day
+                  UNION SELECT effective_to FROM employee_profiles
+                        WHERE employee_id = @k AND effective_to >= DATE '2026-06-30') d
+            WHERE NOT EXISTS (SELECT 1 FROM employee_profiles p WHERE p.employee_id = @k
+                              AND p.effective_from <= d.day AND (p.effective_to IS NULL OR p.effective_to > d.day))
+            """, person);
+        Assert.True(firstUncovered == "",
+            $"no profile on {firstUncovered}; rows: {await ProfileRowsAsync(person)}");
+        Assert.Equal("0.600", await ScalarStringAsync(
+            """
+            SELECT string_agg(DISTINCT part_time_fraction::text, ' ') FROM employee_profiles
+            WHERE employee_id = @k AND effective_from >= DATE '2026-06-30'
+              AND effective_to IS DISTINCT FROM effective_from
+            """, person));
+    }
+
     // ═══ user_agreement_codes ════════════════════════════════════════════════
 
     [Fact]
