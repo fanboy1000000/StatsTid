@@ -37,7 +37,7 @@ const COULD_NOT = 'Saldo, fravær og advarsler kunne ikke opdateres. Tallene kan
 const sendButton = () => screen.getByRole('button', { name: 'Godkend måned' })
 const said = () => alerts().join(' | ')
 /** The cells an alert lists under `label`. */
-function listed(label: 'Ikke gemt' | 'Sat tilbage') {
+function listed(label: 'Ikke gemt' | 'Sat tilbage' | 'Det drejer sig om') {
   return [...said().matchAll(new RegExp(`${label}: (.*?)(?: og \\d+ mere)?\\.(?= [A-ZÆØÅ]|[^ 0-9]|$| \\|)`, 'g'))]
     .map((m) => m[1]).join('; ')
 }
@@ -157,9 +157,9 @@ describe('S155 RED c: a withdrawal whose read ends last starts the owed round', 
 })
 
 describe('S155 d: a notice for two dropped saves does not call a maybe-stored one "not saved"', () => {
-  // Today the later, certain answer takes the whole notice over: "Ændringerne er ikke gemt" also for
-  // the save that got no usable answer. The other order is a GUARD (deliberate error: take
-  // `uncertain` from the first save only).
+  // Ruling 28 c narrows 25 d: the two cells keep their own answer. RED on 53fae341: the whole notice
+  // is "uvist" and names both under "Det drejer sig om". Deliberate error: one `uncertain` flag for
+  // the joined message.
   it.each([
     ['the maybe-stored one first', failed(500), failed(422, { error: 'nope' })],
     ['the refused one first', failed(422, { error: 'nope' }), failed(500)],
@@ -179,6 +179,10 @@ describe('S155 d: a notice for two dropped saves does not call a maybe-stored on
     expect(said()).not.toContain('Ændringerne er ikke gemt')
     expect(listed('Ikke gemt')).not.toContain(maybe)
     expect(said()).toContain(maybe)
+    const definite = maybe === '3. marts' ? '4. marts' : '3. marts'
+    expect(listed('Ikke gemt')).toContain(definite)
+    expect(listed('Det drejer sig om')).toContain(maybe)
+    expect(listed('Det drejer sig om')).not.toContain(definite)
   })
 })
 
@@ -736,5 +740,156 @@ describe('S155 26f: "Sat tilbage" for clock times', () => {
     expect(listed('Ikke gemt')).toContain(`${DAY}, 08:00-17:00`)
     expect(listed('Sat tilbage')).not.toContain(DAY)
     await advance(20_000)
+  })
+})
+
+// ── Ruling 28 (after cycle 3), on 53fae341. ──
+
+const reopenMarch = () =>
+  renderWithCalendar(
+    '2026-03-31',
+    <MemoryRouter initialEntries={['/tid/registrering?year=2026&month=3']}>
+      <SkemaPage />
+    </MemoryRouter>,
+  )
+
+describe('S155 RED 28a: leaving ends the read of a cell, so a later visit is not held', () => {
+  // Today the save that waited for the read never settles, and no round runs for the rest of the
+  // session. Deliberate error: on leaving, clear the read's limit without ending the wait.
+  it('after leaving during a read-back that never answers, a new save is followed by a round', async () => {
+    const first = await openMarch()
+    server.hold('save')
+    await typeAndSave(DRIFT3, '2')
+    await go('Næste')
+    await advance(16_000) // April is loaded: March is not on screen when the answer comes
+    server.hold('month', isMarch)
+    await server.heldOf('save')[0].answer(failed(500))
+    expect(server.heldOf('month')).toHaveLength(1)
+    first.unmount()
+    server.release('save')
+    server.release('month')
+    reopenMarch()
+    await advance(16_000)
+    const mark = server.log.length
+
+    await typeAndSave(VACATION4, '7,4')
+    await advance(2000)
+
+    expect(figuresRead(mark)).toEqual([1, 1])
+  })
+})
+
+describe('S155 RED 28b: a round held back by an earlier visit\'s save says the figures may be old', () => {
+  // Today nothing says it. Deliberate error: show the line for this page's own waiting saves only.
+  it('the line shows while the old save is out, and goes with the round', async () => {
+    const first = await openMarch()
+    server.hold('save')
+    await typeAndSave(VACATION4, '7,4')
+    first.unmount()
+    reopenMarch()
+    await advance(16_000)
+    server.release('save')
+
+    await typeAndSave(DRIFT3, '2')
+    await advance(500)
+
+    expect(said()).toContain('Tallene kan være gamle.')
+    await server.heldOf('save')[0].answer()
+    await advance(2000)
+    expect(said()).not.toContain('Tallene kan være gamle.')
+  })
+})
+
+const UVIST = /Det er uvist/
+const SERVER_FAULT = /serveren svarede med en fejl/
+const TURNED_DOWN = /serveren afviste ændringerne/
+
+/** Two saves of March answered after the month was left, one maybe stored (3 March) and one refused
+    (4 March), then March again: one notice of both. */
+async function mixedNotice(maybeFirst: boolean) {
+  await openMarch()
+  server.hold('save')
+  await typeAndSave(DRIFT3, '7,5')
+  await typeAndSave(DRIFT4, '3')
+  await go('Næste')
+  const answers = [failed(500), failed(422, { error: 'nope' })]
+  if (!maybeFirst) answers.reverse()
+  // The save of 3 March is the first out, that of 4 March the second.
+  await server.heldOf('save')[0].answer(maybeFirst ? answers[0] : answers[1])
+  await server.heldOf('save')[1].answer(maybeFirst ? answers[1] : answers[0])
+  server.release('save')
+  await go('Forrige')
+  expect(said()).toContain('3. marts')
+  expect(said()).toContain('4. marts')
+}
+
+describe('S155 RED 28c: "uvist" belongs to the cell', () => {
+  // Deliberate error: the flag and the reason stay on the message when cells leave it.
+  it('the maybe-stored cell is stored: what is left is "not saved", for its own reason', async () => {
+    await mixedNotice(true)
+
+    await typeAndSave(DRIFT3, '2')
+    await advance(500)
+
+    expect(listed('Ikke gemt')).toContain('Drift & support, 4. marts')
+    expect(said()).not.toContain('3. marts')
+    expect(said()).not.toMatch(UVIST)
+    expect(said()).toMatch(TURNED_DOWN)
+    expect(said()).not.toMatch(SERVER_FAULT)
+  })
+
+  // Deliberate error: the reason is that of the last answer, also when its cells have gone.
+  it('the refused cell is stored: what is left is still "uvist", for its own reason', async () => {
+    await mixedNotice(true)
+
+    await typeAndSave(DRIFT4, '2')
+    await advance(500)
+
+    expect(listed('Det drejer sig om')).toContain('Drift & support, 3. marts')
+    expect(said()).not.toContain('4. marts')
+    expect(said()).toMatch(UVIST)
+    expect(listed('Ikke gemt')).toBe('')
+    expect(said()).toMatch(SERVER_FAULT)
+    expect(said()).not.toMatch(TURNED_DOWN)
+  })
+
+  // The same in the message on screen: a refusal, then a save that gets a server fault.
+  it('on screen, a refused cell stays "not saved" beside an uncertain one', async () => {
+    await openMarch()
+    server.next.save = [failed(422, { error: 'nope' }), failed(500)]
+    await typeAndSave(VACATION4, '7,4')
+    await advance(500)
+
+    await typeAndSave(DRIFT3, '7,5')
+    await advance(500)
+
+    expect(listed('Ikke gemt')).toContain('Ferie, 4. marts, 7,40')
+    expect(listed('Ikke gemt')).not.toContain('Drift')
+    expect(listed('Det drejer sig om')).toContain('Drift & support, 3. marts')
+    expect(listed('Det drejer sig om')).not.toContain('Ferie')
+  })
+})
+
+describe('S155 RED 28d: a rule refusal of another month does not drop the one on screen', () => {
+  // Today March's late refusal takes April's alert away. Deliberate error: keep only the later one
+  // when the months differ.
+  it('April\'s refusal and March\'s late one are both told', async () => {
+    await openMarch()
+    server.hold('save')
+    await typeAndSave(VACATION4, '7,4') // never answered in time
+    await advance(16_000)
+    await go('Næste')
+    await advance(16_000)
+    server.release('save')
+    server.next.save = [QUOTA]
+    await typeAndSave(VACATION3, '7,4')
+    await advance(500)
+    expect(said()).toContain('Ferie, 3. april')
+
+    await server.heldOf('save')[0].answer(QUOTA)
+    await advance(2000)
+
+    expect(said()).toContain('Ferie, 3. april')
+    expect(said()).toContain('Ferie, 4. marts')
   })
 })
