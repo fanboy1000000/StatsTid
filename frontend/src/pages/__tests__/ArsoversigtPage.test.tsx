@@ -379,6 +379,53 @@ describe('ArsoversigtPage — cell rules (server-today authority)', () => {
   })
 })
 
+// S155 / 15507 (K6): the hours counted for absence and customary days have a row of their own.
+describe('ArsoversigtPage — the "Fravær medregnet" row', () => {
+  /** Jan..Mar are past/current in the fixture; each gets its own counted figure. */
+  function withCredited(...values: (number | null)[]): YearOverview {
+    const ov = makeOverview()
+    values.forEach((creditedAbsenceHours, i) => {
+      ov.months[i] = { ...ov.months[i], creditedAbsenceHours }
+    })
+    return ov
+  }
+
+  it('sits between "Arbejdstid" and "Diff. fra norm"', () => {
+    mockUseYearOverview.mockReturnValue(overviewHook(makeOverview()))
+    renderPage()
+    const labels = screen.getAllByRole('rowheader').map((h) => h.textContent)
+    expect(labels.slice(0, 3)).toEqual(['Arbejdstid', 'Fravær medregnet', 'Diff. fra norm'])
+  })
+
+  it('shows the counted hours in the number format of its neighbour rows', () => {
+    mockUseYearOverview.mockReturnValue(overviewHook(withCredited(111, 14.75, 7.4)))
+    renderPage()
+    const cells = rowCells('Fravær medregnet')
+    expect(cells).toHaveLength(12)
+    expect(cells[0].textContent).toBe('111')
+    expect(cells[1].textContent).toBe('14,8')
+    expect(cells[2].textContent).toBe('7,4')
+  })
+
+  it('shows 0 as a number, not as a dash', () => {
+    mockUseYearOverview.mockReturnValue(overviewHook(withCredited(0)))
+    renderPage()
+    expect(rowCells('Fravær medregnet')[0].textContent).toBe('0')
+  })
+
+  it('shows "–" for null: a future month, and a past month withheld from a leader (not sent)', () => {
+    const ov = makeOverview()
+    // The server's shape for a leader on a month that is not sent: hours, but neither figure.
+    ov.months[1] = { ...ov.months[1], diff: null, creditedAbsenceHours: null }
+    mockUseYearOverview.mockReturnValue(overviewHook(ov))
+    renderPage()
+    const cells = rowCells('Fravær medregnet')
+    expect(cells[1].textContent).toBe('–')
+    expect(cells[3].textContent).toBe('–')
+    expect(rowCells('Diff. fra norm')[1].textContent).toBe('–')
+  })
+})
+
 describe('ArsoversigtPage — days/hours display model (S123)', () => {
   // The >0 guard: ComputeWeekdayNormAtAsync returns null (ANNUAL_ACTIVITY/no-
   // profile) OR 0 (0% part-time). Both must skip the days↔hours conversion and
