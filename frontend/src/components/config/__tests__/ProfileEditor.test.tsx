@@ -332,6 +332,13 @@ describe('ProfileEditor — the date it saves (S156)', () => {
     expect(pageText()).not.toContain(PERIOD_CORRECTED)
   })
 
+  it('[S156 RED] ruling 83 e: a profile that started today shows the second sentence alone', () => {
+    renderK7({ profile: { ...existingProfile, effectiveFrom: '2026-06-15' } })
+    expect(dateInput().value).toBe('2026-06-15')
+    expect(pageText()).toContain(PERIOD_CORRECTED)
+    expect(pageText()).not.toContain('godkendt eller sendt til løn')
+  })
+
   // GUARD (mutation: the line shows for today, "<=" instead of "<").
   it('[S156 GUARD] today carries no line about the past', () => {
     renderK7()

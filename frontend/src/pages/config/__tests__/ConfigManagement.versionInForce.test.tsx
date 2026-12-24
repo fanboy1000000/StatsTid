@@ -79,6 +79,7 @@ const respond = (status: number, body: unknown, headers: Record<string, string> 
 const server = {
   rows: AC_ROWS as unknown[],
   constraintsFail: false,
+  profileFails: false,
   /** The stored profile per "agreement/version"; absent means 404, "central applies". */
   profiles: {} as Record<string, ReturnType<typeof storedProfile>>,
   putStatus: 200,
@@ -103,6 +104,7 @@ function hold(request: string): () => Promise<void> {
 beforeEach(() => {
   server.rows = AC_ROWS
   server.constraintsFail = false
+  server.profileFails = false
   server.profiles = {}
   server.putStatus = 200
   server.history = {}
@@ -126,7 +128,12 @@ beforeEach(() => {
     const profile = /^\/api\/config\/STYX[12]\/profile\/([^/]+)\/([^/]+)(\/history)?$/.exec(path)
     if (profile) {
       if (profile[3]) return respond(200, server.history[`${profile[1]}/${profile[2]}`] ?? [])
-      if (method === 'PUT') return respond(server.putStatus, { error: 'Stale', expectedVersion: 1, actualVersion: 2 })
+      if (method === 'PUT') {
+        return server.putStatus === 200
+          ? respond(200, storedProfile({ version: 2 }), { ETag: '"2"' })
+          : respond(server.putStatus, { error: 'Stale', expectedVersion: 1, actualVersion: 2 })
+      }
+      if (server.profileFails) return respond(500, { error: 'boom' })
       const stored = server.profiles[`${profile[1]}/${profile[2]}`]
       return stored
         ? respond(200, stored, { ETag: `"${stored.version}"` })
@@ -230,12 +237,12 @@ describe('the central values come from the constraints read (B-15)', () => {
     weekendSundayRate: 2.14, holidayRate: 2.71,
   }
 
-  // Fails: Unable to find an element with the text: ANNUAL_ACTIVITY (the page shows "Ingen aktiv
-  // central konfiguration fundet" because the global list answers 403).
+  // Fails without the constraints read: the page shows "Ingen aktiv central konfiguration fundet"
+  // because the global list answers 403.
   it('[S156 RED] a local administrator sees the eleven values of the row in force', async () => {
     server.rows = [row('AC', 'OK24', false, { annualNormHours: 1555 }), row('AC', 'OK26', true, OK26)]
     await openPage()
-    expect(await screen.findByText('ANNUAL_ACTIVITY')).toBeInTheDocument()
+    expect(await screen.findByText('Årlig aktivitet')).toBeInTheDocument()
     for (const value of [/^1673$/, /^14$/, /^16$/, /^21$/, /^5$/, /^1[.,]31$/, /^1[.,]62$/,
       /^1[.,]73$/, /^2[.,]14$/, /^2[.,]71$/]) {
       expect(screen.getByText(value)).toBeInTheDocument()
@@ -412,5 +419,57 @@ describe('several rows in force (ruling 74 c)', () => {
     expect(lastRead()).toBe('/api/config/STYX1/profile/HK/OK26')
     expect(combobox(/Overenskomst/)).toHaveTextContent('HK')
     expect(combobox(/OK-version/)).toHaveTextContent('OK26')
+  })
+})
+
+describe('the tabs are off while a save is out (ruling 83 b)', () => {
+  it('[S156 RED] no tab can be opened until the save is answered', async () => {
+    server.profiles['AC/OK26'] = storedProfile()
+    server.putStatus = 412
+    const user = await openPage()
+    const releasePut = hold(`PUT ${PROFILE('OK26')}`)
+    await user.clear(plusCap())
+    await user.type(plusCap(), '30')
+    await user.click(saveButton()!)
+    for (const tab of screen.getAllByRole('tab')) expect(tab).toBeDisabled()
+    await releasePut()
+    for (const tab of screen.getAllByRole('tab')) await waitFor(() => expect(tab).toBeEnabled())
+  })
+})
+
+describe('the focus after the profile is read again (ruling 83 f)', () => {
+  const heading = () => screen.getByRole('heading', { level: 2, name: 'Styrelsen Et' })
+
+  it.each([
+    ['a save', 200],
+    ['"Genindlæs"', 412],
+  ])('[S156 RED] goes to the editor\'s heading after %s', async (_what, status) => {
+    server.profiles['AC/OK26'] = storedProfile()
+    server.putStatus = status
+    const user = await openPage()
+    expect(document.activeElement).not.toBe(heading())
+    await user.clear(plusCap())
+    await user.type(plusCap(), '30')
+    await user.click(saveButton()!)
+    if (status === 412) await user.click(await screen.findByRole('button', { name: 'Genindlæs' }))
+    await waitFor(() => expect(document.activeElement).toBe(heading()))
+  })
+})
+
+describe('a failed read of the profile (ruling 83 g)', () => {
+  it('[S156 RED] says so, offers "Prøv igen" and then shows the profile', async () => {
+    server.profiles['AC/OK26'] = storedProfile()
+    server.profileFails = true
+    const user = userEvent.setup()
+    renderWithCalendar(TODAY, <ConfigManagement />)
+    await choose(user, /Organisation/, ORG_LABEL)
+    const failed = await screen.findByText('Den lokale profil kunne ikke hentes.')
+    expect(saveButton()).toBeNull()
+
+    server.profileFails = false
+    await user.click(within(failed.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Prøv igen' }))
+    await waitFor(() => expect(plusCap().value).toBe('10'))
+    expect(screen.queryByText('Den lokale profil kunne ikke hentes.')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Styrelsen Et' }))
   })
 })
