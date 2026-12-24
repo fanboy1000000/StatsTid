@@ -705,3 +705,8 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.retLink[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

@@ -8,6 +8,11 @@ export interface StartTooEarly {
   message: string
 }
 
+/** What an offer says: whom it is for, then the server's message (ruling 95). */
+export function offerText(approverName: string, message: string): string {
+  return `Ny godkender: ${approverName}. ${message}`
+}
+
 /** Null for every other answer, and for one without a real day and a message; never throws. */
 export function readStartTooEarly(status: number, body: unknown): StartTooEarly | null {
   if (status !== 409 || typeof body !== 'object' || body === null) return null

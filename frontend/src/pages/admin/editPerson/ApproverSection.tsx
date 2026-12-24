@@ -16,7 +16,7 @@ import { useReportingLines } from '../../../hooks/useReportingLines'
 import { useCalendarToday } from '../../../contexts/CalendarContext'
 import { PersonPickerDialog } from './PersonPickerDialog'
 import { StartTooEarlyNotice } from './StartTooEarlyNotice'
-import { readStartTooEarly, type StartTooEarly } from '../../../lib/approverStart'
+import { offerText, readStartTooEarly, type StartTooEarly } from '../../../lib/approverStart'
 import styles from './LifecycleSections.module.css'
 
 interface ApproverSectionProps {
@@ -123,9 +123,13 @@ export function ApproverSection({
   const [localApproverId, setLocalApproverId] = useState<string | null | undefined>(undefined)
   const [localApproverName, setLocalApproverName] = useState<string | null>(null)
   const [localEtag, setLocalEtag] = useState<string | null | undefined>(undefined)
-  // The pick the server refused as too early, with its own message and first possible day.
-  const [refused, setRefused] = useState<(StartTooEarly & { userId: string; displayName: string }) | null>(null)
-  const tooEarlyMessage = refused?.message ?? null
+  // The pick the server refused as too early, with its own message and first possible day, and the
+  // line it was answered for.
+  const [refused, setRefused] = useState<
+    | (StartTooEarly & { userId: string; displayName: string; lineApproverId: string | null; lineEtag: string | null })
+    | null
+  >(null)
+  const tooEarlyMessage = refused && offerText(refused.displayName, refused.message)
   useEffect(() => {
     if (tooEarlyMessage === null) return
     onTooEarly?.(tooEarlyMessage)
@@ -148,6 +152,13 @@ export function ApproverSection({
     localApproverId !== undefined ? localApproverName : currentApproverName ?? null
   const effectiveEtag = localEtag !== undefined ? localEtag : currentReportingLineEtag ?? null
 
+  // An offer is gone when the line is no longer the one it answered (ruling 95).
+  useEffect(() => {
+    if (refused && (refused.lineEtag !== effectiveEtag || refused.lineApproverId !== effectiveApproverId)) {
+      setRefused(null)
+    }
+  }, [refused, effectiveEtag, effectiveApproverId])
+
   const handlePick = useCallback(
     async (userId: string, displayName: string, from: string | null = today) => {
       setPickerOpen(false)
@@ -159,6 +170,8 @@ export function ApproverSection({
       }
 
       if (!employeeId) return
+      // Another choice ends the offer for the earlier one.
+      setRefused((offer) => (offer?.userId === userId ? offer : null))
       setBusy(true)
       // S142 / TASK-14209 (census rows 60-64) — the effective date stamped on a NEW approver
       // assignment (`reporting_lines.effective_from`). S143 / TASK-14313: `today` is now the
@@ -187,7 +200,15 @@ export function ApproverSection({
       )
       setBusy(false)
       const tooEarly = result.ok ? null : readStartTooEarly(result.status, result.body)
-      setRefused(tooEarly && { ...tooEarly, userId, displayName })
+      setRefused(
+        tooEarly && {
+          ...tooEarly,
+          userId,
+          displayName,
+          lineApproverId: effectiveApproverId,
+          lineEtag: effectiveEtag,
+        },
+      )
       if (result.ok) {
         // Only the offer's button sends a day other than today.
         focusChange.current = from !== today
@@ -200,7 +221,7 @@ export function ApproverSection({
       } else if (tooEarly) {
         // For a closed drawer there is no button to show, so the message is told in a toast.
         if (!alive.current) {
-          toast({ title: 'Tildeling mislykkedes', description: tooEarly.message, variant: 'error' })
+          toast({ title: 'Tildeling mislykkedes', description: offerText(displayName, tooEarly.message), variant: 'error' })
           onChanged?.()
         }
       } else {
@@ -334,7 +355,7 @@ export function ApproverSection({
 
       {mode === 'edit' && (
         <StartTooEarlyNotice
-          refusal={refused}
+          refusal={refused && { ...refused, approverName: refused.displayName }}
           announce={!onTooEarly}
           busy={disabled || busy}
           onChoose={(from) => refused && void handlePick(refused.userId, refused.displayName, from)}

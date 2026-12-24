@@ -29,6 +29,9 @@ interface RetLeaderPickerProps {
   /** The unit's OWN leaders — the ONLY valid targets (never an arbitrary pick). */
   leaders: RetLeaderOption[]
   busy: boolean
+  /** The leader already sent or refused for this person; else the first. */
+  initialLeaderId?: string
+  onSelect: (managerId: string) => void
   error: string | null
   notice: ReactNode
   onClose: () => void
@@ -40,12 +43,16 @@ export function RetLeaderPicker({
   unitName,
   leaders,
   busy,
+  initialLeaderId,
+  onSelect,
   error,
   notice,
   onClose,
   onSubmit,
 }: RetLeaderPickerProps) {
-  const [managerId, setManagerId] = useState<string>(leaders[0]?.id ?? '')
+  const [managerId, setManagerId] = useState<string>(
+    leaders.some((l) => l.id === initialLeaderId) ? initialLeaderId! : leaders[0]?.id ?? '',
+  )
 
   return (
     <div className={styles.scrim} role="presentation" onClick={onClose} data-testid="ret-picker-scrim">
@@ -70,7 +77,11 @@ export function RetLeaderPicker({
             data-testid="ret-leader-select"
             className={styles.dialogSelect}
             value={managerId}
-            onChange={(e) => setManagerId(e.target.value)}
+            disabled={busy}
+            onChange={(e) => {
+              setManagerId(e.target.value)
+              onSelect(e.target.value)
+            }}
           >
             {leaders.map((l) => (
               <option key={l.id} value={l.id} data-testid={`ret-leader-option-${l.id}`}>
