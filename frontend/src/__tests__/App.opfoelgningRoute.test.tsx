@@ -69,9 +69,9 @@ describe('the HR follow-up landing page route (TASK-14006)', () => {
     // Both the page heading AND the sidebar entry render (the entry is present
     // for a role that clears the LocalHR floor) — the lazy page chunk can
     // resolve after the sidebar's synchronous render, so wait for both.
-    await waitFor(() => expect(screen.getAllByText('Opfølgning').length).toBe(2))
+    await waitFor(() => expect(screen.getAllByText('Opfølgning').length).toBe(2), { timeout: 15_000 })
     expect(screen.queryByText('403')).toBeNull()
-  })
+  }, 20_000) // room for the lazy chunk on a cold transform cache
 
   it('is refused for a LocalLeader (the RequireRole 403 card, not a redirect) with no sidebar entry', async () => {
     auth.role = 'LocalLeader'
