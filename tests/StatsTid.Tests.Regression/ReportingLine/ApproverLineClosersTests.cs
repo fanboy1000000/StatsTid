@@ -10,7 +10,7 @@ namespace StatsTid.Tests.Regression.ReportingLine;
 /// covers no days: it ends on the day it was to start. The business date in every test is 20 March 2026; the
 /// future lines start on 1 April.</para>
 ///
-/// <para><b>Red conditions</b> (all tests): today each operation succeeds but stores the end 2026-03-20, before the
+/// <para><b>Red conditions</b> (the closing tests; the ruling-68 test states its own): today each operation succeeds but stores the end 2026-03-20, before the
 /// start: "Assert.Equal() Failure", actual "... 2026-04-01..2026-03-20". Mutation M23 (the end is corrected in one
 /// route instead of in <c>RemoveAsync</c>): every test whose route was not corrected stays red.</para>
 /// </summary>
@@ -122,5 +122,69 @@ public sealed class ApproverLineClosersTests : IClassFixture<ApproverLineFixture
         Assert.Equal(
             $"PRIMARY {manager} 2026-01-01..2026-03-20; PRIMARY {replacement} 2026-03-20..open",
             await _f.LinesAsync(report));
+    }
+
+    /// <summary>
+    /// <b>RED</b> (ruling 68). A manager is removed while one report's ordinary line to them starts on 1 April: the
+    /// removal succeeds, that line ends on its own start and the replacement starts on 1 April, in the rows, the
+    /// events and the audit. Control: a report whose line already runs gets the replacement from today.
+    /// <para><b>Red conditions.</b> Today the replacement is dated today, before the line it replaces, and the whole
+    /// removal is refused: "Expected 200, got 400: ... must not be before the current line's effectiveFrom ...".
+    /// Mutations: every replacement takes the replaced line's start (the control's lines assertion fails); the
+    /// later date is used for the row only (the event or audit assertion fails).</para>
+    /// </summary>
+    [Fact]
+    [Trait("S157", "RED")]
+    public async Task RemovingAManagerWhoseReportsLineStartsLater_TheReplacementStartsWithIt()
+    {
+        const string manager = "s157ac_m5", later = "s157ac_r5", running = "s157ac_s5",
+            replacement = "s157ac_x5";
+        await _f.SeedPeopleAsync(manager, later, running, replacement);
+        await _f.Base.SeedLineAsync(running, manager);
+        var admin = _f.Admin("s157ac_admin5");
+        await ExpectAsync(HttpStatusCode.Created,
+            await ApproverLineFixture.AssignAsync(admin, later, manager, "2026-04-01", First));
+
+        await ExpectAsync(HttpStatusCode.OK, await ReportingLineAuditFixture.SendAsync(
+            admin, HttpMethod.Post, $"/api/admin/reporting-lines/{manager}/remove",
+            new
+            {
+                replacements = new Dictionary<string, string> { [later] = replacement, [running] = replacement },
+            }));
+
+        Assert.Equal(
+            $"PRIMARY {manager} {Zero}; PRIMARY {replacement} 2026-04-01..open", await _f.LinesAsync(later));
+        Assert.Equal(
+            $"PRIMARY {manager} 2026-01-01..2026-03-20; PRIMARY {replacement} 2026-03-20..open",
+            await _f.LinesAsync(running));
+
+        Assert.Equal($"{manager} {Zero}", await _f.ClosedEventsAsync(later));
+        Assert.Equal($"{manager} 2026-01-01..2026-03-20", await _f.ClosedEventsAsync(running));
+
+        // The replacement's assignment, as queued and as the audit page holds it. The later report's first
+        // assignment (to the removed manager) is the other row of each, told apart by the manager.
+        const string assigned =
+            """
+            SELECT event_payload->>'effectiveFrom' FROM outbox_events
+            WHERE stream_id = 'reporting-line-' || @id AND event_type = 'ReportingLineAssigned'
+              AND event_payload->>'managerId' = 's157ac_x5'
+            """;
+        Assert.Equal("2026-04-01", await _f.ScalarAsync(assigned, later));
+        Assert.Equal("2026-03-20", await _f.ScalarAsync(assigned, running));
+
+        const string audited =
+            """
+            SELECT string_agg(event_type || ' ' || (details->>'effectiveFrom') || '..' ||
+                              COALESCE(details->>'effectiveTo', 'open'), '; ' ORDER BY event_type)
+            FROM audit_projection
+            WHERE details->>'employeeId' = @id
+              AND (details->>'managerId' = 's157ac_x5' OR details->>'newManagerId' = 's157ac_x5')
+            """;
+        Assert.Equal(
+            "ReportingLineAssigned 2026-04-01..open; ReportingLineSuperseded 2026-04-01..2026-04-01",
+            await _f.ScalarAsync(audited, later));
+        Assert.Equal(
+            "ReportingLineAssigned 2026-03-20..open; ReportingLineSuperseded 2026-01-01..2026-03-20",
+            await _f.ScalarAsync(audited, running));
     }
 }
