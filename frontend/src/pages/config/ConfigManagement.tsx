@@ -137,14 +137,14 @@ function HistoryTab({ orgId, agreementCode, okVersion }: HistoryTabProps) {
   if (history.length === 0) {
     return (
       <div className={styles.emptyState}>
-        Ingen tidligere profiler — denne (organisation, overenskomst, OK-version) har ingen lukkede forgaengere.
+        Ingen tidligere profiler — denne (organisation, overenskomst, OK-version) har ingen lukkede forgængere.
       </div>
     )
   }
 
   return (
     <Card>
-      <Table headers={['Gaelder fra', 'Gaelder til', 'Aendret af', 'Oprettet', 'Detaljer']}>
+      <Table headers={['Gælder fra', 'Gælder til', 'Ændret af', 'Oprettet', 'Detaljer']}>
         {history.map((row: LocalAgreementProfile) => (
           <RowWithDelta
             key={row.profileId}
@@ -174,7 +174,7 @@ export function RowWithDelta({ row, expanded, onToggle }: RowWithDeltaProps) {
         <td>{formatDateTime(row.createdAt)}</td>
         <td>
           <Button variant="secondary" size="sm" onClick={onToggle}>
-            {expanded ? 'Skjul' : 'Vis aendringer'}
+            {expanded ? 'Skjul' : 'Vis ændringer'}
           </Button>
         </td>
       </tr>
@@ -183,7 +183,7 @@ export function RowWithDelta({ row, expanded, onToggle }: RowWithDeltaProps) {
           <td colSpan={5} style={{ background: 'var(--color-bg-muted)' }}>
             <div style={{ padding: '0.5rem', fontSize: '0.875rem' }}>
               <div><strong>Profil-ID:</strong> {row.profileId}</div>
-              <div style={{ marginTop: '0.5rem' }}><strong>Vaerdier paa denne profil:</strong></div>
+              <div style={{ marginTop: '0.5rem' }}><strong>Værdier på denne profil:</strong></div>
               <ul style={{ margin: '0.25rem 0 0 1rem' }}>
                 <li>WeeklyNormHours: {valueOrInherit(row.weeklyNormHours)}</li>
                 <li>MaxOvertimeHoursPerPeriod: {valueOrInherit(row.maxOvertimeHoursPerPeriod)}</li>
@@ -226,7 +226,7 @@ function CentralConstraintsTab({ constraints, loading, failed }: CentralConstrai
   if (constraints.length === 0) {
     return (
       <div className={styles.emptyState}>
-        Ingen centrale begraensninger fundet.
+        Ingen centrale begrænsninger fundet.
       </div>
     )
   }
@@ -245,7 +245,7 @@ function CentralConstraintsTab({ constraints, loading, failed }: CentralConstrai
             <th>Nat</th>
             <th>Weekend</th>
             <th>Helligdag</th>
-            <th>Raadighed</th>
+            <th>Rådighed</th>
             <th>Vagtrate</th>
           </tr>
         </thead>
@@ -320,7 +320,7 @@ export function ConfigManagement() {
     if (selectedOrgId && error) return null
     return (
       <div className={styles.emptyState}>
-        Vaelg organisation, overenskomst og OK-version for at se {what}.
+        Vælg organisation, overenskomst og OK-version for at se {what}.
       </div>
     )
   }
@@ -366,7 +366,7 @@ export function ConfigManagement() {
     },
     {
       value: 'constraints',
-      label: 'Centrale begraensninger',
+      label: 'Centrale begrænsninger',
       content: (
         <CentralConstraintsTab constraints={constraints} loading={loading} failed={error !== null} />
       ),
@@ -384,7 +384,7 @@ export function ConfigManagement() {
             options={orgOptions}
             value={selectedOrgId}
             onValueChange={setSelectedOrgId}
-            placeholder="Vaelg organisation..."
+            placeholder="Vælg organisation..."
             disabled={saving}
           />
         </FormField>

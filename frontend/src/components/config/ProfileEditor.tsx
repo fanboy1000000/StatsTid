@@ -82,7 +82,7 @@ const OVERRIDABLE_NUMBER_FIELDS: { key: OverridableNumberField; label: string; b
 ]
 
 const OVERRIDABLE_BOOL_FIELDS: { key: OverridableBoolField; label: string; backendName: string; note?: string }[] = [
-  { key: 'overtimeRequiresPreApproval', label: 'Overarbejde kraever forhaandsgodkendelse', backendName: 'OvertimeRequiresPreApproval', note: NOT_IN_PAY_NOTE },
+  { key: 'overtimeRequiresPreApproval', label: 'Overarbejde kræver forhåndsgodkendelse', backendName: 'OvertimeRequiresPreApproval', note: NOT_IN_PAY_NOTE },
 ]
 
 // Read-only central fields: the members of the constraints row that cannot be overridden.
@@ -94,24 +94,24 @@ interface ReadOnlyFieldSpec {
 
 const READ_ONLY_FIELDS: ReadOnlyFieldSpec[] = [
   { key: 'normModel',                label: 'Normmodel' },
-  { key: 'annualNormHours',          label: 'Aarlig normtimer' },
+  { key: 'annualNormHours',          label: 'Årlig normtimer' },
   { key: 'hasOvertime',              label: 'Har overarbejde' },
   { key: 'hasMerarbejde',            label: 'Har merarbejde' },
-  { key: 'eveningSupplementEnabled', label: 'Aftentillaeg aktivt' },
-  { key: 'nightSupplementEnabled',   label: 'Nattillaeg aktivt' },
-  { key: 'weekendSupplementEnabled', label: 'Weekendtillaeg aktivt' },
-  { key: 'holidaySupplementEnabled', label: 'Helligdagstillaeg aktivt' },
+  { key: 'eveningSupplementEnabled', label: 'Aftentillæg aktivt' },
+  { key: 'nightSupplementEnabled',   label: 'Nattillæg aktivt' },
+  { key: 'weekendSupplementEnabled', label: 'Weekendtillæg aktivt' },
+  { key: 'holidaySupplementEnabled', label: 'Helligdagstillæg aktivt' },
   { key: 'eveningStart',             label: 'Aftenstart (time)' },
   { key: 'eveningEnd',               label: 'Aftenslut (time)' },
   { key: 'nightStart',               label: 'Natstart (time)' },
   { key: 'nightEnd',                 label: 'Natslut (time)' },
   { key: 'eveningRate',              label: 'Aftenrate' },
   { key: 'nightRate',                label: 'Natrate' },
-  { key: 'weekendSaturdayRate',      label: 'Weekendrate (loerdag)' },
-  { key: 'weekendSundayRate',        label: 'Weekendrate (soendag)' },
+  { key: 'weekendSaturdayRate',      label: 'Weekendrate (lørdag)' },
+  { key: 'weekendSundayRate',        label: 'Weekendrate (søndag)' },
   { key: 'holidayRate',              label: 'Helligdagsrate' },
-  { key: 'onCallDutyEnabled',        label: 'Raadighedsvagt aktiv' },
-  { key: 'onCallDutyRate',           label: 'Raadighedsrate' },
+  { key: 'onCallDutyEnabled',        label: 'Rådighedsvagt aktiv' },
+  { key: 'onCallDutyRate',           label: 'Rådighedsrate' },
 ]
 
 // ── State shape. ──
@@ -257,7 +257,7 @@ export function ProfileEditor({
       return
     }
     if (!effectiveFrom) {
-      setSaveError('Vaelg en gaeldende-fra dato.')
+      setSaveError('Vælg en gældende-fra dato.')
       return
     }
 
@@ -349,7 +349,7 @@ export function ProfileEditor({
             <div style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)', marginTop: '0.25rem' }}>
               {profile
                 ? `Profil-ID: ${profile.profileId}`
-                : 'Ingen lokal profil — central konfiguration gaelder. Gem for at oprette.'}
+                : 'Ingen lokal profil — central konfiguration gælder. Gem for at oprette.'}
             </div>
           </div>
           {/*
@@ -360,7 +360,7 @@ export function ProfileEditor({
           <Button
             variant="secondary"
             disabled
-            title="Deaktivering vil blive tilfoejet i en senere opgave"
+            title="Deaktivering vil blive tilføjet i en senere opgave"
           >
             Deaktiver profil
           </Button>
@@ -369,8 +369,8 @@ export function ProfileEditor({
 
       {staleConflict && (
         <Alert variant="warning">
-          Din redigering var baseret paa en forældet tilstand. Profilen er blevet opdateret
-          siden. Genindlaes og gennemgaa aendringerne foer du gemmer igen.
+          Din redigering var baseret på en forældet tilstand. Profilen er blevet opdateret
+          siden. Genindlæs og gennemgå ændringerne før du gemmer igen.
           {staleConflict.expected !== undefined && staleConflict.actual !== undefined && (
             <> {' '}
               (Forventet version {staleConflict.expected}, aktuel version {staleConflict.actual}.)
@@ -386,7 +386,7 @@ export function ProfileEditor({
       <Card header={<div style={{ fontWeight: 600 }}>Lokale tilpasninger</div>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <FormField
-            label="Gaelder fra"
+            label="Gælder fra"
             htmlFor="profile-effective-from"
             required
             error={fieldErrorMessage(fieldErrors['EffectiveFrom'])}
@@ -498,7 +498,7 @@ export function ProfileEditor({
         </div>
       </Card>
 
-      <Card header={<div style={{ fontWeight: 600 }}>Centrale vaerdier (kan ikke overskrives)</div>}>
+      <Card header={<div style={{ fontWeight: 600 }}>Centrale værdier (kan ikke overskrives)</div>}>
         {centralConfig ? (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem 1rem', fontSize: '0.875rem' }}>
             {READ_ONLY_FIELDS.map(spec => (
@@ -521,7 +521,7 @@ export function ProfileEditor({
           onClick={handleSave}
           disabled={!canSave || saving}
         >
-          {saving ? 'Gemmer...' : (profile ? 'Gem aendringer' : 'Opret profil')}
+          {saving ? 'Gemmer...' : (profile ? 'Gem ændringer' : 'Opret profil')}
         </Button>
       </div>
     </div>
@@ -908,11 +908,11 @@ function fieldErrorMessage(err: ProfileFieldError | undefined): string | undefin
   if (err.code === 'NOT_MONDAY_ALIGNED') {
     const dates = (err.nearestValid ?? []).join(' eller ')
     return dates
-      ? `Vaelg en mandag: ${dates}`
-      : 'Datoen skal vaere en mandag.'
+      ? `Vælg en mandag: ${dates}`
+      : 'Datoen skal være en mandag.'
   }
   if (err.code === 'EFFECTIVE_FROM_NOT_TODAY_OR_PAST') {
-    return 'Gaelder-fra skal vaere i dag eller tidligere — den nuvaerende tilstand.'
+    return 'Gælder-fra skal være i dag eller tidligere — den nuværende tilstand.'
   }
   if (err.code && CODE_MESSAGES[err.code]) return CODE_MESSAGES[err.code]
   if (err.message) return err.message

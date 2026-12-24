@@ -99,7 +99,7 @@ function mockResponse(status: number, body: unknown) {
   })
 }
 
-const saveButton = () => screen.getByRole('button', { name: /gem aendringer/i }) as HTMLButtonElement
+const saveButton = () => screen.getByRole('button', { name: /gem ændringer/i }) as HTMLButtonElement
 const ids = (el: HTMLElement) => (el.getAttribute('aria-describedby') ?? '').split(/\s+/)
 
 describe('ProfileEditor — new settings', () => {

@@ -102,7 +102,7 @@ describe('ProfileEditor', () => {
         onSaved={() => {}}
       />,
     )
-    const save = screen.getByRole('button', { name: /gem aendringer/i }) as HTMLButtonElement
+    const save = screen.getByRole('button', { name: /gem ændringer/i }) as HTMLButtonElement
     expect(save.disabled).toBe(true)
   })
 
