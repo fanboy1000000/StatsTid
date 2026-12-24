@@ -43,10 +43,9 @@ public sealed record CurrentWorkTimeDay(
 /// <see cref="WorkTimeCleared"/>) does not delete its row: <see cref="ClearDaySql"/> sets
 /// <c>cleared_by_outbox_id</c> and <c>outbox_id</c> to the clear's own outbox id. The row is current
 /// only while <c>cleared_by_outbox_id</c> is NULL, and every reader of the table counts current rows
-/// only. Why keep it: the startup rebuild (<c>ProjectionBackfillService</c>) replays registrations from
-/// <c>events</c>, which the publisher fills after commit; a deleted row would let an older
-/// registration be replayed over the day, while the kept row's advanced <c>outbox_id</c> refuses it
-/// through the upsert's guard. Registering the day again overwrites the row and sets the marker back to
+/// only. Why keep it: a clear can commit after the startup rebuild (<c>ProjectionBackfillService</c>)
+/// has read its events; a deleted row would let an older registration be replayed over the day, while
+/// the kept row's advanced <c>outbox_id</c> refuses it through the upsert's guard. Registering the day again overwrites the row and sets the marker back to
 /// NULL.</para>
 ///
 /// <para>

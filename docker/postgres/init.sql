@@ -2184,9 +2184,8 @@ CREATE INDEX IF NOT EXISTS idx_absences_proj_emp_outbox
 -- A day EMPTIED by a Skema save (WorkTimeCleared, owner Q2) is KEPT and marked, not deleted:
 -- cleared_by_outbox_id and outbox_id both become the clear's outbox_id. The row is current only
 -- while cleared_by_outbox_id is NULL, and every reader counts current rows only. Keeping it is
--- what stops the startup rebuild (ProjectionBackfillService, which replays from `events` while a
--- just-committed clear may not be published yet) from replaying an older registration over the
--- day: the advanced outbox_id refuses it. Registering the day again overwrites the row and sets
+-- what stops the startup rebuild (ProjectionBackfillService) from replaying an older registration
+-- over a day that was cleared after the rebuild read its events: the advanced outbox_id refuses it. Registering the day again overwrites the row and sets
 -- the marker back to NULL.
 --
 -- S145 / A0 correction of the former "time_entries_projection is append-per-event" remark:

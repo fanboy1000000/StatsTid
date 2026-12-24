@@ -2,12 +2,12 @@ namespace StatsTid.Infrastructure.Outbox;
 
 /// <summary>
 /// Thrown by <see cref="OutboxPublisher"/> when an <c>events</c>-table INSERT
-/// raises <c>PostgresException</c> with <c>SqlState == "23505"</c> (UNIQUE
-/// violation) AND the lookup-by-<c>event_id</c> recovery branch finds no
-/// matching row in <c>events</c>. Per ADR-018 D4, this means the
-/// <c>(stream_id, stream_version)</c> slot was claimed by a DIFFERENT
-/// outbox row's event — the current outbox row should NOT be marked
-/// published, and the situation requires manual reconcile.
+/// raises <c>PostgresException</c> with <c>SqlState == "23505"</c> on another
+/// key than <c>event_id</c>: the <c>(stream_id, stream_version)</c> slot was
+/// claimed by a DIFFERENT outbox row's event (ADR-018 D4), so the current
+/// outbox row must NOT be marked published. An event that is already in the
+/// log is no error: its row is marked with the version it has. The exception
+/// is also thrown if such a row is then not found in <c>events</c>.
 ///
 /// <para>
 /// Under normal operation (D6 single-writer-per-stream + D4 step-2 FOR UPDATE

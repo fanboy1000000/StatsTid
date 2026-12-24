@@ -2788,7 +2788,7 @@ public static class AdminEndpoints
                     // BUSINESS date, read off the INJECTED TimeProvider seam, NOT from the audit
                     // stamp `now` above. It is the only date this fan-out writes, and it writes it
                     // four times: the closed reporting line's `effective_to` (the `closeDate:`
-                    // argument below), the ReportingLineSuperseded event's `EffectiveTo`, the closed
+                    // argument below; a line not begun ends on its own start instead), the ReportingLineSuperseded event's `EffectiveTo`, the closed
                     // `manager_vikar` rows' date, and each ManagerVikarEnded's `EffectiveTo`. One
                     // value reaches all four, so the rows and the events that must reconstruct them
                     // cannot disagree (ADR-018 D3 / auditability).
@@ -2843,12 +2843,9 @@ public static class AdminEndpoints
                     var ownEdges = await reportingLineRepo.GetActiveByEmployeeInTxAsync(conn, tx, userId, ct);
                     foreach (var edge in ownEdges)
                     {
-                        // S140 / TASK-14001 (PAT-028) — close at the transfer's OWN date (`today`,
-                        // read once off the TimeProvider seam above), so the row's effective_to and
-                        // the event's `EffectiveTo ?? today` below are provably the SAME value. The
-                        // repository previously stamped the row from the DATABASE clock while the
-                        // event fell back to `today` — one operation, two clocks. TASK-14009 then
-                        // moved `today` itself onto the seam, so all three now agree BY SOURCE.
+                        // Closed at the transfer's own date (`today`, read once above; PAT-028), or at the
+                        // line's own start if it has not begun: such a line then covers no days. The event
+                        // takes the end from the closed row, so the two always agree.
                         var closed = await reportingLineRepo.RemoveAsync(
                             conn, tx, edge.Version, userId, edge.Relationship, closeDate: today, ct: ct);
                         var superseded = new ReportingLineSuperseded

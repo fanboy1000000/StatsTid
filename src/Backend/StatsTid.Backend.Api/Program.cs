@@ -621,7 +621,7 @@ if (args.Contains("--openapi"))
 
 // ── S27 Phase 4c.6 / Step 7a cycle 1 BLOCKER fix ──
 // Apply projection backfill (idempotent; one-shot per startup).
-// No-op when projections already mirror events. Required because the
+// No-op when projections already mirror events, those not yet published included. Required because the
 // migrated GET handlers (TimeEndpoints, SkemaEndpoints, BalanceEndpoints,
 // ComplianceEndpoints) read exclusively from projection tables; without
 // this startup hook, a deploy against an existing events table would
@@ -633,9 +633,9 @@ using (var scope = app.Services.CreateScope())
     var backfill = scope.ServiceProvider.GetRequiredService<ProjectionBackfillService>();
     var result = await backfill.RunAsync();
     app.Logger.LogInformation(
-        "Projection backfill on startup: scanned={Scanned}, time inserted={InsertedTime}, absences inserted={InsertedAbsences}, conflicts={Conflicts}, fallback warnings={Warnings}",
+        "Projection backfill on startup: scanned={Scanned}, time inserted={InsertedTime}, absences inserted={InsertedAbsences}, conflicts={Conflicts}, fallback warnings={Warnings}, not yet published={FromOutbox}, unreadable={Unreadable}",
         result.Scanned, result.InsertedTime, result.InsertedAbsences,
-        result.ConflictsTime + result.ConflictsAbsences, result.FallbackWarnings);
+        result.ConflictsTime + result.ConflictsAbsences, result.FallbackWarnings, result.FromOutbox, result.Unreadable);
 }
 
 // ── S43 / ADR-026 D7 audit projection backfill (single source of truth) ──
