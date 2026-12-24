@@ -1047,9 +1047,8 @@ public sealed class ApprovalPeriodRepository
     /// <c>isOrphan</c> (no designated approver for their month, which includes a manager whose own
     /// manager has left with nobody usable above). A person the walk names someone for is neither, so a
     /// manager who has left stops counting as cover from the day after their last day.
-    /// <c>structuralApproverId</c> stays the raw edge: it is the tree's key, not the cover. Multiple roots
-    /// may co-exist in messy/Phase-1 trees (the ADR-027 D9 ≤1-root invariant is a Phase-4 enforcement
-    /// concern, not enforced here).
+    /// <c>structuralApproverId</c> stays the raw edge: it is the tree's key, not the cover. An
+    /// organisation may have several roots (ADR-035).
     /// </para>
     ///
     /// <para>Read-only / additive — touches no write path and emits no events.</para>

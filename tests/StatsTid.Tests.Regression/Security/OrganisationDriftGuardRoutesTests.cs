@@ -561,8 +561,8 @@ public sealed class OrganisationDriftGuardRoutesTests : IClassFixture<DepartedSe
     /// <summary>
     /// <b>F (CI)</b> (AC-C13p (8), W12; choreography B). Delete the person's PRIMARY line (to <c>mgr03</c>, STY01's root, version 1,
     /// inserted by SQL): 409 and the exact sentence; the line still active at its version. The manager is the tree's existing root,
-    /// so removing the line never makes a second root and the success route (204, <c>ReportingLineEndpoints.cs:464</c>) is open
-    /// to the mutation; the second-root check (<c>:361-404</c>, its 409 at <c>:399-403</c>) cannot fire.
+    /// so nothing but the organisation-drift guard stands between this request and the success answer (204), which leaves
+    /// that route open to the mutation.
     /// <para><b>Waits in</b> <c>SELECT * FROM organizations WHERE org_id ...</c>.</para>
     /// <para><b>Red conditions.</b> The request closes the line and answers 204: <c>Assert.True(status == Conflict)</c> fails.
     /// <b>M-47</b> trips it; success status under the mutation: 204.</para>
