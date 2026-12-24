@@ -533,11 +533,6 @@
   color: var(--color-text);
 }
 
-.dialogLabelOptional {
-  font-weight: 400;
-  color: var(--color-text-secondary);
-}
-
 .dialogDescription {
   font-size: 14px;
   color: var(--color-text-secondary);

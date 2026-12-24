@@ -389,12 +389,13 @@ function LeaverMonthRow({ item, testId, onResolved, onActionStart, onStale }: { 
             <Textarea
               id={`${testId}-reason-${key}`}
               rows={2}
-              placeholder="Begrundelse (valgfri)"
+              placeholder="Begrundelse"
+              maxLength={1000}
               aria-label={`Begrundelse for afvisning af ${item.displayName}`}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
-            <Button size="sm" variant="danger" disabled={busy || version === null} onClick={reject} data-testid={`${testId}-reject-confirm-${key}`}>
+            <Button size="sm" variant="danger" disabled={busy || version === null || !reason.trim()} onClick={reject} data-testid={`${testId}-reject-confirm-${key}`}>
               Bekræft afvisning
             </Button>
           </div>
