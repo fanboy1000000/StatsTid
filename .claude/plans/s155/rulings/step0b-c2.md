@@ -74,3 +74,6 @@ Both APPROVED-WITH-WARNINGS (Codex 0/1/0, Fable 0/1/3). **The plan is approved a
     The sentence "Det er uvist, om nogle af ændringerne blev gemt" is accepted.
 30. **15509 after cycle 4 (both lenses, the same warning).** When a value may have been stored and the same value is sent again and refused or fails, the cell stays "uvist", with the newest reason. Only a stored save of the cell
     or a read of it settles that. Another value for the cell is a new word: "Ikke gemt" is true of it. Live message and month notice alike. The leave listener is removed when its read ends.
+31. **Step 7a, cycle 1, Codex on the pages.** (a) BLOCKER met: every button that reads the month again uses the 15-second limit, "Prøv igen" after a month that kept changing and after a failed load too. If there is no month on
+    screen when the limit passes, the page says so and offers the button again; it is never left empty or locked. (b) ADR-033 item 7(e) names the S155 ruling. (c) Not changed: "Sat tilbage" tells what happened when the save was
+    refused, and stays true when the person types a new value.
