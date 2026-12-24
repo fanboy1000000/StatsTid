@@ -77,6 +77,7 @@ function row(over: Partial<TeamOverviewRow> = {}): TeamOverviewRow {
     hasWarning: false,
     payrollExported: false,
     payrollExportedAt: null,
+    blankWeekdays: [],
     ...over,
   }
 }
@@ -523,7 +524,7 @@ describe('TeamRowDetail — rejection reason', () => {
     mockRoutes({
       overview: [row({
         status: 'REJECTED', decisionAt: '2026-04-01T08:00:00Z', rejectionReason: 'Mangler fordeling',
-        normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null,
+        normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null, blankWeekdays: null,
       })],
     })
     renderPage()
@@ -703,7 +704,7 @@ describe("TeamRowDetail - the inline read-only employee skema (S124 / TASK-12403
     mockRoutes({
       overview: [row({
         periodId: null, periodVersion: null, employeeId: "emp009", displayName: "Withheld Person", status: "DRAFT",
-        normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null,
+        normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null, blankWeekdays: null,
       })],
     })
     renderPage()
@@ -726,7 +727,7 @@ describe("TeamRowDetail - the inline read-only employee skema (S124 / TASK-12403
     mockRoutes({
       overview: [row({
         status: "REJECTED", decisionAt: "2026-04-01T08:00:00Z", rejectionReason: "Mangler fordeling",
-        normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null,
+        normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null, blankWeekdays: null,
       })],
     })
     renderPage()

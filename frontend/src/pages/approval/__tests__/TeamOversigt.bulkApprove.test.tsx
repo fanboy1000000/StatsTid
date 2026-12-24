@@ -40,7 +40,7 @@ function row(over: Partial<TeamOverviewRow>): TeamOverviewRow {
     normExpected: 147, normRegistered: 140, flexBalance: 0, flexBalanceMonth: '2026-02',
     managerDeadline: '2026-04-05', flexBalanceState: 'recorded', flexOutcome: null, overtime: 0, ferieUsed: 5, ferieTotal: 25,
     awayToday: false, hasWarning: false, payrollExported: false, payrollExportedAt: null,
-    ...over,
+    blankWeekdays: [], ...over,
   }
 }
 

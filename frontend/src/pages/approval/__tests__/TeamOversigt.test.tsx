@@ -86,6 +86,7 @@ function row(over: Partial<TeamOverviewRow> = {}): TeamOverviewRow {
     hasWarning: false,
     payrollExported: false,
     payrollExportedAt: null,
+    blankWeekdays: [],
     ...over,
   }
 }
@@ -108,12 +109,13 @@ const team = [
     periodId: 'p-3', employeeId: 'emp003', displayName: 'Carla Eng', status: 'REJECTED',
     decisionAt: '2026-04-01T08:00:00Z', rejectionReason: 'Mangler fordeling',
     normRegistered: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', overtime: null, ferieUsed: null, hasWarning: null,
+    blankWeekdays: null,
   }),
   // S124 / TASK-12402 — an un-submitted row arrives with FIVE fields WITHHELD (null): the hours,
   // the derived overtime + warning, the flex balance and the ferie USED count. The old fixture said
   // `normRegistered: 0` — the server no longer sends that, and the fabricated zero was the very lie
   // this task removes. Only the DENOMINATORS survive (normExpected, ferieTotal) plus awayToday.
-  row({ periodId: null, periodVersion: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null }),
+  row({ periodId: null, periodVersion: null, employeeId: 'emp004', displayName: 'David Friis', status: 'DRAFT', normRegistered: null, overtime: null, hasWarning: null, flexBalance: null, flexBalanceMonth: null, flexBalanceState: 'withheld', ferieUsed: null, blankWeekdays: null }),
   row({ periodId: 'p-5', employeeId: 'emp005', displayName: 'Emil Holm', status: 'EMPLOYEE_APPROVED', flexBalance: 8.0, normRegistered: 130, hasWarning: true }),
 ]
 
