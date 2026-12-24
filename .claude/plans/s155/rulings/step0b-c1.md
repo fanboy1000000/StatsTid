@@ -29,3 +29,7 @@ Codex BLOCKED (2/5/0). Fable APPROVED-WITH-WARNINGS (0/5/7). Consults: `consults
 15. **Ownership.** `ApiEndpoints.cs`'s path; `useProjects.ts` to 15509; on 15507's branch the Orchestrator regenerates the types.
 16. **Two visible differences** are stated in the contracts: a future month shows "–" on the yearly page; a departed leader's own approved month gets the departed sentence.
 17. **D-4: six calls confirmed,** plus an invalid and an expired token on an unknown address. They are run first by 15501-T, on the code as it is.
+18. **Zero-hour absence: YES** (trace, 2026-12-24). `0,00001` typed in a cell passes the check and is stored as 0.0000; payroll then counts a full
+    day, the page none. Fixed in 15506, same file: a posted cell is judged as it is stored, rounded to four decimals, for entries and absences; the existing
+    refusal `skema_cell_hours_not_positive`. Tests: 0.000049 is 400 (RED: 200 today), 0.00005 is stored as 0.0001; an own deliberate error. No task 15512
+    and no database constraint: the rebuild copies old events. QUAL-333's "nothing stores such a row" is corrected.
