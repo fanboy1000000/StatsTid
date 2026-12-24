@@ -322,7 +322,13 @@ export function useOrgUsers(orgId: string) {
       method: 'POST',
       body,
     })
-    if (!result.ok) throw new Error(result.error)
+    if (!result.ok) {
+      throw makeUserMutationError(
+        result.status,
+        result.error,
+        isUserMutationErrorBody(result.body) ? result.body : undefined,
+      )
+    }
     await fetchUsers()
     const { data, etag } = result.data
     return withResponseEtag(data, etag)
@@ -368,7 +374,7 @@ export function useOrgUsers(orgId: string) {
     // change goes through `PUT /users/{id}/unit` instead (never here). Omitted ⇒
     // not serialized (the same-Org path).
     body: {
-      effectiveFrom: string
+      effectiveFrom?: string
       displayName?: string
       email?: string
       primaryOrgId?: string

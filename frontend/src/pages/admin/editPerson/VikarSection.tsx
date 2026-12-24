@@ -7,7 +7,7 @@
 // (the S76/7601 endpoint; NO If-Match). The 409 (manager already has an active
 // vikar) and 400 (cross-tree / coverage / cycle) surface as honest Danish.
 import { useCallback, useState } from 'react'
-import { useToast } from '../../../components/ui/Toast'
+import { useOpeningToast } from './useOpeningToast'
 import { useReportingLines } from '../../../hooks/useReportingLines'
 import { PersonPickerDialog } from './PersonPickerDialog'
 import styles from './LifecycleSections.module.css'
@@ -64,7 +64,7 @@ export function VikarSection({
   onCancel,
   disabled = false,
 }: VikarSectionProps) {
-  const { toast } = useToast()
+  const { toast, alive } = useOpeningToast(managerName)
   const { createVikar, endVikar } = useReportingLines()
   const [busy, setBusy] = useState(false)
   const [showForm, setShowForm] = useState(autoOpenForm)
@@ -118,8 +118,9 @@ export function VikarSection({
               ? 'Manageren blev ikke fundet.'
               : `Kunne ikke oprette vikariering (HTTP ${result.status}).`
       toast({ title: 'Vikariering mislykkedes', description: msg, variant: 'error' })
+      if (!alive.current) onChanged?.()
     }
-  }, [vikarUserId, until, reason, vikarName, managerId, createVikar, resetForm, toast, onChanged])
+  }, [vikarUserId, until, reason, vikarName, managerId, createVikar, resetForm, toast, alive, onChanged])
 
   const handleEnd = useCallback(async () => {
     setBusy(true)
@@ -135,8 +136,9 @@ export function VikarSection({
           ? 'Der er ingen aktiv vikar at afslutte.'
           : `Kunne ikke afslutte vikariering (HTTP ${result.status}).`
       toast({ title: 'Handling mislykkedes', description: msg, variant: 'error' })
+      if (!alive.current) onChanged?.()
     }
-  }, [managerId, endVikar, toast, onChanged])
+  }, [managerId, endVikar, toast, alive, onChanged])
 
   return (
     <section className={styles.section} aria-labelledby="ep-vikar-heading">

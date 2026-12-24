@@ -333,14 +333,14 @@ public static class BalanceEndpoints
                     // ── S60 / TASK-6005 · S63 / TASK-6302 — earned-to-date for MONTHLY_ACCRUAL types ──
                     // VACATION + SPECIAL_HOLIDAY accrue monthly (ADR-030): the AVAILABLE ("rest") figure
                     // reflects what is EARNED-to-date (optjent), not the full annual quota the moment the
-                    // ferieår starts. S63 / ADR-031 cutover: the earned day-count is FLAT —
-                    // annualQuota × monthsElapsed / 12 — and INDEPENDENT of the part-time fraction
+                    // ferieår starts. The earned day-count is a rate per whole month and per day of a part
+                    // month (AccrualMath holds the rule) and INDEPENDENT of the part-time fraction
                     // (Ferieloven §5 stk.1: a part-timer earns the same NUMBER of vacation days as a
                     // full-timer; part-time affects consumption §6 stk.2 — S64 — and the monetary value
                     // only, neither computed here). ADR-031 supersedes ADR-030 D8's piecewise per-month
                     // fraction weighting; EarnedToDate takes no fraction —
-                    // the day-count never scales by it. Mid-ferieår-hire pro-ration by
-                    // months-elapsed is PRESERVED by threading user.EmploymentStartDate (ADR-030 D6;
+                    // the day-count never scales by it. A mid-ferieår hire counts from
+                    // the hire date, by threading user.EmploymentStartDate (ADR-030 D6;
                     // null ⇒ full-ferieår, never fail-closed). asOf = the requested MONTH-END (the same
                     // anchor as the Skema seam, so the two seams agree for the same as-of date).
                     // ferieaarStart = the entitlement-year start (reset_month). IMMEDIATE types keep
@@ -512,17 +512,17 @@ public static class BalanceEndpoints
         //     derived ferieår months via DateOnly.AddMonths — NEVER DateTime.Today/Now (no
         //     wall-clock; pure/deterministic so the curve replays byte-stably).
         //   • FLAT, fraction-INDEPENDENT (S63 / ADR-031): each point is AccrualMath.EarnedToDate,
-        //     which takes no fraction, so the curve is 12 equal monthly steps of
-        //     annualQuota / 12 (≈2,08 d/md for VACATION) from the accrual start. A part-timer's
+        //     which takes no fraction. A whole month adds 2,08 days of VACATION (0,42 of SPECIAL_HOLIDAY),
+        //     a part month its days, and the twelfth whole month lands on the quota. A part-timer's
         //     curve is IDENTICAL to a full-timer's — the S62 part-time "bend" is gone (ADR-031
         //     supersedes ADR-030 D8; Ferieloven §5 day-count never scales by fraction). The curve
-        //     is monotonic non-decreasing trivially (equal non-negative steps).
+        //     is monotonic non-decreasing (no step is negative).
         //   • Mid-ferieår hires still start the curve at 0 until the accrual start (employmentStart
         //     threaded through AccrualMath, ADR-030 D6) and only ever rise — still monotonic.
         //   • Reconciliation: the point whose (year, month) == the requested (year, month) is
         //     byte-identical to /summary's `earned` for the same key. Both call
         //     EarnedToDate with the same (type, annualQuota, ferieår-start, employmentStart,
-        //     asOf = that month-end, employmentEnd) and apply the same Math.Round(.,2).
+        //     asOf = that month-end, employmentEnd), and that method holds the one rounding.
 
         app.MapGet("/api/balance/{employeeId}/series", async (
             string employeeId,
@@ -618,9 +618,9 @@ public static class BalanceEndpoints
                 // The as-of for each point is THAT month's month-END, derived purely from the
                 // ferieår via DateOnly.AddMonths — NEVER wall-clock. earned is the FLAT,
                 // fraction-INDEPENDENT day-count (S63 / ADR-031): EarnedToDate, which takes no
-                // fraction, yields 12 equal monthly steps of annualQuota / 12 (≈2,08 d/md for
-                // VACATION). Each step is a non-negative increment, so the curve is monotonic
-                // non-decreasing trivially; a part-timer's curve == a full-timer's (the S62
+                // fraction, adds the month's rate for a whole month and the days' share for a part
+                // month. Each step is a non-negative increment, so the curve is monotonic
+                // non-decreasing; a part-timer's curve == a full-timer's (the S62
                 // part-time bend is gone). annualQuota comes from the dated config effective at
                 // ferieaarStart (constant across the curve). employmentStart is threaded through
                 // AccrualMath, so a mid-ferieår hire's curve starts at 0 until the accrual start
@@ -641,12 +641,12 @@ public static class BalanceEndpoints
 
                     // The point matching the requested (year, month) is "now" — its earned value
                     // is byte-identical to /summary's earned for the same key (both call
-                    // EarnedToDate with the same args + Math.Round(.,2); see header).
+                    // EarnedToDate with the same args; see header).
                     var isSelected = monthFirst.Year == year && monthFirst.Month == month;
 
                     points.Add(new BalanceSeriesPoint(
                         MonthEnd: pointMonthEnd.ToString("yyyy-MM-dd"),
-                        Earned: Math.Round(earned, 2),
+                        Earned: earned,
                         IsSelected: isSelected));
                 }
 
@@ -1234,16 +1234,13 @@ public static class BalanceEndpoints
                 var closedPeriod = EntitlementPeriodResolver.ResolveForYear(type, closedResetMonth, closedEntYear);
                 DateOnly closedFerieaarStart = closedPeriod.AccrualStart;
                 // boundaryDate is the EarnedToDate asOf below (a non-stored, display-only projection).
-                // S80 / TASK-8001 (BLOCKER 1 fix) — this MUST be the ACCRUAL-window END
+                // S80 / TASK-8001 (BLOCKER 1 fix) — this is the ACCRUAL-window END
                 // (closedPeriod.AccrualEnd: 31 Aug E+1 for VACATION, 31 Dec E for calendar types,
                 // 31 Dec Y for SPECIAL_HOLIDAY), NOT the resolver's Boundary (the §21 31-Dec DEADLINE
                 // / 30-Apr-E+2 settlement boundary, which falls LATER). AccrualMath.EarnedToDate
-                // clamps elapsed months FROM the accrual start (= the hire date for a mid-ferieår
-                // hire), capped at 12 — it does NOT cap the asOf at the accrual-window end. So feeding
-                // the later Boundary OVER-COUNTS a mid-ferieår hire (e.g. a VACATION hire on 1 Jan
-                // accrues 8 months by 31 Aug, but a 31-Dec asOf would read the full 12). For a
-                // full-ferieår employee both dates yield 12 months (byte-identical to pre-S80); the
-                // mid-hire case is where they diverge. IMMEDIATE types ignore boundaryDate
+                // counts only the twelve months of the earning year (QUAL-360), so the later date would
+                // give the same figure; the accrual end is passed because it is the date the figure
+                // is about. IMMEDIATE types ignore boundaryDate
                 // (earnedAtBoundary = AnnualQuota).
                 DateOnly boundaryDate = closedPeriod.AccrualEnd;
                 var closedOkVersion = OkVersionResolver.ResolveVersion(closedFerieaarStart);

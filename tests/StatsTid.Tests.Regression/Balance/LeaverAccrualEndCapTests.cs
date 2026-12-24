@@ -21,8 +21,9 @@ namespace StatsTid.Tests.Regression.Balance;
 ///   <item><description><b>ADR-040 D9 — the leaver END-cap.</b> A leaver's RUNNING vacation
 ///   balance stops accruing at the last employed day across <c>/summary</c>, <c>/series</c> and
 ///   the <c>/year-overview</c> matrix + tile. Fixture: a leaver whose last day is 15 Mar 2026 in the
-///   Sep-2025 ferieår (VACATION 25 d, reset month 9). Sep..Mar = 7 accrual months ⇒
-///   <c>25 × 7/12 = 14.58</c>; every later month repeats that value instead of climbing to 25.
+///   Sep-2025 ferieår (VACATION 25 d, reset month 9). Sep..Feb are six whole months (6 × 2.08 =
+///   12.48) and March has 15 employed days (15 × 0.07 = 1.05) ⇒ <c>13.53</c>; every later month
+///   repeats that value instead of climbing to 25.
 ///   The next ferieår (from 1 Sep 2026) starts AFTER the leave date ⇒ 0.</description></item>
 ///   <item><description><b>ADR-040 D4 / QUAL-147 — the OK version follows the MONTH READ.</b>
 ///   <c>/summary</c>'s norm-hours lookup used the live <c>users.ok_version</c>; for a now-OK26
@@ -47,8 +48,8 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
     private static readonly DateOnly FixedToday = new(2026, 6, 15);
     private static readonly DateOnly LeaveDate = new(2026, 3, 15);
 
-    /// <summary>25 × 7/12, rounded to 2 dp the way every Balance read rounds for display.</summary>
-    private static readonly decimal EarnedAtLeave = Math.Round(25m * 7 / 12m, 2); // 14.58
+    /// <summary>Sep..Feb 6 × 2.08 = 12.48, plus 1–15 March 15 × 0.07 = 1.05.</summary>
+    private const decimal EarnedAtLeave = 13.53m;
 
     private TestFixtures.DockerHarness _harness = null!;
     private StatsTidWebApplicationFactory _factory = null!;
@@ -81,14 +82,14 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
 
     /// <summary>
     /// The running <c>earned</c> for VACATION climbs until the leave month and then holds: Feb =
-    /// 6 months (12.50), Mar = 7 (14.58), Apr / Jun / Aug = still 14.58 (pre-S137: 16.67 / 20.83 / 25).
+    /// 6 whole months (6 × 2.08 = 12.48), Mar = 12.48 + 15 × 0.07 = 13.53, Apr / Jun / Aug = still 13.53.
     /// </summary>
     [Theory]
-    [InlineData(2026, 2, "12.50")]
-    [InlineData(2026, 3, "14.58")]
-    [InlineData(2026, 4, "14.58")]
-    [InlineData(2026, 6, "14.58")]
-    [InlineData(2026, 8, "14.58")]
+    [InlineData(2026, 2, "12.48")]
+    [InlineData(2026, 3, "13.53")]
+    [InlineData(2026, 4, "13.53")]
+    [InlineData(2026, 6, "13.53")]
+    [InlineData(2026, 8, "13.53")]
     public async Task Summary_LeaverVacationEarned_StopsAtLeaveMonth(int year, int month, string expected)
     {
         var employeeId = await SeedLeaverAsync(LeaveDate);
@@ -98,14 +99,15 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
         Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), earned);
     }
 
-    /// <summary>A windowless employee's summary is byte-identical to before (full 12/12 by August).</summary>
+    /// <summary>A windowless employee: 25 by August (twelve whole months are exactly the quota), 14.56 at
+    /// the end of March (7 × 2.08).</summary>
     [Fact]
     public async Task Summary_WindowlessEmployee_Unchanged_FullQuotaByFerieaarEnd()
     {
         var employeeId = await SeedLeaverAsync(end: null);
 
         Assert.Equal(25m, await GetSummaryEarnedAsync(Client(employeeId), employeeId, 2026, 8, "VACATION"));
-        Assert.Equal(Math.Round(25m * 7 / 12m, 2), await GetSummaryEarnedAsync(Client(employeeId), employeeId, 2026, 3, "VACATION"));
+        Assert.Equal(14.56m, await GetSummaryEarnedAsync(Client(employeeId), employeeId, 2026, 3, "VACATION")); // 7 × 2.08
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -113,8 +115,8 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// The 12-point VACATION curve (Sep 2025 .. Aug 2026) rises by 25/12 per month through March
-    /// (point index 6) and then PLATEAUS: points 7..11 (Apr..Aug) all equal the March value. Still
+    /// The 12-point VACATION curve (Sep 2025 .. Aug 2026) rises by 2.08 per whole month through February,
+    /// adds 15 × 0.07 in March (point index 6) and then PLATEAUS: points 7..11 (Apr..Aug) all equal the March value. Still
     /// monotonic non-decreasing; the selected point reconciles with /summary.
     /// </summary>
     [Fact]
@@ -131,8 +133,9 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
             .ToList();
 
         Assert.Equal(12, points.Count);
-        for (var i = 0; i <= 6; i++)
-            Assert.Equal(Math.Round(25m * (i + 1) / 12m, 2), points[i]);   // Sep..Mar rising
+        // Sep..Feb: n × 2.08. March: 12.48 + 15 × 0.07 = 13.53.
+        var rising = new[] { 2.08m, 4.16m, 6.24m, 8.32m, 10.40m, 12.48m, EarnedAtLeave };
+        Assert.Equal(rising, points.Take(7));                                // Sep..Mar rising
         for (var i = 7; i < 12; i++)
             Assert.Equal(EarnedAtLeave, points[i]);                          // Apr..Aug plateau
         Assert.Equal(points[6], points[11]);
@@ -146,10 +149,10 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Calendar-2026 VACATION matrix: Jan 10.42 → Feb 12.50 → Mar 14.58, then Apr..Aug hold 14.58;
+    /// Calendar-2026 VACATION matrix: Jan 10.40 → Feb 12.48 → Mar 13.53, then Apr..Aug hold 13.53;
     /// Sep..Dec belong to the 2026 ferieår, which begins AFTER the leave date ⇒ 0.00. The
-    /// closed-ferieår disposition projection (<c>expiring</c>) is <c>max(0, 14.58 − cap 5) = 9.58</c>
-    /// (pre-S137: 20.00), and the today tile (<c>ferieRemaining</c>, today 2026-06-15) reads 14.58.
+    /// closed-ferieår disposition projection (<c>expiring</c>) is <c>max(0, 13.53 − cap 5) = 8.53</c>,
+    /// and the today tile (<c>ferieRemaining</c>, today 2026-06-15, after the last day) reads 13.53.
     /// </summary>
     [Fact]
     public async Task YearOverview_LeaverSaldo_PlateausThenZeroInNextFerieaar_ExpiringAndTileCapped()
@@ -164,15 +167,15 @@ public sealed class LeaverAccrualEndCapTests : IAsyncLifetime
             .ToList();
 
         Assert.Equal(12, saldo.Count);
-        Assert.Equal(Math.Round(25m * 5 / 12m, 2), saldo[0]);   // Jan  — 5 months
-        Assert.Equal(Math.Round(25m * 6 / 12m, 2), saldo[1]);   // Feb  — 6
-        Assert.Equal(EarnedAtLeave, saldo[2]);                   // Mar  — 7 (the leave month)
+        Assert.Equal(10.40m, saldo[0]);                          // Jan  — 5 × 2.08
+        Assert.Equal(12.48m, saldo[1]);                          // Feb  — 6 × 2.08
+        Assert.Equal(EarnedAtLeave, saldo[2]);                   // Mar  — 12.48 + 15 × 0.07 (the leave month)
         for (var m = 3; m <= 7; m++)
             Assert.Equal(EarnedAtLeave, saldo[m]);               // Apr..Aug — plateau
         for (var m = 8; m <= 11; m++)
             Assert.Equal(0m, saldo[m]);                          // Sep..Dec — ferieår 2026 starts after the leave
 
-        Assert.Equal(Math.Round(25m * 7 / 12m - 5m, 2), vacation.GetProperty("expiring").GetDecimal()); // 9.58
+        Assert.Equal(8.53m, vacation.GetProperty("expiring").GetDecimal()); // 13.53 − 5
 
         var tile = body.GetProperty("tiles").GetProperty("ferieRemaining");
         Assert.NotEqual(JsonValueKind.Null, tile.ValueKind);

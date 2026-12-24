@@ -63,7 +63,7 @@ public sealed class WaiverResolutionTests : IAsyncLifetime
     private static readonly DateOnly EndDate = new(2026, 2, 28);
     private const int Ferieaar = 2025;
 
-    /// <summary>The S70 negative-pre-clamp flag quantity used throughout (|round2(2.0833 − 5)|).</summary>
+    /// <summary>The S70 negative-pre-clamp flag quantity used throughout (|round2(2.08 − 5)|).</summary>
     private const decimal ClaimDays = 2.92m;
 
     // Fixed today for the year-overview determinism (mirrors SettledYearReaderTests).

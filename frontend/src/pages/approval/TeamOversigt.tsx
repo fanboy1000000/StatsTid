@@ -66,7 +66,7 @@ function daNum(n: number, dec = 1): string {
 /**
  * S124 / TASK-12402 — a withheld figure renders as an em dash, never as 0,0.
  *
- * `normRegistered` / `overtime` / `hasWarning` / `flexBalance` / `ferieUsed` all arrive NULL when
+ * `normRegistered` / `overtime` / `hasWarning` / `flexBalance` / `ferieUsed` / `blankWeekdays` all arrive NULL when
  * the employee has not sent the period — the owner rule is that a manager sees NOTHING before a
  * month is submitted — so the server omits them (see ApprovalEndpoints.cs). Every read here keys
  * off that NULL rather than re-deriving the status rule: one copy of the predicate, on the server,
@@ -120,6 +120,16 @@ function daDate(iso: string | null): string {
  *  time zone cannot move the day. */
 function daDayMonth(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString('da-DK', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+}
+
+/** The blank weekdays the month was sent with; 0 while it is not sent (the list is then null). */
+function blankCount(row: TeamOverviewRow): number {
+  return row.blankWeekdays?.length ?? 0
+}
+
+/** Whether the column "Advarsler" holds a mark: the total and the filter count such a row once. */
+function hasMark(row: TeamOverviewRow): boolean {
+  return row.hasWarning === true || blankCount(row) > 0
 }
 
 type FilterKey = 'alle' | 'afventer' | 'godkendt' | 'advarsel'
@@ -678,7 +688,7 @@ export function TeamOversigt() {
 
   // ── KPIs (FULL team, unfiltered) ───────────────────────────────────────────
   const kpiAfventer = rows.filter(r => statusMeta(r.status).isPending).length
-  const kpiAdvarsler = rows.filter(r => r.hasWarning).length
+  const kpiAdvarsler = rows.filter(hasMark).length
   const kpiGodkendt = rows.filter(r => r.status === 'APPROVED').length
   const kpiFravaer = rows.filter(r => r.awayToday).length
   // S124 / TASK-12402 — Norm-opfyldelse averages ONLY rows the employee actually sent. Averaging
@@ -699,7 +709,7 @@ export function TeamOversigt() {
       if (q && !`${r.displayName} ${r.employeeId}`.toLowerCase().includes(q)) return false
       if (filter === 'afventer') return statusMeta(r.status).isPending
       if (filter === 'godkendt') return r.status === 'APPROVED'
-      if (filter === 'advarsel') return r.hasWarning
+      if (filter === 'advarsel') return hasMark(r)
       return true
     })
     const dir = sortDir === 'asc' ? 1 : -1
@@ -1177,13 +1187,17 @@ export function TeamOversigt() {
                         {daNumOrWithheld(row.ferieUsed, 0)} / {daNum(row.ferieTotal, 0)} dage
                       </td>
                       <td>
-                        {row.hasWarning ? (
+                        {row.hasWarning && (
                           <span className={styles.warnChip} title="Manglende fordeling på projekter">
                             Manglende fordeling
                           </span>
-                        ) : (
-                          <span className={styles.emDash}>—</span>
                         )}
+                        {blankCount(row) > 0 && (
+                          <span className={styles.warnChip}>
+                            {blankCount(row)} {blankCount(row) === 1 ? 'tom dag' : 'tomme dage'}
+                          </span>
+                        )}
+                        {!hasMark(row) && <span className={styles.emDash}>—</span>}
                       </td>
                       {/* stopPropagation: Handling cell must not toggle the row. */}
                       <td className={styles.handlingCell} onClick={e => e.stopPropagation()}>

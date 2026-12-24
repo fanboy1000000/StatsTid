@@ -17,6 +17,10 @@ interface StamdataSectionProps {
   /** Id of the self-lock note: set when the drawer's person is the logged-in user; locks the inputs the server refuses a self actor (organisation, agreement) and points them at the note. */
   selfLockNoteId?: string
   disabled?: boolean
+  /** The person's own code: the menu always holds it, also when it is not one of the usual three. */
+  ownAgreementCode?: string
+  /** The person's own organisation: the menu always holds it, also when the list does not. */
+  ownOrganisationId?: string
 }
 
 export function StamdataSection({
@@ -27,7 +31,16 @@ export function StamdataSection({
   normDisplay,
   disabled = false,
   selfLockNoteId,
+  ownAgreementCode,
+  ownOrganisationId = '',
 }: StamdataSectionProps) {
+  const agreementOptions = [...new Set<string>([...AGREEMENT_CODES, ownAgreementCode ?? '', fields.agreementCode])].filter(
+    (code) => code !== '',
+  )
+  // An organisation that is not in the list is offered by its id, never shown as another one.
+  const unlisted = [...new Set([ownOrganisationId, fields.primaryOrgId])].filter(
+    (id) => id !== '' && !organizations.some((o) => o.orgId === id),
+  )
   const set =
     <K extends keyof StamdataFields>(key: K) =>
     (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -84,6 +97,11 @@ export function StamdataSection({
           data-testid="ep-primary-org"
           aria-describedby={selfLockNoteId}
         >
+          {unlisted.map((id) => (
+            <option key={id} value={id}>
+              {id}
+            </option>
+          ))}
           {organizations.map((org) => (
             <option key={org.orgId} value={org.orgId}>
               {org.orgName} ({org.orgId})
@@ -105,7 +123,7 @@ export function StamdataSection({
           data-testid="ep-agreement"
           aria-describedby={selfLockNoteId}
         >
-          {AGREEMENT_CODES.map((code) => (
+          {agreementOptions.map((code) => (
             <option key={code} value={code}>
               {code}
             </option>

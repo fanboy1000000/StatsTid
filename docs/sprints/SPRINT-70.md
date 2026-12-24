@@ -20,7 +20,7 @@ Model the **leaver** and lay the launch-relevant termination foundation, WITHOUT
 
 ## Owner-resolved decisions (refinement gate, 2026-06-09)
 - **D-A · Split accepted → S70 = slice 3a.** Launch-relevant access + record foundation; slice 3b = the payroll emission (request-gated §26 line + §7 deduction + composite-inbox-key + reversal infra).
-- **D-B · §26 crystallization = whole-month basis** (snapshot-pinned for replay determinism; staged-not-paid, flagged for the SLS/legal dialogue).
+- **D-B · §26 crystallization = whole-month basis** (snapshot-pinned for replay determinism; staged-not-paid, flagged for the SLS/legal dialogue). *Superseded in S156: by the day (ADR-033, amendment 2026-12-24).*
 
 ## Pinned rules (Step-0b cycle-1+2 absorptions — these are the contract; agents implement them verbatim)
 

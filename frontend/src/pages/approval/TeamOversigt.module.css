@@ -378,6 +378,10 @@
 }
 
 /* ── Warnings ──────────────────────────────────────────────────────────────── */
+.warnChip + .warnChip {
+  margin-left: var(--space-1);
+}
+
 .warnChip {
   display: inline-block;
   font-size: 13px;

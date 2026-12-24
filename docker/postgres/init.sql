@@ -1967,7 +1967,7 @@ $$;
 -- D-A owner ruling; every other type carries FALSE (CHILD_SICK stays hours-based).
 INSERT INTO entitlement_configs (entitlement_type, agreement_code, ok_version, annual_quota, accrual_model, reset_month, carryover_max, pro_rate_by_part_time, is_per_episode, min_age, description, effective_from, full_day_only) VALUES
     -- VACATION: 25 days, reset September, carryover 5
-    -- S60 / ADR-030: accrual_model = MONTHLY_ACCRUAL (samtidighedsferie, ~2,08 d/md).
+    -- S60 / ADR-030: accrual_model = MONTHLY_ACCRUAL (samtidighedsferie: 2,08 a whole month, 0,07 a day in a part month).
     -- Sentinel reseed (NOT supersession) — preserves ADR-021 D5 invariant (no new effective_from row).
     -- S63 / ADR-031: pro_rate_by_part_time = false — flat day-count per Ferieloven §5 (sentinel reseed, NOT supersession — preserves ADR-021 D5 invariant)
     ('VACATION', 'AC', 'OK24', 25, 'MONTHLY_ACCRUAL', 9, 5, false, false, NULL, 'Ferie – 25 dage', '0001-01-01', false),
@@ -1977,7 +1977,7 @@ INSERT INTO entitlement_configs (entitlement_type, agreement_code, ok_version, a
     ('VACATION', 'PROSA', 'OK24', 25, 'MONTHLY_ACCRUAL', 9, 5, false, false, NULL, 'Ferie – 25 dage', '0001-01-01', false),
     ('VACATION', 'PROSA', 'OK26', 25, 'MONTHLY_ACCRUAL', 9, 5, false, false, NULL, 'Ferie – 25 dage', '0001-01-01', false),
     -- SPECIAL_HOLIDAY: 5 days, CALENDAR-year accrual (reset January), no carryover
-    -- S60 / ADR-030: MONTHLY_ACCRUAL (~0,42 d/md); no forskud (ferieaftale §13 stk.4) enforced in rule engine.
+    -- S60 / ADR-030: MONTHLY_ACCRUAL (0,42 a whole month, a part month by its share of days); no forskud (ferieaftale §13 stk.4) enforced in rule engine.
     -- S63 / ADR-031: pro_rate_by_part_time = false — flat day-count per Ferieloven §5 (sentinel reseed, NOT supersession — preserves ADR-021 D5 invariant)
     -- S80 / TASK-8001 (ADR-033 Slice 2, R1 — D11 model correction): reset_month 9 → 1. Særlige
     -- feriedage accrue on the CALENDAR year (1 Jan–31 Dec, Cirkulære 021-24 §12), NOT the Sep–Aug

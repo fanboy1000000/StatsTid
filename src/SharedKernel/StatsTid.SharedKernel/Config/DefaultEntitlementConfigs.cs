@@ -87,7 +87,7 @@ public static class DefaultEntitlementConfigs
         AnnualQuota = 5m,
         AccrualModel = "MONTHLY_ACCRUAL",
         // S80 / TASK-8001 (ADR-033 Slice 2, R1 — D11 model correction): særlige feriedage accrue on
-        // the CALENDAR year (1 Jan–31 Dec, ~0,42 d/md), NOT the statutory Sep–Aug ferieår (Cirkulære
+        // the CALENDAR year (1 Jan–31 Dec, 0,42 a whole month), NOT the statutory Sep–Aug ferieår (Cirkulære
         // 021-24 §12). The mis-modeled ResetMonth=9 settled ~4 months early and mis-keyed bookings.
         // reset_month=1 makes the stored geometry honest (calendar accrual), and the shared
         // EntitlementPeriodResolver layers the §12 stk.2 taking window (1 May Y+1–30 Apr Y+2) +

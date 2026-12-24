@@ -69,40 +69,20 @@ export interface CreateCredentials {
   password: string
 }
 
-/**
- * Per-section save outcome. `idle` = not attempted (e.g. unchanged, or skipped
- * because no row/version was captured); `committed` = the PUT succeeded;
- * `failed` = the PUT failed (the message is the honest Danish/server text). The
- * orchestrator stamps these AFTER each independent PUT so a later failure leaves
- * the earlier commits visible (partial-failure honesty — NOT a silent half-save).
- */
-export type SectionSaveStatus = 'idle' | 'committed' | 'failed'
-
-export interface SectionSaveState {
-  status: SectionSaveStatus
-  message?: string
+/** A part-time fraction as typed ("0,8" and "0.800" alike), or NaN. */
+export function readFraction(typed: string): number {
+  const t = typed.trim().replace(',', '.')
+  return t === '' ? Number.NaN : Number(t)
 }
 
-/** The independently-saved sections (stamdata = the users PUT). */
-export type SaveSectionKey =
-  | 'stamdata'
-  | 'profile'
-  | 'birthDate'
-  | 'employmentStart'
-  | 'childSick'
-
-export type SectionSaveMap = Record<SaveSectionKey, SectionSaveState>
-
-export const INITIAL_SECTION_SAVE: SectionSaveState = { status: 'idle' }
-
-export function makeInitialSectionSaveMap(): SectionSaveMap {
-  return {
-    stamdata: { ...INITIAL_SECTION_SAVE },
-    profile: { ...INITIAL_SECTION_SAVE },
-    birthDate: { ...INITIAL_SECTION_SAVE },
-    employmentStart: { ...INITIAL_SECTION_SAVE },
-    childSick: { ...INITIAL_SECTION_SAVE },
-  }
+// The one meaning of "unchanged": the save, the drawer's ticks and the planned values that follow the
+// date all compare with these, so a value typed another way is not a change in one of them only.
+export function sameFraction(a: string | number, b: string | number): boolean {
+  const read = (v: string | number) => (typeof v === 'number' ? v : readFraction(v))
+  return read(a) === read(b)
+}
+export function sameText(a: string | null | undefined, b: string | null | undefined): boolean {
+  return (a ?? '').trim() === (b ?? '').trim()
 }
 
 export type { Organization }

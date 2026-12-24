@@ -137,7 +137,7 @@ public static class ApprovalEndpoints
     /// <summary>
     /// S87-8701 — reads the subset of <c>approval_periods</c> columns the team-overview row needs
     /// (status / version / submitted_at / approved_at [the neutral decisionAt — rejects write it too] /
-    /// rejection_reason / manager_deadline / agreement_code). A local minimal reader so the endpoint can batch the
+    /// rejection_reason / manager_deadline / agreement_code / ok_version / blank_weekdays). A local minimal reader so the endpoint can batch the
     /// whole roster's month in one query.
     /// </summary>
     private static ApprovalPeriod ReadTeamOverviewPeriod(Npgsql.NpgsqlDataReader reader) => new()

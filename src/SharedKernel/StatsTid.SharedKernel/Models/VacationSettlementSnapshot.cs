@@ -158,10 +158,11 @@ public sealed record VacationSettlementSnapshot
     public DateOnly? TerminationDate { get; init; }
 
     /// <summary>
-    /// The crystallization basis marker (SPRINT-70 R5 / owner decision D-B): the §26 whole-month
-    /// basis, <c>"S26_WHOLE_MONTH"</c> — <c>crystallized = max(0, EarnedToDate(asOf=endDate) +
-    /// carryoverIn − consumedToEndDate)</c>, EarnedToDate whole-month flat per ADR-031 from
-    /// <c>max(ferieårStart, employment_start_date)</c>. Set ONLY on <c>trigger=TERMINATION</c>
+    /// The crystallization basis marker (SPRINT-70 R5, QUAL-308): <c>"S26_PART_MONTH_BY_DAY"</c>, the
+    /// §26 basis with part months counted by the day — <c>crystallized = max(0,
+    /// EarnedToDate(asOf=endDate) + carryoverIn − consumedToEndDate)</c>, EarnedToDate from
+    /// <c>max(ferieårStart, employment_start_date)</c>. <c>"S26_WHOLE_MONTH"</c> marks a snapshot whose
+    /// earned figure counted every touched month as a whole one. Set ONLY on <c>trigger=TERMINATION</c>
     /// snapshots; null elsewhere. Replay applies the recorded basis to THIS snapshot's own
     /// operands (Earned / CarryoverIn / Used) — never re-derives from live data (ADR-033 D3).
     /// </summary>

@@ -128,21 +128,28 @@ function makeLive(): EditLiveState {
     employmentStartInitial: '',
     childSickRowExists: false,
     childSickVersion: null,
+    childSickInitial: false,
   }
 }
 
+// The name differs from `makeLive()`, so the users PUT is sent (K6: only a changed request goes out).
 function dirtyInput(): EditSaveInput {
   return {
-    stamdata: { displayName: 'Test Bruger', email: 'e@x.dk', primaryOrgId: 'STY02', agreementCode: 'AC' },
+    stamdata: { displayName: 'Nyt Navn', email: 'e@x.dk', primaryOrgId: 'STY02', agreementCode: 'AC' },
     // DIRTIED vs live.profile ('1.000' / 'Old Title').
     profile: { partTimeFraction: '0.800', position: 'New Title' },
     // DIRTIED vs live.birthDateInitial (''); employmentStartDate left AT its
     // initial ('') so step (4) does not fire — the test stays focused on the
     // profile + DOB pair the task names.
     entitlement: { birthDate: '1985-05-01', employmentStartDate: '', childSickEligible: false },
-    childSickDirty: false,
     isHr: true,
   }
+}
+
+/** A transfer: the refusals below are about the date of a move to another organisation. */
+function transferInput(): EditSaveInput {
+  const input = dirtyInput()
+  return { ...input, stamdata: { ...input.stamdata, primaryOrgId: 'STY03' } }
 }
 
 beforeEach(() => {
@@ -234,7 +241,6 @@ describe('useEditPerson.saveEdit — the running users.version cursor (S141 / OQ
     const result = await run(dirtyInput(), makeLive())
 
     expect(result.ok).toBe(true)
-    expect(result.staleConflict).toBeNull()
     expect(result.error).toBeNull()
 
     // The running cursor ended at 8 (users -> 6 -> profile -> 7 -> DOB -> 8):
@@ -262,8 +268,8 @@ describe('useEditPerson.saveEdit — the running users.version cursor (S141 / OQ
     // The router's OWN discriminating guard (expectIfMatch) doubles as the
     // "real backend rejects a stale token" case: seed a live.user version the
     // users PUT does NOT expect, so step 1 itself 412s and the whole save
-    // short-circuits with the banner-with-retry shape (`staleConflict`
-    // populated) — the drawer must not report success while the server
+    // short-circuits with the verdict `conflict`; the drawer
+    // must not report success while the server
     // refused the write.
     setupRouter({
       '/api/admin/users/EMP1': {
@@ -275,7 +281,7 @@ describe('useEditPerson.saveEdit — the running users.version cursor (S141 / OQ
     const result = await run(dirtyInput(), makeLive())
 
     expect(result.ok).toBe(false)
-    expect(result.staleConflict).not.toBeNull()
+    expect(result.verdict).toBe('conflict')
     // The short-circuit means the profile/DOB PUTs — which would need a
     // users.version this save never obtained — are never attempted.
     expect(calls).toHaveLength(1)
@@ -297,10 +303,9 @@ describe('useEditPerson.saveEdit — S141 / TASK-14111 the effective-date picker
   // values ('') and steps 3/4 never fire — no extra routes needed for them.
   function minimalDirtyInput(): EditSaveInput {
     return {
-      stamdata: { displayName: 'Test Bruger', email: 'e@x.dk', primaryOrgId: 'STY02', agreementCode: 'AC' },
+      stamdata: { displayName: 'Test Bruger', email: 'e@x.dk', primaryOrgId: 'STY02', agreementCode: 'HK' },
       profile: { partTimeFraction: '0.800', position: 'New Title' },
       entitlement: { birthDate: '', employmentStartDate: '', childSickEligible: false },
-      childSickDirty: false,
       isHr: true,
     }
   }
@@ -465,7 +470,7 @@ describe('useEditPerson.saveEdit — S148 / TASK-14850 transferRefusals_shownInD
       },
     })
 
-    const result = await run(dirtyInput(), makeLive())
+    const result = await run(transferInput(), makeLive())
 
     expect(result.ok).toBe(false)
     expect(result.error).toBe(expected)
@@ -490,7 +495,7 @@ describe('useEditPerson.saveEdit — S148 / TASK-14850 FU-1 BEFORE_CURRENT_ORGAN
       },
     })
 
-    const result = await run(dirtyInput(), makeLive())
+    const result = await run(transferInput(), makeLive())
 
     expect(result.ok).toBe(false)
     expect(result.error).toBe('Værdien kunne ikke gemmes.')

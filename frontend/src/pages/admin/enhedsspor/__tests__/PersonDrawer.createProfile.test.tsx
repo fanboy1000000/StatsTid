@@ -234,7 +234,7 @@ const profileGets = () => calls.filter((c) => c.url.includes('/employee-profiles
 
 const NONE_NOTE =
   'Medarbejderen har ingen ansættelsesprofil fra og med 16. marts 2026. Uden en profil kan medarbejderen ikke registrere tid, og lønnen kan ikke beregnes for de dage.'
-const UNREADABLE = 'Profilen kunne ikke hentes. Luk panelet, og åbn medarbejderen igen.'
+const UNREADABLE = 'Profilen kunne ikke hentes.'
 
 async function openForm() {
   await waitForLoaded()

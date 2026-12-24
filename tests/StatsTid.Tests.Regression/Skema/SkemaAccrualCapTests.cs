@@ -198,7 +198,158 @@ public sealed class SkemaAccrualCapTests : IAsyncLifetime
         Assert.Equal(0, await CountAbsenceRowsAsync(employeeId, dates[20])); // S145 R-132: nothing from the refused (Dec) save persisted
     }
 
+    // ════════════════════════════════════════════════════════════════════════
+    // Vacation by the day (C-5, C-9, C-9a): the booking limit on literal figures.
+    // ════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// C-5 (QUAL-360), the booking. Hired 1 July 2025: on 1 December 2025 the særlige feriedage being
+    /// taken belong to accrual year 2024, before the hire: the limit is 0 and one day is refused. From
+    /// May 2026 accrual year 2025 holds July to December, 6 × 0.42 = 2.52: three days are refused and
+    /// two and a half pass. The limit is 2.52 and not vacation's figure for the same person (25, the
+    /// whole ferieår from 1 September 2025).
+    ///
+    /// <para>Red conditions: today's code counts the months from the hire date whatever the accrual year
+    /// (December 2025 limit 2.50; May 2026 limit 4.58), so both refused bookings are accepted; the first
+    /// assertion fails with "Expected: UnprocessableEntity, Actual: OK".</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task SpecialHolidayHiredJuly2025_BookingLimit_ZeroInDecember2025_Then2Point52()
+    {
+        var httpClient = CreateRuleStubbedClient(); // first: its boot would backfill a profile row
+        var employeeId = await SeedHiredAsync(new DateOnly(2025, 7, 1));
+        var client = CreateEmployeeClient(employeeId, httpClient);
+        const string special = "SPECIAL_HOLIDAY_ALLOWANCE";
+
+        var december = await PostAbsencesAsync(client, employeeId, 2025, 12,
+            new[] { (new DateOnly(2025, 12, 1), special, 7.4m) });
+        var threeDays = await PostAbsencesAsync(client, employeeId, 2026, 5, new[]
+        {
+            (new DateOnly(2026, 5, 4), special, 7.4m),
+            (new DateOnly(2026, 5, 5), special, 7.4m),
+            (new DateOnly(2026, 5, 6), special, 7.4m),
+        });
+        var twoAndAHalf = await PostAbsencesAsync(client, employeeId, 2026, 5, new[]
+        {
+            (new DateOnly(2026, 5, 4), special, 7.4m),
+            (new DateOnly(2026, 5, 5), special, 7.4m),
+            (new DateOnly(2026, 5, 6), special, 3.7m),
+        });
+
+        await AssertQuotaRefusalAsync(december, "SPECIAL_HOLIDAY", remaining: 0m);
+        await AssertQuotaRefusalAsync(threeDays, "SPECIAL_HOLIDAY", remaining: 2.52m);
+        Assert.Equal(HttpStatusCode.OK, twoAndAHalf.StatusCode);
+        Assert.Equal(3, await CountAbsenceRowsAsync(employeeId,
+            new[] { new DateOnly(2026, 5, 4), new DateOnly(2026, 5, 5), new DateOnly(2026, 5, 6) }));
+        Assert.Equal(0, await CountAbsenceRowsAsync(employeeId, new DateOnly(2025, 12, 1)));
+    }
+
+    /// <summary>
+    /// C-9: a whole-year employee may still book all 25 vacation days from 1 September, the first day of
+    /// the ferieår (the §7 forskudsferie agreement): 22 weekdays in September 2025 and 1 to 3 October.
+    /// Mutation: the VACATION limit is read on the first absence date instead of the ferieår's last day;
+    /// the September save is then refused ("an earlier monthly save must answer 200; got 422").
+    /// </summary>
+    [Fact]
+    [Trait("S156", "GUARD")]
+    public async Task Vacation_WholeYearEmployee_Books25DaysFromFirstSeptember()
+    {
+        var httpClient = CreateRuleStubbedClient();
+        var employeeId = await SeedHiredAsync(employmentStart: null);
+        var client = CreateEmployeeClient(employeeId, httpClient);
+        var dates = DistinctDays(new DateOnly(2025, 9, 1), 25);
+
+        var rsp = await PostAbsencesPerMonthAsync(
+            client, employeeId, dates.Select(d => (d, "VACATION", 7.4m)).ToArray());
+
+        Assert.Equal(HttpStatusCode.OK, rsp.StatusCode);
+        Assert.Equal(new DateOnly(2025, 10, 3), dates[^1]);
+        Assert.Equal(25, await CountAbsenceRowsAsync(employeeId, dates));
+    }
+
+    /// <summary>
+    /// C-9a, the month's last day. Another type set to monthly earning, quota 4 on the calendar year
+    /// (here CARE_DAY, reconfigured in this test's own database), employed since before 1 January 2026:
+    /// on 31 March three whole months are 3 × 0.42 × 4 ÷ 5 = 1.008 ⇒ 1.01. A care day is whole, so the
+    /// limit is bracketed with days already used: with 0.01 used, one day passes (1.00 left); with 0.02
+    /// used, it is refused (0.99 left). The last day of a month reads the same under every answer to
+    /// what a month not yet over is worth.
+    ///
+    /// <para>Red conditions: today's limit is 4 × 3 ÷ 12 = 1.00, so the first booking is refused
+    /// ("Expected: OK, Actual: UnprocessableEntity") and the second reports "remaining" 0.98.</para>
+    /// </summary>
+    [Fact]
+    [Trait("S156", "RED")]
+    public async Task OtherMonthlyType_On31March_LimitIs1Point01()
+    {
+        var httpClient = CreateRuleStubbedClient();
+        await ExecuteAsync(
+            """
+            UPDATE entitlement_configs SET accrual_model = 'MONTHLY_ACCRUAL', annual_quota = 4
+            WHERE entitlement_type = 'CARE_DAY' AND agreement_code = 'AC'
+            """);
+        var within = await SeedHiredAsync(employmentStart: null);
+        var beyond = await SeedHiredAsync(employmentStart: null);
+        await SeedUsedAsync(within, "CARE_DAY", 2026, totalQuota: 4m, used: 0.01m);
+        await SeedUsedAsync(beyond, "CARE_DAY", 2026, totalQuota: 4m, used: 0.02m);
+        var day = new DateOnly(2026, 3, 31);
+
+        var withinRsp = await PostAbsencesAsync(
+            CreateEmployeeClient(within, httpClient), within, 2026, 3, new[] { (day, "CARE_DAY", 7.4m) });
+        var beyondRsp = await PostAbsencesAsync(
+            CreateEmployeeClient(beyond, httpClient), beyond, 2026, 3, new[] { (day, "CARE_DAY", 7.4m) });
+
+        Assert.Equal(HttpStatusCode.OK, withinRsp.StatusCode);
+        Assert.Equal(1, await CountAbsenceRowsAsync(within, day));
+        await AssertQuotaRefusalAsync(beyondRsp, "CARE_DAY", remaining: 0.99m);
+        Assert.Equal(0, await CountAbsenceRowsAsync(beyond, day));
+    }
+
     // ── Scenario seeding ──
+
+    /// <summary>A full-time AC employee with a profile and agreement code over all of history.</summary>
+    private async Task<string> SeedHiredAsync(DateOnly? employmentStart)
+    {
+        var employeeId = await CreateUserAsync(OrgId, "AC");
+        await SeedAgreementCodeAsync(employeeId, "AC", effectiveFrom: new DateOnly(1, 1, 1), effectiveTo: null);
+        await SeedProfileRowAsync(employeeId, fraction: 1.000m,
+            effectiveFrom: new DateOnly(1, 1, 1), effectiveTo: null, version: 1);
+        if (employmentStart is { } start)
+            await ExecuteAsync("UPDATE users SET employment_start_date = @d WHERE user_id = @e",
+                ("d", start), ("e", employeeId));
+        return employeeId;
+    }
+
+    private Task SeedUsedAsync(string employeeId, string type, int year, decimal totalQuota, decimal used)
+        => ExecuteAsync(
+            """
+            INSERT INTO entitlement_balances (employee_id, entitlement_type, entitlement_year, total_quota, used)
+            VALUES (@e, @t, @y, @q, @u)
+            """,
+            ("e", employeeId), ("t", type), ("y", year), ("q", totalQuota), ("u", used));
+
+    // Every caller passes a literal; values travel as parameters (CA2100).
+    private async Task ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+#pragma warning disable CA2100 // the command text is a literal at every call site; values are parameters
+        await using var cmd = new NpgsqlCommand(sql, conn);
+#pragma warning restore CA2100
+        foreach (var (name, value) in parameters)
+            cmd.Parameters.AddWithValue(name, value);
+        Assert.True(await cmd.ExecuteNonQueryAsync() > 0, "the seed statement changed no row");
+    }
+
+    private static async Task AssertQuotaRefusalAsync(HttpResponseMessage rsp, string type, decimal remaining)
+    {
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, rsp.StatusCode);
+        var body = await rsp.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Entitlement quota exceeded", body.GetProperty("error").GetString());
+        Assert.Equal(type, body.GetProperty("absenceType").GetString());
+        Assert.Equal(remaining, body.GetProperty("remaining").GetDecimal());
+    }
 
     /// <summary>
     /// Fresh employee with the deterministic full-time-then-half-time history used by the forskud-cap

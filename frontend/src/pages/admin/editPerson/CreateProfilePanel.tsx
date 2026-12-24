@@ -82,6 +82,8 @@ interface CreateProfilePanelProps {
   onPendingChange?: (pending: boolean) => void
   onCreated: (snapshot: EmployeeProfileSnapshot) => void
   onCancel: () => void
+  /** The answer came after the form was gone: told, not applied. */
+  onLate?: (message: string, ok: boolean) => void
 }
 
 export function CreateProfilePanel({
@@ -93,6 +95,7 @@ export function CreateProfilePanel({
   onPendingChange,
   onCreated,
   onCancel,
+  onLate,
 }: CreateProfilePanelProps) {
   // The earliest day: the first day without a profile, or the employment start when that is later and
   // already past (days before the start are not a gap). Neither: no earliest, and today is chosen.
@@ -162,10 +165,10 @@ export function CreateProfilePanel({
         partTimeFraction: fractionNumber,
         position: position.trim() || null,
       })
-      if (issuedFor !== generation.current) return
+      if (issuedFor !== generation.current) return onLate?.('Profilen er oprettet.', true)
       onCreated(snapshot)
     } catch (err) {
-      if (issuedFor !== generation.current) return
+      if (issuedFor !== generation.current) return onLate?.(refusalTexts(err).join(' '), false)
       setErrors(refusalTexts(err))
       setSaving(false)
     }

@@ -186,6 +186,8 @@ describe('PersonDrawer — S148 / TASK-14850 NR-P4: no future date while the org
     await waitForHydrated()
 
     fireEvent.change(screen.getByTestId('pd-effective-from'), { target: { value: '2026-12-01' } })
+    // K6: the date is saved with the agreement; alone it sends nothing.
+    fireEvent.change(screen.getByTestId('ep-agreement'), { target: { value: 'HK' } })
 
     expect(screen.queryByTestId('pd-effective-blocked')).toBeNull()
     expect((screen.getByTestId('pd-effective-from') as HTMLInputElement).max).toBe('')

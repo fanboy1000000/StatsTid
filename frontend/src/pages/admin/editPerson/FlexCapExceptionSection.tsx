@@ -14,14 +14,16 @@ interface FlexCapExceptionSectionProps {
   employeeId: string
   /** The server-confirmed Copenhagen day; null when unresolvable (the drawer already says so). */
   today: string | null
+  /** True while the drawer is locked: nothing can be written. */
+  disabled?: boolean
 }
 
-export function FlexCapExceptionSection({ employeeId, today }: FlexCapExceptionSectionProps) {
+export function FlexCapExceptionSection({ employeeId, today, disabled = false }: FlexCapExceptionSectionProps) {
   if (today == null) return null
-  return <MonthPicker employeeId={employeeId} today={today} />
+  return <MonthPicker employeeId={employeeId} today={today} disabled={disabled} />
 }
 
-function MonthPicker({ employeeId, today }: { employeeId: string; today: string }) {
+function MonthPicker({ employeeId, today, disabled }: { employeeId: string; today: string; disabled: boolean }) {
   // Read once at mount: the month opens at today's and is the user's from then on.
   const [ym, setYm] = useState(() => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) }))
   const step = (delta: number) =>
@@ -53,6 +55,7 @@ function MonthPicker({ employeeId, today }: { employeeId: string; today: string 
         employeeId={employeeId}
         year={ym.year}
         month={ym.month}
+        disabled={disabled}
       />
     </section>
   )

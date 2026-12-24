@@ -8,33 +8,37 @@
 //
 // QUAL-268 (the owner's ruling of 2026-11-24) — with no profile covering today the section says so in
 // Danish instead of showing dead fields, and offers "Opret ny profil" only when the server's 404 said a
-// re-create is possible (`canCreate`); the form is `CreateProfilePanel`. A planned profile or an
-// unreadable answer offers nothing. The button is locked on one's own record (the server refuses it).
+// re-create is possible (`canCreate`); the form is `CreateProfilePanel`. A planned profile offers
+// nothing; an unreadable answer offers "Prøv igen". The button is locked on one's own record (the server refuses it).
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { ReadFailed } from '../../../components/ui'
 import styles from '../EditPersonDrawer.module.css'
 import { CreateProfilePanel, CREATE_PROFILE_FORM_ID } from './CreateProfilePanel'
 import { formatEffectiveDateLong } from './EffectiveDatePicker'
 import type { EmployeeProfileSnapshot, ProfileRead } from './employeeProfileApi'
-import type { ProfileFields, SectionSaveState } from './types'
+import type { ProfileFields } from './types'
 
 interface ProfileSectionProps {
   fields: ProfileFields
   onChange: (patch: Partial<ProfileFields>) => void
   /** False when no profile snapshot was captured (no live row) — disables fields. */
   hasProfile: boolean
-  /** Per-section save outcome (committed/failed) for partial-failure honesty. */
-  saveState: SectionSaveState
   /** Id of the self-lock note: set for the logged-in user's own record; locks the fraction and position (P-26) and points them at the note. */
   selfLockNoteId?: string
   disabled?: boolean
   /** What the profile read said when no profile covers today (null/undefined: one does, or still loading). */
   noProfile?: ProfileRead | null
+  /** Reads the profile again, after a read that failed. */
+  onRetry: () => void
+  /** True while that read is out. */
+  retrying: boolean
   employeeId?: string
   /** The server-confirmed Copenhagen day; null when unresolvable (no create is offered then). */
   today?: string | null
   /** The person's first day of employment as the server holds it; '' when none. */
   employmentStart?: string
   onCreated?: (snapshot: EmployeeProfileSnapshot) => void
+  onLateCreate?: (message: string, ok: boolean) => void
   /** True while the create form's request is in flight. */
   onPendingChange?: (pending: boolean) => void
 }
@@ -43,14 +47,16 @@ export function ProfileSection({
   fields,
   onChange,
   hasProfile,
-  saveState,
   disabled = false,
   selfLockNoteId,
   noProfile = null,
+  onRetry,
+  retrying,
   employeeId = '',
   today = null,
   employmentStart = '',
   onCreated,
+  onLateCreate,
   onPendingChange,
 }: ProfileSectionProps) {
   // The person the form was opened for: switching person closes it.
@@ -85,12 +91,6 @@ export function ProfileSection({
         Profil
       </h3>
 
-      {saveState.status === 'failed' && (
-        <div className={styles.sectionError} role="alert" data-testid="ep-profile-error">
-          Profilen kunne ikke gemmes: {saveState.message}
-        </div>
-      )}
-
       {canCreate && options !== null && (
         <>
           <p className={styles.helperText} data-testid="ep-profile-none">
@@ -115,6 +115,7 @@ export function ProfileSection({
           )}
           {formOpen && today !== null && (
             <CreateProfilePanel
+              onLate={onLateCreate}
               key={`${employeeId}|${options.uncoveredSince}|${options.lastPartTimeFraction}|${options.lastPosition}`}
               employeeId={employeeId}
               options={options}
@@ -143,9 +144,9 @@ export function ProfileSection({
       )}
 
       {unreadable && (
-        <p className={styles.helperText} data-testid="ep-profile-unreadable">
-          Profilen kunne ikke hentes. Luk panelet, og åbn medarbejderen igen.
-        </p>
+        <div data-testid="ep-profile-unreadable">
+          <ReadFailed what="Profilen" busy={retrying} onRetry={onRetry} />
+        </div>
       )}
 
       {showFields && (

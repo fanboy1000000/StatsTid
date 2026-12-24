@@ -47,7 +47,7 @@ namespace StatsTid.Tests.Regression.Contracts;
 /// lifecycle writer deactivates under the fixed clock), then TERMINATION-settled through the same
 /// service; reversal/supersession/reconcile transitions all go through their REAL endpoints.
 /// Anchor set mirrors the S71 suites: fixed clock 2026-03-05, end date 2026-02-28 ⇒ ferieår 2025,
-/// crystallized 12.5; go-live floor 2025-01-01 for the supersede surface.</para>
+/// crystallized 12.48; go-live floor 2025-01-01 for the supersede surface.</para>
 ///
 /// <para><b>Seed discipline (FAIL-002 — the settlement contention epicenter):</b> a FRESH
 /// testcontainer DB per test (the established harness), and ALL ids are S117-prefixed and
@@ -71,7 +71,7 @@ public sealed class S117SettlementSpecRuntimeTests : IAsyncLifetime
     // The S71 anchor set (SettlementReversalEndpointTests / TerminationPayoutRequestEndpointTests):
     // fixed clock 2026-03-06 (S147 OQ-2: moved from 2026-03-05 so the end date is D+6 — the first day the end-date PUT
     // deactivates the leaver in the same transaction, which this recipe needs); end date 2026-02-28 ⇒ ferieår 2025,
-    // crystallized 12.5 (whole-month).
+    // crystallized 12.48 (6 × 2.08).
     private static readonly DateOnly Clock = new(2026, 3, 6);
     private static readonly DateOnly EndDate = new(2026, 2, 28);
     private const int EndDateFerieaar = 2025;
@@ -252,7 +252,7 @@ public sealed class S117SettlementSpecRuntimeTests : IAsyncLifetime
 
     /// <summary>The §26 request against the REAL SETTLED TERMINATION row: the 201 status asserted
     /// EXACTLY (a 200 here is RED) + the 11-field body with <c>crystallizedDays</c> decimal
-    /// fidelity (12.5 — the whole-month anchor, snapshot-COPIED) and <c>evidenceNote</c> in BOTH
+    /// fidelity (12.48, snapshot-COPIED) and <c>evidenceNote</c> in BOTH
     /// nullable states (populated on one employee's request, null on a second's).</summary>
     [Fact]
     public async Task TerminationPayoutRequest_Post201Exact_ElevenFieldBody_EvidenceNoteBothStates()
@@ -283,7 +283,7 @@ public sealed class S117SettlementSpecRuntimeTests : IAsyncLifetime
         Assert.Equal("OPEN", root.GetProperty("state").GetString());                       // in the declared enum superset
         Assert.Equal("2026-03-01", root.GetProperty("requestDate").GetString());
         Assert.Equal("S117 anmodning pr. mail", root.GetProperty("evidenceNote").GetString());
-        Assert.Equal(12.5m, root.GetProperty("crystallizedDays").GetDecimal());            // decimal fidelity — snapshot-copied
+        Assert.Equal(12.48m, root.GetProperty("crystallizedDays").GetDecimal());            // decimal fidelity — snapshot-copied
         Assert.Equal(EndDate.ToString("yyyy-MM-dd"), root.GetProperty("settlementBoundaryDate").GetString());
         Assert.Equal(1L, root.GetProperty("version").GetInt64());
 
@@ -298,7 +298,7 @@ public sealed class S117SettlementSpecRuntimeTests : IAsyncLifetime
             "/api/admin/employees/{employeeId}/termination-payout-request", "post");
         var nullNoteRoot = JsonDocument.Parse(nullNoteBody).RootElement;
         Assert.Equal(JsonValueKind.Null, nullNoteRoot.GetProperty("evidenceNote").ValueKind);
-        Assert.Equal(12.5m, nullNoteRoot.GetProperty("crystallizedDays").GetDecimal());
+        Assert.Equal(12.48m, nullNoteRoot.GetProperty("crystallizedDays").GetDecimal());
     }
 
     // ════════════════════════════════════════════════════════════════════════════════
@@ -508,7 +508,7 @@ public sealed class S117SettlementSpecRuntimeTests : IAsyncLifetime
     /// set the end date through the REAL end-date PUT (the lifecycle writer deactivates under the
     /// fixed clock — user version 1 → 2), then drive the TERMINATION settle through
     /// <c>VacationSettlementService.SettleAsync</c> exactly as the close service does ⇒ the
-    /// SETTLED sequence-1 version-1 row with snapshot CrystallizedDays 12.5 (the S71 anchor).</summary>
+    /// SETTLED sequence-1 version-1 row with snapshot CrystallizedDays 12.48 (the S71 anchor).</summary>
     private async Task<string> SeedSettledTerminationLeaverAsync(
         Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app, string suffix)
     {

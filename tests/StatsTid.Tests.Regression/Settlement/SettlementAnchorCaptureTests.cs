@@ -130,8 +130,8 @@ public sealed class SettlementAnchorCaptureTests : IAsyncLifetime
 
         // Outside the OK24/OK26 divergence window the two versions' seeded configs are identical
         // (both 25 days, MONTHLY_ACCRUAL), so the anchor choice cannot move Earned: it is pinned to
-        // the ordinary accrual value — 6 whole months (Mar..Aug) of a 25-day quota = 12.5.
-        Assert.Equal(12.5m, root.GetProperty("earned").GetDecimal());
+        // the ordinary accrual value — 6 whole months (Mar..Aug) x 2.08 = 12.48.
+        Assert.Equal(12.48m, root.GetProperty("earned").GetDecimal());
 
         // The YEAR_END path stores the FERIEÅR-END boundary (31 Aug 2025) — not the hire date, and
         // not the §21 31-Dec deadline. Pin 3 below stores a DIFFERENT date for the TERMINATION path

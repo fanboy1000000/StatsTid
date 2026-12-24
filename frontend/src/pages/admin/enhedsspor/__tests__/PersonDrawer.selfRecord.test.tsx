@@ -264,32 +264,17 @@ describe('PersonDrawer — TASK-14846 the self lock (AC-C13r)', () => {
     expect(screen.getByText(HELPER_TEXT)).toBeInTheDocument()
   })
 
-  it('(3) R: a self save of the e-mail alone still sends the users and profile PUTs, and no birth-date, start-date or eligibility PUT', async () => {
+  /** Red conditions: on the code before 15608 the users PUT carries all four values and a profile
+      PUT follows it. */
+  it('[S156 RED] (3) a self save of the e-mail alone sends the e-mail alone', async () => {
     renderEdit()
     await waitForLoaded()
 
     fireEvent.change(screen.getByTestId('ep-email'), { target: { value: 'new@x.dk' } })
     fireEvent.click(screen.getByRole('button', { name: 'Gem ændringer' }))
-    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/users/EMP1') && c.method === 'PUT')).toBe(true))
-    await waitFor(() =>
-      expect(calls.some((c) => c.url.includes('/employee-profiles/') && c.method === 'PUT')).toBe(true),
-    )
+    await screen.findAllByText('Gemt')
 
-    const usersPut = calls.find((c) => c.url.endsWith('/users/EMP1') && c.method === 'PUT')!
-    expect(usersPut.body?.email).toBe('new@x.dk')
-    expect(usersPut.body?.primaryOrgId).toBe('STY02')
-    expect(usersPut.body?.agreementCode).toBe('AC')
-    const profilePut = calls.find((c) => c.url.includes('/employee-profiles/') && c.method === 'PUT')!
-    expect(profilePut.body?.partTimeFraction).toBe(1)
-    expect(profilePut.body?.position).toBe('Old Title')
-    const forbidden = calls.filter(
-      (c) =>
-        c.method === 'PUT' &&
-        (c.url.includes('/birth-date') ||
-          c.url.includes('/employment-start-date') ||
-          c.url.includes('/entitlement-eligibility/')),
-    )
-    expect(forbidden).toEqual([])
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ email: 'new@x.dk' }])
   })
 
   it("(4) F: on one's own record both carry-forward checkboxes are disabled", async () => {
