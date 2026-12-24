@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react
 import { apiClient, apiFetchWithEtag } from '../lib/api'
 import { formatVersionAsIfMatch } from '../lib/etag'
 import { MONTH_CHANGED } from '../lib/monthVersion'
+import { withinDeadline } from '../lib/withinDeadline'
 import { parseBlankDaysRefusal, type BlankDaysRefusal } from '../lib/blankDays'
 import type { components } from '../lib/api-types'
 import type { SkemaMonthData, SkemaRow, WorkTimeDay, WorkTimeInterval } from '../types'
@@ -164,19 +165,27 @@ export interface SentUnread {
   failed: boolean
 }
 
+/** What a read of the month came to. `late`: no answer within the limit, so its answer is dropped.
+    `replaced`: a newer read of the same month has been asked for since. */
+export interface MonthRead {
+  late: boolean
+  replaced: boolean
+  data?: SkemaMonthData
+}
+
+/** A month whose re-read got no answer within the limit: the one on screen may be old. */
+export interface StaleMonth {
+  employeeId: string
+  year: number
+  month: number
+}
+
 /** A send refused for blank weekdays, with the month it was asked for (the dialog belongs to it). */
 export interface MonthBlankDays {
   refusal: BlankDaysRefusal
   year: number
   month: number
 }
-
-// S127 / TASK-12707 — `deriveOkVersion` DELETED. It existed solely to fill the
-// retired `POST /api/approval/submit` body's `okVersion` field, and it was a
-// second, client-side copy of a rule the server owns (`OkVersionResolver`).
-// `POST /api/approval/send` takes only {employeeId, year, month} and resolves
-// the OK version — and the agreement code — server-side on BOTH adapters, so the
-// mirror is gone rather than left exported with no caller.
 
 interface UseSkemaResult {
   data: SkemaMonthData | null
@@ -212,11 +221,15 @@ interface UseSkemaResult {
   clearBlankDays: (only?: MonthBlankDays) => void
   /** Sent, but the month held is still the one from before the send; null once it has been read. */
   sentUnread: SentUnread | null
+  /** A re-read that got no answer in time; null once any read of a month has been asked for. */
+  staleMonth: StaleMonth | null
   clearQuotaError: () => void
   clearAbsenceRuleError: () => void
   clearAbsenceCapError: () => void
   clearApprovalValidationError: () => void
-  refetch: () => Promise<unknown>
+  /** Reads the month again. `limited`: a read with no answer in 15 seconds is retired (it is not
+      applied) and the month is named in `staleMonth`. */
+  refetch: (limited?: boolean) => Promise<MonthRead>
   /** S73 R4 — returns the discriminated outcome so the page can split revert (422)
       vs retry (other non-2xx) inside `fireCellSave`. */
   saveMonth: (
@@ -365,6 +378,7 @@ export function useSkema(
     [],
   )
   const [sentUnread, setSentUnread] = useState<SentUnread | null>(null)
+  const [staleMonth, setStaleMonth] = useState<StaleMonth | null>(null)
   const [droppedSaves, setDroppedSaves] = useState<DroppedSaveNotice[]>([])
   // The identity of the month on screen NOW, read from a ref (written in a layout effect, which
   // runs before any passive effect or event handler).
@@ -474,6 +488,8 @@ export function useSkema(
   const clearActionError = useCallback(() => setActionError(null), [])
 
   const latestDataRequestId = useRef(0)
+  /** Per month, the number of the newest read asked for. */
+  const newestReadRef = useRef(new Map<string, number>())
   /** The identity the one automatic wrong-month retry has already been spent on. */
   const backstopTriedRef = useRef<string | null>(null)
   /** True from the moment a load is issued until the LATEST load settles (set synchronously). */
@@ -486,23 +502,38 @@ export function useSkema(
   // captured identity would reload the OLD month, supersede the new month's own load (one
   // request counter) and leave the old month's data under the new month's title. The ref is
   // written in a layout effect, which runs before the passive effect that triggers the load.
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (limited = false): Promise<MonthRead> => {
     const requestId = ++latestDataRequestId.current
     loadInFlightRef.current = true
     setLoading(true)
     setError(null)
     setLoadMismatch(false)
+    setStaleMonth(null)
     // Saves the person has already made are ordered BEFORE this read.
     const asked = identityRef.current
     if (awaitSavesIdleRef.current) await awaitSavesIdleRef.current(asked.year, asked.month)
     // The identity is read AFTER the wait, so the load targets the month that is current now.
     const { employeeId: emp, year: y, month: m } = identityRef.current
-    const result = await apiClient.get('/api/skema/{employeeId}/month', {
+    const key = `${emp}:${y}-${m}`
+    newestReadRef.current.set(key, requestId)
+    const get = apiClient.get('/api/skema/{employeeId}/month', {
       params: { path: { employeeId: emp } },
       query: { year: y, month: m },
     })
+    const result = limited ? await withinDeadline(get, null) : await get
+    const replaced = newestReadRef.current.get(key) !== requestId
+    if (result === null) {
+      // Retired: the answer, when it comes, is not used. The person's typing is theirs from here.
+      if (requestId === latestDataRequestId.current) {
+        loadInFlightRef.current = false
+        setLoading(false)
+        setStaleMonth({ employeeId: emp, year: y, month: m })
+        setSentUnread((s) => (s && s.employeeId === emp && s.year === y && s.month === m ? { ...s, failed: true } : s))
+      }
+      return { late: true, replaced }
+    }
     // S126 / F2 — a newer request superseded this one while it was in flight; drop it.
-    if (requestId !== latestDataRequestId.current) return
+    if (requestId !== latestDataRequestId.current) return { late: false, replaced }
     loadInFlightRef.current = false
     if (result.ok) {
       // An answer of another month than asked is no read of it.
@@ -519,7 +550,7 @@ export function useSkema(
       setError(result.error)
     }
     setLoading(false)
-    return result.ok ? result.data : undefined
+    return { late: false, replaced, data: result.ok ? result.data : undefined }
   }, [])
 
   useEffect(() => {
@@ -692,16 +723,17 @@ export function useSkema(
     async (status: number, errorBody: string, y: number, m: number): Promise<ApprovalAnswer> => {
       const refusal = parseBlankDaysRefusal(status, errorBody)
       if (refusal) {
-        // After the read, so the dialog does not open over a page that is still sending.
-        await fetchData()
-        setBlankDays({ refusal, year: y, month: m })
+        // After the read, so the dialog does not open over a page that is still sending. A read
+        // that was retired or overtaken by a newer one of this month opens nothing.
+        const read = await fetchData(true)
+        if (!read.late && !read.replaced) setBlankDays({ refusal, year: y, month: m })
         return 'blankDays'
       }
       if (status === 422) {
         const validationError = parseApprovalValidationError(errorBody)
         if (validationError) {
           setApprovalValidationError(validationError)
-          await fetchData()
+          await fetchData(true)
           return 'rejected'
         }
       }
@@ -712,7 +744,7 @@ export function useSkema(
         if (uncertain) reportActionError({ kind: 'approve', message, year: y, month: m, uncertain })
         else failAction('approve', message, y, m)
       }
-      await fetchData()
+      await fetchData(true)
       return named !== null ? 'rejected' : 'failed'
     },
     [fetchData, failAction, reportActionError],
@@ -731,7 +763,7 @@ export function useSkema(
         // Only while no newer load has taken over the loading state.
         if (requestId === latestDataRequestId.current) setLoading(false)
       }, SENT_READ_LIMIT_MS)
-      void read.then((d) => {
+      void read.then(({ data: d }) => {
         if (d && d.year === y && d.month === m) clearTimeout(limit)
       })
     },
@@ -823,15 +855,15 @@ export function useSkema(
       })
       if (result.ok) {
         succeedAction('reopen', ry, rm)
-        await fetchData()
+        await fetchData(true)
       } else if (result.status === 412) {
         failAction('reopen', `${MONTH_CHANGED}.`, ry, rm)
-        await fetchData()
+        await fetchData(true)
       } else if (result.status === 0 || result.status >= 500) {
         // A commit whose acknowledgement fails also answers 500.
         const message = result.status === 0 ? 'intet svar fra serveren' : 'serveren svarede med en fejl'
         reportActionError({ kind: 'reopen', message, year: ry, month: rm, uncertain: true })
-        await fetchData()
+        await fetchData(true)
       } else {
         // The server refuses a month that has moved on with 403 or 409 before it judges the version
         // (C1), so the month is read again and the sentence follows from what it now is.
@@ -839,7 +871,7 @@ export function useSkema(
         // known then about the month that was reopened.
         let moved: boolean | null = false
         if (result.status === 403 || result.status === 409) {
-          const fresh = await fetchData()
+          const { data: fresh } = await fetchData(true)
           moved = fresh?.year === ry && fresh.month === rm
             ? fresh.approval != null && fresh.approval.version !== version
             : null
@@ -850,7 +882,7 @@ export function useSkema(
     [fetchData, failAction, succeedAction, reportActionError]
   )
 
-  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
+  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
 }
 
 // ════════════════════════════════════════════════════════════════════════════

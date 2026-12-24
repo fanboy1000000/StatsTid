@@ -415,7 +415,7 @@ export function SkemaPage() {
   const awaitSavesIdle = useCallback((y: number, m: number) => savesIdleRef.current(y, m), [])
   // Per month ("2026-3"), the saves of earlier pages that outlived the wait before its load.
   const outlivedRef = useRef(new Map<string, ReturnType<typeof unansweredSaves>>())
-  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
+  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
   // S127 / TASK-12707 — the `useAuth()` read here is gone with the send body it
   // fed: `orgId`/`agreementCode` were only ever arguments to the retired
   // `/api/approval/submit` payload. (`ApprovalFooter` keeps its own `useAuth()`
@@ -691,6 +691,8 @@ export function SkemaPage() {
   const heldByRegistry = useSyncExternalStore(subscribePageSaves, isPageLocked)
   // A month that was sent but not read since: the page still holds its state from before the send.
   const unread = sentUnread && sentUnread.employeeId === employeeId && sentUnread.year === year && sentUnread.month === month ? sentUnread : null
+  // Read again without an answer. A month sent and unread says so in the footer instead.
+  const readStale = !unread && staleMonth?.employeeId === employeeId && staleMonth.year === year && staleMonth.month === month
   const editLocked = monthMismatch || busy || loadPending || heldByRegistry || unread !== null
   const withBusy = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
     setBusyCount((c) => c + 1)
@@ -1791,7 +1793,7 @@ export function SkemaPage() {
         setPrefsSaveError(prefsRefusal(result.status))
         return 'failed' as SaveOutcome
       }
-      await refetch()
+      await refetch(true)
       return 'saved' as SaveOutcome
     },
     [employeeId, flushCellSave, flushWorkTimeSave, refetch, holds, records],
@@ -1946,11 +1948,12 @@ export function SkemaPage() {
   const [approving, setApproving] = useState(false)
   // The dialog for blank days: it stays open, with both buttons off, while "Send alligevel" runs.
   const [sendingAnyway, setSendingAnyway] = useState(false)
-  const dialogDays = blankDays && blankDays.year === year && blankDays.month === month ? blankDays : null
-  // It belongs to one month: once another is chosen it is forgotten.
+  // It belongs to one month: it opens only there, and once another is chosen it is forgotten.
+  const blankDaysShown = !!blankDays && blankDays.year === year && blankDays.month === month
+  const dialogDays = blankDaysShown ? blankDays : null
   useEffect(() => {
-    if (blankDays && (blankDays.year !== year || blankDays.month !== month)) clearBlankDays()
-  }, [blankDays, year, month, clearBlankDays])
+    if (blankDays && !blankDaysShown) clearBlankDays()
+  }, [blankDays, blankDaysShown, clearBlankDays])
   // Where the focus goes when the dialog closes: the send button, or, once the month is sent and
   // that button is gone, the month's status.
   const returnFocusRef = useRef<HTMLElement | null>(null)
@@ -2104,6 +2107,12 @@ export function SkemaPage() {
           (locked by monthMismatch); say so instead of leaving a silently read-only grid.
           `error` means a failed load and nothing else (action failures are `actionError`). */}
       {error && data && loadFailed}
+      {readStale && (
+        <Alert variant="error">
+          Måneden kunne ikke læses igen. Den på skærmen kan være gammel.
+          <Button variant="ghost" size="sm" onClick={() => void refetch(true)}>Læs måneden igen</Button>
+        </Alert>
+      )}
       {/* S147 fix-up 2 — a failed save / approve / send / reopen: its own dismissible alert,
           worded for the action, showing the server's message. Cleared by the next success of
           the same kind AND month (in the hook) or by the person. */}
@@ -2320,7 +2329,7 @@ export function SkemaPage() {
           sentUnread={unread !== null}
           unreadFailed={unread?.failed ?? false}
           onReadAgain={async () => {
-            await refetch()
+            await refetch(true)
             // The button goes with the message; the status takes the focus it held.
             setSentCount((n) => n + 1)
           }}
