@@ -118,6 +118,7 @@ export function useCurrentProfile(
       setProfile(null)
       setEtag(null)
       setVersion(null)
+      setLoading(false)
       return
     }
     // A failure stays on screen while the read is out again (ReadFailed).
@@ -161,6 +162,7 @@ export function useProfileHistory(
     const read = ++latestReadRef.current
     if (!orgId || !agreementCode || !okVersion) {
       setHistory([])
+      setLoading(false)
       return
     }
     setLoading(true)

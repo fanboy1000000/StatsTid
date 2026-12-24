@@ -921,8 +921,8 @@ function readCentralBool(cfg: ConfigConstraint | null, _key: OverridableBoolFiel
 }
 
 function formatCentralValue(key: keyof ConfigConstraint, value: unknown): string {
-  if (key === 'normModel') return NORM_MODELS.find(m => m.value === value)?.label ?? String(value)
   if (value === null || value === undefined) return '—'
+  if (key === 'normModel') return NORM_MODELS.find(m => m.value === value)?.label ?? String(value)
   if (typeof value === 'boolean') return value ? 'Ja' : 'Nej'
   return String(value)
 }

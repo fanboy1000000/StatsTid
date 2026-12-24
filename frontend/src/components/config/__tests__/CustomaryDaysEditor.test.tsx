@@ -58,6 +58,7 @@ let getGates: Promise<void>[]
 // What the constraints read answers with.
 let agreementCodes: string[]
 let constraintsFail: boolean
+let constraintsGate: Promise<void> | null
 
 function reply(status: number, body: unknown) {
   return {
@@ -76,6 +77,7 @@ beforeEach(() => {
   getGates = []
   agreementCodes = ['AC', 'HK', 'PROSA']
   constraintsFail = false
+  constraintsGate = null
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
@@ -85,6 +87,7 @@ beforeEach(() => {
     }
     // The page's agreements come from the constraints read (S156 K7).
     if (url === '/api/config/constraints') {
+      if (constraintsGate) await constraintsGate
       if (constraintsFail) return reply(500, {})
       return reply(200, agreementCodes.map(agreementCode => (
         { agreementCode, okVersion: 'OK24', inForceToday: true })))
@@ -153,6 +156,21 @@ describe('"Gælder for" takes its agreements from the constraints read (ruling 8
     // Ruling 85: a complete day cannot be added for all agreements by default.
     await fillWorkedExample(u)
     expect(screen.getByRole('button', { name: 'Tilføj' })).toBeDisabled()
+  })
+
+  // GUARD (mutation: off only when the read failed).
+  it('is off, with "Tilføj", while the read is out, and on when it answers', async () => {
+    let answer!: () => void
+    constraintsGate = new Promise<void>(resolve => { answer = resolve })
+    const u = user()
+    await openTab(u)
+    await fillWorkedExample(u)
+    expect(screen.getByRole('combobox', { name: 'Gælder for' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Tilføj' })).toBeDisabled()
+    expect(screen.queryByText('Overenskomsterne kunne ikke hentes.')).toBeNull()
+    answer()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tilføj' })).toBeEnabled())
+    expect(screen.getByRole('combobox', { name: 'Gælder for' })).toBeEnabled()
   })
 })
 
