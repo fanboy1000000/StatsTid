@@ -195,8 +195,9 @@ describe('BalanceSummary — the vacation cards say "ved månedens udgang" (S156
 
   it('Ferie and Særlige feriedage carry it beside their days', () => {
     renderStrip()
-    expect(card('Ferie').textContent).toContain('17 dage ved månedens udgang')
-    expect(card('Særlige feriedage').textContent).toContain('4 dage ved månedens udgang')
+    // The yearly table subtracts only what is taken by then, so the card says that it subtracts everything.
+    expect(card('Ferie').textContent).toContain('17 dage ved månedens udgang, når alt registreret er trukket fra')
+    expect(card('Særlige feriedage').textContent).toContain('4 dage ved månedens udgang, når alt registreret er trukket fra')
   })
 
   it('Omsorgsdage, which is not named by C-11, is unchanged', () => {

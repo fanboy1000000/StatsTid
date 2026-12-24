@@ -218,7 +218,7 @@ No page in source is unrouted. (`EntitlementConfigEditor` was deleted in S152, T
 | `useRoster` | Unit-tagged per-Organisation roster for the merged admin page's Struktur panel (S107) |
 | `useSearch` | Server-side units+people search overlay for the merged admin page (S107) |
 | `useSkema` | Monthly skema data + approval/reopen plumbing; `computeDayDiff`, the day's difference counted as pay counts it (S150) |
-| `useTeamOverview` | Leader Teamoversigt aggregate rows (S87); since S150 each row carries the recorded flex outcome, withheld exactly as the balance is |
+| `useTeamOverview` | Leader Teamoversigt aggregate rows (S87); since S150 each row carries the recorded flex outcome, withheld exactly as the balance is, and since S156 the blank weekdays the employee accepted when sending the month |
 | `useTimeEntries` | Read-only list of an employee's time entries (`GET /api/time-entries/{employeeId}`). Its register call left with the retired `POST /api/time-entries` (S148, TASK-14803), and since then **no production code uses it**: its only caller is its typed-wire test (`hooks/__tests__/employeeTypedWire.test.ts`) |
 | `useUnitMutations` | Unit structure mutations — create/rename/move/delete, If-Match (ADR-038; S108) |
 | `useKeepFocus` | Gives the focus back to the control that had it, after a save that disabled it (S152) |

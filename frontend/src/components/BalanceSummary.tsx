@@ -151,7 +151,7 @@ function DayCard({ label, remainingDays, norm, usage, monthName, atMonthEnd }: D
         {remainingDays !== null
           ? `${formatDanishNumber(remainingDays, 1)} dage`
           : `${EM_DASH} dage`}
-        {atMonthEnd ? ' ved månedens udgang' : ''}
+        {atMonthEnd ? ' ved månedens udgang, når alt registreret er trukket fra' : ''}
       </p>
       <p className={styles.month}>
         Afholdt i {monthName} <b>{formatDanishNumber(usage.hours, 1)} t</b>
