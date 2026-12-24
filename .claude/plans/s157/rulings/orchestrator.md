@@ -53,3 +53,12 @@
 36. **A save's answer never moves the "last known month" in silence.** For each touched day the page compares the answer with what it knew. An absence whose hours this save did not change, but whose vacation days are different, is named at once ("Feriedage for 14-10-2025 er ændret fra 1 til 2"), whoever or whatever changed it; only then does the last known month take the new value. The line stays until the person sends, changes month or closes it. A row in the answer that differs from the screen in hours or clock times does not move the last known month at all: the read before the send names it. New criterion 17d: an administrator changes 1 to 2, the person saves working time on that day, then sends: the change was named before anything was sent. This replaces ruling 35's special case.
 37. **Criterion 28 also runs −0.005** through HR's list and the balance answers, if 15706 is built; until then criterion 27 claims only the function.
 38. The verification of ruling 36 is part of the plan's review (Step 0b), on the contract as written there.
+
+## The plan, draft 1
+
+39. A line about changed vacation days that appears **during the press** stops that press; the next one sends.
+40. **Loading the same month again** names changes in the same way as a save's answer does.
+41. **Hours and clock times are compared with the screen only;** vacation days, status and version with the last known month.
+42. **15701 is built by `backend-infrastructure`,** the Orchestrator having approved the `init.sql` change (ruling 6).
+43. **A save's answer returns the absences of the touched days only** (date, type, hours, vacation days). The page uses nothing else.
+44. **The census starts before Step 0b has ended.** It is a trial on a branch of its own that is never merged; the plan's review may change the rules afterwards.

@@ -1,6 +1,6 @@
 # Refinement: Sprint 157, what is stored stays right
 
-*Draft 3, 2026-12-24, by the Planning Drafter for the Orchestrator. Rulings: `.claude/plans/s157/rulings/orchestrator.md`, cited as "ruling 1" to "ruling 32". The code is the same as at S156's close, `324a81c5`. Nothing was built, tested or run: every "today" below comes from reading the code. "(unproven)" marks what only a run, or a source not read, can settle.*
+*Draft 3, 2026-12-24, by the Planning Drafter for the Orchestrator. Rulings: `.claude/plans/s157/rulings/orchestrator.md`, cited as "ruling 1" to "ruling 38". The code is the same as at S156's close, `324a81c5`. Nothing was built, tested or run: every "today" below comes from reading the code. "(unproven)" marks what only a run, or a source not read, can settle.*
 
 ## What changed since draft 2
 
@@ -10,7 +10,7 @@ Everything not named here is copied unchanged. Criteria keep their numbers; new 
 |---|---|---|
 | Part A | Races are forced with a pause; the lock-to-commit traces are now a criterion | 6 and 7 rewritten; 4a new |
 | Part B | The answer to HR when a cancelled future approver had replaced someone; the census is a criterion | 11, 14 and 16 changed |
-| Part C | The page compares **everything** the token covers, vacation days and the month's status included. A save's answer tells the page what is now stored. Empty is one thing. The token's fields are written down one by one | 17a, 17b, 17c, 20a and 22a new; 20, 21 and 22 changed |
+| Part C | The page compares **everything** the token covers, vacation days and the month's status included. A save's answer tells the page what is now stored. Empty is one thing. The token's fields are written down one by one | 17a, 17b, 17c, 17d, 20a and 22a new; 20, 21 and 22 changed |
 | Part D | 15709 owns the one rule and gives it to the leaving year's settlement. What the old answer fields hold. Results per kind of row | 26 and 27 rewritten |
 | Part E | The 400 names code and version | 31 and 32 changed |
 | Tasks | 15704 grows from S to M. `VacationSettlementService.cs` goes to 15709 first, then 15706. 15703's tests are new files | |
@@ -177,23 +177,24 @@ Refusing the late save itself leaves the sprint (ruling 10). QUAL-338 stays open
 
 A save can also change vacation days the person did not touch: working time stored on a day with a vacation row can revalue that row (SE:3185-3255). Only days the save touches are affected.
 
-So the page keeps **the last known month**: the lists as the server gave them. It is set in three ways only:
+So the page keeps **the last known month**: each absence's hours and vacation days, and the month's status and version. It **never takes a new value in silence** (ruling 36):
 
-1. **A load** of the month sets all of it.
-2. **A save's answer** replaces the days it touched. The answer therefore gets a new field with those days as stored: hours, absences *with vacation days*, and clock times. The server reads them in the save's own transaction, after its last write. All three reads exist there already (`TimeEntryProjectionRepository.cs` and `AbsenceProjectionRepository.cs:187`, the overloads that take a transaction; `WorkTimeProjectionRepository.cs:162`).
-3. **A read-back** of an unsure save (SP:995) replaces only the cells it was asked about.
+1. **The first load** of a month sets all of it. A later load of the same month follows rule 4, and the status and version are taken as shown.
+2. **A save's answer** carries the days it touched, as stored: hours, absences *with vacation days*, and clock times. The server reads them in the save's own transaction, after its last write. All three reads exist there already (`TimeEntryProjectionRepository.cs` and `AbsenceProjectionRepository.cs:187`, the overloads that take a transaction; `WorkTimeProjectionRepository.cs:162`). It follows rule 4.
+3. **A read-back** of an unsure save (SP:995) follows rule 4 for the days it was asked about.
+4. For each absence on those days: if its hours differ from the screen, nothing is taken; the read before the send names it. If its hours are the ones already known but its vacation days are not, the page **names it at once**, whoever changed it, and then takes the new value. Otherwise it is taken.
 
-The read for the vacation cards does **not** set it. Otherwise that read could take in an administrator's change without a word, and the next press would see no difference.
+The line stays until the person sends, changes month or closes it. If it appears *after* the person pressed the button, that press sends nothing: a line nobody had time to read has not been shown.
 
-Before the send, the new read must equal **both** the last known month, in every field, **and** the screen, in hours and clock times. The first finds changes the screen does not show. The second finds a late save.
+The read for the vacation cards does **not** set the last known month.
+
+Before the send, the new read must equal **the screen** in hours and clock times, and **the last known month** in vacation days, status and version. What is on the screen has been seen, so hours need no second "before" side.
 
 A difference that is not in a cell's hours is said in words:
 
 - "Feriedage for 14-10-2025 er ændret fra 1 til 2."
 - "Måneden er afvist." With a reason, the page shows it as after any load.
 - Clock times: "Arbejdstiden for 14-10-2025 er ændret."
-
-One harmless extra stop remains: a lost answer for working time on a day with a vacation row. The read-back takes in the clock times, not the vacation days, so the page names those once.
 
 **Empty is one thing** (ruling 24). A cell with 0, a cleared cell and a missing cell are equal. Today the page drops a 0 both when it loads and when the person types it (SP:507, :516, :1545), so nothing is refused for ever by reading; the comparison states the rule itself and does not depend on it. Numbers are compared as the server stores them. **That is four decimals, not two**: the column is NUMERIC(8,4), and the save rounds a half away from zero (init.sql:2084; SE:4022). The hours field does not limit decimals (`frontend/src/lib/locale.ts`, the number branch), so a typed 7,12345 stays so on the screen and is stored as 7.1235. Rounding to four on both sides makes them equal at the first press. The page must round the number as written, not its binary value, or a half can go the wrong way.
 
@@ -418,7 +419,8 @@ The first commit of 15701 holds no table, because the token needs none. Nobody w
 
 17a. An absence of 7.4 hours is 1 vacation day. An administrator's change makes it 2, and the hours stay. The press sends nothing and says "Feriedage for 14-10-2025 er ændret fra 1 til 2". The next press sends. The same when the vacation cards were read again in between. *Catches: a change the cells do not show.*
 17b. While the page is open, HR sends the month and the leader rejects it. The press sends nothing and says "Måneden er afvist". One test also for clock times changed by HR. *Catches: a rejected month sent again without the reason being seen.*
-17c. The person stores a vacation day, or working time on a day with a vacation row, and presses at once, before the vacation cards are read again: sent at the first press. The save's answer holds the touched days as stored, and no others. *Catches: a page that takes its own save for somebody else's change.*
+17c. The person stores a vacation day, or working time on a day with a vacation row, and presses at once, before the vacation cards are read again. A new vacation day: sent at the first press. Working time that changed the row's vacation days: the line is shown, that press stops, the next one sends. The save's answer holds the touched days as stored, and no others. *Catches: a page that takes its own save for somebody else's change.*
+17d. An administrator changes 1 vacation day to 2. The person stores working time on that same day and then sends. "Feriedage for 14-10-2025 er ændret fra 1 til 2" is on the page before anything is sent. The same when the answer to the save was lost, and when the month was loaded again in between. *Catches: the person's own save carrying somebody else's change past them.*
 
 18. The same, but the 7 lands after the page's read and before the send: 409, nothing sent, and the page shows 7. *Catches: a check only on the page.*
 19. Saves answered in reverse: the page typed 7 and then 6, the server stored 6 and then 7, and both answers arrived. The month is not sent with 7 under a page showing 6. *Catches: trusting the answers instead of the read.*
@@ -446,8 +448,8 @@ The first commit of 15701 holds no table, because the token needs none. Nobody w
 | An earlier year of a leaver, waiting for a decision | Earned 20, carried in 2, used 15, planned 3 | **4**, still waiting |
 | A year not settled | Earned 10, carried in 2, used 5, planned 3 | **4** |
 
-Rounding, on the rule itself: −0.004 and −0.005 are no debt; −0.006 is 0.01 owed. The existing `TerminationCrystallizationTests.cs` is green unchanged. *Catches: a leaver's settled year "repaired" into days left; the sign judged before rounding; PostgreSQL's rounding.*
-28. D2, if A: Anna above. The row and the list say 4.20 owed, the balance views agree, waiving closes it, and "tabt", postponing and "feriehindring" are refused. *Catches: a debt recorded as lost vacation.*
+Rounding, on the rule itself: −0.004 and −0.005 are no debt; −0.006 is 0.01 owed. The existing `TerminationCrystallizationTests.cs` is green unchanged. *Catches: a leaver's settled year "repaired" into days left; a sign judged before rounding in the function itself. That every reader uses the function is criterion 28.*
+28. D2, if A: a remainder of −0.005 is no debt in HR's list and in the balance answers (ruling 37). Anna above: the row and the list say 4.20 owed, the balance views agree, waiving closes it, and "tabt", postponing and "feriehindring" are refused. *Catches: a debt recorded as lost vacation.*
 29. The ordinary year-end gives the same figures as before; its tests are green unchanged. *Catches: a change in `Partition`.*
 
 **Part E**
@@ -515,7 +517,7 @@ No finding was left out. One was not followed as proposed (Codex 7), because the
 | Codex 7 | Criteria 4a and 11; assumption 4 removed |
 | Codex 8; Fable note on the owner's question | Question 1 |
 | Fable "cancelled future approver" | Part B; criterion 14 |
-| Fable note on rounding in SQL | Part D; criterion 27 with −0.005 |
+| Fable note on rounding in SQL | Part D; criterion 27 with −0.005; criterion 28 for the readers |
 | Fable note on the old answer fields | Part D; criterion 26 |
 | Fable note on two dates | Criterion 26 |
 | Fable note on `role_config_overrides` | Part B, tests; criterion 11 |
@@ -524,3 +526,4 @@ No finding was left out. One was not followed as proposed (Codex 7), because the
 | Fable note on 15703's tests | File table |
 
 No finding was left out or disputed. One fact in ruling 24 was corrected (point 1 for the Orchestrator).
+- **Draft 3, corrected in place, 2026-12-24.** After review cycle 3 (Codex BLOCKED with one blocker) and rulings 36 to 38. The blocker, a save's answer moving the last known month in silence: Part C, "What is compared"; criteria 17c and 17d. It replaces the extra stop of ruling 35. The note on rounding: criteria 27 and 28.
