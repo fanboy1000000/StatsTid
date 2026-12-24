@@ -241,13 +241,20 @@ public sealed record YearOverviewTiles(
     bool SeniorDayEligible);
 
 /// <summary>One month row of <see cref="YearOverviewResponse.Months"/>.
-/// <paramref name="NormHours"/> is null when any norm-bearing day resolves null;
-/// <paramref name="Diff"/> is null for future months (or null norm).</summary>
+/// <paramref name="NormHours"/> is null when any norm-bearing day resolves null.
+/// <paramref name="Diff"/> is the sum of Skema's day difference over the days that count and are on the flex
+/// scheme, and <paramref name="CreditedAbsenceHours"/> the absence and paid customary days counted on the same
+/// days. Both are null for a future month, a month with no day that counts, a month wholly off the flex scheme,
+/// and, for a leader, a month the employee has not sent or that changed while it was read.
+/// The daily flex cap and the days left out mean that
+/// <paramref name="WorkedHours"/> + <paramref name="CreditedAbsenceHours"/> − <paramref name="NormHours"/> is not
+/// <paramref name="Diff"/> in general.</summary>
 public sealed record YearOverviewMonth(
     int Month,
     decimal WorkedHours,
     decimal? NormHours,
-    decimal? Diff);
+    decimal? Diff,
+    decimal? CreditedAbsenceHours);
 
 /// <summary>One category row of <see cref="YearOverviewResponse.Categories"/>.
 /// <paramref name="Saldo"/> is the 12-element end-of-month remaining array (null entries for

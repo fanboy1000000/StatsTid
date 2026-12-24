@@ -284,7 +284,7 @@ public sealed class UserRepository
     //     switched off); the deactivation these reads key on is belt and braces.
     //   • GET /api/skema/{employeeId}/month — its subject read, admitting a deactivated subject
     //     only when the view's terminated-inclusive tier method
-    //     (ApprovalReadTier.ClassifyMonthViewTierIncludingTerminatedAsync, this view only) says the
+    //     (ApprovalReadTier.ClassifyMonthViewTierIncludingTerminatedAsync, also used by the year overview) says the
     //     HR check admitted the actor; the shared IsLeaderTierReadAsync and the three other reads
     //     that use it (breakdown, balance, compliance) stay active-only.
     //   • POST /api/payroll/calculate-and-export (Payroll host) — validator at LocalAdmin, and the

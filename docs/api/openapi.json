@@ -12721,6 +12721,7 @@
       },
       "StatsTid.Backend.Api.Contracts.YearOverviewMonth": {
         "required": [
+          "creditedAbsenceHours",
           "diff",
           "month",
           "normHours",
@@ -12742,6 +12743,11 @@
             "nullable": true
           },
           "diff": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "creditedAbsenceHours": {
             "type": "number",
             "format": "double",
             "nullable": true

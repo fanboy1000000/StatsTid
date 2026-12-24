@@ -711,6 +711,8 @@ public static class BalanceEndpoints
             IEmploymentProfileResolver profileResolver,
             ConfigResolutionService configResolver,
             StatsTid.Backend.Api.Services.DailyNormCalculator dailyNormCalculator,
+            DayDifference dayDifference,
+            ApprovalPeriodRepository approvalPeriodRepo,
             OrgScopeValidator scopeValidator,
             ILoggerFactory loggerFactory,
             TimeProvider timeProvider,
@@ -854,6 +856,15 @@ public static class BalanceEndpoints
                     * DayNorm.WorkingDaysPerWeek;
             }
 
+            // A leader gets a month's difference only when the month was sent and did not change while it was read, so
+            // the periods are read before the first of the hours (the absences) and again after the last
+            // (DayDifference).
+            var (leaderTierRead, _) = await ApprovalReadTier.ClassifyMonthViewTierIncludingTerminatedAsync(
+                scopeValidator, actor, employeeId, ct);
+            var leaderPeriodsBefore = leaderTierRead
+                ? await approvalPeriodRepo.GetByEmployeeAsync(employeeId, ct)
+                : null;
+
             // ── All absences for the employee (one read), mapped to entitlement type +
             // day-equivalents. The mapping is MANDATORY via the shared map (Step-0b Codex W1):
             // projection rows carry the ABSENCE type (e.g. SPECIAL_HOLIDAY_ALLOWANCE), not the
@@ -887,11 +898,16 @@ public static class BalanceEndpoints
                     .Where(a => a.EntitlementType == entitlementType && a.Date >= from && a.Date <= to)
                     .Sum(a => a.DayEquivalents);
 
-            // ── Months: workedHours + normHours + diff ──
+            // ── Months: workedHours + normHours + diff + creditedAbsenceHours ──
             // workedHours = Σ interval hours of the month's current work_time_projection days (a cleared
             // day counts nothing; the repository read filters it)
             // (ADR-028; intervals alone, ADR-043 D10, D-2.4). normHours = Σ DailyNormCalculator per-day norms; null if ANY norm-bearing
-            // day resolves null. diff = worked − norm for months ≤ today's month; null for future.
+            // day resolves null. diff and creditedAbsenceHours sum the days that count (DayDifference), so diff is not
+            // workedHours − normHours; both are null for a future month.
+            var workedByDate = (await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
+                    employeeId, new DateOnly(year, 1, 1), new DateOnly(year, 12, 31), ct))
+                .ToDictionary(w => w.Date, w => StatsTid.Backend.Api.Services.WorkClock.StoredDayHours(
+                    loggerFactory, employeeId, w.Date, w.Intervals));
             var months = new List<YearOverviewMonth>(12); // S120 / TASK-12000 — typed rows
             for (var m = 1; m <= 12; m++)
             {
@@ -899,11 +915,7 @@ public static class BalanceEndpoints
                 var monthStart = new DateOnly(year, m, 1);
                 var monthEnd = new DateOnly(year, m, daysInMonth);
 
-                var workTimeRows = await workTimeProjectionRepo.GetByEmployeeAndDateRangeAsync(
-                    employeeId, monthStart, monthEnd, ct);
-                var workedHours = Math.Round(
-                    workTimeRows.Sum(w => StatsTid.Backend.Api.Services.WorkClock.StoredDayHours(
-                        loggerFactory, employeeId, w.Date, w.Intervals)), 2);
+                var workedHours = Math.Round(workedByDate.Where(w => w.Key.Month == m).Sum(w => w.Value), 2);
 
                 var normEntries = await dailyNormCalculator.ComputeRangeAsync(
                     employeeId, monthStart, monthEnd, user.PrimaryOrgId, ct);
@@ -913,20 +925,25 @@ public static class BalanceEndpoints
                     ? null
                     : Math.Round(normEntries.Sum(n => n.Hours ?? 0m), 2);
 
-                // diff only for months at/earlier than today's month of the selected year; future
-                // months (and future years) → null (no fabricated performance). normHours null ⇒
-                // diff null mechanically.
-                bool isPastOrCurrent = year < today.Year || (year == today.Year && m <= today.Month);
-                decimal? diff = (isPastOrCurrent && normHours is not null)
-                    ? Math.Round(workedHours - normHours.Value, 2)
-                    : null;
-
                 months.Add(new YearOverviewMonth(
                     Month: m,
                     WorkedHours: workedHours,
                     NormHours: normHours,
-                    Diff: diff));
+                    Diff: null,
+                    CreditedAbsenceHours: null));
             }
+
+            // After the norm loop, which fails the request on an employment-record gap and leaves the year's
+            // configurations in the request; and after the hours above, because it reads the periods last.
+            var throughMonth = year < today.Year ? 12 : year == today.Year ? today.Month : 0;
+            var differences = await dayDifference.ForYearAsync(
+                employeeId, year, throughMonth, workedByDate, allAbsences, leaderPeriodsBefore, ct);
+            foreach (var (month, hours) in differences)
+                months[month - 1] = months[month - 1] with
+                {
+                    Diff = hours.Difference,
+                    CreditedAbsenceHours = hours.CreditedAbsence,
+                };
 
             // ── S65 Step-7a fix: per-ferieår dated agreement-code anchoring ──
             // S81 / TASK-8101 (R3) — the three former local functions (ResolveAgreementAtAsync /
