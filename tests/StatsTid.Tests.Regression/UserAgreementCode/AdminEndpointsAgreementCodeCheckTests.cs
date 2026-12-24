@@ -1077,13 +1077,15 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
     }
 
     /// <summary>
-    /// Known versions and a version not sent pass, and the organisation's own agreement code is stored
-    /// unchecked. <b>Red conditions</b> (GUARD): a check of a version that was not sent, or of the
-    /// organisation's code, answers 400.
+    /// Known versions and a version not sent pass; a made-up agreement code is refused (S157, contract
+    /// K10). <b>Red conditions.</b> Without the organisation's agreement check the create with HKK is
+    /// accepted: <c>Expected: BadRequest, Actual: Created</c>. A check of a version that was not sent answers
+    /// 400 earlier in the test.
     /// </summary>
     [Fact]
     [Trait("S156", "GUARD")]
-    public async Task OrganisationWithAKnownOrNoOkVersion_AndAnyAgreementCode_IsAccepted()
+    [Trait("S157", "RED")]
+    public async Task OrganisationWithAKnownOrNoOkVersion_IsAccepted_AndAMadeUpCodeIsRefused()
     {
         var client = Admin(_fx.Christmas);
         var defaulted = await CreateOrgAsync(client);
@@ -1093,11 +1095,15 @@ public sealed class AdminEndpointsAgreementCodeCheckTests : IClassFixture<Agreem
             Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
         Assert.Equal("AC/OK24", await OrgKeysAsync(defaulted));
 
-        using var created = await client.PostAsJsonAsync("/api/admin/organizations",
+        var before = await OrgSnapshotAsync();
+        using var refused = await client.PostAsJsonAsync("/api/admin/organizations",
             new { orgName = "15604 HKK", orgType = "MAO", agreementCode = "HKK", okVersion = "OK26" });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var orgId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("orgId").GetString()!;
-        Assert.Equal("HKK/OK26", await OrgKeysAsync(orgId));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var body = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("agreement_code_not_in_force", body.GetProperty("error").GetString());
+        Assert.Equal($"Overenskomsten HKK med OK26 findes ikke eller gælder ikke den {Christmas}.",
+            body.GetProperty("message").GetString());
+        Assert.Equal(before, await OrgSnapshotAsync());
     }
 
     private static async Task<string> CreateOrgAsync(HttpClient client)
