@@ -1,7 +1,7 @@
 // S154 TASK-15409: where the focus goes when the shared window closes. jsdom leaves the focus on a
 // button that becomes disabled, and ignores `blur()` on it; a browser drops the focus, so
 // `browserDrops` does it by blurring the button with `disabled` lifted for that moment.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Dialog } from '../Dialog'
@@ -193,6 +193,86 @@ describe('Dialog — the wait for a disabled element ends', () => {
     act(() => close())
     await passes(20)
     expect(held()).toEqual(oneWait)
+  })
+})
+
+/** Closes the window and moves the focus as `useFocusWhen` in `WageTypeMappingManagement` does: in a
+    timeout started when the page closes it, which runs before Radix's own. */
+function Moving({ named }: { named: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [closed, setClosed] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!closed) return
+    const t = setTimeout(() => screen.getByRole('textbox', { name: 'field with the error' }).focus(), 0)
+    return () => clearTimeout(t)
+  }, [closed])
+  return (
+    <>
+      <button ref={opener} onClick={() => setOpen(true)}>opener</button>
+      <input aria-label="field with the error" />
+      <Dialog open={open} onOpenChange={setOpen} title="t" returnFocusTo={named ? opener : undefined}>
+        <button onClick={() => { setOpen(false); setClosed(true) }}>save</button>
+      </Dialog>
+    </>
+  )
+}
+
+/** A window inside a window, where the outer one has the focus when the inner one has closed. */
+function Caught({ named, locked }: { named: boolean; locked?: boolean }) {
+  const [inner, setInner] = useState(false)
+  const [closed, setClosed] = useState(false)
+  const [disabled, setDisabled] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  server.unlock = () => setDisabled(false)
+  useEffect(() => {
+    if (!closed) return
+    const t = setTimeout(() => screen.getByRole('dialog', { name: 'outer' }).focus(), 0)
+    return () => clearTimeout(t)
+  }, [closed])
+  return (
+    <Dialog open onOpenChange={() => {}} title="outer">
+      <button ref={opener} disabled={disabled} onClick={() => setInner(true)}>open inner</button>
+      <Dialog open={inner} onOpenChange={setInner} title="inner" returnFocusTo={named ? opener : undefined}>
+        <button onClick={() => { setInner(false); setClosed(true); setDisabled(!!locked) }}>done</button>
+      </Dialog>
+    </Dialog>
+  )
+}
+
+describe('Dialog — the focus is somewhere else when the window closes', () => {
+  it.each([
+    ['what had the focus', false],
+    ['the element the page names', true],
+  ])('the page moved it: it stays there, not on %s', async (_name, named) => {
+    const user = userEvent.setup()
+    render(<Moving named={named} />)
+    await user.click(button('opener'))
+    await user.click(button('save'))
+    await afterClose()
+    expect(screen.getByRole('textbox', { name: 'field with the error' })).toHaveFocus()
+  })
+
+  it.each([
+    ['what had the focus', false],
+    ['the element the page names', true],
+  ])('the outer window holds it: the inner one still returns it to %s', async (_name, named) => {
+    const user = userEvent.setup()
+    render(<Caught named={named} />)
+    await user.click(button('open inner'))
+    await user.click(button('done'))
+    await afterClose()
+    expect(button('open inner')).toHaveFocus()
+  })
+
+  it('the outer window holds it and the opener is disabled: it gets the focus once enabled', async () => {
+    const user = userEvent.setup()
+    render(<Caught named locked />)
+    await user.click(button('open inner'))
+    await user.click(button('done'))
+    await afterClose()
+    act(() => server.unlock())
+    await waitFor(() => expect(button('open inner')).toHaveFocus())
   })
 })
 
