@@ -19,9 +19,10 @@ Design notes:
     beats a curated doc that lies.
   - Reads the statements in file order, as a new database would run them:
     CREATE/DROP TABLE, ALTER TABLE, CREATE/DROP INDEX, also inside DO blocks.
-    Not a general PG parser: it handles the shapes init.sql has. An ALTER TABLE
-    or added rule in another shape stops it, because a rule left out of the doc
-    would still pass --check. Conditions around a statement are not evaluated.
+    Not a general PG parser: it handles the shapes init.sql has. An ALTER TABLE,
+    ALTER INDEX or added rule in another shape stops it, because a doc that
+    differs from the database would still pass --check. Conditions around a
+    statement are not evaluated.
   - Every rule is listed once, under the name the database holds (PostgreSQL's
     automatic name when init.sql gives none).
 """
@@ -43,7 +44,7 @@ RULE_HEAD = re.compile(
     r"\s*(?:USING\s+\w+\s*)?\(", re.I)
 STATEMENT = re.compile(
     r"\b(?:CREATE\s+(?:(?:GLOBAL|LOCAL|TEMP|TEMPORARY|UNLOGGED|FOREIGN)\s+)*TABLE"
-    r"|CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+TABLE|DROP\s+TABLE|DROP\s+INDEX|EXECUTE)\b", re.I)
+    r"|CREATE\s+(?:UNIQUE\s+)?INDEX|ALTER\s+INDEX|ALTER\s+TABLE|DROP\s+TABLE|DROP\s+INDEX|EXECUTE)\b", re.I)
 
 
 def mask(sql: str) -> tuple[str, str]:
@@ -117,6 +118,8 @@ def parse_column(item: str) -> tuple[dict, list[tuple]]:
     for m, end in zip(words, ends):
         word = " ".join(m[1].upper().split())
         body = item[m.end():end].strip()
+        if word in ("GENERATED", "COLLATE"):
+            raise UnreadableRules(f"the doc cannot show {word} on the column: {item}")
         if word.startswith("CONSTRAINT "):
             given = word.split()[1].lower()
             continue
@@ -192,7 +195,9 @@ def add_rule(table: dict, rule: tuple) -> None:
             n += 1
             name = automatic_name(table["name"], second, f"{label}{n}")
     name = name[:63]
-    table["rules"].pop(name, None)
+    # A guarded ADD under a standing name leaves the old rule in the database.
+    if name in table["rules"]:
+        raise UnreadableRules(f"the rule {name} is added to {table['name']} while one of that name stands")
     table["rules"][name] = definition
 
 
@@ -209,11 +214,25 @@ def create_table(name: str, body: str) -> dict:
             column, own = parse_column(item)
             table["columns"].append(column)
             rules += own
-    # PostgreSQL names the CHECK rules first, then the keys, then the foreign keys.
+    # Listed in the order PostgreSQL makes them (CHECK, keys, foreign keys); no name depends on it.
     order = {"CHECK": 0, "PRIMARY KEY": 1, "UNIQUE": 2, "EXCLUDE": 2, "FOREIGN KEY": 3}
     for rule in sorted(rules, key=lambda r: order[r[0]]):
         add_rule(table, rule)
     return table
+
+
+def alter_column(table: dict, action: str) -> None:
+    m = re.fullmatch(r"ALTER\s+COLUMN\s+(\w+)\s+(SET|DROP)\s+(NOT\s+NULL|DEFAULT)\b\s*(.*)", action, re.I)
+    # SET DEFAULT takes a value; the three other forms take nothing.
+    if not m or bool(m[4]) != (m[2].upper() == "SET" and m[3].upper() == "DEFAULT"):
+        raise UnreadableRules(f"cannot read a column change on {table['name']}: {action}")
+    column = next((c for c in table["columns"] if c["name"] == m[1]), None)
+    if column is None:
+        raise UnreadableRules(f"{table['name']} has no column {m[1]} to change")
+    if m[3].upper() == "DEFAULT":
+        column["default"] = m[4]
+    else:
+        column["nullable"] = "No" if m[2].upper() == "SET" else "Yes"
 
 
 def alter_table(table: dict, actions: str) -> None:
@@ -233,7 +252,9 @@ def alter_table(table: dict, actions: str) -> None:
                 raise UnreadableRules(f"{table['name']} has no rule {drop[2]} to drop")
         elif re.match(r"ADD\s", action, re.I):
             add_rule(table, table_rule(table["name"], action[3:].strip()))
-        elif not re.match(r"ALTER\s+COLUMN\s", action, re.I):
+        elif re.match(r"ALTER\s+COLUMN\s", action, re.I):
+            alter_column(table, action)
+        else:
             raise UnreadableRules(f"cannot read an action on {table['name']}: {action}")
 
 
@@ -243,7 +264,7 @@ SQL_STRING = r"'(?:[^']|'')*'(?!')"
 
 
 class UnreadableRules(Exception):
-    """The dated-row rules are in init.sql but cannot be read in full."""
+    """init.sql holds something that cannot be read in full, so the doc would be wrong."""
 
 
 def sql_unquote(literal: str) -> str:
@@ -366,7 +387,9 @@ def read_schema(sql: str) -> tuple[list[dict], dict[str, list[str]]]:
         stop = len(flat) if semicolon < 0 else semicolon
         text, plain = clean[start:stop], flat[start:stop]
         verb = " ".join(m[0].upper().split())
-        if verb == "EXECUTE":
+        if verb == "ALTER INDEX":
+            raise UnreadableRules(f"cannot read a change to an index: {' '.join(text.split())}")
+        elif verb == "EXECUTE":
             if re.search(r"ALTER\s+TABLE|\bCONSTRAINT\b|\bINDEX\b", text, re.I):
                 raise UnreadableRules(f"cannot read a rule built at run time: {' '.join(text.split())}")
         elif verb.endswith("TABLE") and verb.startswith("CREATE"):
@@ -504,7 +527,63 @@ ALTER TABLE maps ADD CONSTRAINT maps_pkey PRIMARY KEY (mapping_id);
 ALTER TABLE periods
     ADD COLUMN IF NOT EXISTS mode TEXT CHECK (mode IN ('A', 'B')),
     ADD COLUMN IF NOT EXISTS status TEXT CHECK (status = 'ignored');
+ALTER TABLE periods ALTER COLUMN low SET NOT NULL, ALTER COLUMN low SET DEFAULT 5;
+ALTER TABLE periods ALTER COLUMN status DROP NOT NULL, ALTER COLUMN status DROP DEFAULT;
+ALTER TABLE periods ADD CONSTRAINT periods_a_given_name_that_is_longer_than_the_sixty_three_characters_kept CHECK (low < 9);
+CREATE TABLE gone (a INT);
+CREATE INDEX idx_gone ON gone (a);
+DROP TABLE IF EXISTS gone;
+CREATE TABLE gone (b INT);
+CREATE INDEX idx_dropped ON periods (high);
+DROP INDEX IF EXISTS idx_dropped;
 """
+
+# A dated-row segment in S157's shape whose rows name a table that nothing creates.
+SELFTEST_SEGMENT = f"""
+{RULES_BEGIN}
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+DO $$ DECLARE r RECORD; BEGIN
+FOR r IN SELECT * FROM (VALUES ('nowhere') ) AS t(table_name) LOOP
+IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = r.table_name::regclass AND conname = r.table_name || '_c') THEN
+EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK (true)', r.table_name, r.table_name || '_c'); END IF;
+END LOOP;
+IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'nowhere'::regclass AND conname = 'n') THEN
+ALTER TABLE nowhere ADD CONSTRAINT n CHECK (true); END IF;
+END $$;
+{RULES_END}
+"""
+
+# (case, SQL added to SELFTEST_SQL, what the message must say): one for each way the reader stops.
+SELFTEST_STOPS = (
+    ("an open quote", "SELECT 'odd;", "not closed: 'odd"),
+    ("an open comment", "/* odd", "not closed: /* odd"),
+    ("an open bracket", "CREATE TABLE odd (a INT;", "a bracket is not closed"),
+    ("an unreadable column", 'CREATE TABLE odd ("a b" INT);', "cannot read the column"),
+    ("a generated column", "CREATE TABLE odd (a INT GENERATED ALWAYS AS (1) STORED);", "cannot show GENERATED"),
+    ("a collation", 'CREATE TABLE odd (a TEXT COLLATE "C");', "cannot show COLLATE"),
+    ("an added rule it cannot read", "ALTER TABLE periods ADD CONSTRAINT odd_rule UNIQUE USING INDEX idx_long;",
+     "cannot read a rule added to periods: CONSTRAINT odd_rule"),
+    ("an unnamed EXCLUDE rule", "ALTER TABLE periods ADD EXCLUDE USING gist (low WITH =);", "an unnamed EXCLUDE rule"),
+    ("a rule added under a standing name", "ALTER TABLE periods ADD CONSTRAINT periods_status_check CHECK (true);",
+     "the rule periods_status_check is added"),
+    ("LIKE in a table", "CREATE TABLE odd (LIKE periods);", "cannot read a part of table odd"),
+    ("a column added twice", "ALTER TABLE periods ADD COLUMN low INT;", "a column is added twice"),
+    ("a drop of a missing rule", "ALTER TABLE periods DROP CONSTRAINT odd_rule;", "has no rule odd_rule"),
+    ("an action it cannot read", "ALTER TABLE periods RENAME CONSTRAINT periods_status_check TO odd_rule;",
+     "cannot read an action on periods"),
+    ("a new column type", "ALTER TABLE periods ALTER COLUMN low TYPE BIGINT;", "cannot read a column change"),
+    ("SET DEFAULT without a value", "ALTER TABLE periods ALTER COLUMN low SET DEFAULT;", "cannot read a column change"),
+    ("a change to a missing column", "ALTER TABLE periods ALTER COLUMN odd SET NOT NULL;", "has no column odd"),
+    ("a change to an index", "ALTER INDEX idx_long RENAME TO odd;", "a change to an index"),
+    ("a rule built at run time", "DO $$ BEGIN EXECUTE format('ALTER TABLE %I ADD CHECK (true)', 'periods'); END $$;",
+     "built at run time"),
+    ("a table made another way", "CREATE TABLE odd AS SELECT 1;", "cannot read: CREATE TABLE odd"),
+    ("a change to an unknown table", "ALTER TABLE odd ADD CHECK (true);", "the table is unknown"),
+    ("a drop it cannot read", "DROP TABLE periods, maps;", "cannot read: DROP TABLE"),
+    ("an index it cannot read", "CREATE INDEX ON periods (low);", "cannot read the index: CREATE INDEX"),
+    ("more after an index's columns", "CREATE INDEX odd ON periods (low) INCLUDE (high);", "after its columns"),
+    ("a segment rule on a missing table", SELFTEST_SEGMENT, "does not create: nowhere"),
+)
 
 
 def selftest(build) -> list[str]:
@@ -547,16 +626,20 @@ def selftest(build) -> list[str]:
            "- `idx_long` (UNIQUE) on (note, COALESCE(low, '0'), lower(status)) WHERE low IS NULL" in lines)
     expect("NULLS NOT DISTINCT stays on its index",
            "- `idx_nulls` (UNIQUE) on (low, high) NULLS NOT DISTINCT WHERE low > 0" in lines)
+    expect("SET NOT NULL and SET DEFAULT reach the column", "| low | INT | No |  | 5 |" in lines)
+    expect("DROP NOT NULL and DROP DEFAULT reach the column", "| status | TEXT | Yes |  |  |" in lines)
+    expect("a given name over 63 characters is cut",
+           only("periods_a_given_name_that_is_longer_than_the_sixty_three_charac", "CHECK (low < 9)"))
+    expect("a dropped table is gone with its index", "| b | INT | Yes |  |  |" in lines and absent("idx_gone"))
+    expect("a dropped index is gone", "## periods" in lines and absent("idx_dropped"))
     expect("an index created twice shows once", sum(l.startswith("- `idx_long`") for l in lines) == 1)
-    for label, statement in (
-            ("an added rule it cannot read", "ADD CONSTRAINT odd_rule UNIQUE USING INDEX idx_long"),
-            ("an action it cannot read", "RENAME CONSTRAINT periods_status_check TO odd_rule")):
+    for label, statement, said in SELFTEST_STOPS:
         try:
-            build(SELFTEST_SQL + f"ALTER TABLE periods {statement};\n")
+            build(SELFTEST_SQL + statement + "\n")
             message = ""
         except Exception as ex:
             message = str(ex)
-        expect(f"{label} stops it and is named", "odd_rule" in message)
+        expect(f"{label} stops it", said in message)
     return failed
 
 
@@ -567,6 +650,8 @@ def build_document(sql: str) -> tuple[str, int]:
 
 
 def main() -> int:
+    # A message quotes init.sql, which a Windows console may not be able to print.
+    sys.stdout.reconfigure(errors="backslashreplace")
     if "--selftest" in sys.argv:
         failed = selftest(lambda sql: build_document(sql)[0])
         print(f"selftest: {len(failed)} failed")

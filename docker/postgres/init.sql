@@ -1041,7 +1041,7 @@ CREATE TABLE IF NOT EXISTS flex_cap_exceptions (
     revoked_via     TEXT         NULL,
     revoked_at      TIMESTAMPTZ  NULL,
     version         BIGINT       NOT NULL DEFAULT 1,
-    -- The vocabularies, at table level so the generated schema document shows them (R-5a-158).
+    -- The vocabularies, at table level (R-5a-158).
     -- revoked_via is null while the row is ACTIVE, which a CHECK lets through.
     CONSTRAINT flex_cap_exceptions_status_check CHECK (status IN ('ACTIVE', 'REVOKED')),
     CONSTRAINT flex_cap_exceptions_decided_via_check CHECK (decided_via IN ('HR_SCOPE', 'MANAGER_PATH')),
