@@ -200,12 +200,16 @@ def parse_dated_row_rules(sql: str) -> list[tuple[str, str]]:
         raise UnreadableRules("the BEGIN and END markers must each occur once, in that order")
 
     outside = "\n".join(strip_sql_comment(l) for l in rest)
-    if re.search(r"ADD CONSTRAINT\s+\S+\s+EXCLUDE\b", outside, re.I):
+    if re.search(r"ADD\s+CONSTRAINT\s+\S+\s+EXCLUDE\b", outside, re.I):
         raise UnreadableRules("an EXCLUDE rule is added outside the segment")
     if not segment:
         return []
 
-    text = " ".join(" ".join(strip_sql_comment(l) for l in segment.splitlines()).split())
+    code = " ".join(strip_sql_comment(l) for l in segment.splitlines())
+    # Whitespace is collapsed below, which must not change a value.
+    if any(re.search(r"\s{2}", v) for v in re.findall(SQL_STRING, code)):
+        raise UnreadableRules("a quoted text holds repeated spaces")
+    text = " ".join(code.split())
     row = rf"\(\s*{SQL_STRING}(?:\s*,\s*{SQL_STRING})*\s*\)"
     shape = re.fullmatch(
         r"CREATE EXTENSION IF NOT EXISTS btree_gist; DO \$\$ DECLARE r RECORD; BEGIN "
