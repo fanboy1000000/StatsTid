@@ -82,3 +82,5 @@
 52. **CI-1's table** gets the missing rows. Tests that need a type the sprint creates live on the code branch and are named as such. Page fixtures typed by the generated file are merged in the commit that regenerates it.
 53. **B-22a** says how the other database error is made. 15606-T runs the six other files that show the position page.
 54. **15609 runs the DemoSeed tests.** If the demo data books more than the new limit, the data changes, not the rule.
+55. The unit step's 409 reads "Medarbejderen er ændret af en anden.", as drafted. Removing a leader who no longer is one (404) reads "Medarbejderen er ikke længere leder af enheden."; 15605 makes that sentence.
+56. A 409 is a conflict on requests 1 to 6, except the refusal of a re-hire date, which is a refusal with the server's reason.
