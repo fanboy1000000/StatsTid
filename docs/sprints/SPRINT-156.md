@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-24.** The plan is accepted; the building has started. |
+| **Status** | **OPEN 2026-12-24.** Everything planned is built, except TASK-15610. |
 | **Theme** | The leader sees that a month was sent with blank days; admin screens say when something failed; vacation in part months is counted by the day. Findings: QUAL-358, 322, 279, 323, 324, 320, 308, 360, 361, 362, 363. |
 | **Plan** | `.claude/plans/PLAN-s156.md` |
 | **Requirements** | `.claude/plans/s156/refinement/`. Rulings: `.claude/plans/s156/rulings/`. |
@@ -44,6 +44,7 @@ Every test task was written before its code by an agent that had not seen the co
 | TASK-15610 | DEFERRED: waits for the owner's answer on the month that is not over | What a person sees during a month |
 | TASK-15611-T, TASK-15611 | DONE (`backend-infrastructure`), merged `69f3cc55`. Step 5a: Fable APPROVED-WITH-WARNINGS (met) | Hiding an absence type leaves an event and an audit row; the reads for the local agreement page |
 | TASK-15612-T, TASK-15612 | DONE (`backend-infrastructure`), merged `5f5503a1`. Step 5a: Fable APPROVED-WITH-WARNINGS (met) | A clash between units is explained; a pay-code mapping has a full key |
+| TASK-15613 | DONE (`ux`), merged `da5f7b14`. From Step 7a, cycle 1 | Fields are off while a save is out, a failed read of organisations is said, and history dates do not depend on the computer's time zone |
 
 The Constraint Validator ran once, over all the code, after the task reviews: 7 PASS, 1 not applicable, 1 FAIL on file scope (ruling 84).
 
@@ -55,24 +56,26 @@ The Constraint Validator ran once, over all the code, after the task reviews: 7 
 - A half-saved change in the person drawer is not retried in place: HR sees what was stored, and the person is opened afresh.
 - A backdated change takes the agreement along only when HR ticks it. Part-time and position still go together, and the drawer says so (QUAL-366).
 - Demo data and tests are reseeded; no stored settlement is recalculated.
-- Findings registered: QUAL-364 to QUAL-369.
+- Findings registered: QUAL-364 to QUAL-369, QUAL-BF-032 to QUAL-BF-034.
 
 ## What is true now
 
 - **Vacation in part months is counted by the day,** for vacation and for særlige feriedage, and særlige feriedage stop growing when their year is over. In a month that is not over, the whole month still counts.
 - **A leader sees that a month was sent with blank days,** and which.
 - **The person drawer never shows one person's data under another's name,** and never sends a value it could not read.
-- **Admin pages say "kunne ikke hentes"** instead of showing nothing or 0.
+- **Follow-up, roles, positions and the local agreement page say "kunne ikke hentes"** instead of showing nothing or 0.
 - **The local agreement page opens on the version in force,** and an untouched date no longer rewrites the past.
 - **A person cannot be given an agreement that does not exist.**
 
 **Not true yet:** an organisation's own agreement code is not checked (QUAL-367). A debt in a leaver's *earlier* year shows as 0 (QUAL-369). The pages were not looked at in a real browser by a person (QUAL-BF-025).
+
+The demo data loader is not run in the cloud. It can ask for more vacation than a person hired in late July has earned, only with a rolling September date (ROADMAP, Low).
 
 ## Evidence
 
 | Run | Commit | Result |
 |---|---|---|
 | CI-1 `51575844030` | `s156-w0`, tests without the fixes | Red on purpose: every marked test failed for its stated reason, and nothing else failed. One label was corrected (`6cea659c`) |
-| CI-2 `51589178013` | `16bdf067` | Running |
+| CI-2 `51589178013` | `16bdf067` | Green on every job: Regression 4815 in ten parts, Unit 2678, DemoSeed 222, Smoke 14, the page and end-to-end tests |
 
 **Deliberate errors:** see the reports in `.claude/plans/s156/reports/`. On the private database: blank days, agreement codes, absence types, units and vacation, each caught by the tests meant for it.
