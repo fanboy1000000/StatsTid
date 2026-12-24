@@ -12,7 +12,7 @@ namespace StatsTid.Tests.Regression.ReportingLine;
 ///
 /// <para><b>Red conditions</b> (the closing tests; the ruling-68 test states its own): today each operation succeeds but stores the end 2026-03-20, before the
 /// start: "Assert.Equal() Failure", actual "... 2026-04-01..2026-03-20". Mutation M23 (the end is corrected in one
-/// route instead of in <c>RemoveAsync</c>): every test whose route was not corrected stays red.</para>
+/// route instead of in the repository's two closing methods): every test whose route was not corrected stays red.</para>
 /// </summary>
 [Trait("Category", "Docker")]
 public sealed class ApproverLineClosersTests : IClassFixture<ApproverLineFixture>

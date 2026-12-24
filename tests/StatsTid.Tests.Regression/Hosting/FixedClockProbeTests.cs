@@ -604,17 +604,8 @@ public sealed class FixedClockProbeTests : IAsyncLifetime
     /// </para>
     ///
     /// <para>
-    /// <b>CORRECTED (Step-5a cycle 2) — the earlier wording overstated this.</b> Dropping ONLY the
-    /// <c>closeDate: today</c> argument at the <c>AdminEndpoints.cs</c> call site would NOT
-    /// independently fail this leg. <c>ReportingLineRepository.RemoveAsync</c>'s <c>closeDate</c>
-    /// parameter is OPTIONAL, and its fallback (<c>ReportingLineRepository.cs:405</c>) reads that
-    /// repository's OWN injected <see cref="TimeProvider"/> — the SAME fixed provider
-    /// <c>WithFixedToday</c> already pins for this host's DI container — so a caller that stopped
-    /// passing <c>closeDate:</c> explicitly would still get <see cref="F"/> back from the fallback,
-    /// and this half would stay GREEN. The row half's RED condition is genuine only against a FULL
-    /// revert of that repository to the PRE-TASK-14001 SQL (<c>effective_to = CURRENT_DATE</c>, the
-    /// database's own clock, which <c>WithFixedToday</c> cannot reach) — that is the one change
-    /// this half actually disagrees with.
+    /// The row's day is the endpoint's own <c>today</c>, which <c>CloseAllForEmployeeAsync</c> takes as a required
+    /// argument. That half fails if the close reads the database's own clock, which <c>WithFixedToday</c> cannot reach.
     /// </para>
     ///
     /// <para>
