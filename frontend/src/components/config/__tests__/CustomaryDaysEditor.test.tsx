@@ -150,6 +150,9 @@ describe('"Gælder for" takes its agreements from the constraints read (ruling 8
     const why = await screen.findByText('Overenskomsterne kunne ikke hentes.')
     expect(field).toBeDisabled()
     expect(field.getAttribute('aria-describedby')).toBe(why.id)
+    // Ruling 85: a complete day cannot be added for all agreements by default.
+    await fillWorkedExample(u)
+    expect(screen.getByRole('button', { name: 'Tilføj' })).toBeDisabled()
   })
 })
 

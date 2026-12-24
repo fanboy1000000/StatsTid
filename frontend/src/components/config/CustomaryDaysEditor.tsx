@@ -713,9 +713,9 @@ export function CustomaryDaysEditor({ orgId, agreementOptions, agreements }: Cus
 
         <Button
           type="submit"
-          disabled={!formComplete(form) || saving || duplicate}
+          disabled={!formComplete(form) || saving || duplicate || agreements !== 'ok'}
           aria-busy={saving}
-          aria-describedby={duplicate ? 'cd-overlap' : undefined}
+          aria-describedby={duplicate ? 'cd-overlap' : agreements === 'failed' ? 'cd-agreement-failed' : undefined}
         >
           {saving ? 'Gemmer...' : 'Tilføj'}
         </Button>
