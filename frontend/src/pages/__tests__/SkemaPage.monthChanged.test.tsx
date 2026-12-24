@@ -268,6 +268,16 @@ describe('S157 criterion 17b: the month moved while the page was open', () => {
     expectStatusAlone(said)
   })
 
+  // Ruling 106 (c): what else differs is named after the status.
+  it('a sent month with a changed cell: the status, then "Det drejer sig om:" with the cell', async () => {
+    await openMarch()
+    server.otherSetsApproval(approval('EMPLOYEE_APPROVED'))
+    server.otherSetsEntry(marchDate(3), 'DRIFT', 7)
+
+    await send()
+    expectStatusAlone('Måneden er allerede sendt. Det drejer sig om: Drift & support 3. marts')
+  })
+
   it('RED the same status with a new version: "Måneden er ændret imens"; the next press sends', async () => {
     server.march = base({ approval: approval('DRAFT') })
     await openMarch()
@@ -717,7 +727,8 @@ describe('S157 ruling 105 (d) to (g)', () => {
     expect(server.sends).toHaveLength(0)
   })
 
-  it('(g) a line that went back to its first value: "se linjerne" is not said', async () => {
+  // Ruling 106 (g): with no line left to show it, the stop names the row and day itself.
+  it('(g) a line that went back to its first value: the row and day are named, not "se linjerne"', async () => {
     await openMarch()
     server.otherSetsAbsence(D10, 7.4, 2)
     await reload()
@@ -725,11 +736,36 @@ describe('S157 ruling 105 (d) to (g)', () => {
     server.otherSetsAbsence(D10, 7.4, 1)
 
     await send()
+    expectStopped('Ferie 10. marts')
     expect(lines()).toEqual([])
     expect(text()).not.toContain('se linjerne')
-    expect(text()).not.toContain('godkendelse: .') // a stop never has an empty list
 
-    if (server.sends.length === 0) await send()
+    await send()
+    expectSent()
+  })
+
+  // Ruling 107 (a). The line is named by the answer of the press's own save, and the stored days are
+  // back at 1 before the press reads the month, so taking the read in removes it.
+  it('(g) a line named and undone during the press: the row and day are named, not "se linjerne"', async () => {
+    await openMarch()
+    server.hold('save')
+    await typeTimes(D10, '08:00', '10:00')
+    await press('Godkend måned')
+    expect(server.heldOf('save')).toHaveLength(1)
+    expect(lines()).toEqual([])
+
+    server.afterStore = () => server.otherSetsAbsence(D10, 7.4, 2)
+    server.heldOf('save')[0].commit() // the answer reports 2 days
+    server.otherSetsAbsence(D10, 7.4, 1)
+    server.release('save')
+    await server.heldOf('save')[0].answer()
+    await advance(2000)
+
+    expectStopped('Ferie 10. marts')
+    expect(lines()).toEqual([])
+    expect(text()).not.toContain('se linjerne')
+
+    await send()
     expectSent()
   })
 })
@@ -904,6 +940,17 @@ describe('S157 ruling 105 (a): one stop names everything', () => {
 
     expect(server.sends).toHaveLength(0)
     expect(stop()).toContain('Ferie 10. marts')
+    expect(stop()).toContain('Måneden kunne ikke læses igen. Prøv igen.')
+  })
+
+  it('a refused value and another difference: both named, the other after "Desuden:"', async () => {
+    await fiveOverUnanswered()
+    server.otherSetsEntry(marchDate(3), 'DRIFT', 7)
+
+    await send()
+    expectStopped('Ferie 10. marts', 'Desuden:', 'Drift & support 3. marts')
+    expect(stop().indexOf('Ferie 10. marts')).toBeLessThan(stop().indexOf('Desuden:'))
+    expect(stop().indexOf('Drift & support 3. marts')).toBeGreaterThan(stop().indexOf('Desuden:'))
   })
 })
 
