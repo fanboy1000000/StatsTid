@@ -20,7 +20,8 @@ Design notes:
   - Reads the statements in file order, as a new database would run them:
     CREATE/DROP TABLE, ALTER TABLE, CREATE/DROP INDEX, also inside DO blocks.
     Not a general PG parser: it handles the shapes init.sql has. An ALTER TABLE,
-    ALTER INDEX or added rule in another shape stops it, because a doc that
+    ALTER INDEX or added rule in another shape, and any EXECUTE outside S157's
+    segment, stops it, because a doc that
     differs from the database would still pass --check. Conditions around a
     statement are not evaluated.
   - Every rule is listed once, under the name the database holds (PostgreSQL's
@@ -50,24 +51,50 @@ STATEMENT = re.compile(
 def mask(sql: str) -> tuple[str, str]:
     """Return (clean, flat), both as long as sql, so that offsets fit all three.
 
-    clean has the comments blanked. flat also has the inside of quoted text blanked, so
-    that a bracket, comma, semicolon or keyword found in flat is one that SQL sees.
-    Dollar quotes are read through: the statements of a DO block are read like any other.
+    clean has the comments blanked. flat also has the inside of quoted text filled with "~",
+    so that a bracket, comma, semicolon, space or keyword found in flat is one that SQL sees.
+    The body of a DO block or function is dollar-quoted but is SQL: it is read through, and
+    its statements are read like any other. Every other dollar quote is quoted text.
     """
     clean, flat = list(sql), list(sql)
 
-    def blank(chars: list[str], start: int, end: int) -> None:
-        chars[start:end] = [c if c == "\n" else " " for c in chars[start:end]]
+    def fill(chars: list[str], start: int, end: int, filler: str) -> None:
+        chars[start:end] = [c if filler == " " and c == "\n" else filler for c in chars[start:end]]
 
-    for m in re.finditer(r"""--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'|"(?:[^"]|"")*"|/\*|'|\"""", sql, re.S):
-        if m[0] in ("/*", "'", '"'):
-            raise UnreadableRules(f"a quote or comment is not closed: {sql[m.start():m.start() + 80]}")
-        if m[0][0] in "-/":
-            blank(clean, *m.span())
-            blank(flat, *m.span())
+    token = re.compile(r"""--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'|"(?:[^"]|"")*"|\$(?:[A-Za-z_]\w*)?\$|/\*|'|\"""", re.S)
+    bodies: list[str] = []
+    pos = 0
+    while m := token.search(sql, pos):
+        found, pos = m[0], m.end()
+        unclosed = found in ("/*", "'", '"')
+        if found[0] == "$":
+            if bodies and bodies[-1] == found:
+                bodies.pop()
+            elif re.search(r"\b(DO|AS)(\s+LANGUAGE\s+\w+)?\s*$", "".join(clean[max(0, m.start() - 200):m.start()]), re.I):
+                bodies.append(found)
+            else:
+                end = sql.find(found, pos)
+                if end < 0:
+                    unclosed, end = True, len(sql)
+                fill(flat, pos, end, "~")
+                pos = end + len(found)
+        elif found[0] in "-/":
+            fill(clean, *m.span(), " ")
+            fill(flat, *m.span(), " ")
         else:
-            blank(flat, m.start() + 1, m.end() - 1)
+            fill(flat, m.start() + 1, m.end() - 1, "~")
+        if unclosed:
+            raise UnreadableRules(f"a quote or comment is not closed: {sql[m.start():m.start() + 80]}")
     return "".join(clean), "".join(flat)
+
+
+def collapse(text: str) -> str:
+    """Make each run of whitespace in comment-free SQL one space, except inside quoted text."""
+    out, last = [], 0
+    for m in re.finditer(r"\s+", mask(text)[1]):
+        out += [text[last:m.start()], " "]
+        last = m.end()
+    return "".join(out + [text[last:]]).strip()
 
 
 def closing(flat: str, opening: int) -> int:
@@ -94,7 +121,7 @@ def split_top_level(text: str) -> list[str]:
     """Split comment-free SQL on the commas that are outside brackets and quotes."""
     top = top_level(mask(text)[1])
     cuts = [-1] + [i for i, ch in enumerate(top) if ch == ","] + [len(text)]
-    items = [" ".join(text[a + 1:b].split()) for a, b in zip(cuts, cuts[1:])]
+    items = [collapse(text[a + 1:b]) for a, b in zip(cuts, cuts[1:])]
     return [i for i in items if i]
 
 
@@ -299,11 +326,7 @@ def parse_dated_row_rules(sql: str) -> list[tuple[str, str]]:
     if not segment:
         return []
 
-    code = " ".join(mask(segment)[0].splitlines())
-    # Whitespace is collapsed below, which must not change a value.
-    if any(re.search(r"\s{2}", v) for v in re.findall(SQL_STRING, code)):
-        raise UnreadableRules("a quoted text holds repeated spaces")
-    text = " ".join(code.split())
+    text = collapse(mask(segment)[0])
     row = rf"\(\s*{SQL_STRING}(?:\s*,\s*{SQL_STRING})*\s*\)"
     shape = re.fullmatch(
         r"CREATE EXTENSION IF NOT EXISTS btree_gist; DO \$\$ DECLARE r RECORD; BEGIN "
@@ -341,7 +364,7 @@ def parse_dated_row_rules(sql: str) -> list[tuple[str, str]]:
         r"(?P<ddl>ALTER TABLE [^;]+); END IF; ?")
 
     def constraint(ddl: str, table: str, name: str) -> tuple[str, str]:
-        m = re.fullmatch(r"ALTER TABLE (\w+) ADD (CONSTRAINT (\w+) (?:CHECK|EXCLUDE) .+)", " ".join(ddl.split()))
+        m = re.fullmatch(r"ALTER TABLE (\w+) ADD (CONSTRAINT (\w+) (?:CHECK|EXCLUDE) .+)", collapse(ddl))
         if not m or (m[1], m[3]) != (table, name):
             raise UnreadableRules(f"the guard for {name} on {table} does not fit its statement: {ddl}")
         return table, m[2]
@@ -395,8 +418,9 @@ def read_schema(sql: str) -> tuple[list[dict], dict[str, list[str]]]:
         if verb == "ALTER INDEX":
             raise UnreadableRules(f"cannot read a change to an index: {' '.join(text.split())}")
         elif verb == "EXECUTE":
-            if re.search(r"ALTER\s+TABLE|\bCONSTRAINT\b|\bINDEX\b", text, re.I):
-                raise UnreadableRules(f"cannot read a rule built at run time: {' '.join(text.split())}")
+            # What it runs may be anything, also a text that cannot be seen here. None is read,
+            # so every one stops, apart from S157's (skipped above).
+            raise UnreadableRules(f"cannot read SQL built at run time: {' '.join(text.split())}")
         elif verb.endswith("TABLE") and verb.startswith("CREATE"):
             head = re.match(r"CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?(\w+)\s*\(", plain, re.I)
             if not head:
@@ -426,10 +450,10 @@ def read_schema(sql: str) -> tuple[list[dict], dict[str, list[str]]]:
             if not head:
                 raise UnreadableRules(f"cannot read the index: {' '.join(text.split())[:120]}")
             last = closing(plain, head.end() - 1)
-            rest = " ".join(text[last + 1:].split())
+            rest = collapse(text[last + 1:])
             if rest and not re.match(r"(NULLS\s+(NOT\s+)?DISTINCT\b\s*)?(WHERE\s|$)", rest, re.I):
                 raise UnreadableRules(f"cannot read the index {head[2]} after its columns: {rest}")
-            label = f"`{head[2]}`{' (UNIQUE)' if head[1] else ''} on ({' '.join(text[head.end():last].split())})"
+            label = f"`{head[2]}`{' (UNIQUE)' if head[1] else ''} on ({collapse(text[head.end():last])})"
             if rest:
                 label += f" {rest}"
             indexes.setdefault(head[2], (head[3], label))
@@ -544,6 +568,15 @@ DROP INDEX IF EXISTS idx_dropped;
 CREATE TABLE keyed (k1 INT, PRIMARY KEY (k1));
 CREATE TABLE keyed_later (k2 INT);
 ALTER TABLE keyed_later ADD CONSTRAINT keyed_later_pkey PRIMARY KEY (k2);
+CREATE TABLE quoted (
+    a TEXT DEFAULT 'A  B' CHECK (a <> 'C  D'),
+    b TEXT DEFAULT $q$E  -- F,  ); G$q$,
+    c TEXT,
+    CHECK (c   <>   "H  I")
+);
+ALTER TABLE quoted ADD CONSTRAINT quoted_added CHECK (c <> 'J\t K');
+ALTER TABLE quoted ALTER COLUMN c SET DEFAULT   'L  M';
+CREATE INDEX idx_quoted ON quoted (COALESCE(a,   'N  O')) WHERE a <> 'P  Q';
 """
 
 # A dated-row segment in S157's shape whose rows name a table that nothing creates.
@@ -589,6 +622,11 @@ SELFTEST_STOPS = (
     ("a change to an index", "ALTER INDEX idx_long RENAME TO odd;", "a change to an index"),
     ("a rule built at run time", "DO $$ BEGIN EXECUTE format('ALTER TABLE %I ADD CHECK (true)', 'periods'); END $$;",
      "built at run time"),
+    ("a table built at run time", "DO $$ BEGIN EXECUTE 'CREATE TABLE hidden (a INT)'; END $$;", "built at run time"),
+    ("a variable run at run time", "DO $$ BEGIN EXECUTE statement_text; END $$;", "built at run time"),
+    ("a format text run at run time", "DO $$ BEGIN EXECUTE format(template, 'periods'); END $$;",
+     "built at run time"),
+    ("an open dollar quote", "SELECT $q$odd;", "not closed: $q$odd"),
     ("a table made another way", "CREATE TABLE odd AS SELECT 1;", "cannot read: CREATE TABLE odd"),
     ("a change to an unknown table", "ALTER TABLE odd ADD CHECK (true);", "the table is unknown"),
     ("a drop it cannot read", "DROP TABLE periods, maps;", "cannot read: DROP TABLE"),
@@ -598,7 +636,6 @@ SELFTEST_STOPS = (
     ("a marker twice", SELFTEST_SEGMENT + RULES_BEGIN, "must each occur once"),
     ("an EXCLUDE rule added outside the segment",
      "ALTER TABLE periods ADD CONSTRAINT odd EXCLUDE USING gist (low WITH =);", "added outside the segment"),
-    ("repeated spaces in a segment value", faulty_segment("('nowhere')", "('no  where')"), "holds repeated spaces"),
     ("a segment of another shape", faulty_segment("btree_gist", "other"), "does not have the expected shape"),
     ("a segment row with a missing value", faulty_segment("t(table_name)", "t(table_name, extra)"),
      "a row has 1 values for 2 columns"),
@@ -663,6 +700,19 @@ def selftest(build) -> list[str]:
     expect("a dropped index is gone", "## periods" in lines and absent("idx_dropped"))
     expect("a column of a key written for the table is not null", "| k1 | INT | No |  |  |" in lines)
     expect("a column of an added key is not null", "| k2 | INT | No |  |  |" in lines)
+    expect("quoted text in a default is kept", "| a | TEXT | Yes |  | 'A  B' |" in lines)
+    expect("dollar-quoted text is kept", "| b | TEXT | Yes |  | $q$E  -- F,  ); G$q$ |" in lines)
+    expect("quoted text in a column rule is kept", only("quoted_a_check", "CHECK (a <> 'C  D')"))
+    expect("a double-quoted name is kept, and spaces outside it are collapsed",
+           any(r.endswith('CHECK (c <> "H  I")') for r in rules))
+    expect("quoted text in an added rule is kept", only("quoted_added", "CHECK (c <> 'J\t K')"))
+    expect("quoted text in a changed default is kept", "| c | TEXT | Yes |  | 'L  M' |" in lines)
+    expect("quoted text in an index is kept",
+           "- `idx_quoted` on (COALESCE(a, 'N  O')) WHERE a <> 'P  Q'" in lines)
+    segment = build(SELFTEST_SQL + faulty_segment("'nowhere'", "'periods'").replace(
+        "ADD CONSTRAINT n CHECK (true)", "ADD CONSTRAINT n CHECK (note <> 'R  S\tT')").replace("nowhere", "periods"))
+    expect("quoted text in a segment rule is kept",
+           "- CONSTRAINT n CHECK (note <> 'R  S\tT')" in segment.splitlines())
     expect("an index created twice shows once", sum(l.startswith("- `idx_long`") for l in lines) == 1)
     for label, statement, said in SELFTEST_STOPS:
         try:
