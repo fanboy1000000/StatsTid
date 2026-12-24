@@ -81,3 +81,10 @@
 ## The plan, draft 2
 
 57. **The planner's four readings are confirmed:** (1) a cell this save posted with unchanged hours but changed vacation days is named; (2) "no line about vacation days" in ruling 47 is about the second press; (3) an answer sent before the latest load, or older than one already taken in for that day, is not used; (4) when the load after a refusal for blank days names a change, the dialog does not open. The one needless extra press is accepted.
+
+## Step 0b, cycle 2 (Codex APPROVED-WITH-WARNINGS 0/2/1)
+
+58. **Criterion 10 follows the indexes that exist.** 23505 is expected only where a unique index covers the collision. Closed rows with the same start in `local_agreement_profiles` and `reporting_lines` were accepted before and give 23P01 now: RED, not GUARD. 15701-T lists the unique indexes per table.
+59. **The two copies of the wage-type table** (`Segmentation/TestFixtures.cs`, `Outbox/ForcedRollbackHarness.cs`) get the new rules in 15701; the comparison with `init.sql` is kept as it is.
+60. **No overlapping test data is removed before its writer is traced** (15701-T2 waits for the census decisions). Seeds with `ON CONFLICT DO NOTHING` without columns are checked for rows that vanish in silence, `EntitlementConfigSeeder` included. The cloud run proves whether `btree_gist` exists in the CI image.
+61. The balance summary's hand-made state (ruling 49) may be RED in CI-1; it is named as hand-made.
