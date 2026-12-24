@@ -27,7 +27,7 @@
 
 - **The close check (TASK-15801).** The same test file ran against the old and the new check: the old one let 28 cases through that the new one blocks, among them a review that says BLOCKED and a run that is missing or unfinished. Nine deliberate errors were each caught by their own cases. Table: `.claude/plans/s158/reports/15801.md`.
 - **CI (TASK-15802).** The step's own text was tried with good and bad input. A row that overlaps another is refused by S157's own rule, `employee_hr_facts_no_overlap`. `.claude/plans/s158/evidence/`.
-- **The schema document (TASK-15803).** All 280 rules were compared with a real database: the same names, kinds and texts. The reader stops on what it cannot read, and 37 deliberate errors each turn its own test red.
+- **The schema document (TASK-15803).** All 280 rules were compared with a real database: the same names and kinds, and the same texts except that PostgreSQL prints `'1 month'` as `'1 mon'` and puts quotes around `position`. The comparison's own output was not saved; the builder and the reviewer each made it. The reader stops on what it cannot read, and deliberate errors each turn its own test red.
 - **The tests (TASK-15804).** 73 database tests around the change pass. Eight deliberate errors in the audit rows (whose organisation, who acted, from where) each turn the new test red.
 - **The documents (TASK-15805).** The worst line told agents that access to an organisation opens those below it.
 
@@ -35,14 +35,34 @@
 
 | Task | Codex | Fable | What changed |
 |---|---|---|---|
-| 15801 and 15802 | A-W-W 0/4/1, then A-W-W (one known limit) | A-W-W 0/1/9, then see below | Rulings 57, 60, 61: every gate in the record, an error in the check itself blocks, an unreadable solution file is red |
+| 15801 and 15802 | A-W-W 0/4/1, then A-W-W (one known limit) | A-W-W 0/1/9, A-W-W 0/1/4 | Rulings 57, 60, 61: every gate in the record, an error in the check itself blocks, an unreadable solution file is red |
 | 15803 | not used | A-W-W 0/3/3, A-W-W 0/1/2, APPROVED | Ruling 53: later column changes, a rule added twice, a test for every stop |
 | 15804 | not used | APPROVED (0/0/5) | Ruling 54: two more deliberate errors |
 | 15805 | BLOCKED 1/2/1, then APPROVED | A-W-W 0/2/7, 0/1, 0/1 | Rulings 56, 58, 59: my own new sentence in ADR-008 could be read as permission to read downwards |
 
 Constraint validator: 15803 failed on a comment, which was corrected; 15804 passed.
 
-**Notes marked unproven, and what settles them:** GitHub's real answers, the seconds and `gh` found from the hook (the rehearsal); the scan's exit status on a good run on Ubuntu (the trial run); automatic check names in shapes `init.sql` does not have (a comparison with a real database in CI, for the register); `ApplySchemaAsync` left over in two test classes (left alone).
+**Notes marked (unproven), each with its disposition:**
+
+| Note | Disposition |
+|---|---|
+| 15801: GitHub's and the remote's real answers, the seconds, `gh` found from the hook | **Proved** by the rehearsal: 6 seconds, three refusals (`evidence/rehearsal.txt`) |
+| 15801: an error inside the check lets the close through | **Fixed**: it blocks and is recorded (T85) |
+| 15801: an error in the last block ends with exit 1 | **Proved by a trial, fixed** (`968fe646`) |
+| 15801, Codex: evidence missing from its packet | **Answered** by `reports/15801.md` |
+| 15802: the scan's exit status on a good run on Ubuntu | **Proved** by the trial run: 16 answers, green |
+| 15803: automatic check names in shapes `init.sql` does not have | **Open**, for the register: a comparison with a real database in CI |
+| 15804: `ApplySchemaAsync` left over in two test classes | **Open**, left alone: it may still make tables they need |
+
+## Trial run
+
+[51664626830](https://github.com/fanboy1000000/StatsTid/actions/runs/51664626830) had one misspelled address. Only the browser job went red, and it named the address. The demo data loaded (3370 users) in 2 seconds.
+
+## External Review (Step 7a)
+
+| Cycle | Codex | Fable | What changed |
+|---|---|---|---|
+| 1, on `886f9754` | A-W-W 0/3/1 | A-W-W 0/3/6 | TASK-15807: quoted text is kept and run-time SQL stops the reader. AGENTS.md gave a command that reviews nothing after "commit first". Three reviews I had overwritten or not saved were recovered from the transcripts. Ruling 63 |
 
 ## Task ledger
 
@@ -53,6 +73,7 @@ Constraint validator: 15803 failed on a comment, which was corrected; 15804 pass
 | TASK-15803 | DONE | The schema document shows 280 rules, was 88 |
 | TASK-15804 | DONE | 38 tests that could not fail are gone; one that can is new; the norm and the browser test are sharper |
 | TASK-15805 | DONE | Seven decision records, INDEX, ARCHITECTURE and SECURITY say what the code does |
-| TASK-15806 | OPEN | `SYSTEM_TARGET.md`; waits for the owner |
-| TASK-15610 | OPEN | Waits for the owner |
-| TASK-15706 | OPEN | Waits for the owner |
+| TASK-15807 | DONE | Two silent gaps in the schema reader, found at Step 7a |
+| TASK-15806 | DEFERRED | `SYSTEM_TARGET.md`; waits for the owner |
+| TASK-15610 | DEFERRED | Waits for the owner |
+| TASK-15706 | DEFERRED | Waits for the owner |

@@ -606,13 +606,13 @@ External Review:
 - Complements (does not replace) the internal Reviewer Agent
 - Produces advisory findings only — never issues approvals or rejections
 - Operates on git diffs, not individual agent outputs
-- Is invoked via the `codex` CLI (`codex review`) through the Bash tool
+- Is invoked via the `codex` CLI through the Bash tool, on a committed diff (§ Invocation Modes)
 - Is invoked only by the Orchestrator
 - Has no write access to project files
 
 ### Invocation Modes
 
-> **Invocation constraint — ALWAYS pass `< /dev/null` (S140).** Every `codex exec` / `codex review` call made through the Bash
+> **Invocation constraint — ALWAYS close standard input: `< <diff file>`, or `< /dev/null` when nothing is given (S140).** Every `codex exec` / `codex review` call made through the Bash
 > tool must close standard input explicitly. Codex reads piped stdin as *additional prompt text* and waits for end-of-input; when
 > the tool leaves an open pipe attached, that end-of-input never arrives and the process hangs on the line
 > `Reading additional input from stdin...` indefinitely. In S140 this burned **68 minutes** on a single review before it was
@@ -682,7 +682,7 @@ Codex's native output may not use these exact labels. The Orchestrator maps Code
 
 ### Scope-Creep Governance (Review Cycle Cap)
 
-To prevent sprint-commit delays without leaving any absorption unreviewed, the Orchestrator tracks Codex review cycles within a single sprint. A **cycle** = one `codex review` invocation. Re-invocation after fixing Codex's own BLOCKERs counts as an additional cycle.
+To prevent sprint-commit delays without leaving any absorption unreviewed, the Orchestrator tracks Codex review cycles within a single sprint. A **cycle** = one Codex review invocation. Re-invocation after fixing Codex's own BLOCKERs counts as an additional cycle.
 
 **Core rule: every fix gets a verification review.** The halt fires AFTER the verification cycle, not before — so the cycle-4 fix is always reviewed by cycle 5, and only if cycle 5 itself finds new BLOCKERs does the Orchestrator halt before a cycle-6 fix.
 
@@ -703,7 +703,7 @@ The cap applies **separately** to sprint-end review (Step 7a) and per-task revie
 
 ### Codex Review Prompt Template
 
-When invoking `codex review` in the prompt-alone form (`codex review "<prompt>"`), pass this structure as the single positional argument. For the base-anchored form (`codex review --base <sha>`), no prompt can be supplied — Codex's default review prompt runs instead.
+Pass this structure as the prompt of `codex exec -s read-only`, with the committed diff on standard input. (Not `codex review "<prompt>"`: that form sees only uncommitted work, which is empty after "commit first", and can answer "No findings" about nothing.) For the base-anchored form (`codex review --base <sha>`), no prompt can be supplied — Codex's default review prompt runs instead.
 
 ```
 Review this diff for the StatsTid project — a Danish public-sector workforce management SaaS.
@@ -725,6 +725,10 @@ REVIEW FOCUS:
 [per-task: "Domain correctness of the high-risk change. Logic bugs, edge cases, spec misalignment. Do NOT re-audit architectural invariants — that is covered by the internal Reviewer Agent."]
 
 OUTPUT:
+Begin with these lines and then a blank line (the close hook reads them there and nowhere else):
+verdict: APPROVED | APPROVED-WITH-WARNINGS | BLOCKED
+reviewed-against-commit: [K, sprint-end only]
+
 Label findings as BLOCKER, WARNING, or NOTE. No concrete case, no BLOCKER or WARNING: the case is the
 input, state or order of events that produces the wrong outcome, the exact line that crosses a
 boundary, or the doc sentence the code contradicts. A concern you cannot yet show that way is a NOTE
