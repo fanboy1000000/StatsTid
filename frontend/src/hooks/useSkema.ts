@@ -95,7 +95,13 @@ export interface RefusedCells {
   restored?: string[]
 }
 
-export interface QuotaError extends RefusedCells {
+/** A rule's refusal, with the month of the save it refused. */
+export interface RuleRefusal extends RefusedCells {
+  year: number
+  month: number
+}
+
+export interface QuotaError extends RuleRefusal {
   absenceType: string
   remaining: number
   requested: number
@@ -118,7 +124,7 @@ export type SaveMonthResult =
  * S73 R4 — the typed body of an `absence_full_day_only` 422 (TASK-7301's served
  * shape) and the `absence_type_not_eligible` family. Surfaced as a Danish alert.
  */
-export interface AbsenceRuleError extends RefusedCells {
+export interface AbsenceRuleError extends RuleRefusal {
   error: 'absence_full_day_only' | 'absence_type_not_eligible'
   absenceType: string
   date?: string
@@ -134,7 +140,7 @@ export interface AbsenceRuleError extends RefusedCells {
  * Without this branch the cap 422 fell through to `setError`, which the page
  * swallows once data is loaded (no alert).
  */
-export interface AbsenceCapError extends RefusedCells {
+export interface AbsenceCapError extends RuleRefusal {
   date?: string
   totalHours: number
   maxHours: number
@@ -220,6 +226,8 @@ interface UseSkemaResult {
       month left the screen, or the data they were sent under was replaced, also in the same month), and
       warnings moved out of the slot by an "uvist" report or a reload. One persistent notice per month. */
   droppedSaves: DroppedSaveNotice[]
+  /** Files a message about a month that has left the screen as that month's notice. */
+  addDroppedSave: (from: SkemaActionError) => void
   dismissDroppedSave: (year: number, month: number) => void
   /** Let the page report a failure it detected itself (e.g. a save that never answered). */
   reportActionError: (error: SkemaActionError) => void
@@ -271,9 +279,13 @@ interface UseSkemaResult {
   reopenPeriod: (periodId: string, version: number, reason?: string) => Promise<void>
 }
 
-/** True when a save carrying `keys` carried every cell the message names (or it names none). */
-const allCarried = (e: { cells?: SaveCell[] }, keys?: Set<string>) =>
-  (e.cells ?? []).every((c) => keys?.has(c.key))
+/** The one place that decides which cells a refusal's message still names once a save has stored
+    `stored`: it lets go of each of those, and goes with the last (at once if it names none). */
+function letGo<T extends RefusedCells>(message: T, stored: Set<string>): T | null {
+  const cells = (message.cells ?? []).filter((c) => !stored.has(c.key))
+  if (cells.length === 0) return null
+  return cells.length === message.cells!.length ? message : { ...message, cells }
+}
 
 /** Two saves' cells for one notice: the later word on a cell wins, also on whether it was put back. */
 function mergeCells(
@@ -285,6 +297,25 @@ function mergeCells(
   const later = new Set((b.cells ?? []).map((c) => c.key))
   const restored = [...(a.restored ?? []).filter((k) => !later.has(k)), ...(b.restored ?? [])]
   return { ...(cells.size > 0 && { cells: [...cells.values()] }), ...(restored.length > 0 && { restored }) }
+}
+
+/** A failed save told on top of an earlier one of the same month whose cells are still not stored:
+    one message, naming both, with the later wording. Once a save of it may have been stored, it
+    never says "not saved". */
+function joinSaves(earlier: SkemaActionError, later: SkemaActionError): SkemaActionError {
+  return {
+    ...later,
+    dates: [...new Set([...(earlier.dates ?? []), ...(later.dates ?? [])])].sort(),
+    ...mergeCells(earlier, later),
+    ...((earlier.uncertain || later.uncertain) && { uncertain: true }),
+  }
+}
+
+/** A rule's new refusal keeps naming what an earlier one of the same month still names. */
+function joinRefusal<T extends RuleRefusal>(earlier: T | null, later: T): T {
+  return earlier && earlier.year === later.year && earlier.month === later.month
+    ? { ...later, ...mergeCells(earlier, later) }
+    : later
 }
 
 /** 400 names that refuse what was typed: sending the same again can only be refused again. */
@@ -421,6 +452,17 @@ export function useSkema(
   const [sentUnread, setSentUnread] = useState<SentUnread | null>(null)
   const [staleMonth, setStaleMonth] = useState<StaleMonth | null>(null)
   const [droppedSaves, setDroppedSaves] = useState<DroppedSaveNotice[]>([])
+  // A message is the person's it was made for: none is shown to the next.
+  const [messagesOf, setMessagesOf] = useState(employeeId)
+  if (messagesOf !== employeeId) {
+    setMessagesOf(employeeId)
+    setActionError(null)
+    setDroppedSaves([])
+    setQuotaError(null)
+    setAbsenceRuleError(null)
+    setAbsenceCapError(null)
+    setApprovalValidationError(null)
+  }
   // The identity of the month on screen NOW, read from a ref (written in a layout effect, which
   // runs before any passive effect or event handler).
   const identityRef = useRef({ employeeId, year, month })
@@ -428,20 +470,19 @@ export function useSkema(
     identityRef.current = { employeeId, year, month }
   }, [employeeId, year, month])
 
-  /** Merge a dropped save into its month's notice (one per month, days unioned). */
+  /** Merge a dropped save into its month's notice (one per month). */
   const addDroppedSave = useCallback((from: SkemaActionError) => {
-    const { year: y, month: m, message, uncertain } = from
-    const dates = from.dates ?? []
     setDroppedSaves((prev) => {
-      const existing = prev.find((n) => n.year === y && n.month === m)
-      const notice = {
-        year: y,
-        month: m,
-        dates: [...new Set([...(existing?.dates ?? []), ...dates])].sort(),
-        ...mergeCells(existing ?? {}, from),
-        message,
-        // Once a save of the notice may have been stored, it never says "not saved".
-        ...((uncertain || existing?.uncertain) && { uncertain: true }),
+      const existing = prev.find((n) => n.year === from.year && n.month === from.month)
+      const joined = existing ? joinSaves({ ...existing, kind: 'save' }, from) : from
+      const { dates = [], uncertain } = joined
+      const notice: DroppedSaveNotice = {
+        year: joined.year,
+        month: joined.month,
+        dates,
+        message: joined.message,
+        ...mergeCells({}, joined),
+        ...(uncertain && { uncertain }),
       }
       return existing ? prev.map((n) => (n === existing ? notice : n)) : [...prev, notice]
     })
@@ -461,7 +502,15 @@ export function useSkema(
         addDroppedSave({ kind, message, year: y, month: m, dates, cells, uncertain })
         return
       }
-      setActionError({ kind, message, year: y, month: m, dates, cells, ...(uncertain && { uncertain }) })
+      const next: SkemaActionError = { kind, message, year: y, month: m, dates, cells, ...(uncertain && { uncertain }) }
+      // An earlier save message of the month is kept in the new one while it names a cell the new
+      // failure does not; of a cell both name, the newer word is the only one.
+      const carried = new Set(cells?.map((c) => c.key))
+      setActionError((prev) =>
+        kind === 'save' && prev?.kind === 'save' && prev.year === y && prev.month === m
+          && prev.cells?.some((c) => !carried.has(c.key))
+          ? joinSaves(prev, next)
+          : next)
     },
     [addDroppedSave],
   )
@@ -488,21 +537,28 @@ export function useSkema(
   useLayoutEffect(() => {
     awaitSavesIdleRef.current = awaitSavesIdle
   }, [awaitSavesIdle])
-  // A failure clears only on a later success of the same kind FOR THE SAME MONTH (or when the
-  // person dismisses it): a success in another month says nothing about the month that failed.
+  // A message that names cells lets go of them as they are stored (`letGo`). One that names none
+  // clears on a later success of the same kind FOR THE SAME MONTH: a success in another month says
+  // nothing about the month that failed. Either is also the person's to dismiss.
   const succeedAction = useCallback(
-    (kind: SkemaActionErrorKind, y: number, m: number, coveredDates?: string[], coveredKeys?: Set<string>) => {
-      // A save's message stays while it names a cell the successful save did not carry: that value
-      // is still not saved, and the message is the only place it is told.
-      setActionError((prev) =>
-        prev?.kind === kind && prev.year === y && prev.month === m && allCarried(prev, coveredKeys) ? null : prev)
-      if (kind === 'save' && coveredDates) {
-        // A dropped-save notice goes only when this success covers EVERY day it lists.
-        const covered = new Set(coveredDates)
-        setDroppedSaves((prev) =>
-          prev.filter((n) => !(n.year === y && n.month === m && n.dates.every((d) => covered.has(d)))),
-        )
-      }
+    (kind: SkemaActionErrorKind, y: number, m: number, coveredDates: string[] = [], stored = new Set<string>()) => {
+      setActionError((prev) => {
+        if (prev?.kind !== kind) return prev
+        if (prev.cells?.length) return letGo(prev, stored)
+        return prev.year === y && prev.month === m ? null : prev
+      })
+      if (kind !== 'save') return
+      // A notice that names no cell goes only when this success covers EVERY day it lists.
+      const covered = new Set(coveredDates)
+      setDroppedSaves((prev) =>
+        prev.flatMap((n) => {
+          if (n.cells?.length) return letGo(n, stored) ?? []
+          return n.year === y && n.month === m && n.dates.every((d) => covered.has(d)) ? [] : [n]
+        }),
+      )
+      setQuotaError((prev) => prev && letGo(prev, stored))
+      setAbsenceRuleError((prev) => prev && letGo(prev, stored))
+      setAbsenceCapError((prev) => prev && letGo(prev, stored))
     },
     [],
   )
@@ -514,7 +570,10 @@ export function useSkema(
     )
   }, [])
   const noteRestored = useCallback((cells: SaveCell[], keys: string[]) => {
-    const note = <T extends RefusedCells>(prev: T | null) => (prev?.cells === cells ? { ...prev, restored: keys } : prev)
+    const note = <T extends RefusedCells>(prev: T | null) =>
+      prev?.cells?.some((c) => cells.includes(c))
+        ? { ...prev, restored: [...new Set([...(prev.restored ?? []), ...keys])] }
+        : prev
     setActionError(note)
     setQuotaError(note)
     setAbsenceRuleError(note)
@@ -657,13 +716,6 @@ export function useSkema(
 
   const saveBatch = useCallback(
     async (batch: SaveBatch): Promise<SaveMonthResult> => {
-      // A rule's alert goes when its cells are sent again; another save leaves it standing.
-      const keys = new Set(batch.cells?.map((cell) => cell.key))
-      const keep = <T extends RefusedCells>(prev: T | null) => (prev && !allCarried(prev, keys) ? prev : null)
-      setQuotaError(keep)
-      setAbsenceRuleError(keep)
-      setAbsenceCapError(keep)
-
       const c = batch.cleared
       const cleared =
         c && ((c.entries?.length ?? 0) > 0 || (c.absences?.length ?? 0) > 0 || (c.workTime?.length ?? 0) > 0)
@@ -685,7 +737,7 @@ export function useSkema(
         },
       })
       if (result.ok) {
-        succeedAction('save', batch.year, batch.month, batchDates(batch), keys)
+        succeedAction('save', batch.year, batch.month, batchDates(batch), new Set(batch.cells?.map((cell) => cell.key)))
         return { status: 'ok' }
       }
       // S73 R4 — a 422 is a server REJECTION (revert-and-resolve), discriminated
@@ -695,22 +747,25 @@ export function useSkema(
       if (result.status === 422) {
         try {
           const body = JSON.parse(result.error)
+          const refused422 = { cells: batch.cells, year: batch.year, month: batch.month }
           if (body.absenceType && body.remaining !== undefined && body.requested !== undefined) {
-            setQuotaError({
-              cells: batch.cells,
+            const next: QuotaError = {
+              ...refused422,
               absenceType: body.absenceType,
               remaining: body.remaining,
               requested: body.requested,
-            })
+            }
+            setQuotaError((prev) => joinRefusal(prev, next))
           } else if (body.error === 'absence_full_day_only' || body.error === 'absence_type_not_eligible') {
-            setAbsenceRuleError({
-              cells: batch.cells,
+            const next: AbsenceRuleError = {
+              ...refused422,
               error: body.error,
               absenceType: body.absenceType,
               date: body.date,
               requiredHours: body.requiredHours,
               message: body.message,
-            })
+            }
+            setAbsenceRuleError((prev) => joinRefusal(prev, next))
           } else if (
             body.error === 'Total absence hours exceed norm day' &&
             body.maxHours !== undefined &&
@@ -723,8 +778,8 @@ export function useSkema(
             // mis-surfaced a work-time reject as the absence-cap alert ("fravær …
             // overstiger normtiden 24 t" — nonsense). Step-7a Reviewer WARNING. The
             // work-time 422 now falls through to the raw-text branch (its prior home).
-            setAbsenceCapError({
-              cells: batch.cells,
+            const next: AbsenceCapError = {
+              ...refused422,
               date: body.date,
               totalHours: body.totalHours,
               maxHours: body.maxHours,
@@ -732,7 +787,8 @@ export function useSkema(
               plannedHours: body.plannedHours,
               workedHours: body.workedHours,
               customaryDayCredit: body.customaryDayCredit,
-            })
+            }
+            setAbsenceCapError((prev) => joinRefusal(prev, next))
           } else {
             failAction('save', saveRefusal(422, result.error), batch.year, batch.month, batchDates(batch), batch.isDropped?.(), false, batch.cells)
           }
@@ -962,7 +1018,7 @@ export function useSkema(
     [fetchData, failAction, succeedAction, reportActionError]
   )
 
-  return { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
+  return { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch: fetchData, saveMonth, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod }
 }
 
 // ════════════════════════════════════════════════════════════════════════════

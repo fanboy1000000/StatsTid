@@ -39,7 +39,7 @@ import { useSearchParams } from 'react-router'
 import { useAuth } from '../contexts/AuthContext'
 import { useCalendarToday } from '../contexts/CalendarContext'
 import { useSkema, buildWorkTimePayload, deriveSkemaRowBasis, periodHours, creditedRowMarks, dayCellsOf, overlappingPeriodIndices, readableIntervals } from '../hooks/useSkema'
-import type { QuotaError, AbsenceRuleError, AbsenceCapError, ApprovalValidationError, ApprovalAnswer, SkemaRowBasis, SaveBatch, SkemaActionError, SaveCell, RefusedCells } from '../hooks/useSkema'
+import type { QuotaError, AbsenceRuleError, AbsenceCapError, ApprovalValidationError, ApprovalAnswer, SkemaRowBasis, SaveBatch, SkemaActionError, SaveCell, RefusedCells, RuleRefusal } from '../hooks/useSkema'
 import {
   SkemaGrid,
   type WorkInterval,
@@ -379,12 +379,16 @@ function runBounded(work: Promise<boolean>, ms: number): Promise<{ timedOut: boo
   })
 }
 
-/** Resolves `true` when `p` settles (either way) or `false` when `ms` passes first (timed out). */
-function waitBounded(p: Promise<unknown>, ms: number): Promise<boolean> {
+/** Resolves `true` when `p` settles (either way) or `false` when `ms` passes first (timed out).
+    After `gone` there is no limit and no timer: only `p`'s own answer ends the wait. */
+function waitBounded(p: Promise<unknown>, ms: number, gone?: AbortSignal): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), ms)
+    const lift = () => clearTimeout(timer)
+    gone?.addEventListener('abort', lift, { once: true })
     const done = () => {
       clearTimeout(timer)
+      gone?.removeEventListener('abort', lift)
       resolve(true)
     }
     p.then(done, done)
@@ -435,7 +439,7 @@ export function SkemaPage() {
   const awaitSavesIdle = useCallback((y: number, m: number) => savesIdleRef.current(y, m), [])
   // Per month ("2026-3"), the saves of earlier pages that outlived the wait before its load.
   const outlivedRef = useRef(new Map<string, ReturnType<typeof unansweredSaves>>())
-  const { data, loading, error, actionError, droppedSaves, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
+  const { data, loading, error, actionError, droppedSaves, addDroppedSave, dismissDroppedSave, reportActionError, confirmSaved, noteRestored, loadMismatch, clearActionError, quotaError, absenceRuleError, absenceCapError, approvalValidationError, blankDays, clearBlankDays, sentUnread, staleMonth, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError, clearApprovalValidationError, refetch, saveBatch, readMonth, employeeApprove, submitAndApprove, reopenPeriod } = useSkema(employeeId, year, month, awaitSavesIdle)
   const { data: balanceData, loading: balanceLoading, error: balanceError, refetch: refetchBalance, refresh: refreshBalance } = useBalanceSummary(employeeId, year, month)
   const { result: complianceResult, loading: complianceLoading, error: complianceError, refetch: refetchCompliance, refresh: refreshCompliance } = useCompliance(employeeId, year, month)
   const balanceChanging = monthChangingMessage(balanceError)
@@ -693,6 +697,7 @@ export function SkemaPage() {
   const startRoundWhenSaved = useCallback(() => {
     if (!mountedRef.current || !figuresOwedRef.current) return
     if (saveTimerRef.current || workTimeSaveTimerRef.current || unsettledSavesRef.current.size > 0) return
+    if (allUnansweredSaves().length > 0) return // an earlier visit's, too
     if (readBacksRef.current > 0) return
     // A row change under way reads the month itself; the round follows it.
     if ([...actionsRef.current.values()].includes('preferences')) return
@@ -780,16 +785,38 @@ export function SkemaPage() {
   // A month that was sent but not read since: the page still holds its state from before the send.
   const unread = sentUnread && sentUnread.employeeId === employeeId && sentUnread.year === year && sentUnread.month === month ? sentUnread : null
   // Read again without an answer. A month sent and unread says so in the footer instead.
+  // A rule's alert belongs to the month of the save it refused: once that month has left the
+  // screen it is that month's notice, as the save message becomes.
+  useEffect(() => {
+    const move = (e: RuleRefusal | null, sentence: () => string, clear: () => void) => {
+      if (!e || (e.year === year && e.month === month)) return
+      const dates = (e.cells ?? []).map((c) => c.key.slice(-10))
+      addDroppedSave({ kind: 'save', message: sentence(), year: e.year, month: e.month, dates, cells: e.cells, restored: e.restored })
+      clear()
+    }
+    move(quotaError, () => formatQuotaError(quotaError!), clearQuotaError)
+    move(absenceRuleError, () => formatAbsenceRuleError(absenceRuleError!, (t) => data?.absenceTypes.find((x) => x.type === t)?.label ?? t), clearAbsenceRuleError)
+    move(absenceCapError, () => formatAbsenceCapError(absenceCapError!), clearAbsenceCapError)
+  }, [year, month, data, quotaError, absenceRuleError, absenceCapError, addDroppedSave, clearQuotaError, clearAbsenceRuleError, clearAbsenceCapError])
   const readStale = !unread && staleMonth?.employeeId === employeeId && staleMonth.year === year && staleMonth.month === month
   const figuresOld = figuresHeld || (roundFailed?.year === year && roundFailed.month === month)
   // When one of these two messages goes, the focus its button held moves to the month's title.
   const monthTitleRef = useRef<HTMLHeadingElement>(null)
   const messagesRef = useRef({ stale: false, figures: false })
+  // Whether the focus is on a button of one of them: a button that is removed gets no blur.
+  const buttonFocusedRef = useRef(false)
+  const trackFocus = {
+    onFocus: () => { buttonFocusedRef.current = true },
+    onBlur: () => { buttonFocusedRef.current = false },
+  }
   useEffect(() => {
     const was = messagesRef.current
     messagesRef.current = { stale: readStale, figures: figuresOld }
     const gone = (was.stale && !readStale) || (was.figures && !figuresOld)
-    if (gone && document.activeElement === document.body) monthTitleRef.current?.focus()
+    if (gone && buttonFocusedRef.current && document.activeElement === document.body) {
+      buttonFocusedRef.current = false
+      monthTitleRef.current?.focus()
+    }
   }, [readStale, figuresOld])
   const editLocked = monthMismatch || busy || loadPending || heldByRegistry || unread !== null
   const withBusy = useCallback(async <T,>(work: () => Promise<T>): Promise<T> => {
@@ -955,17 +982,22 @@ export function SkemaPage() {
       be read, the value is unknown and is not shown. `notStored`: these cells' restoring save was
       answered as not stored. */
   const readBack = useCallback(async (env: MonthEnv, cells: { rowKey: string; date: string; hours: number | null; isAbsence: boolean }[], notStored: boolean) => {
-    readBacksRef.current += 1
     const epoch = hydrationEpochRef.current
     const marks = cells.map((c) => records.beginRead(`${c.rowKey}:${c.date}`))
     // Bounded: a read that does not answer leaves the value unknown, and "Læs igen" is the way out.
     let month: Awaited<ReturnType<typeof readMonth>> = null
-    if (holds() && mountedRef.current) {
-      await waitBounded(readMonth(env.year, env.month).then((m) => { month = m }), SAVE_QUEUE_WAIT_MS)
+    readBacksRef.current += 1
+    try {
+      // A page that is left starts no read; one already out still answers for the saves that wait
+      // for it, with no timer.
+      if (holds() && mountedRef.current) {
+        await waitBounded(readMonth(env.year, env.month).then((m) => { month = m }), SAVE_QUEUE_WAIT_MS, goneRef.current.signal)
+      }
+    } finally {
+      readBacksRef.current -= 1
+      // Whatever waited for this read may now start, once the cells below are settled.
+      queueMicrotask(startRoundWhenSaved)
     }
-    readBacksRef.current -= 1
-    // Whatever waited for this read may now start, once the cells below are settled.
-    queueMicrotask(startRoundWhenSaved)
     const answered = month as Awaited<ReturnType<typeof readMonth>>
     // A month no longer shown is settled in the records only; the shown cells are another month's.
     const current = dataMonthRef.current
@@ -1014,6 +1046,13 @@ export function SkemaPage() {
   const markClockDirty = useCallback((date: string) => {
     workTimeDirtyRef.current.add(date)
     workTimeQueuedRef.current.set(date, records.queue(`${CLOCK_TIMES}:${date}`, false))
+  }, [records])
+
+  /** "Sat tilbage" is said only of a cell whose stored value is what shows: not while another write
+      of it is out, or it has to be read. */
+  const putBack = useCallback((keys: string[]) => {
+    const unsettled = new Set(records.unsettledKeys())
+    return keys.filter((key) => !unsettled.has(key))
   }, [records])
 
   /** Records the answer of each day's write and reads back the days it leaves in doubt. */
@@ -1116,10 +1155,11 @@ export function SkemaPage() {
         if (revertDates.length > 0) {
           restoreWorkTimeDays(revertDates, seq)
           reseedPanelRef.current(revertDates, seq)
-          // A day with another save still out shows that save's times, not the stored ones.
-          noteRestored(cells, revertDates.filter((d) => !workTimeInFlightRef.current.has(d)).map((d) => `${CLOCK_TIMES}:${d}`))
         }
-        return settle() // resolved: reverted to the newest outstanding save, else server truth.
+        // Resolved: reverted to the newest outstanding save, else server truth.
+        const settled = settle()
+        noteRestored(cells, putBack(revertDates.map((d) => `${CLOCK_TIMES}:${d}`)))
+        return settled
       }
       if (result.status === 'ok') {
         // S73 Step-7a cycle-2 B2 — ADVANCE server truth on a SUCCESSFUL save, so a later 422
@@ -1174,7 +1214,7 @@ export function SkemaPage() {
       startRoundWhenSaved()
     })
     return save
-  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites, noteRequest, startRoundWhenSaved, noteRestored])
+  }, [saveSerial, announceRemoval, restoreWorkTimeDays, pageGone, login, records, markClockDirty, answerClockWrites, noteRequest, startRoundWhenSaved, noteRestored, putBack])
 
   /** Fire a workTime save for the given dirty dates (the month on screen; the payload is built
       from the live refs NOW). A day with intervals is posted; a day whose period rows were all
@@ -1432,10 +1472,7 @@ export function SkemaPage() {
         if (reverts.length > 0) showCells(reverts.map((r) => [`${r.rowKey}:${r.date}`, r.hours ?? undefined]))
         // Resolved: the rejected deltas dropped + reverted → nothing stale.
         const settled = settle()
-        // "Sat tilbage" only of a cell whose stored value is what shows: not while another write of
-        // it is out, or it has to be read.
-        const unsettled = new Set(records.unsettledKeys())
-        noteRestored(cells, reverts.map((r) => `${r.rowKey}:${r.date}`).filter((key) => !unsettled.has(key)))
+        noteRestored(cells, putBack(reverts.map((r) => `${r.rowKey}:${r.date}`)))
         return settled
       }
       // status 'failed' — re-queue FROM LIVE LOCAL STATE (B2), retryable, keeping the row's
@@ -1461,7 +1498,7 @@ export function SkemaPage() {
       startRoundWhenSaved()
     })
     return save
-  }, [saveSerial, announceRemoval, records, readBack, pageGone, login, noteRequest, showCells, startRoundWhenSaved, noteRestored, rows])
+  }, [saveSerial, announceRemoval, records, readBack, pageGone, login, noteRequest, showCells, startRoundWhenSaved, noteRestored, putBack, rows])
 
   const fireCellSave = useCallback((changes: PendingCell[]): Promise<SaveOutcome> => {
     const groups = new Map<string, PendingCell[]>()
@@ -1731,12 +1768,11 @@ export function SkemaPage() {
     return refetch(limited)
   }, [firePendingNow, refetch])
 
-  /** "Prøv igen" for the figures: what waits is sent, and its answer starts the round. */
+  /** "Prøv igen" for the figures: a round is owed, and starts like any other once what waits is
+      sent and answered. */
   const retryFigures = () => {
-    const out = unsettledSavesRef.current.size
+    figuresOwedRef.current = true
     firePendingNow()
-    if (unsettledSavesRef.current.size === out) void runRound()
-    else figuresOwedRef.current = true
   }
 
   useEffect(() => {
@@ -2287,7 +2323,7 @@ export function SkemaPage() {
       {readStale && (
         <Alert variant="error">
           Måneden kunne ikke læses igen. Den på skærmen kan være gammel.
-          <Button variant="ghost" size="sm" onClick={() => void sendThenRead(true)}>Læs måneden igen</Button>
+          <Button variant="ghost" size="sm" onClick={() => void sendThenRead(true)} {...trackFocus}>Læs måneden igen</Button>
         </Alert>
       )}
       {/* S147 fix-up 2 — a failed save / approve / send / reopen: its own dismissible alert,
@@ -2398,7 +2434,7 @@ export function SkemaPage() {
       {figuresOld && (
         <Alert variant="error">
           Saldo, fravær og advarsler kunne ikke opdateres. Tallene kan være gamle.
-          <Button variant="ghost" size="sm" onClick={retryFigures}>Prøv igen</Button>
+          <Button variant="ghost" size="sm" onClick={retryFigures} {...trackFocus}>Prøv igen</Button>
         </Alert>
       )}
 
