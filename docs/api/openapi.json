@@ -7219,14 +7219,26 @@
       "StatsTid.Backend.Api.Contracts.ConfigConstraintResponse": {
         "required": [
           "agreementCode",
+          "annualNormHours",
+          "eveningEnd",
+          "eveningRate",
+          "eveningStart",
           "eveningSupplementEnabled",
           "hasMerarbejde",
           "hasOvertime",
+          "holidayRate",
           "holidaySupplementEnabled",
+          "inForceToday",
+          "nightEnd",
+          "nightRate",
+          "nightStart",
           "nightSupplementEnabled",
+          "normModel",
           "okVersion",
           "onCallDutyEnabled",
           "onCallDutyRate",
+          "weekendSaturdayRate",
+          "weekendSundayRate",
           "weekendSupplementEnabled",
           "weeklyNormHours"
         ],
@@ -7264,6 +7276,56 @@
             "type": "boolean"
           },
           "onCallDutyRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "inForceToday": {
+            "type": "boolean"
+          },
+          "normModel": {
+            "enum": [
+              "WEEKLY_HOURS",
+              "ANNUAL_ACTIVITY"
+            ],
+            "type": "string"
+          },
+          "annualNormHours": {
+            "type": "number",
+            "format": "double"
+          },
+          "eveningStart": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "eveningEnd": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nightStart": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nightEnd": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "eveningRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "nightRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "weekendSaturdayRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "weekendSundayRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "holidayRate": {
             "type": "number",
             "format": "double"
           }
@@ -11498,6 +11560,7 @@
         "required": [
           "agreement",
           "awayToday",
+          "blankWeekdays",
           "decisionAt",
           "displayName",
           "employeeId",
@@ -11610,6 +11673,14 @@
           },
           "hasWarning": {
             "type": "boolean",
+            "nullable": true
+          },
+          "blankWeekdays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
             "nullable": true
           },
           "payrollExported": {
@@ -12892,7 +12963,6 @@
       },
       "StatsTid.Backend.Api.Endpoints.AdminEndpoints.CreateUserRequest": {
         "required": [
-          "agreementCode",
           "displayName",
           "okVersion",
           "password",
@@ -12922,7 +12992,8 @@
             "type": "string"
           },
           "agreementCode": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "okVersion": {
             "type": "string"
