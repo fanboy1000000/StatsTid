@@ -75,6 +75,7 @@ public sealed class PublisherStallReadYourWriteTests : IAsyncLifetime
         // Full Backend.Api schema (init.sql) — required so Program.cs seeders + the
         // projection tables + the outbox tables are all in place before the host boots.
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
+        await ProjectSeed.EnsureAsync(_harness.ConnectionString, "STY01", "PROJ-RYW-1");
         _factory = new StatsTidWebApplicationFactory(_harness.ConnectionString);
     }
 

@@ -146,7 +146,7 @@ public class SmokeTests
             {
                 year = entryDate.Year,
                 month = entryDate.Month,
-                entries = new[] { new { date = entryDateText, projectCode = "SMOKE-PROJ", hours = 7.4m } },
+                entries = new[] { new { date = entryDateText, projectCode = "DRIFT-01", hours = 7.4m } },
             })
         };
         WithAuth(saveRequest);

@@ -49,6 +49,9 @@ public class SkemaCellClearFixture : IAsyncLifetime
         _harness = await TestFixtures.DockerHarness.StartAsync();
         ConnectionString = _harness.ConnectionString;
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(ConnectionString);
+        // The project codes the classes on this fixture save hours on (S155 K1).
+        await ProjectSeed.EnsureAsync(ConnectionString, "STY01", "PRJ-1", "PRJ-A", "PRJ-B");
+        await ProjectSeed.EnsureAsync(ConnectionString, "STY02", "PRJ-1", "PRJ-A", "PRJ-B");
         // No leaver-flip job: a fact that seeds a departed employee must not race the 5-minute job.
         _factory = new StatsTidWebApplicationFactory(ConnectionString, withoutLeaverJob: true);
         Host = _factory.WithWebHostBuilder(builder =>

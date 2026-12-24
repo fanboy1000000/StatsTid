@@ -47,6 +47,10 @@ public sealed class SendCommandMatrixFixture : IAsyncLifetime
         await StatsTidWebApplicationFactory.ApplyFullSchemaAsync(_harness.ConnectionString);
         ConnectionString = _harness.ConnectionString;
         Db = new DbConnectionFactory(ConnectionString);
+        // The project codes the classes on this fixture save hours on (S155 K1).
+        await ProjectSeed.EnsureAsync(ConnectionString, "STY02",
+            "PROJ-S147", "PROJ-S148", "PROJ-S148-LK",
+            "PROJ-S136-NUL", "PROJ-S136-OK", "PROJ-S136-BAD", "PROJ-S136-POS", "PROJ-S136-WNL");
         Factory = new StatsTidWebApplicationFactory(ConnectionString, withoutLeaverJob: true); // S147 TASK-14719 fix-up 1: no leaver-flip job (see the factory ctor)
         _ = Factory.CreateClient(); // boot seeders (baseline org tree; init.sql already seeded STY01/02)
         Outbox = new PostgresEventStore(Db, new OutboxServiceContext("backend-api"));
