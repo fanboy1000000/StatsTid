@@ -381,6 +381,32 @@ public sealed class RoleAssignmentGrantRevokeEndpointTests : IAsyncLifetime
         Assert.Equal(0, await CountAssignmentsAsync(TargetEmp));
     }
 
+    /// <summary>
+    /// S156 / B-4a: what the roles page sends for scope "Global" (no <c>orgId</c> at all) is refused with 403 for a
+    /// LocalAdmin and stores nothing, for an ordinary role and for GLOBAL_ADMIN. The GlobalAdmin control sends the same body
+    /// and gets 201.
+    /// <para><b>Red conditions</b> (GUARD, passes today). Mutation for LOCAL_HR: remove the <c>HasGlobalScope</c> refusal in
+    /// the GLOBAL-scope branch of the grant route (the request answers 201 and stores a row). GLOBAL_ADMIN has two more
+    /// refusals behind it (the role's own scope rule and the privilege hierarchy): remove all three.</para>
+    /// </summary>
+    [Theory]
+    [Trait("S156", "GUARD")]
+    [InlineData("LOCAL_HR")]
+    [InlineData("GLOBAL_ADMIN")]
+    public async Task Grant_GlobalScopeWithoutOrg_ByLocalAdmin_Returns403_NoRowStored(string roleId)
+    {
+        var body = new { userId = TargetEmp, roleId, scopeType = "GLOBAL" };
+
+        var refused = await LocalAdminClient().PostAsJsonAsync("/api/admin/roles/grant", body);
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(0, await CountAssignmentsAsync(TargetEmp));
+
+        var admitted = await GlobalAdminClient().PostAsJsonAsync("/api/admin/roles/grant", body);
+        Assert.Equal(HttpStatusCode.Created, admitted.StatusCode);
+        Assert.Equal(1, await CountAssignmentsAsync(TargetEmp));
+    }
+
     // ════════════════════════════════════════════════════════════════════════════════
     //  S93 / ADR-035 slice 2 — flat role-scope grant guards (RED on pre-S93 code)
     // ════════════════════════════════════════════════════════════════════════════════
