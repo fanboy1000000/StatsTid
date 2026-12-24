@@ -1222,4 +1222,28 @@ describe('TeamOversigt — the mark for blank weekdays (S156)', () => {
     expect(fordeling.compareDocumentPosition(tom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(cell.textContent).not.toContain('—')
   })
+
+  // Ruling 59: the total "Advarsler" and the filter "Advarsel" count a row with blank days, once per person.
+  // RED on the base: both count `hasWarning` alone ("expected '2' to be '3'"). Adding the two marks up
+  // instead of counting people gives 4.
+  it('counts a person with blank days in the total and the filter, once when both marks show', async () => {
+    const user = userEvent.setup()
+    mockOverview([
+      ...marked,
+      withBlank({ periodId: 'p-5', employeeId: 'emp005', displayName: 'Emil Holm', hasWarning: true }, []),
+    ])
+    renderPage()
+    await screen.findByText('Anna Berg')
+    const card = screen.getByText('Advarsler', { selector: '.kpiLabel' }).closest('.kpiCard') as HTMLElement
+    expect(card.querySelector('.kpiValue')!.textContent?.trim()).toBe('3')
+
+    const chip = screen.getByRole('button', { name: /Advarsel/ })
+    expect(within(chip).getByText('3')).toBeInTheDocument()
+    await user.click(chip)
+    expect(screen.getByText('Anna Berg')).toBeInTheDocument() // blank days only
+    expect(screen.getByText('Bo Dahl')).toBeInTheDocument()   // both
+    expect(screen.getByText('Emil Holm')).toBeInTheDocument() // allocation only
+    expect(screen.queryByText('Carla Eng')).toBeNull()        // sent, no blank days
+    expect(screen.queryByText('David Friis')).toBeNull()      // not sent
+  })
 })
