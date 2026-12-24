@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type RefObject } from 'react'
-import type { BlankDayReason, BlankDaysRefusal } from '../lib/blankDays'
+import { listed, type BlankDayReason, type BlankDaysRefusal } from '../lib/blankDays'
 import { DANISH_MONTHS, formatDanishNumber } from '../lib/locale'
 import { Button } from './ui/Button'
 import { Dialog } from './ui/Dialog'
@@ -27,11 +27,6 @@ function shortDay(iso: string, withMonth: boolean): string {
   const date = new Date(`${iso}T00:00:00Z`)
   const day = `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()}.`
   return withMonth ? `${day} ${DANISH_MONTHS[date.getUTCMonth()].toLowerCase()}` : day
-}
-
-/** "fre 6., fre 13. og fre 20." */
-function listed(days: string[]): string {
-  return days.length < 2 ? days.join('') : `${days.slice(0, -1).join(', ')} og ${days[days.length - 1]}`
 }
 
 /** One sentence per reason that stops the send, naming its days (REF A2). */

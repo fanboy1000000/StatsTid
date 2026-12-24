@@ -15,6 +15,11 @@ function isDay(v: unknown): boolean {
   return !Number.isNaN(time) && new Date(time).toISOString().startsWith(v)
 }
 
+/** "3., 4. og 5.": the items of a Danish list of days. */
+export function listed(days: string[]): string {
+  return days.length < 2 ? days.join('') : `${days.slice(0, -1).join(', ')} og ${days[days.length - 1]}`
+}
+
 // A day that cannot be accepted always says why, with a reason this client has words for.
 function isBlankDay(v: unknown): v is BlankDay {
   if (!isObject(v) || !isDay(v.date)) return false

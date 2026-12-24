@@ -6,6 +6,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using StatsTid.Infrastructure;
+using ReportingLineModel = StatsTid.SharedKernel.Models.ReportingLine;
+using StatsTid.SharedKernel.Security;
+using StatsTid.Tests.Regression.TestSupport;
 using Xunit;
 
 namespace StatsTid.Tests.Regression.Approval;
@@ -33,7 +36,7 @@ public sealed class SendBlankDaysRecordTests : SendBlankDaysTestBase
     /// <summary>
     /// A-4, A-5. The browser acknowledges the four Fridays (one filled after the first refusal), a weekend day and a
     /// filled Monday. The column, the event and the audit row hold the three blank Fridays only, and the
-    /// <c>approval_audit</c> comment is unchanged.
+    /// <c>approval_audit</c> comment is unchanged. The leader's team-overview row reads the same three days.
     /// <para><b>Gate.</b> Mutation M13 (record the browser's dates) records 6, 7 and 9 March too.</para>
     /// </summary>
     [Fact]
@@ -52,6 +55,39 @@ public sealed class SendBlankDaysRecordTests : SendBlankDaysTestBase
         var periodId = (await FindPeriodIdAsync(emp, MarchStart, MarchEnd))!.Value;
         await AssertRecordedAsync(emp, periodId, "2026-03-13", "2026-03-20", "2026-03-27");
         Assert.Equal("Employee self-approval", await ReadFirstAuditCommentAsync(periodId, "SUBMITTED"));
+
+        // S156 K1: what the send stored is what the leader's list reads.
+        const string leader = "t154_r_a4_leader";
+        await SeedLeaderAsync(leader, emp, org);
+        using var leaderClient = ClientForRole(leader, StatsTidRoles.LocalLeader, org);
+        var overview = await leaderClient.GetAsync("/api/approval/team-overview?year=2026&month=3");
+        await AssertStatusAsync(overview, HttpStatusCode.OK);
+        using var body = JsonDocument.Parse(await overview.Content.ReadAsStringAsync());
+        var row = body.RootElement.GetProperty("employees").EnumerateArray()
+            .Single(e => e.GetProperty("employeeId").GetString() == emp);
+        BlankWeekdaysAssert.Listed(row, "2026-03-13", "2026-03-20", "2026-03-27");
+    }
+
+    /// <summary>A leader in <paramref name="org"/> whose authority over the employee is one reporting line.</summary>
+    private async Task SeedLeaderAsync(string leaderId, string employeeId, string org)
+    {
+        await RegressionSeed.SeedEmployeeAsync(Fx.ConnectionString, leaderId, org, "HK", "OK24", ensureOrg: false);
+        await ExecAsync(
+            "INSERT INTO role_assignments (user_id, role_id, org_id, scope_type, assigned_by) " +
+            "VALUES (@id, 'LOCAL_LEADER', @org, 'ORG_ONLY', 'TEST')",
+            ("id", leaderId), ("org", org));
+        await new ReportingLineRepository(Fx.Db).AssignAsync(null, new ReportingLineModel
+        {
+            ReportingLineId = Guid.Empty,
+            EmployeeId = employeeId,
+            ManagerId = leaderId,
+            OrganisationId = org,
+            Relationship = "PRIMARY",
+            EffectiveFrom = new DateOnly(2026, 1, 1),
+            Source = "MANUAL",
+            Version = 0,
+            CreatedBy = "TEST",
+        });
     }
 
     /// <summary>
