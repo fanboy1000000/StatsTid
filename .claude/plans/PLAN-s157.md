@@ -91,6 +91,8 @@ public sealed record SkemaSavedAbsence(DateOnly Date, string AbsenceType, decima
 
 ### K3. The page (15705)
 
+**Later rulings win here.** Rulings 105 to 107 replace the stop texts, step 3 of "The press" and the sentence on the blank-days answer. The last known month lives in `frontend/src/lib/monthSeen.ts`.
+
 **What the page remembers.** The *last known month*: for each absence (date and type) its hours and vacation days, and the month's status and version. It lives in `SkemaPage.tsx`; `cellRecords.ts` is not changed. The first load of a month sets it in silence. After that it changes only by Table A, by Table B or after a stop. The read for the vacation cards (`setRoundAbsences`) never changes it.
 
 **"To name"** is to show the line "Feriedage for … er ændret fra … til …". It stays until the month is sent, the person changes month, or closes it. One line per date and type: "fra" is the first value named, "til" the newest; back to the first value, the line goes. No value and 0 are equal, and so are a missing row and 0 days.
