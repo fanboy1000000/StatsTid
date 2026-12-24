@@ -437,8 +437,8 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
     /// <summary>The reopen guard is scoped to the manager-DECIDED (APPROVED) source state only. An
     /// HR/Admin reopening their OWN <c>APPROVED</c> period (a manager decision) is DENIED (403, SoD);
     /// reopening their OWN <c>EMPLOYEE_APPROVED → DRAFT</c> (a pre-approval self-undo — owner ruling
-    /// OQ-1a) is ALLOWED (200 → DRAFT), because a higher-role user files their own timesheet through the
-    /// Leader arm and blocking it would strand their own self-correction.</summary>
+    /// OQ-1a) is ALLOWED (200 → DRAFT), because a higher-role user files their own timesheet too, and
+    /// blocking it would strand their own self-correction.</summary>
     [Fact(Timeout = TwoMinutes)]
     public async Task ReopenSplit_HrSelfReopen_ApprovedDenied_EmployeeApprovedAllowed()
     {
@@ -459,9 +459,9 @@ public sealed class SelfApprovalGuardTests : IClassFixture<SelfApprovalGuardFixt
         Assert.Equal("DRAFT", await ReadStatusAsync(pEmpApproved));
     }
 
-    /// <summary>The Employee-role reopen arm is UNCHANGED: an ordinary employee reopening their OWN
-    /// <c>EMPLOYEE_APPROVED → DRAFT</c> still succeeds (200 → DRAFT). The guard lives only in the Leader
-    /// arm, so the two-step flow's self-undo is untouched.</summary>
+    /// <summary>One's own month, in every role: an ordinary employee reopening their OWN
+    /// <c>EMPLOYEE_APPROVED → DRAFT</c> succeeds (200 → DRAFT) as HR does above. The guard covers an
+    /// APPROVED month only, so the two-step flow's self-undo is untouched.</summary>
     [Fact(Timeout = TwoMinutes)]
     public async Task ReopenEmployeeArm_Unchanged_EmployeeSelfReopenEmployeeApproved_Allowed()
     {
