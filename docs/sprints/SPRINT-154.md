@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN 2026-12-23.** The server work and four of the five pages are merged. One question is with the owner (does the leader see the accepted blank days). |
+| **Status** | **OPEN 2026-12-23.** All server work and all pages are merged, except the leader's view. One question is with the owner (does the leader see the accepted blank days). |
 | **Theme** | A blank weekday warns instead of blocking; the project page works on the organisation the person chose; the audit page shows every change. Findings: QUAL-335, QUAL-336, QUAL-283, QUAL-315, QUAL-316, SEC-080, SEC-048. |
 | **Requirements** | `.claude/plans/s154/refinement/`. Rulings: `.claude/plans/s154/rulings/`. |
 | **Predecessor** | S153, closed 2026-12-23 at `2dc05fed`. |
@@ -35,7 +35,7 @@ Requirements: `REFINEMENT-s154-r2.md`. Plan: `.claude/plans/PLAN-s154.md`. No `(
 | TASK-15407 | DONE (`ux`), head `e180eedd`, merged `6bb1915c`. Step 5a: Codex BLOCKED in cycles 1 and 2 (a failed save nobody was told about; a lock of up to 30 seconds), both approve with warnings in cycle 3; the last fix (`e180eedd`) read by the Orchestrator, Step 7a covers it. The Orchestrator changed one line of the tests: the ban on "null" spares "Annuller" | The project page works on the chosen organisation |
 | TASK-15408 | DONE (`ux`), merged `d9845e7b`. Step 5a: both approve in cycles 1 and 2 | The audit page's error in Danish |
 | TASK-15409 | DONE (`ux`), merged `87da615b` and `f0de6053`. Step 5a: both approve with warnings in cycle 1; cycle 2 Fable APPROVED, Codex APPROVED-WITH-WARNINGS (met). Its focus change broke the wage type page; found by 15411's full run, corrected at `62c0bb37` | The dialog for blank days |
-| TASK-15410 | IN PROGRESS (`ux`). Step 5a cycle 1: both approve with warnings | The month page |
+| TASK-15410 | DONE (`ux`), head `acdc9c19`, merged `fb17a170`. Step 5a: both approve with warnings in cycle 1; cycle 2 Codex BLOCKED (a save without an answer was told as not saved); both approve with warnings in cycle 3. The Orchestrator corrected one test line after it (`acdc9c19`). M27 and M28 caught. vitest 2480 | The month page |
 | TASK-15411 | DONE (`ux`), merged with 15408. Step 5a: both approve in cycles 1 and 2 | HR sends a leaver's last month with blank days |
 | TASK-15412 | WAITS for the owner's answer to question 2 | The leader's view |
 | TASK-15413 | DONE (`api-integration`), head `66bbaaa7`, merged `4388b46e`. Step 5a: both APPROVED in cycle 2. Database 28 of 28; two more tests red before the last fix | Opened by 15403's review: a request the caller gave up on ends as cancelled |
