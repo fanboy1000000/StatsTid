@@ -1,3 +1,4 @@
+using StatsTid.SharedKernel.Calendar;
 using StatsTid.SharedKernel.Models;
 
 namespace StatsTid.RuleEngine.Api.Rules;
@@ -131,9 +132,12 @@ public static class FlexBalanceRule
                 continue;
             }
 
-            var counted = config.FlexDailyCreditCapHours is { } dailyCap && day.Worked > dailyCap
-                ? dailyCap
-                : day.Worked;
+            var (counted, difference) = DayFlex.ForDay(
+                worked: day.Worked,
+                credits: day.Credits,
+                norm: day.Norm,
+                reduction: day.Reduction,
+                dailyCap: config.FlexDailyCreditCapHours);
             dailyCapExcess += day.Worked - counted;
             worked += counted;
             credits += day.Credits;
@@ -145,7 +149,7 @@ public static class FlexBalanceRule
                 stretches.Add(current);
             }
             current.LastIndex = i;
-            current.Delta += counted + day.Credits - (day.Norm - day.Reduction);
+            current.Delta += difference;
         }
 
         var delta = worked + credits - effectiveNorm;
