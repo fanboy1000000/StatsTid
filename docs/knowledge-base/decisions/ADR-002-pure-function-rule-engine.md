@@ -25,12 +25,12 @@ The rule engine consists exclusively of pure functions with no I/O, no database 
 ## Consequences
 - Rule engine code (`src/RuleEngine/**`) must never import I/O libraries or infrastructure namespaces
 - Calendar data, agreement configs, and OK versions must be passed as parameters, not fetched
-- Any new rule must be provably deterministic via unit tests
+- Any new rule must be tested against figures worked out by hand from the agreement *(corrected S158, 2026-12-24, TASK-15805: "provably deterministic via unit tests" led to tests that called a pure function twice and could not fail, QUAL-113)*
 - Rule engine cannot be modified by the Security agent or any infrastructure change
 
 ## Agent Guidance
 - **Rule Engine Agent**: Every function must be a pure function. If you need external data, declare it as a parameter — never fetch it.
-- **Test & QA Agent**: Every rule must have determinism proof tests (same input → same output across multiple invocations).
+- **Test & QA Agent**: Test every rule against hand-worked figures, including the boundaries. Calling a pure function twice with the same input proves nothing. *(Corrected S158, 2026-12-24, TASK-15805, QUAL-113.)*
 - **All agents**: Never modify `src/RuleEngine/**` for non-rule concerns (auth, logging, etc.).
 
 ## Amendment 2026-10-20 (S145, ruling R11) — shared calendar arithmetic in `SharedKernel/Calendar`

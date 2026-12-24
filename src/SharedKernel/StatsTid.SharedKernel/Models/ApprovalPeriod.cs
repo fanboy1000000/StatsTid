@@ -8,7 +8,7 @@ public sealed class ApprovalPeriod
     public required DateOnly PeriodStart { get; init; }
     public required DateOnly PeriodEnd { get; init; }
     public required string PeriodType { get; init; }  // WEEKLY, MONTHLY
-    public required string Status { get; init; }  // DRAFT, SUBMITTED, APPROVED, REJECTED
+    public required string Status { get; init; }  // DRAFT, EMPLOYEE_APPROVED, APPROVED, REJECTED; SUBMITTED only on old rows
     public DateTime? SubmittedAt { get; init; }
     public string? SubmittedBy { get; init; }
     public string? ApprovedBy { get; init; }

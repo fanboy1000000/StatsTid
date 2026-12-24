@@ -55,7 +55,7 @@ internal static class ApprovalVisibility
 {
     /// <summary>True when the employee has sent the period to their manager — i.e. the manager may
     /// see its content. Statuses are the <c>approval_periods.status</c> CHECK set
-    /// (<c>docker/postgres/init.sql:1118-1119</c>) minus <c>DRAFT</c> and <c>REJECTED</c>.</summary>
+    /// (<c>approval_periods_status_check</c>, init.sql) minus <c>DRAFT</c> and <c>REJECTED</c>.</summary>
     internal static bool IsSubmittedToManager(string? status) =>
         status is "SUBMITTED" or "EMPLOYEE_APPROVED" or "APPROVED";
 }
