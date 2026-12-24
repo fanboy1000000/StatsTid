@@ -28,12 +28,20 @@ function word(step: SaveStep, names: SaveNames): string {
   return WORDS[step.field]
 }
 
-/** The word with what was typed, for a field that is not stored, so it can be typed again. Name and
-    e-mail are named by their word alone (K6's own sentence). */
-function wordWithValue(step: SaveStep, names: SaveNames): string {
+/** The fields HR types as text, which can be cleared. */
+const CLEARABLE: SaveField[] = ['email', 'position', 'birthDate', 'hireDate']
+
+/** The word with what was typed, for a field that is not stored, so it can be typed again. When the
+    drawer locks, name, e-mail and a cleared field are shown too; otherwise they are still in the
+    form and are named by their word alone. */
+function wordWithValue(step: SaveStep, names: SaveNames, locks: boolean): string {
   const typed = step.typed ?? ''
+  if (locks && typed === '' && CLEARABLE.includes(step.field)) return `${word(step, names)} (tom)`
   const value = (() => {
     switch (step.field) {
+      case 'displayName':
+      case 'email':
+        return locks ? typed : ''
       case 'partTime':
       case 'position':
       case 'agreement':
@@ -64,6 +72,7 @@ function storedAndNot(steps: SaveStep[], verdict: Verdict, names: SaveNames): st
   const stored = steps.filter((s) => s.outcome === 'stored')
   if (stored.length > 0) out.push(`Gemt: ${list(stored.map((s) => word(s, names)))}.`)
 
+  const locks = verdict !== 'nothing'
   const groups: { key: string; words: string[]; why: string }[] = []
   for (const step of steps) {
     if (step.outcome !== 'refused' && step.outcome !== 'notTried') continue
@@ -71,8 +80,9 @@ function storedAndNot(steps: SaveStep[], verdict: Verdict, names: SaveNames): st
     const why = step.outcome === 'notTried' ? 'ikke forsøgt' : verdict === 'conflict' ? '' : (step.reason ?? '')
     const key = `${step.outcome}|${why}`
     const last = groups[groups.length - 1]
-    if (last?.key === key) last.words.push(wordWithValue(step, names))
-    else groups.push({ key, words: [wordWithValue(step, names)], why })
+    const named = wordWithValue(step, names, locks)
+    if (last?.key === key) last.words.push(named)
+    else groups.push({ key, words: [named], why })
   }
   if (groups.length > 0) {
     const parts = groups.map((g) => `${list(g.words)}${g.why === '' ? '' : ` – ${g.why.replace(/\.$/, '')}`}`)
@@ -99,7 +109,7 @@ export function editMessage(
   const lists = storedAndNot(steps, verdict, names)
   if (verdict === 'conflict') return ['Medarbejderen er ændret af en anden.', ...lists].join(' ')
   if (verdict === 'uncertain') {
-    const unsure = list(steps.filter((s) => s.outcome === 'uncertain').map((s) => word(s, names)))
+    const unsure = list(steps.filter((s) => s.outcome === 'uncertain').map((s) => wordWithValue(s, names, true)))
     return [`Det er uvist, om ${unsure} blev gemt.`, ...lists].join(' ')
   }
   return lists.join(' ')

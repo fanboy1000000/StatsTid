@@ -191,7 +191,7 @@ export function DangerSection({
               type="button"
               className={styles.dangerBtn}
               onClick={handleConfirmSubmit}
-              disabled={busy}
+              disabled={disabled || busy}
               data-testid="danger-confirm-submit"
             >
               {busy ? 'Fjerner…' : 'Fjern medarbejder'}
@@ -231,7 +231,7 @@ export function DangerSection({
               type="button"
               className={styles.dangerBtn}
               onClick={handleReassignSubmit}
-              disabled={busy || !allChosen}
+              disabled={disabled || busy || !allChosen}
               data-testid="danger-reassign-submit"
             >
               {busy ? 'Fjerner…' : 'Fjern og omfordel'}

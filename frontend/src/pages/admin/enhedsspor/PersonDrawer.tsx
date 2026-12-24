@@ -22,7 +22,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Alert, Checkbox, Drawer } from '../../../components/ui'
+import { Alert, Checkbox, Drawer, ReadFailed } from '../../../components/ui'
 import { useOpeningToast } from '../editPerson/useOpeningToast'
 import { useAuth } from '../../../contexts/AuthContext'
 import { useEntitlementEligibility } from '../../../hooks/useEntitlementEligibility'
@@ -81,6 +81,8 @@ interface PersonDrawerProps {
   onSaved: (organisationId: string | null) => void
   /** The message of the half-stored save this opening follows; shown until the next save or close. */
   notice?: string
+  /** Create — reads the organisations again, when the chosen one is not in the list. */
+  onReloadOrganisations?: () => void | Promise<void>
   /** "Hent medarbejderen igen". Answers false when the lists could not be read. */
   onReopen?: (request: ReopenRequest) => Promise<boolean>
 }
@@ -122,6 +124,7 @@ export function PersonDrawer({
   onSaved,
   notice: openingNotice,
   onReopen,
+  onReloadOrganisations,
 }: PersonDrawerProps) {
   const isNew = !user
   const { toast, alive } = useOpeningToast(user?.displayName ?? '')
@@ -255,6 +258,24 @@ export function PersonDrawer({
   // The field whose second read is out ("Prøv igen" on a field that was not read).
   const [retrying, setRetrying] = useState<EntitlementRead | null>(null)
 
+  // Create: without the organisation's row there is no OK version to send, so "Opret" is not offered.
+  const orgRow = organizations.find((o) => o.orgId === stamdata.primaryOrgId)
+  const okVersion = orgRow?.okVersion
+  const orgUnread = isNew && !okVersion
+  const [reloadingOrgs, setReloadingOrgs] = useState(false)
+  // The row was missing when the drawer opened, so its default agreement is still to be taken.
+  const agreementUndefaultedRef = useRef(false)
+  useEffect(() => {
+    if (!agreementUndefaultedRef.current || !orgRow) return
+    agreementUndefaultedRef.current = false
+    setStamdata((s) => ({ ...s, agreementCode: orgRow.agreementCode }))
+  }, [orgRow])
+  const reloadOrganisations = async () => {
+    setReloadingOrgs(true)
+    await onReloadOrganisations?.()
+    setReloadingOrgs(false)
+  }
+
   // ── hydrate on open ─────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!open) return
@@ -279,6 +300,7 @@ export function PersonDrawer({
 
     if (isNew) {
       const orgId = defaultOrgId ?? organizations[0]?.orgId ?? ''
+      agreementUndefaultedRef.current = !organizations.some((o) => o.orgId === orgId)
       setStamdata({
         ...EMPTY_STAMDATA,
         primaryOrgId: orgId,
@@ -441,6 +463,8 @@ export function PersonDrawer({
   }
 
   const patchStamdata = useCallback((patch: Partial<StamdataFields>) => {
+    // A choice made here is not overwritten by a late default.
+    if (patch.agreementCode !== undefined || patch.primaryOrgId !== undefined) agreementUndefaultedRef.current = false
     setStamdata((s) => {
       const next = { ...s, ...patch }
       // When the Organisation changes the Placering set is invalid → reset to
@@ -473,6 +497,27 @@ export function PersonDrawer({
       return next
     })
   }, [organizations, draftApproverId, user, currentUnitId, isLeaderOfCurrentUnit])
+  // Reads the profile alone. As with the other fields, the person's version does not move.
+  const [retryingProfile, setRetryingProfile] = useState(false)
+  const retryProfile = async () => {
+    if (!user) return
+    setRetryingProfile(true)
+    const read = await fetchEmployeeProfileState(user.userId).catch((): ProfileRead => ({ kind: 'unknown' }))
+    if (read.kind === 'profile') {
+      const fields = {
+        partTimeFraction: read.snapshot.partTimeFraction.toFixed(3),
+        position: read.snapshot.position ?? '',
+      }
+      setProfile(fields)
+      profileBaselineRef.current = fields
+      setNoProfile(null)
+      setLive((l) => l && { ...l, profile: read.snapshot })
+    } else {
+      setNoProfile(read)
+    }
+    setRetryingProfile(false)
+  }
+
   const patchProfile = useCallback((patch: Partial<ProfileFields>) => {
     setProfile((p) => ({ ...p, ...patch }))
   }, [])
@@ -655,14 +700,12 @@ export function PersonDrawer({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (createPending || locked) return
+    if (createPending || locked || orgUnread) return
     setFormError(null)
     setNotice(null)
     setSaving(true)
     try {
       if (isNew) {
-        const okVersion =
-          organizations.find((o) => o.orgId === stamdata.primaryOrgId)?.okVersion ?? ''
         const result = await savePlacement({
           mode: 'create',
           createBody: {
@@ -673,7 +716,7 @@ export function PersonDrawer({
             email: stamdata.email || undefined,
             primaryOrgId: stamdata.primaryOrgId,
             agreementCode: stamdata.agreementCode,
-            okVersion,
+            okVersion: okVersion!,
             // apex → no approver; else the draft approver plants the PRIMARY edge
             // in the same create tx (S74 R9 atomic create+assign).
             approverId: apex ? undefined : draftApproverId ?? undefined,
@@ -920,6 +963,10 @@ export function PersonDrawer({
             </section>
           )}
 
+          {orgUnread && (
+            <ReadFailed what="Organisationer" busy={reloadingOrgs} onRetry={() => void reloadOrganisations()} />
+          )}
+
           <StamdataSection
             fields={stamdata}
             onChange={patchStamdata}
@@ -1080,6 +1127,8 @@ export function PersonDrawer({
                 disabled={busy}
                 selfLockNoteId={selfLockNoteId}
                 noProfile={noProfile}
+                onRetry={() => void retryProfile()}
+                retrying={retryingProfile}
                 employeeId={user.userId}
                 today={today}
                 employmentStart={live?.employmentStartInitial ?? ''}
@@ -1131,7 +1180,7 @@ export function PersonDrawer({
               <HrFactsSection employeeId={user.userId} today={today} disabled={busy} selfLockNoteId={selfLockNoteId} />
 
               {/* S150 / TASK-15095 — HR's flex cap exception; not on the actor's own record. */}
-              {!isSelf && <FlexCapExceptionSection key={user.userId} employeeId={user.userId} today={today} />}
+              {!isSelf && <FlexCapExceptionSection key={user.userId} employeeId={user.userId} today={today} disabled={locked} />}
             </>
           )}
 
@@ -1256,9 +1305,11 @@ export function PersonDrawer({
           <button type="button" className={styles.cancelBtn} onClick={onClose} disabled={waiting}>
             Annullér
           </button>
-          <button type="submit" className={styles.submitBtn} disabled={busy || createPending || dateBlockedReason !== null}>
-            {saving ? 'Gemmer...' : submitLabel}
-          </button>
+          {!orgUnread && (
+            <button type="submit" className={styles.submitBtn} disabled={busy || createPending || dateBlockedReason !== null}>
+              {saving ? 'Gemmer...' : submitLabel}
+            </button>
+          )}
         </div>
       </form>
     </Drawer>

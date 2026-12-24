@@ -90,6 +90,10 @@ export function StamdataSection({
           data-testid="ep-primary-org"
           aria-describedby={selfLockNoteId}
         >
+          {/* An organisation that is not in the list is shown by its id, never as another one. */}
+          {fields.primaryOrgId !== '' && !organizations.some((o) => o.orgId === fields.primaryOrgId) && (
+            <option value={fields.primaryOrgId}>{fields.primaryOrgId}</option>
+          )}
           {organizations.map((org) => (
             <option key={org.orgId} value={org.orgId}>
               {org.orgName} ({org.orgId})

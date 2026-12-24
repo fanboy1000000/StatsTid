@@ -228,6 +228,7 @@ export function OrganisationOgMedarbejdere() {
               onForward={goForward}
               onMutated={canEditUnits ? onUnitMutated : undefined}
               onRefetchRoster={refetchRoster}
+              onReloadOrganisations={fetchForest}
               onShowPerson={onNavigatePerson}
               focusPersonId={
                 pendingFocus && pendingFocus.organisationId === selected?.id

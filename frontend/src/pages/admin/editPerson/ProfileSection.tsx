@@ -8,9 +8,10 @@
 //
 // QUAL-268 (the owner's ruling of 2026-11-24) — with no profile covering today the section says so in
 // Danish instead of showing dead fields, and offers "Opret ny profil" only when the server's 404 said a
-// re-create is possible (`canCreate`); the form is `CreateProfilePanel`. A planned profile or an
-// unreadable answer offers nothing. The button is locked on one's own record (the server refuses it).
+// re-create is possible (`canCreate`); the form is `CreateProfilePanel`. A planned profile offers
+// nothing; an unreadable answer offers "Prøv igen". The button is locked on one's own record (the server refuses it).
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { ReadFailed } from '../../../components/ui'
 import styles from '../EditPersonDrawer.module.css'
 import { CreateProfilePanel, CREATE_PROFILE_FORM_ID } from './CreateProfilePanel'
 import { formatEffectiveDateLong } from './EffectiveDatePicker'
@@ -29,6 +30,10 @@ interface ProfileSectionProps {
   disabled?: boolean
   /** What the profile read said when no profile covers today (null/undefined: one does, or still loading). */
   noProfile?: ProfileRead | null
+  /** Reads the profile again, after a read that failed. */
+  onRetry: () => void
+  /** True while that read is out. */
+  retrying: boolean
   employeeId?: string
   /** The server-confirmed Copenhagen day; null when unresolvable (no create is offered then). */
   today?: string | null
@@ -48,6 +53,8 @@ export function ProfileSection({
   disabled = false,
   selfLockNoteId,
   noProfile = null,
+  onRetry,
+  retrying,
   employeeId = '',
   today = null,
   employmentStart = '',
@@ -146,9 +153,9 @@ export function ProfileSection({
       )}
 
       {unreadable && (
-        <p className={styles.helperText} data-testid="ep-profile-unreadable">
-          Profilen kunne ikke hentes. Luk panelet, og åbn medarbejderen igen.
-        </p>
+        <div data-testid="ep-profile-unreadable">
+          <ReadFailed what="Profilen" busy={retrying} onRetry={onRetry} />
+        </div>
       )}
 
       {showFields && (

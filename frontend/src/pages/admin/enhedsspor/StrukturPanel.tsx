@@ -109,6 +109,8 @@ interface StrukturPanelProps {
   /** Read an Organisation's list again and answer it, or null when it cannot be read; and show a
       person who has moved, as the search does. Both serve "Hent medarbejderen igen" (K6). */
   onRefetchRoster?: (organisationId: string) => Promise<RosterResponse | null>
+  /** Reads the organisations (the forest) again. */
+  onReloadOrganisations?: () => void | Promise<void>
   onShowPerson?: (orgNode: SelectedNode, personId: string) => void
   /** S123 T2 — the searched-person focus intent (the page's `pendingFocus`, scoped
       to the CURRENTLY-selected org). When set AND this org's roster has loaded,
@@ -273,6 +275,7 @@ export function StrukturPanel({
   onForward,
   onMutated,
   onRefetchRoster,
+  onReloadOrganisations,
   onShowPerson,
   focusPersonId,
   onFocusConsumed,
@@ -1840,6 +1843,7 @@ export function StrukturPanel({
           forest={forest}
           defaultOrgId={personDrawer.orgId}
           defaultUnitId={personDrawer.unitId}
+          onReloadOrganisations={onReloadOrganisations}
           onClose={closePersonDrawer}
           onSaved={onPersonSaved}
           onReopen={reopenPerson}
