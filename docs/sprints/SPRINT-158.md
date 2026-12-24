@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **IN PROGRESS** (opened 2026-12-24) |
+| **Status** | **CLOSED** 2026-12-24. K = `c847e7d864c11506cb011ccb2cc7622b2238aaa2`, its CI run [51670208670](https://github.com/fanboy1000000/StatsTid/actions/runs/51670208670) green on every job |
 | **Theme** | A check goes red when something is wrong, and a document says what the code does. Findings: QUAL-326 to 329. |
 | **Plan** | `.claude/plans/PLAN-s158.md`, the file reviewed at Step 0b. |
 | **Requirements** | `.claude/plans/s158/refinement/`. Rulings: `.claude/plans/s158/rulings/`. |
@@ -63,6 +63,17 @@ Constraint validator: 15803 failed on a comment, which was corrected; 15804 pass
 | Cycle | Codex | Fable | What changed |
 |---|---|---|---|
 | 1, on `886f9754` | A-W-W 0/3/1 | A-W-W 0/3/6 | TASK-15807: quoted text is kept and run-time SQL stops the reader. AGENTS.md gave a command that reviews nothing after "commit first". Three reviews I had overwritten or not saved were recovered from the transcripts. Ruling 63 |
+| 2, on `c847e7d8` (K) | A-W-W 0/2/0 | A-W-W 0/1/3 | Nothing in K. Two rare spellings go to the register (ruling 65), two reviews were saved |
+
+TASK-15807 had its own check in between (Fable A-W-W 0/1/4, ruling 64): its first commit lost a block behind a long comment, and the second reads it.
+
+**Unproven notes from Step 7a:** Codex, evidence missing from its packet: **answered**, the reports and the trial run hold it, and the close's own record is read before the push. Fable, ADR-038 still carried a sentence ADR-008 had struck: **fixed**, it points to ADR-008.
+
+**Tests on K:** 2692u · 222 demoseed · 5108r · 14s · 3166fe · e2e 8. (unit 1629 → 1609 and regression 3930 → 3913 test methods: 38 deleted, 1 added.)
+
+**The close itself:** the check's record line for this close, and the four points of WORKFLOW step 7 (c), are read before master is pushed and stand in the next record, because the close commit cannot hold its own proof.
+
+**To know before the next close:** the check asks about the version's own run and no longer about master's, so a version without a run is blocked. If GitHub cannot be asked, the close is allowed with a note, and the point is checked by hand. No waiver was used.
 
 ## Task ledger
 

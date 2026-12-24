@@ -8,6 +8,17 @@
 > true in September. Supersede by adding a section; leave the old one standing.
 
 
+## S158 re-grade (2026-12-24) — checks that prove what they claim
+
+No grade changes. What moved inside them:
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Test Suite** | A → **A** (held, ▲) | 38 tests that could not fail are gone (unit 1629 → 1609 methods, regression 3930 → 3913). The numbers fall, and what they prove does not. |
+| **CI and tooling** | held, ▲ | The demo data is really loaded; a scan that did not run is red; the schema document shows 280 rules, was 88, and stops on what it cannot read. |
+| **Governance / review effectiveness** | held, ▲ | The close check judges the version being closed (QUAL-326). 28 prepared cases that passed the old check are blocked. |
+| **Documentation** | held, ▲ | No decision record teaches access to what lies below an organisation any more (QUAL-329). Open: the product specification, which is the owner's. |
+
 ## S157 re-grade (2026-12-24) — what is stored stays right
 
 No grade changes. What moved inside them:
