@@ -483,6 +483,10 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Check the schema document's reader itself
+        # It stops on a table rule it cannot read; these cases prove that it does (QUAL-327).
+        run: python tools/generate_db_schema.py --selftest
+
       - name: Run doc-consistency gate
         # Hard-fails on: db-schema.md drift vs init.sql, KB INDEX orphans/dangling links,
         # and sprints that shipped in git with no SPRINT-<n>.md log. Freshness is report-only.
