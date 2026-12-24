@@ -10,6 +10,7 @@ import { SkemaPage } from '../SkemaPage'
 import { flushAndLock, lock } from '../../lib/pageSaves'
 import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
+import { MONTH_TOKEN } from '../../test/skemaMonthFixtures'
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { employeeId: 'emp001', role: 'Employee' }, role: 'Employee', orgId: 'STY01' }),
@@ -35,7 +36,7 @@ let stored: number | undefined
 
 function makeMonth(month = 3): SkemaMonthData {
   return {
-    year: 2026, month, daysInMonth: month === 3 ? 31 : 30, projects: [drift], absenceTypes: [VACATION],
+    year: 2026, month, monthToken: MONTH_TOKEN, daysInMonth: month === 3 ? 31 : 30, projects: [drift], absenceTypes: [VACATION],
     entries: stored === undefined || month !== 3 ? [] : [{ date: DAY, projectCode: 'DRIFT', hours: stored }],
     absences: [], approval: null, employeeDeadline: '2026-04-05', managerDeadline: '2026-04-10',
     workTime: [{ date: DAY, intervals: [{ start: '08:00', end: '16:00', invalid: false }] }],

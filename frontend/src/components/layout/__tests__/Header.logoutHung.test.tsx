@@ -23,6 +23,7 @@ import { AuthProvider, useAuth } from '../../../contexts/AuthContext'
 import { Header } from '../Header'
 import { SkemaPage } from '../../../pages/SkemaPage'
 import type { SkemaMonthData } from '../../../types'
+import { MONTH_TOKEN } from '../../../test/skemaMonthFixtures'
 
 const TOKEN_KEY = 'statstid_token'
 const USER_KEY = 'statstid_user'
@@ -68,6 +69,7 @@ function makeMonth(): SkemaMonthData {
   return {
     year: 2026,
     month: 3,
+    monthToken: MONTH_TOKEN,
     daysInMonth: 31,
     projects: [drift],
     absenceTypes: [VACATION],

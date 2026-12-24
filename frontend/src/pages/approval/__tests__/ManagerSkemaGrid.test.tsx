@@ -28,6 +28,7 @@ const stable = vi.hoisted(() => {
   const monthData: SkemaMonthData = {
     year: 2026,
     month: 3,
+    monthToken: 'month-token',
     daysInMonth: 31,
     projects: [],
     absenceTypes: [],

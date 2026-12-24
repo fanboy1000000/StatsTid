@@ -273,6 +273,32 @@ describe('S157 criterion 17b: the month moved while the page was open', () => {
     expectSent()
   })
 
+  // Ruling 87 (b).
+  it('RED two differences are joined with ", "', async () => {
+    await openMarch()
+    server.otherSetsEntry(marchDate(3), 'DRIFT', 7)
+    server.otherSetsTimes(D5, '08:00', '15:00')
+
+    await send()
+    expectStopped()
+    const named = stop().slice(stop().indexOf(STOPPED) + STOPPED.length, stop().indexOf(`. ${AGAIN}`))
+    expect(named.split(', ').sort()).toEqual(['Arbejdstiden for 05-03-2026 er ændret', 'Drift & support 3. marts'])
+  })
+
+  // Ruling 87 (c). A sent month offers no button unless its status is SUBMITTED, which is the one
+  // way to press while a sent status is the known one.
+  it('RED a sent month that is a draft again: "Måneden er genåbnet"; the next press sends', async () => {
+    server.march = base({ approval: approval('SUBMITTED') })
+    await openMarch()
+    server.otherSetsApproval({ ...approval('DRAFT'), version: 4 })
+
+    await send()
+    expectStopped('Måneden er genåbnet')
+
+    await send()
+    expectSent()
+  })
+
   it('RED clock times changed by HR: named, shown; the next press sends', async () => {
     await openMarch()
     server.otherSetsTimes(D5, '08:00', '15:00')

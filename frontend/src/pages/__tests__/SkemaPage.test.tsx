@@ -56,6 +56,7 @@ import {
 } from '../../hooks/useSkema'
 import type { SkemaMonthData } from '../../types'
 import type { BalanceSummary as BalanceSummaryData } from '../../hooks/useBalanceSummary'
+import { MONTH_TOKEN } from '../../test/skemaMonthFixtures'
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -112,6 +113,7 @@ function makeMonthData(overrides: Partial<SkemaMonthData> = {}): SkemaMonthData 
   return {
     year: 2026,
     month: 3,
+    monthToken: MONTH_TOKEN,
     daysInMonth: 31,
     // The 7201 contract: this user is CONFIGURED, so `projects` is the VISIBLE
     // selection ONLY (= rowPreferences.projects here); the full catalog (incl.

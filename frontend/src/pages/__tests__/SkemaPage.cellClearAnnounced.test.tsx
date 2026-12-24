@@ -25,6 +25,7 @@ const { fileURLToPath } = (await import(/* @vite-ignore */ 'node:url' as string)
 const thisFile = fileURLToPath(import.meta.url)
 const srOnlyCss = readFileSync(thisFile.replace(/[^/\\]*$/, '') + '../SkemaPage.module.css', 'utf8')
 import type { SkemaMonthData } from '../../types'
+import { MONTH_TOKEN } from '../../test/skemaMonthFixtures'
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -60,6 +61,7 @@ function makeMonth(over: Partial<SkemaMonthData> = {}): SkemaMonthData {
   return {
     year: 2026,
     month: 3,
+    monthToken: MONTH_TOKEN,
     daysInMonth: 31,
     projects: [drift],
     absenceTypes: [VACATION],

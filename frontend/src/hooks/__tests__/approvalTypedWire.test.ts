@@ -8,10 +8,7 @@
 //    identically;
 //  • the delegate trio: GET url; POST body verbatim; DELETE with NO body and
 //    the typed `{revokedCount}` derivation (previously declared `<void>`);
-//  • THE NAMED REQUEST DELTA (the S112 rule): employee-approve binds NO request
-//    DTO — the legacy calls sent a literal `{}` body, the typed form sends NO
-//    body (the backend handler takes only the periodId route param and never
-//    reads a body — ApprovalEndpoints.cs:1344). Pinned as `body === undefined`.
+//  • both send routes carry the month's `monthToken` in their body (PLAN-s157 K1).
 //  • reopen mutation bodies stay byte-identical. (S127 / TASK-12707: the submit
 //    body pin is gone — `POST /api/approval/submit` was retired and its two-call
 //    flow collapsed into one `POST /api/approval/send`.)
@@ -264,19 +261,38 @@ describe('useSkema approval slice — typed mutations (incl. THE named no-body d
     })
   }
 
+  // The hook's send functions take the token of the read the page compared, last (PLAN-s157 K3):
+  // employeeApprove(periodId, acknowledgedBlankDays?, monthToken?) and
+  // submitAndApprove(acknowledgedBlankDays?, monthToken?). The casts keep this compiling before the
+  // parameter exists.
+  type Skema = ReturnType<typeof useSkema>
+  const approveWith = (skema: Skema) => skema.employeeApprove as
+    (periodId: string, acknowledgedBlankDays?: string[], monthToken?: string) => ReturnType<Skema['employeeApprove']>
+  const sendWith = (skema: Skema) => skema.submitAndApprove as
+    (acknowledgedBlankDays?: string[], monthToken?: string) => ReturnType<Skema['submitAndApprove']>
+
   async function mountSkema() {
     const rendered = renderHook(() => useSkema('EMP001', 2026, 7))
     await waitFor(() => expect(rendered.result.current.loading).toBe(false))
     return rendered
   }
 
-  it('employeeApprove: POST /api/approval/{periodId}/employee-approve with NO body (was `{}` — the named delta)', async () => {
+  // Red until the page is built: the body is undefined.
+  it('S157 RED employeeApprove: POST /api/approval/{periodId}/employee-approve with {monthToken}', async () => {
     const calls = skemaCalls()
     const { result } = await mountSkema()
-    await act(async () => { await result.current.employeeApprove('p-1') })
+    await act(async () => { await approveWith(result.current)('p-1', undefined, 'tok-1') })
     const post = calls.find(c => c.method === 'POST')!
     expect(post.url).toBe('/api/approval/p-1/employee-approve')
-    expect(post.body).toBeUndefined() // legacy sent {}; the op binds no DTO
+    expect(post.body).toEqual({ monthToken: 'tok-1' })
+  })
+
+  // Red until the page is built: the body holds the blank days only.
+  it('S157 RED employeeApprove with accepted blank days: both in the body', async () => {
+    const calls = skemaCalls()
+    const { result } = await mountSkema()
+    await act(async () => { await approveWith(result.current)('p-1', ['2026-07-03'], 'tok-1') })
+    expect(calls.find(c => c.method === 'POST')!.body).toEqual({ acknowledgedBlankDays: ['2026-07-03'], monthToken: 'tok-1' })
   })
 
   // S127 / TASK-12707 — was: "submit body byte-identical, then employee-approve on the returned
@@ -284,15 +300,16 @@ describe('useSkema approval slice — typed mutations (incl. THE named no-body d
   // periodStart/periodEnd (the caller-supplied-range defect), an `orgId` and an `agreementCode` from
   // the auth context, and a client-side `okVersion` derivation — all five are now server-resolved,
   // and the count assertion below is what makes their absence provable rather than asserted.
-  it('submitAndApprove: exactly ONE POST — /api/approval/send with {employeeId, year, month} and nothing else', async () => {
+  // Red until the page is built: the body has no monthToken.
+  it('S157 RED submitAndApprove: exactly ONE POST — /api/approval/send with {employeeId, year, month, monthToken} and nothing else', async () => {
     const calls = skemaCalls()
     const { result } = await mountSkema()
-    await act(async () => { await result.current.submitAndApprove() })
+    await act(async () => { await sendWith(result.current)(undefined, 'tok-1') })
     const posts = calls.filter(c => c.method === 'POST')
     expect(posts).toHaveLength(1)
     expect(posts[0].url).toBe('/api/approval/send')
     // toEqual on the WHOLE body: an extra field (a re-added orgId, a period range) fails here.
-    expect(posts[0].body).toEqual({ employeeId: 'EMP001', year: 2026, month: 7 })
+    expect(posts[0].body).toEqual({ employeeId: 'EMP001', year: 2026, month: 7, monthToken: 'tok-1' })
   })
 
   it('reopenPeriod: POST /api/approval/{periodId}/reopen with the default reason body', async () => {

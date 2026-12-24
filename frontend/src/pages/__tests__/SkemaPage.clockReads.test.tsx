@@ -15,6 +15,7 @@ import { SkemaPage } from '../SkemaPage'
 import { storeTestLogin } from '../../test/login'
 import { endLogin, flushAndLock } from '../../lib/pageSaves'
 import type { SkemaMonthData } from '../../types'
+import { MONTH_TOKEN } from '../../test/skemaMonthFixtures'
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -43,7 +44,7 @@ function makeMonth(month: number, end: string | null): SkemaMonthData {
   const days = Array.from({ length: 30 }, (_, i) => `2026-${mm}-${String(i + 1).padStart(2, '0')}`)
   const march = month === 3
   return {
-    year: 2026, month, daysInMonth: 30, projects: [drift], absenceTypes: [],
+    year: 2026, month, monthToken: MONTH_TOKEN, daysInMonth: 30, projects: [drift], absenceTypes: [],
     entries: march && !bare ? [{ date: '2026-03-05', projectCode: 'DRIFT', hours: 8 }] : [],
     absences: [],
     approval: march ? { periodId: 'p-1', status: 'REJECTED', version: 2 } as SkemaMonthData['approval'] : null,

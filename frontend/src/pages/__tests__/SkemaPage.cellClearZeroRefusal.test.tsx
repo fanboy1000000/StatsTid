@@ -14,6 +14,7 @@ import { renderWithCalendar } from '../../test/renderWithCalendar'
 import { SkemaPage } from '../SkemaPage'
 import { storeTestLogin } from '../../test/login'
 import type { SkemaMonthData } from '../../types'
+import { MONTH_TOKEN } from '../../test/skemaMonthFixtures'
 
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
@@ -52,6 +53,7 @@ const drift = { projectId: 'p-drift', projectCode: 'DRIFT', projectName: 'Drift 
 const month: SkemaMonthData = {
   year: 2026,
   month: 3,
+  monthToken: MONTH_TOKEN,
   daysInMonth: 31,
   projects: [drift],
   absenceTypes: [],
