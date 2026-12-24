@@ -67,7 +67,10 @@ public sealed record MonthContent
     private static string Period(WorkInterval interval) =>
         WorkClock.TryReadInterval(interval.Start, interval.End, out TimeOnly from, out TimeOnly to)
             ? $"{Time(from)}-{Time(to)}"
-            : $"?{Uri.EscapeDataString(interval.Start ?? "")}~{Uri.EscapeDataString(interval.End ?? "")}";
+            : $"?{Unreadable(interval.Start)}~{Unreadable(interval.End)}";
+
+    // "~" separates the two values here, and EscapeDataString leaves it alone.
+    private static string Unreadable(string? value) => Uri.EscapeDataString(value ?? "").Replace("~", "%7E");
 
     private static string Time(TimeOnly time) => time.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
 }
