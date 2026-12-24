@@ -347,7 +347,7 @@ public static class ApprovalEndpoints
 
             return await ExecuteSendAsync(
                 context.GetActorContext(), context.Response, request.EmployeeId, monthStart, monthEnd,
-                request.AcknowledgedBlankDays,
+                request.AcknowledgedBlankDays, request.MonthToken,
                 new SendCommandServices(
                     approvalRepo, userRepo, userAgreementCodeRepo, scopeValidator, connectionFactory,
                     timeEntryRepo, absenceRepo, workTimeRepo, outbox, auditMapper, auditRepo,
@@ -1969,7 +1969,7 @@ public static class ApprovalEndpoints
 
             return await ExecuteSendAsync(
                 context.GetActorContext(), context.Response, period.EmployeeId, period.PeriodStart, period.PeriodEnd,
-                request?.AcknowledgedBlankDays,
+                request?.AcknowledgedBlankDays, request?.MonthToken,
                 new SendCommandServices(
                     approvalRepo, userRepo, userAgreementCodeRepo, scopeValidator, connectionFactory,
                     timeEntryRepo, absenceRepo, workTimeRepo, outbox, auditMapper, auditRepo,
@@ -2355,7 +2355,7 @@ public static class ApprovalEndpoints
     /// transaction opened, which made them advisory. Required order, both adapters:
     /// (1) adapter pre-read → (2) tx at READ COMMITTED → (3) advisory lock, first statement →
     /// (4) authoritative re-read by natural key → (5) role floor + the ADR-040 D3 subject-state
-    /// floor (S138), then the employment period, unreadable clock times, the allocation and last the
+    /// floor (S138), then the employment period, the month token, unreadable clock times, the allocation and last the
     /// blank days, so nobody accepts blank days and is then refused for something else → (6)
     /// conditional transition, follow-up UPDATE, event, audit.</para>
     /// </summary>
@@ -2364,6 +2364,8 @@ public static class ApprovalEndpoints
     /// <param name="monthEnd">The last day of that same month.</param>
     /// <param name="acknowledgedBlankDays">The blank days the sender was shown and accepted. Compared with the
     /// server's own list at (5f) and never recorded.</param>
+    /// <param name="monthToken">The token of the month the sender read. Null: the sender was shown no hours (HR's
+    /// follow-up list), and nothing is compared.</param>
     private static async Task<IResult> ExecuteSendAsync(
         ActorContext actor,
         HttpResponse response,
@@ -2371,6 +2373,7 @@ public static class ApprovalEndpoints
         DateOnly monthStart,
         DateOnly monthEnd,
         IReadOnlyList<DateOnly>? acknowledgedBlankDays,
+        string? monthToken,
         SendCommandServices svc,
         CancellationToken ct)
     {
@@ -2692,6 +2695,17 @@ public static class ApprovalEndpoints
         var workTimeRows = await svc.WorkTimeRepo.GetByEmployeeAndDateRangeAsync(
             employeeId, monthStart, monthEnd, ct);
 
+        // The sender's month must be the stored one (QUAL-338). Compared on the rows read under the lock, so no save
+        // can come between, and before the content is judged: a verdict on hours the sender has not seen would
+        // mislead. Only null means "no token"; an empty text is a token that does not match.
+        if (monthToken is not null
+            && monthToken != MonthContent.From(timeEntries, absences, workTimeRows, existing).Token())
+            return Results.Conflict(new
+            {
+                error = "month_changed_since_read",
+                message = "Måneden er ændret, siden den blev læst. Se timerne igennem, og send den igen.",
+            });
+
         // A period that cannot be read would count 0 below, so it is refused by name before the
         // comparison can blame the project hours for it (QUAL-276).
         if (UnreadableWorkTimeRefusal(workTimeRows, svc.LoggerFactory, dates =>
@@ -2961,6 +2975,10 @@ public static class ApprovalEndpoints
         /// <summary>The blank days the sender was shown and accepts (QUAL-335); a date that is not blank is
         /// ignored.</summary>
         public IReadOnlyList<DateOnly>? AcknowledgedBlankDays { get; init; }
+
+        /// <summary>The month read's <c>monthToken</c>. When given, the send is refused if the month has changed
+        /// since that read.</summary>
+        public string? MonthToken { get; init; }
     }
 
     /// <summary>The optional <c>POST /api/approval/{periodId}/employee-approve</c> body.</summary>
@@ -2968,6 +2986,9 @@ public static class ApprovalEndpoints
     {
         /// <inheritdoc cref="SendPeriodRequest.AcknowledgedBlankDays"/>
         public IReadOnlyList<DateOnly>? AcknowledgedBlankDays { get; init; }
+
+        /// <inheritdoc cref="SendPeriodRequest.MonthToken"/>
+        public string? MonthToken { get; init; }
     }
 
     private sealed class RejectPeriodRequest

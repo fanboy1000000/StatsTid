@@ -58,7 +58,7 @@ The text is these lines, each ended by `\n`, in this order. Within a section the
 | `P\|{id}\|{status}\|{version}` | The month's period | Id as `D`; no period: `P\|-\|-\|0` |
 | `E\|{date}\|{project}\|{hours}` | One per entry row | No project: `-`. Else `=` and `Uri.EscapeDataString(taskId)` |
 | `A\|{date}\|={type}\|{hours}\|{days}` | One per absence row | The type escaped the same way. No vacation days: `-` |
-| `W\|{date}\|{from}-{to};{from}-{to}` | One per day with periods | `HH:mm:ss`, in stored order. A period `WorkClock.TryReadInterval` cannot read: `?`, the escaped start, `~`, the escaped end |
+| `W\|{date}\|{from}-{to};{from}-{to}` | One per day with periods | `HH:mm:ss`, in stored order. A period `WorkClock.TryReadInterval` cannot read: `?`, the escaped start, `~`, the escaped end; a `~` inside a value is `%7E` (ruling 82) |
 
 Dates `yyyy-MM-dd`. Numbers rounded to four decimals, away from zero, written `0.0000`, invariant. Rows with 0 hours and days without periods are left out. **One row per cell.** The database allows one current row per cell (`docker/postgres/init.sql:3438`, `:3442`), and nothing writes the old additive rows any more. K3 says what the page does if there are two all the same. Not in the token: an entry's activity type and its start and end time (ruling 34).
 

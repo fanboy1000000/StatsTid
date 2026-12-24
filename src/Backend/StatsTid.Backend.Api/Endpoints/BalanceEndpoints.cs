@@ -1,3 +1,4 @@
+using System.Text.Json;
 using StatsTid.Auth;
 using StatsTid.Backend.Api.Contracts;
 using StatsTid.Backend.Api.Services;
@@ -60,6 +61,7 @@ public static class BalanceEndpoints
             IEmploymentProfileResolver profileResolver,
             // S128 / TASK-12804 (RES-002) — period resolution for the leader-tier month gate.
             ApprovalPeriodRepository approvalRepo,
+            ILoggerFactory loggerFactory,
             HttpContext context,
             CancellationToken ct) =>
         {
@@ -380,7 +382,7 @@ public static class BalanceEndpoints
                         employeeId, ec.EntitlementType, entitlementYear, ct);
 
                     decimal displayedRemaining;
-                    SettlementDispositionInfo? settlementInfo; // S120 / TASK-12000 — the shared 7-key record
+                    SettlementDispositionInfo? settlementInfo; // S120 / TASK-12000 — the shared 8-key record
                     if (settlement is null)
                     {
                         // Unsettled — unchanged.
@@ -408,7 +410,8 @@ public static class BalanceEndpoints
                             ForfeitDays: settlement.ForfeitDays,     // §34 — == the D9 expiring bucket
                             ForfeitPending: false,
                             ReviewDisposition: settlement.ReviewDisposition,           // FORFEIT / WAIVED / null
-                            ClaimDispositionDays: settlement.ClaimDispositionDays);    // non-null iff MODREGNING/WAIVED
+                            ClaimDispositionDays: settlement.ClaimDispositionDays,     // non-null iff MODREGNING/WAIVED
+                            DaysOwed: 0m);
                     }
                     else
                     {
@@ -419,15 +422,20 @@ public static class BalanceEndpoints
                         // claim fields are surfaced for shape-uniformity with the SETTLED branch — a
                         // PENDING_REVIEW row can carry reviewDisposition only as the DEFER marker, and
                         // claimDispositionDays is always null here by the 7100 pairing CHECK.)
-                        displayedRemaining = Math.Round(settlement.ForfeitDays, 2);
+                        // Unless the row is a debt: then forfeit_days holds the days owed, not days left.
+                        // A guard: a leaver's debt row exists only once the person is deactivated, and
+                        // this summary does not answer for a deactivated person.
+                        var daysOwed = DaysOwedOn(settlement, loggerFactory);
+                        displayedRemaining = daysOwed > 0m ? -daysOwed : Math.Round(settlement.ForfeitDays, 2);
                         settlementInfo = new SettlementDispositionInfo(
                             State: settlement.SettlementState,
                             TransferDays: settlement.TransferDays,
                             PayoutDays: settlement.PayoutDays,
-                            ForfeitDays: settlement.ForfeitDays,
-                            ForfeitPending: true,
+                            ForfeitDays: daysOwed > 0m ? 0m : settlement.ForfeitDays,
+                            ForfeitPending: daysOwed == 0m,
                             ReviewDisposition: settlement.ReviewDisposition,           // DEFER / null
-                            ClaimDispositionDays: settlement.ClaimDispositionDays);    // always null (CHECK)
+                            ClaimDispositionDays: settlement.ClaimDispositionDays,     // always null (CHECK)
+                            DaysOwed: daysOwed);
                     }
 
                     DanishLabels.TryGetValue(ec.EntitlementType, out var label);
@@ -988,6 +996,12 @@ public static class BalanceEndpoints
             var seniorDayEligible = seniorMinAge is null
                 || (user.BirthDate is { } dob && AgeAsOf(dob, today) >= seniorMinAge.Value);
 
+            // The closed year and the tile can be the same settlement row (a coming year is asked for): judge
+            // it once, so an unreadable snapshot gives one Error line per answer.
+            var owedByRow = new Dictionary<VacationSettlementRow, decimal>();
+            decimal DaysOwedOnce(VacationSettlementRow row) =>
+                owedByRow.TryGetValue(row, out var known) ? known : owedByRow[row] = DaysOwedOn(row, loggerFactory);
+
             // ── Categories: saldo[12] + afholdt[12] + expiring + boundaryMonth ──
             var categories = new List<YearOverviewCategory>(YearOverviewCategoryTypes.Length); // S120 — typed
             foreach (var type in YearOverviewCategoryTypes)
@@ -1289,27 +1303,31 @@ public static class BalanceEndpoints
                     employeeId, type, closedEntYear, ct);
 
                 decimal displayedExpiring = expiring;
-                SettlementDispositionInfo? disposition = null; // S120 — the shared 7-key record
+                SettlementDispositionInfo? disposition = null; // S120 — the shared 8-key record
                 if (closedSettlement is not null)
                 {
                     var pending = !string.Equals(
                         closedSettlement.SettlementState, "SETTLED", StringComparison.Ordinal);
-                    // Pin the D9 figure to the recorded §34 bucket (deterministic source).
-                    displayedExpiring = Math.Round(closedSettlement.ForfeitDays, 2);
+                    var daysOwed = DaysOwedOnce(closedSettlement);
+                    // Pin the D9 figure to the recorded §34 bucket (deterministic source). For a debt
+                    // that column holds the days owed, and nothing is about to lapse.
+                    var forfeitDays = daysOwed > 0m ? 0m : closedSettlement.ForfeitDays;
+                    displayedExpiring = Math.Round(forfeitDays, 2);
                     disposition = new SettlementDispositionInfo(
                         State: closedSettlement.SettlementState,
                         TransferDays: closedSettlement.TransferDays,   // §21
                         PayoutDays: closedSettlement.PayoutDays,       // §24
-                        ForfeitDays: closedSettlement.ForfeitDays,     // §34 — == displayedExpiring
+                        ForfeitDays: forfeitDays,                      // §34 — == displayedExpiring
                         // PENDING_REVIEW: the §34 remainder is still unresolved (flagged, NOT 0; Codex W).
-                        ForfeitPending: pending,
+                        ForfeitPending: pending && daysOwed == 0m,
                         // S71 / TASK-7103 (SPRINT-71 R5) — the termination claim disposition renders
                         // DISTINCTLY (same shape as the /summary settled-year reader): a WAIVED row
                         // shows "WAIVED" + the waived quantity with forfeit_days already cleared to 0
                         // by the resolve verb, so `expiring` reads 0 — never §34 forfeiture. Null for
                         // every unwaived row.
                         ReviewDisposition: closedSettlement.ReviewDisposition,
-                        ClaimDispositionDays: closedSettlement.ClaimDispositionDays);
+                        ClaimDispositionDays: closedSettlement.ClaimDispositionDays,
+                        DaysOwed: daysOwed);
                 }
 
                 categories.Add(new YearOverviewCategory(
@@ -1375,11 +1393,15 @@ public static class BalanceEndpoints
                 // tile reports) has an ACTIVE settlement, the tile reads the RECORDED disposition, not
                 // the live earned-based remaining (determinism; post-settlement no recompute). SETTLED
                 // ⇒ 0; PENDING_REVIEW ⇒ the unresolved §34 forfeit_days remainder (flagged-pending, NOT
-                // 0; Codex W). Unsettled (null) ⇒ the live remaining, unchanged. Keys on
+                // 0; Codex W), or minus the days owed when the row is a debt.
+                // Unsettled (null) ⇒ the live remaining, unchanged. Keys on
                 // (employee, type, entYear) — non-VACATION + unsettled VACATION ⇒ null ⇒ unchanged.
                 var settlement = await settlementRepo.GetActiveAsync(employeeId, type, entYear, ct);
                 if (settlement is not null)
                 {
+                    var daysOwed = DaysOwedOnce(settlement);
+                    if (daysOwed > 0m)
+                        return -daysOwed;
                     return string.Equals(settlement.SettlementState, "SETTLED", StringComparison.Ordinal)
                         ? 0m
                         : Math.Round(settlement.ForfeitDays, 2);
@@ -1522,6 +1544,37 @@ public static class BalanceEndpoints
         ExitDeficitHours: recorded.ExitDeficitHours,
         MinusCapBreachHours: recorded.MinusCapBreachHours,
         DailyCapExcessHours: recorded.DailyCapExcessHours);
+
+    /// <summary>The Web defaults read the camelCase JSON the settlement writer stores.</summary>
+    private static readonly JsonSerializerOptions SnapshotJsonOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// The days a settlement row still says are owed, by the rule the settlement itself uses
+    /// (<see cref="VacationDebt"/>); 0 for no debt, and for a SETTLED row, whose debt HR has decided on.
+    /// A snapshot that cannot be read gives one Error line and 0, so the row is shown as recorded.
+    /// </summary>
+    private static decimal DaysOwedOn(VacationSettlementRow row, ILoggerFactory loggerFactory)
+    {
+        if (string.Equals(row.SettlementState, "SETTLED", StringComparison.Ordinal))
+            return 0m;
+
+        JsonException? unreadable = null;
+        try
+        {
+            if (JsonSerializer.Deserialize<VacationSettlementSnapshot>(row.SnapshotJson, SnapshotJsonOptions) is { } snapshot)
+                return VacationDebt.DaysOwed(row.Trigger, snapshot);
+        }
+        catch (JsonException ex)
+        {
+            unreadable = ex;
+        }
+
+        loggerFactory.CreateLogger("StatsTid.Backend.Api.Endpoints.BalanceEndpoints").LogError(unreadable,
+            "The snapshot of vacation settlement {EmployeeId}/{EntitlementType}/{EntitlementYear}/{Sequence} " +
+            "cannot be read; a debt on it is shown as days waiting for a decision.",
+            row.EmployeeId, row.EntitlementType, row.EntitlementYear, row.Sequence);
+        return 0m;
+    }
 
     /// <summary>
     /// Pure integer-age computation as-of a date (mirrors the SkemaEndpoints senior-gate

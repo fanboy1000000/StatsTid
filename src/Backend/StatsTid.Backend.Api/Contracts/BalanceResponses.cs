@@ -12,14 +12,14 @@ namespace StatsTid.Backend.Api.Contracts;
 // (S146: flexBalanceMonth; S150 TASK-15054: flexOutcome); this paragraph is the S120 history.
 //
 // SIBLING RULE: the /summary settled-year reader (both branches) and the /year-overview
-// closed-ferieår disposition emit the IDENTICAL 7-key shape (BalanceEndpoints.cs settled/pending
+// closed-ferieår disposition emit the IDENTICAL 8-key shape (BalanceEndpoints.cs settled/pending
 // branches + the closed-settlement disposition) — ONE record (SettlementDispositionInfo) serves
 // all THREE construction sites (PAT-012 paved road §1).
 //
 // Every decimal day-count is copied verbatim from the row/computation site — never re-rounded at
 // the serialization site.
 
-/// <summary>The recorded ADR-033 settlement disposition — the shared 7-key shape of
+/// <summary>The recorded ADR-033 settlement disposition — the shared 8-key shape of
 /// <c>entitlements[].settlement</c> (/summary) AND <c>categories[].settlement</c>
 /// (/year-overview). Null-valued (never key-omitted) for an unsettled year. A CLR-nullable
 /// complex member on both parents — rides the S117 allOf nullable-complex wrapper.</summary>
@@ -30,8 +30,8 @@ public sealed record SettlementDispositionInfo(
     string State,
     decimal TransferDays,   // §21 — to next-year carryover_in
     decimal PayoutDays,     // §24 — auto-payout
-    decimal ForfeitDays,    // §34 — the D9 expiring bucket
-    bool ForfeitPending,
+    decimal ForfeitDays,    // §34 — the D9 expiring bucket; 0 when the waiting row is a debt
+    bool ForfeitPending,    // false when the waiting row is a debt: nothing is about to lapse
     // Authority: the NAMED constraint vacation_settlements_review_disposition,
     // docker/postgres/init.sql:3081-3084 (FORFEIT / DEFER / MODREGNING / WAIVED /
     // FERIEHINDRING; nullable) + the legacy DROP/re-ADD convergence at init.sql:3773-3781.
@@ -39,7 +39,8 @@ public sealed record SettlementDispositionInfo(
     // nullable — the set constrains only non-null values.
     [property: AllowedValues("FORFEIT", "DEFER", "MODREGNING", "WAIVED", "FERIEHINDRING")]
     string? ReviewDisposition,
-    decimal? ClaimDispositionDays); // non-null iff MODREGNING/WAIVED
+    decimal? ClaimDispositionDays,  // non-null iff MODREGNING/WAIVED
+    decimal DaysOwed);              // a debt still waiting for a decision (VacationDebt), as a positive number; else 0
 
 /// <summary>One element of <see cref="BalanceSummaryResponse.Entitlements"/> — the 10-member
 /// per-entitlement row. <paramref name="Settlement"/> is null for an unsettled year (the S117

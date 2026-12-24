@@ -11,7 +11,7 @@ namespace StatsTid.Tests.Regression.Contracts;
 /// <summary>
 /// S120 / TASK-12002 — the per-route spec≡runtime gate for the SKEMA family drained in
 /// retrofit Pass 7 (TASK-12000): the month GET (THE program's LARGEST composite — the FULL
-/// 19-top-level-member tree asserted (S148 AC-S0-4c: plus minimumRest; S150 W2d P-3: plus days)), the save POST (<c>{saved}</c> — the event-sourced
+/// 20-top-level-member tree asserted (S148 AC-S0-4c: plus minimumRest; S150 W2d P-3: plus days)), the save POST (<c>{saved, days}</c> — the event-sourced
 /// write's receipt, P3-fenced), and the row-preferences PUT (the SHARED
 /// <c>SkemaRowPreferencesResponse</c> record — one shape, two surfaces).
 ///
@@ -41,7 +41,7 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
 {
     private const string Org = "S120SKM1";
 
-    /// <summary>The EXACT 19 top-level members of <c>SkemaMonthResponse</c> — THE composite.</summary>
+    /// <summary>The EXACT 20 top-level members of <c>SkemaMonthResponse</c> — THE composite.</summary>
     private static readonly string[] MonthKeys =
     {
         "year", "month", "daysInMonth", "projects", "absenceTypes", "entries", "absences",
@@ -51,6 +51,8 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
         "minimumRest",
         // S150 R-D64 (TASK-15050, r3.1 P-3): each day's planned hours, customary day, closure flag and flex membership
         "days",
+        // S157 K1 (TASK-15704): the token of the month's content
+        "monthToken",
     };
 
     /// <summary>S150 R-D64: the EXACT 7 members of a <c>SkemaDayRow</c> (no employment date, ADR-040 D7); S150 R-5a-144:
@@ -83,8 +85,8 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
     /// <c>Save_Post200_SavedCountReceipt_Unconditioned_ThenMonthServesTheRow</c>).</summary>
     private static readonly string[] WorkTimeDayKeys = { "date", "intervals" };
 
-    /// <summary>The EXACT 1 member of <c>SkemaSaveResponse</c>.</summary>
-    private static readonly string[] SaveKeys = { "saved" };
+    /// <summary>The EXACT 2 members of <c>SkemaSaveResponse</c> (S157 K2: <c>days</c> beside <c>saved</c>).</summary>
+    private static readonly string[] SaveKeys = { "saved", "days" };
 
     private TestFixtures.DockerHarness _harness = null!;
     private StatsTidWebApplicationFactory _factory = null!;
@@ -111,7 +113,7 @@ public sealed class S120SkemaSpecRuntimeTests : IAsyncLifetime
     // ════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>THE composite through the matcher with the FULL top-level tree asserted: the
-    /// exact 19-member key set (S148 AC-S0-4c: was 17, plus minimumRest; S150 R-D64: plus days); the per-day arrays at month length (31 rows for March, the
+    /// exact 20-member key set (17, plus minimumRest (S148), days (S150) and monthToken (S157)); the per-day arrays at month length (31 rows for March, the
     /// dailyNorm/consumptionBasis sibling shape, weekday 7.4 / weekend 0 for the full-time AC
     /// profile); the shared 3-member absence-type row on BOTH its projections (legacy field +
     /// catalogs — the S72-B1 anti-drift identity); the R4 rowPreferences container
