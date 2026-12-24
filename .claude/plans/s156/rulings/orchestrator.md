@@ -3,3 +3,33 @@
 1. `GET /api/config/constraints` gets the 11 missing central values. They are the content of public agreements, nine of them are already open to every logged-in person, and the page is made for local administrators.
 2. The single rounding sits inside the accrual method, as its last step, so the screen, the booking limit and the settlement cannot differ.
 3. TASK-15604 also refuses a blank time type, agreement or version on a payroll code: a few lines beside the check that exists, and a blank key can never match.
+
+## After Step 4, cycle 1 (Codex BLOCKED 3/8/2, Fable APPROVED-WITH-WARNINGS 0/5/8)
+
+**The person drawer**
+
+4. A field that could not be read is locked and is never sent. Checked in today's code: an unrelated save does not delete it, because the empty field equals its empty start value; but HR can type over a value they never saw. The test looks at what is sent, not only at the page.
+5. A version from somebody else's change is never adopted, the child's-sick-day 409 included (`useEditPerson.ts:459-470` does it today). The answer is "ændret af en anden", and the drawer must be opened again.
+6. The opening's number covers saves as well as reads: a save that ends after its drawer was closed or replaced closes nothing and writes no error in the new one. It still refreshes the lists, and a message names the person it was about.
+7. The placement answers which steps were stored (unit, made leader, no longer leader). Messages name exactly those, so "ikke placeret" is never said of someone who was placed. A retry sends only what is not stored.
+
+**Vacation**
+
+8. C-5: a person hired 1 July 2025 has 0 særlige feriedage on every screen until 1 May 2026, and 2.52 from then.
+9. Expected numbers in tests are literals worked out by hand. A helper that calls the method under test proves only the wiring and says so.
+10. The part-time parameter is removed (always 1 in production, ADR-031). The rule engine's forwarder is removed too if it has no production caller. A missing hire date still means a full year.
+11. Rounding is to-even, as the settlement has it. Fable's case (hired 26 February, 4.24) becomes a test row.
+12. Scaling by the quota is a default for a case no agreement has today. It is written as that, not as law, and told to the owner.
+13. The claim that bookings are the same under all three answers holds for vacation and særlige feriedage only. For any other type set to monthly earning, the limit is what is earned on the day; no agreement has one.
+14. The tile subtracts all vacation registered in the vacation year, next summer's too, so a minus does not mean advance vacation. The calculation stays; the label says what it is: "Optjent til i dag minus al registreret ferie". The claim about the minus goes out of the draft.
+15. New settlement criteria: earned 2.22 and used 5 gives a debt of 2.78 for review and no payout; a termination under an IMMEDIATE setting; a leaver at year end; an ordinary full year.
+16. C-10 names the new fingerprints, and a pasted copy must turn it red. The old formula in comments is corrected in the same task. The new basis name is not stamped on year-end snapshots: the database is reseeded, and each stores its own figure.
+17. The draft says what the system does about a person who leaves and comes back in the same year, with the place in the code.
+
+**Server and the other pages**
+
+18. Agreement code: the check asks whether the code is in force on the later of the change's first day and today, with the OK version of that same date. It does not prove that the code applied further back, and says so in a comment.
+19. Hidden absence types: the route stays and gets its audit trail. Removing it would take a function away. DEP-004 is corrected. The last write wins on one yes or no; two equal changes at once give one event.
+20. A tile has three states: first read ("Henter…"), read again (keeps its number), failed (no number). The payroll tile keeps its stricter rule.
+21. "In force today" uses `CopenhagenBusinessDate.Today(timeProvider)`.
+22. The promises without a criterion get one: ruling 3, an unknown OK version on creation, a made-up code in a planned change, a database error that is not about the name, and that a local administrator cannot grant a global role.
