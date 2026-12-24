@@ -164,7 +164,7 @@ Items 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:
 - **The old quota route** (S): retire it, QUAL-331.
 - **Unsaved text on admin pages** (M): Back in the agreement editor, QUAL-332; switching forms, QUAL-342.
 
-7. **Vacation for part months** (research S, change M): source-check the law, then an owner ruling, QUAL-308.
+7. **Vacation for part months** (M): the law is checked; an owner ruling, then the change, QUAL-308 with QUAL-360 (særlige feriedage counted too long). Rulings and tests it changes: `.claude/plans/s155/part-month-vacation-research.md`.
 
 The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, the audit trail, were finished in S154 (`docs/sprints/SPRINT-154.md`), except one part: whether the leader sees the accepted blank days, QUAL-358.
 
