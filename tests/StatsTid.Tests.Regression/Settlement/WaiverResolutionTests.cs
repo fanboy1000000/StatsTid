@@ -35,8 +35,9 @@ namespace StatsTid.Tests.Regression.Settlement;
 ///   <item><description><b>Readers (R5):</b> a WAIVED row renders its claim disposition DISTINCTLY
 ///   on both the <c>/summary</c> settled-year reader and the year-overview closed-ferieår reader
 ///   (<c>reviewDisposition</c> + <c>claimDispositionDays</c>, remaining/expiring 0, forfeitDays 0)
-///   — never as forfeiture and never as a positive pending remainder; PENDING_REVIEW and clean
-///   SETTLED rows keep their S68/S70 rendering with the two new fields null.</description></item>
+///   — never as forfeiture and never as a positive pending remainder; a waiting debt row is
+///   shown as a debt (S157 K9) and a clean SETTLED row keeps its S68 rendering, both with the two
+///   claim fields null.</description></item>
 ///   <item><description><b>R12 race:</b> the waiver PARKS on the employee advisory lock (lock
 ///   FIRST), and the in-lock re-read makes the CAS loser a clean 409 after a competing waiver
 ///   committed mid-window (the parked-lock choreography precedent).</description></item>
@@ -337,8 +338,8 @@ public sealed class WaiverResolutionTests : IAsyncLifetime
 
     // ════════════════════════════════════════════════════════════════════════
     // R5 readers — /summary: a WAIVED row renders the claim disposition DISTINCTLY (end-to-end
-    // through the live waiver verb); PENDING_REVIEW keeps the S70 positive-remainder rendering
-    // with null claim fields; a clean SETTLED YEAR_END row keeps its S68 rendering with null
+    // through the live waiver verb); a waiting debt is shown as a debt (S157 K9), its claim fields
+    // null; a clean SETTLED YEAR_END row keeps its S68 rendering, also with null
     // claim fields.
     // ════════════════════════════════════════════════════════════════════════
 
@@ -367,21 +368,31 @@ public sealed class WaiverResolutionTests : IAsyncLifetime
         Assert.Equal(ClaimDays, settlement.GetProperty("claimDispositionDays").GetDecimal());
     }
 
+    /// <summary>
+    /// A waiting leaving-year debt is shown as a debt (S157 K9, ruling 76). The snapshot gives the
+    /// row's flag: earned 2.08 + carried in 0 − used 5 = −2.92, so 2.92 days are owed. No claim is
+    /// decided yet, so the claim fields are null. The person is active (the summary does not answer
+    /// for a deactivated one), so the state is made by hand.
+    /// <para><b>Red conditions (before TASK-15709).</b> <c>remaining</c> shows the stored 2.92:
+    /// <c>Expected: -2.92, Actual: 2.92</c>.</para>
+    /// </summary>
     [Fact]
-    public async Task Summary_PendingReviewTerminationRow_PositiveRemainder_NullClaimFields()
+    [Trait("S157", "RED")]
+    public async Task Summary_PendingReviewTerminationRow_DebtShownAsDebt_NullClaimFields()
     {
         var employeeId = await SeedEmployeeAsync();
-        await SeedSettlementRowAsync(employeeId, Ferieaar, Termination, "PENDING_REVIEW", forfeitDays: ClaimDays);
+        await SeedSettlementRowAsync(employeeId, Ferieaar, Termination, "PENDING_REVIEW", forfeitDays: ClaimDays,
+            earned: 2.08m, used: 5m);
 
         var vacation = await GetSummaryCategoryAsync(
             ClientWith(EmployeeToken(employeeId)), employeeId, year: 2026, month: 3, VacationType);
 
-        // The S70 pinned rendering, unchanged: the flag shows as a POSITIVE pending remainder.
-        Assert.Equal(ClaimDays, vacation.GetProperty("remaining").GetDecimal());
+        Assert.Equal(-ClaimDays, vacation.GetProperty("remaining").GetDecimal());
         var settlement = vacation.GetProperty("settlement");
         Assert.Equal("PENDING_REVIEW", settlement.GetProperty("state").GetString());
-        Assert.True(settlement.GetProperty("forfeitPending").GetBoolean());
-        Assert.Equal(ClaimDays, settlement.GetProperty("forfeitDays").GetDecimal());
+        Assert.False(settlement.GetProperty("forfeitPending").GetBoolean());
+        Assert.Equal(0m, settlement.GetProperty("forfeitDays").GetDecimal());
+        Assert.Equal(ClaimDays, settlement.GetProperty("daysOwed").GetDecimal());
         // The new claim fields are present-but-null (no claim disposition exists yet).
         Assert.Equal(JsonValueKind.Null, settlement.GetProperty("reviewDisposition").ValueKind);
         Assert.Equal(JsonValueKind.Null, settlement.GetProperty("claimDispositionDays").ValueKind);
@@ -666,13 +677,14 @@ public sealed class WaiverResolutionTests : IAsyncLifetime
     /// pairing CHECK requires them together for WAIVED).</summary>
     private async Task SeedSettlementRowAsync(
         string employeeId, int year, string trigger, string state, decimal forfeitDays,
-        decimal transferDays = 0m, string? reviewDisposition = null, decimal? claimDispositionDays = null)
+        decimal transferDays = 0m, string? reviewDisposition = null, decimal? claimDispositionDays = null,
+        decimal earned = 12.5m, decimal used = 0m)
     {
         var snapshotJson = JsonSerializer.Serialize(new
         {
             recordedAbsences = Array.Empty<object>(),
-            earned = 12.5m,
-            used = 0m,
+            earned,
+            used,
             planned = 0m,
             carryoverIn = 0m,
             annualQuota = 25m,
