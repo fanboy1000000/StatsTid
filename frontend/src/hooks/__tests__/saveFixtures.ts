@@ -38,6 +38,7 @@ export function liveFor(server: PersonServer, id = 'anna'): EditLiveState {
     employmentStartInitial: p.employmentStartDate ?? '',
     childSickRowExists: p.childSick !== null,
     childSickVersion: p.childSick?.version ?? null,
+    childSickInitial: p.childSick?.eligible ?? false,
   }
 }
 
@@ -68,7 +69,6 @@ export function inputFor(
       childSickEligible: p.childSick?.eligible ?? false,
       ...change.entitlement,
     },
-    childSickDirty: change.entitlement?.childSickEligible !== undefined,
     isHr: true,
     ...change.rest,
   }

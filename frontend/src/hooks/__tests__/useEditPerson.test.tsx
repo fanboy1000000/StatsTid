@@ -128,6 +128,7 @@ function makeLive(): EditLiveState {
     employmentStartInitial: '',
     childSickRowExists: false,
     childSickVersion: null,
+    childSickInitial: false,
   }
 }
 
@@ -141,7 +142,6 @@ function dirtyInput(): EditSaveInput {
     // initial ('') so step (4) does not fire — the test stays focused on the
     // profile + DOB pair the task names.
     entitlement: { birthDate: '1985-05-01', employmentStartDate: '', childSickEligible: false },
-    childSickDirty: false,
     isHr: true,
   }
 }
@@ -307,7 +307,6 @@ describe('useEditPerson.saveEdit — S141 / TASK-14111 the effective-date picker
       stamdata: { displayName: 'Test Bruger', email: 'e@x.dk', primaryOrgId: 'STY02', agreementCode: 'HK' },
       profile: { partTimeFraction: '0.800', position: 'New Title' },
       entitlement: { birthDate: '', employmentStartDate: '', childSickEligible: false },
-      childSickDirty: false,
       isHr: true,
     }
   }

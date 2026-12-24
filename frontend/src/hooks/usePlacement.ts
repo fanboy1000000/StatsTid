@@ -30,8 +30,20 @@
 // (the 4 RED cases — mis-route / the 412 double-write / the leadership-wipe).
 
 import { useCallback } from 'react'
-import { useEditPerson, type EditSaveInput, type EditLiveState } from './useEditPerson'
-import { useUnitMutations } from './useUnitMutations'
+import {
+  useEditPerson,
+  failureKind,
+  refusalReason,
+  verdictOf,
+  type EditSaveInput,
+  type EditLiveState,
+  type FailureKind,
+  type SaveStep,
+  type StatusError,
+  type StepOutcome,
+  type Verdict,
+} from './useEditPerson'
+import { useUnitMutations, type UnitMutationResult } from './useUnitMutations'
 import type { WithEtag, User } from './useAdmin'
 
 /** The create-mode placement intent. */
@@ -92,12 +104,22 @@ export type PlacementArgs = CreatePlacementArgs | EditPlacementArgs
 
 export interface PlacementResult {
   ok: boolean
+  verdict: Verdict
+  /** The changed fields, in the order they are sent: saveEdit's (or `created`), then unit and leader. */
+  steps: SaveStep[]
   userId: string | null
   /** The final users.version after the whole sequence (for read-your-write). */
   version: number | null
-  /** The real backend message on failure (the 422 transfer block / 412 stale /
-      the invalid-placement reason), null on success. */
+  /** The failed request's reason (the 422 transfer block, the unit hook's sentence), null on success. */
   error: string | null
+}
+
+const CREATE_TAKEN = 'Der findes allerede en medarbejder med dette nummer eller brugernavn.'
+
+interface ExtraRequest {
+  field: 'unit' | 'leaderAdded' | 'leaderRemoved'
+  typed: string
+  send: () => Promise<UnitMutationResult & { version?: number | null }>
 }
 
 export function usePlacement() {
@@ -106,94 +128,114 @@ export function usePlacement() {
 
   const savePlacement = useCallback(
     async (args: PlacementArgs): Promise<PlacementResult> => {
-      // ── CASE 1 — CREATE ──────────────────────────────────────────────────────
+      let userId: string | null = null
+      let version: number | null = null
+      let steps: SaveStep[] = []
+      let failure: FailureKind | null = null
+      let error: string | null = null
+      const extras: ExtraRequest[] = []
+
+      // Sent after the person's own requests, one at a time, stopping at the first not stored. The
+      // unit (request 6) conflicts on 409 and 412; the leader step conflicts on 412 only.
+      const runExtras = async () => {
+        for (const extra of extras) {
+          let outcome: StepOutcome = 'notTried'
+          let reason: string | undefined
+          if (failure === null) {
+            const result = await extra.send()
+            if (result.ok) {
+              outcome = 'stored'
+              version = result.version ?? version
+            } else {
+              failure =
+                result.status === 409 && extra.field !== 'unit' ? 'refused' : failureKind(result.status)
+              error = result.error
+              outcome = failure === 'uncertain' ? 'uncertain' : 'refused'
+              // The leader step keeps its fixed sentence under a conflict too (the creation text).
+              if (failure === 'refused' || (outcome === 'refused' && extra.field !== 'unit')) reason = result.error
+            }
+          }
+          steps.push({ field: extra.field, typed: extra.typed, outcome, ...(reason === undefined ? {} : { reason }) })
+        }
+      }
+      const done = (): PlacementResult => ({
+        ok: failure === null,
+        verdict: verdictOf(steps, failure),
+        steps,
+        userId,
+        version,
+        error,
+      })
+
+      const addLeader = (unitId: string, id: () => string) =>
+        extras.push({ field: 'leaderAdded', typed: unitId, send: () => designateLeader(unitId, id()) })
+
+      // ── CASE 1 — CREATE: POST /users (homes at the Organisation), then the unit, then the leader.
       if (args.mode === 'create') {
         let created: WithEtag<User>
         try {
           created = await createPerson(args.createBody)
         } catch (err) {
-          return { ok: false, userId: null, version: null, error: err instanceof Error ? err.message : String(err) }
+          const e = err as StatusError
+          const status = e.status ?? 0
+          // 409 is a taken id or username, not an old version: nothing is stored.
+          failure = status === 409 ? 'refused' : failureKind(status)
+          error = status === 409 ? CREATE_TAKEN : refusalReason(e)
+          steps = [
+            failure === 'uncertain'
+              ? { field: 'created', outcome: 'uncertain' }
+              : { field: 'created', outcome: 'refused', reason: error },
+          ]
+          return done()
         }
-        let version = created.version
-
-        // POST homes at the Organisation (no unit). A chosen Placering is applied
-        // SECOND via the unit-assign with the create's returned version (v=1).
-        if (args.targetUnitId !== null) {
-          const assign = await assignUserUnit(created.userId, args.targetUnitId, version)
-          if (!assign.ok) return { ok: false, userId: created.userId, version, error: assign.error }
-          version = assign.version ?? version
+        userId = created.userId
+        version = created.version
+        steps = [{ field: 'created', outcome: 'stored' }]
+        const newId = created.userId
+        const target = args.targetUnitId
+        if (target !== null) {
+          extras.push({ field: 'unit', typed: target, send: () => assignUserUnit(newId, target, version as number) })
         }
-
-        // Promote LAST (a leader must already be a member of the unit — they are,
-        // post-assign).
-        if (args.designateUnitId !== null) {
-          const promote = await designateLeader(args.designateUnitId, created.userId)
-          if (!promote.ok) return { ok: false, userId: created.userId, version, error: promote.error }
-        }
-        return { ok: true, userId: created.userId, version, error: null }
+        if (args.designateUnitId !== null) addLeader(args.designateUnitId, () => newId)
+        await runExtras()
+        return done()
       }
 
-      // ── CASE 2 — EDIT, Organisation CHANGED (the cross-Org transfer) ──────────
-      if (args.orgChanged) {
-        // ONE PUT /users/{id} carrying primaryOrgId AND unitId|null — the transfer
-        // applies the unit atomically + re-anchors edges + 422-blocks a
-        // manager-with-active-reports. NEVER a follow-up unit-assign (it would 422).
-        const result = await saveEdit({ ...args.editInput, unitId: args.targetUnitId }, args.live)
-        if (!result.ok) {
-          return {
-            ok: false,
-            userId: args.userId,
-            version: result.live.user.version,
-            error: result.error ?? 'Overflytningen mislykkedes.',
-          }
-        }
-        let version = result.live.user.version
-
-        // A promote/demote after the transfer (the new home unit is in the new Org).
-        if (args.designateUnitId !== null) {
-          const promote = await designateLeader(args.designateUnitId, args.userId)
-          if (!promote.ok) return { ok: false, userId: args.userId, version, error: promote.error }
-        } else if (args.removeLeaderUnitId !== null) {
-          const demote = await removeLeader(args.removeLeaderUnitId, args.userId)
-          if (!demote.ok) return { ok: false, userId: args.userId, version, error: demote.error }
-        }
-        return { ok: true, userId: args.userId, version, error: null }
-      }
-
-      // ── CASE 3 — EDIT, SAME-Organisation ─────────────────────────────────────
-      // saveEdit FIRST (stamdata + HR sub-writes) → it bumps users.version. We MUST
-      // thread the FINAL version into the unit-assign's If-Match (the 412 trap).
-      const result = await saveEdit(args.editInput, args.live)
+      // ── CASE 2 — Organisation changed: the unit goes in the one users PUT (never a /unit call).
+      // ── CASE 3 — same Organisation: the unit is its own request, with the FINAL users.version.
+      userId = args.userId
+      const personId = args.userId
+      const result = await saveEdit(
+        args.orgChanged
+          ? { ...args.editInput, unitId: args.targetUnitId, unitChanged: args.unitChanged }
+          : args.editInput,
+        args.live,
+      )
+      steps = [...result.steps]
+      version = result.live.user.version
       if (!result.ok) {
-        return {
-          ok: false,
-          userId: args.userId,
-          version: result.live.user.version,
-          error: result.error ?? 'Ændringerne kunne ikke gemmes.',
-        }
-      }
-      let version = result.live.user.version
-
-      if (args.unitChanged) {
-        // The FINAL users.version (AFTER all of saveEdit's sub-writes), NOT the
-        // pre-read etag — else this 412s every time.
-        const assign = await assignUserUnit(args.userId, args.targetUnitId, version)
-        if (!assign.ok) return { ok: false, userId: args.userId, version, error: assign.error }
-        version = assign.version ?? version
+        failure = result.verdict === 'conflict' || result.verdict === 'uncertain' ? result.verdict : 'refused'
+        error = result.error
       }
 
-      // ── CASE 4 — move+promote ordering ───────────────────────────────────────
-      // The unit-assign above STRIPS leaderships → designate AFTER it. (When no
-      // unit change happened, an explicit demote may be needed; a unit change
-      // already auto-stripped, so a demote is a no-op there.)
+      if (!args.orgChanged && args.unitChanged) {
+        extras.push({
+          field: 'unit',
+          typed: args.targetUnitId ?? '',
+          send: () => assignUserUnit(personId, args.targetUnitId, version as number),
+        })
+      }
+      // ── CASE 4 — the unit move strips leaderships, so the leader comes after it; a unit move or a
+      // transfer needs no explicit removal.
       if (args.designateUnitId !== null) {
-        const promote = await designateLeader(args.designateUnitId, args.userId)
-        if (!promote.ok) return { ok: false, userId: args.userId, version, error: promote.error }
-      } else if (!args.unitChanged && args.removeLeaderUnitId !== null) {
-        const demote = await removeLeader(args.removeLeaderUnitId, args.userId)
-        if (!demote.ok) return { ok: false, userId: args.userId, version, error: demote.error }
+        addLeader(args.designateUnitId, () => personId)
+      } else if (!args.unitChanged && !args.orgChanged && args.removeLeaderUnitId !== null) {
+        const unitId = args.removeLeaderUnitId
+        extras.push({ field: 'leaderRemoved', typed: unitId, send: () => removeLeader(unitId, personId) })
       }
-      return { ok: true, userId: args.userId, version, error: null }
+      // An unreadable part-time sends nothing at all, unit and leader included.
+      if (result.ok || result.steps.length > 0) await runExtras()
+      return done()
     },
     [createPerson, saveEdit, assignUserUnit, designateLeader, removeLeader],
   )

@@ -1,39 +1,19 @@
-// S76b / TASK-7602 — the multi-PUT save-orchestration hook for the unified
-// EditPersonDrawer. Ports the sequential, partial-failure-tolerant save from
-// `UserManagement.handleEditSubmit` into a reusable hook, with per-section
-// committed/failed state + an authoritative refetch after each successful PUT.
-//
-// Each endpoint is an INDEPENDENT call with its OWN precondition (NOT a uniform
-// 412/428), per SPRINT-76 R3 / R6 / Codex c1-B3:
-//   • users PUT             → admin-strict If-Match (412 stale / 428 missing) + staleConflict banner
-//   • employee-profiles PUT → admin-strict If-Match (412 stale / 428 missing) + staleConflict banner
-//   • birth-date PUT        → admin-strict If-Match (users.version)
-//   • employment-start PUT  → admin-strict If-Match (users.version)
-//   • CHILD_SICK PUT        → DISTINCT contract: If-None-Match:* on CREATE,
-//                             409 on a create race, If-Match on UPDATE
-//                             (ported verbatim from useEntitlementEligibility +
-//                             UserManagement — NOT collapsed to 412/428).
-//
-// "Partial-failure honesty" (R3): a later PUT failing leaves the earlier
-// commits in place; the orchestrator records each section's committed/failed
-// state + re-stamps the live version (read-your-write) from the PUT response so
-// a follow-up Save in the same session carries the bumped version. The HR
-// sections may 403 for a non-HR actor — that surfaces honestly per-section.
+// The person drawer's save (S76b; contract K6, S156). One save is an ordered list of requests:
+// users, employee-profile, birth date, hire date, child's sick day. A request goes out only when a
+// field in it changed and carries only those fields; each request on the person's row sends the
+// version the one before returned (the child's sick day has its own version). The save stops at the
+// first request that is not stored, and nothing is retried: the answer names every changed field as
+// stored, refused, uncertain or not tried. A field that was not read is never sent.
+// Unit and leader (requests 6 and 7) follow in `usePlacement`.
 
 import { useCallback, useState } from 'react'
-import { useOrgUsers, type UserMutationError, type WithEtag, type User } from './useAdmin'
-import {
-  useEntitlementEligibility,
-  type ChildSickEligibilitySnapshot,
-} from './useEntitlementEligibility'
+import { useOrgUsers, type WithEtag, type User } from './useAdmin'
+import { useEntitlementEligibility } from './useEntitlementEligibility'
 import {
   saveEmployeeProfile,
   type EmployeeProfileSnapshot,
 } from '../pages/admin/editPerson/employeeProfileApi'
 import {
-  makeInitialSectionSaveMap,
-  type SaveSectionKey,
-  type SectionSaveMap,
   type ProfileFields,
   type EntitlementFields,
   type StamdataFields,
@@ -73,15 +53,82 @@ import { UNPLACEABLE_REFUSAL } from '../components/config/profileSettingsCopy'
 // `usePlacement`) renders only under `RequireAuth`, which does not mount its children until the
 // calendar gate is `ready`.
 
-/** A status-tagged error (the shape thrown by the user/profile PUT helpers). */
-interface StatusError extends Error {
+export type StepOutcome = 'stored' | 'refused' | 'uncertain' | 'notTried'
+export type SaveField =
+  | 'created' | 'displayName' | 'email' | 'organisation' | 'agreement' | 'partTime' | 'position'
+  | 'birthDate' | 'hireDate' | 'childSick' | 'unit' | 'leaderAdded' | 'leaderRemoved'
+/** One changed field and what became of it. `typed` is the value that was to be sent (an id for
+    organisation, unit and leader); `reason` is set only when the server refused the field. */
+export interface SaveStep {
+  field: SaveField
+  outcome: StepOutcome
+  typed?: string
+  reason?: string
+}
+export type Verdict = 'stored' | 'nothing' | 'partial' | 'conflict' | 'uncertain'
+export type FailureKind = 'refused' | 'conflict' | 'uncertain'
+
+/** A status-tagged error (the shape thrown by the user, profile, date and eligibility writes). */
+export interface StatusError extends Error {
   status?: number
   body?: {
+    error?: string
+    message?: string
     expectedVersion?: number
     actualVersion?: number
-    currentVersion?: number
+    recordedEmploymentEndDate?: unknown
+    fields?: { field?: string; code?: string; nearestValid?: string[] }[]
   }
 }
+
+/** 412 is an old version. So is 409, except the hire date's "a rehire is a new period", which names
+    the recorded end date and is an ordinary refusal. No answer, or 500 and above: it may have been
+    stored. */
+export function failureKind(status: number, body?: StatusError['body']): FailureKind {
+  if (status === 412) return 'conflict'
+  if (status === 409) return body?.recordedEmploymentEndDate !== undefined ? 'refused' : 'conflict'
+  return status === 0 || status >= 500 ? 'uncertain' : 'refused'
+}
+
+export function verdictOf(steps: SaveStep[], failure: FailureKind | null): Verdict {
+  if (failure === null) return steps.length > 0 ? 'stored' : 'nothing'
+  if (failure !== 'refused') return failure
+  return steps.some((s) => s.outcome === 'stored') ? 'partial' : 'nothing'
+}
+
+/** The server's own words: `message`, else `error`, never the raw body. */
+export function refusalReason(err: StatusError): string {
+  return err.body?.message ?? err.body?.error ?? `Serveren afviste ændringen (HTTP ${err.status ?? 0}).`
+}
+
+/** The two date refusals of a transfer (`PUT /users/{id}`, 400) in Danish; anything else is the
+    server's reason. */
+function userPutReason(err: StatusError): string {
+  const transferField =
+    err.status === 400
+      ? err.body?.fields?.find(
+          (f) =>
+            f.field === 'EffectiveFrom' &&
+            (f.code === 'EFFECTIVE_FROM_NOT_TODAY_OR_PAST' || f.code === 'BEFORE_CURRENT_ORGANISATION'),
+        )
+      : undefined
+  if (!transferField) return refusalReason(err)
+  if (transferField.code === 'EFFECTIVE_FROM_NOT_TODAY_OR_PAST') {
+    return 'En flytning til en anden organisation kan ikke dateres frem i tiden.'
+  }
+  const nearest = transferField.nearestValid?.[0]
+  return nearest
+    ? `Flytningen kan tidligst gælde fra ${formatEffectiveDateLong(nearest)}, hvor medarbejderen kom til sin nuværende organisation.`
+    : UNPLACEABLE_REFUSAL
+}
+
+/** The part-time fraction as typed, or NaN. */
+function readFraction(typed: string): number {
+  const t = typed.trim().replace(',', '.')
+  return t === '' ? Number.NaN : Number(t)
+}
+
+const UNREADABLE_FRACTION = 'Deltid skal være et tal.'
 
 /** Live state the edit-save needs: the captured ETags / versions per section. */
 export interface EditLiveState {
@@ -93,14 +140,25 @@ export interface EditLiveState {
   employmentStartInitial: string
   childSickRowExists: boolean
   childSickVersion: number | null
+  /** The child's sick day as read; null when it was not read, and then it is never sent. */
+  childSickInitial: boolean | null
 }
 
-/** What the drawer passes to `saveEdit` — the form values + dirtiness flags. */
+/** What the drawer passes to `saveEdit`: the form values and the choices beside them. */
 export interface EditSaveInput {
   stamdata: StamdataFields
   profile: ProfileFields
   entitlement: EntitlementFields
-  childSickDirty: boolean
+  /** What the agreement and profile fields were filled with, when that is not the opening's value
+      (a planned change, when the date falls inside it). */
+  filled?: { agreementCode?: string; partTimeFraction?: string; position?: string }
+  /** "Lad også overenskomsten / deltid og stilling gælde fra datoen": the unchanged value counts as
+      changed. */
+  applyAgreement?: boolean
+  applyProfile?: boolean
+  /** A transfer only: whether the landing unit differs from the person's unit (default: a unit was
+      named). */
+  unitChanged?: boolean
   /** True when the actor may write the HR sections (LocalHR+). */
   isHr: boolean
   /**
@@ -144,18 +202,27 @@ export interface StaleConflict {
 }
 
 export interface SaveEditResult {
+  /** Every request that was sent is stored. */
   ok: boolean
-  // The refreshed live state (re-stamped versions) so the drawer can keep
-  // editing without a reopen. Always returned (even on partial failure).
+  verdict: Verdict
+  /** The changed fields, in the order they are sent. */
+  steps: SaveStep[]
+  /** The state with the versions the stored requests returned. */
   live: EditLiveState
-  // Populated when the users/profile PUT hit a 412 stale-version — drives the
-  // "Genindlæs" banner.
+  /** Set when a request answered 412. */
   staleConflict: StaleConflict | null
-  // S109 / TASK-10902 — the FIRST failed section's server message (e.g. the 422
-  // cross-Organisation manager-with-active-reports transfer block on the stamdata
-  // PUT). null when ok. The placement router surfaces it as the drawer's error so
-  // the real backend reason reaches the user.
+  /** The failed request's reason; null when ok. */
   error: string | null
+}
+
+interface Change {
+  field: SaveField
+  typed?: string
+}
+interface PlannedRequest {
+  changes: Change[]
+  send: () => Promise<void>
+  reason?: (err: StatusError) => string
 }
 
 export function useEditPerson() {
@@ -164,7 +231,6 @@ export function useEditPerson() {
   const { createUser, updateUser, fetchUser } = useOrgUsers('')
   const {
     setChildSick,
-    fetchChildSickEligibility,
     setBirthDate,
     setEmploymentStartDate,
   } = useEntitlementEligibility()
@@ -174,322 +240,187 @@ export function useEditPerson() {
   // fallback — see this file's own header comment for why the old `todayIso()` wrapper is gone.
   const today = useCalendarToday()
 
-  const [sections, setSections] = useState<SectionSaveMap>(makeInitialSectionSaveMap)
   const [saving, setSaving] = useState(false)
 
-  const resetSections = useCallback(() => {
-    setSections(makeInitialSectionSaveMap())
-  }, [])
-
-  const mark = (key: SaveSectionKey, status: 'committed' | 'failed', message?: string) => {
-    setSections((prev) => ({ ...prev, [key]: { status, message } }))
-  }
-
-  /**
-   * Sequential independent save. Mutates a working copy of `live` as each PUT
-   * succeeds (read-your-write), marks each section committed/failed, and returns
-   * the refreshed live state + any stale-conflict (for the banner). A 412 on the
-   * users/profile PUT short-circuits to the banner (the classic stale path). Any
-   * other section error is recorded per-section and the run CONTINUES so an
-   * independent later section can still commit.
-   */
   const saveEdit = useCallback(
     async (input: EditSaveInput, startLive: EditLiveState): Promise<SaveEditResult> => {
-      setSaving(true)
-      resetSections()
       let live: EditLiveState = startLive
-      let staleConflict: StaleConflict | null = null
-      let firstError: string | null = null
-      let ok = true
-
-      // S141 / TASK-14111 — ONE effective date for the whole save (both
-      // dated writes below use this SAME value): the drawer's effective-date
-      // picker, or today when the caller omits it (every pre-S141 caller,
-      // and the default the picker itself opens on). S143 / TASK-14313: `today`
-      // is the render-time `useCalendarToday()` read captured above, not a
-      // fresh clock read at save time — see this file's header comment.
+      // One date for both dated writes: the drawer's picker, else the server-confirmed day.
       const effectiveFrom = input.effectiveFrom ?? today
+      const userId = startLive.user.userId
+      const requests: PlannedRequest[] = []
 
-      // (1) users PUT — admin-strict If-Match.
-      try {
-        const updated = await updateUser(
-          live.user.userId,
-          {
-            effectiveFrom,
-            displayName: input.stamdata.displayName,
-            email: input.stamdata.email || undefined,
-            primaryOrgId: input.stamdata.primaryOrgId,
-            agreementCode: input.stamdata.agreementCode,
-            // S109 / TASK-10902 — thread the transfer's landing unit ONLY when the
-            // caller supplied it (a cross-Organisation transfer); omitted on a
-            // same-Organisation save (the unit is changed via PUT /users/{id}/unit).
-            ...(input.unitId !== undefined ? { unitId: input.unitId } : {}),
-            // S141 / OQ-6 (a) — only sent when the drawer detected a scheduled
-            // agreement-code change (see the field's own doc comment).
-            ...(input.stamdataCarryForward !== undefined
-              ? { carryForwardToScheduledChange: input.stamdataCarryForward }
-              : {}),
+      // Each response's version is carried into both the person's row and the next request.
+      const restamp = (version: number, etag: string) => ({ ...live.user, version, etag })
+
+      // (1) users PUT
+      const displayName = input.stamdata.displayName.trim()
+      const email = input.stamdata.email.trim()
+      const orgChanged = input.stamdata.primaryOrgId !== startLive.user.primaryOrgId
+      const agreementChanged =
+        !!input.applyAgreement ||
+        input.stamdata.agreementCode !== (input.filled?.agreementCode ?? startLive.user.agreementCode)
+      const userChanges: Change[] = []
+      if (displayName !== startLive.user.displayName.trim()) userChanges.push({ field: 'displayName', typed: displayName })
+      if (email !== (startLive.user.email ?? '').trim()) userChanges.push({ field: 'email', typed: email })
+      if (orgChanged) userChanges.push({ field: 'organisation', typed: input.stamdata.primaryOrgId })
+      if (agreementChanged) userChanges.push({ field: 'agreement', typed: input.stamdata.agreementCode })
+      if (orgChanged && (input.unitChanged ?? input.unitId != null)) {
+        userChanges.push({ field: 'unit', typed: input.unitId ?? '' })
+      }
+      if (userChanges.length > 0) {
+        const has = (field: SaveField) => userChanges.some((c) => c.field === field)
+        requests.push({
+          changes: userChanges,
+          reason: userPutReason,
+          send: async () => {
+            const updated = await updateUser(
+              userId,
+              {
+                ...(orgChanged || agreementChanged ? { effectiveFrom } : {}),
+                ...(has('displayName') ? { displayName } : {}),
+                ...(has('email') ? { email } : {}),
+                ...(orgChanged ? { primaryOrgId: input.stamdata.primaryOrgId } : {}),
+                ...(agreementChanged ? { agreementCode: input.stamdata.agreementCode } : {}),
+                // The transfer lands the unit atomically; a move within the organisation is request 6.
+                ...(orgChanged && input.unitId !== undefined ? { unitId: input.unitId } : {}),
+                ...(agreementChanged && input.stamdataCarryForward !== undefined
+                  ? { carryForwardToScheduledChange: input.stamdataCarryForward }
+                  : {}),
+              },
+              live.user.etag,
+            )
+            // The PUT response has no `username`, so it is merged over the previous row.
+            live = { ...live, user: { ...live.user, ...updated } }
           },
-          live.user.etag,
-        )
-        // S112 / TASK-11203 — the PUT response is the spec `UserUpdatedResponse`
-        // (NO `username`), so MERGE over the previous snapshot rather than
-        // replace it. (Previously the hand-written type claimed `username` came
-        // back and the replace silently dropped it from live state at runtime.)
-        live = { ...live, user: { ...live.user, ...updated } }
-        mark('stamdata', 'committed')
-      } catch (err) {
-        const e = err as UserMutationError
-        ok = false
-        if (e.status === 412) {
-          staleConflict = {
-            expected: e.body?.expectedVersion,
-            actual: e.body?.actualVersion,
-          }
-        }
-        // The server is the authority on the transfer's date (C-13). Its two date refusals
-        // arrive as a 400 with a `fields` entry on EffectiveFrom, `EFFECTIVE_FROM_NOT_TODAY_OR_PAST`
-        // or `BEFORE_CURRENT_ORGANISATION`; both are shown in Danish, except that
-        // `BEFORE_CURRENT_ORGANISATION` without a `nearestValid` date shows the house's
-        // `UNPLACEABLE_REFUSAL` (no date to name). Anything else keeps the error's message (`api.ts`):
-        // the raw response body when there is one, else `HTTP <status>` or the fetch error's text.
-        const transferField =
-          e.status === 400
-            ? e.body?.fields?.find(
-                (f) =>
-                  f.field === 'EffectiveFrom' &&
-                  (f.code === 'EFFECTIVE_FROM_NOT_TODAY_OR_PAST' || f.code === 'BEFORE_CURRENT_ORGANISATION'),
-              )
-            : undefined
-        const nearest = transferField?.nearestValid?.[0]
-        const msg =
-          transferField?.code === 'EFFECTIVE_FROM_NOT_TODAY_OR_PAST'
-            ? 'En flytning til en anden organisation kan ikke dateres frem i tiden.'
-            : transferField?.code === 'BEFORE_CURRENT_ORGANISATION'
-              ? nearest
-                ? `Flytningen kan tidligst gælde fra ${formatEffectiveDateLong(nearest)}, hvor medarbejderen kom til sin nuværende organisation.`
-                : UNPLACEABLE_REFUSAL
-              : e instanceof Error
-                ? e.message
-                : String(e)
-        if (firstError === null) firstError = msg
-        mark('stamdata', 'failed', msg)
-        // A 412 stale on the primary row means every later If-Match is also
-        // stale — stop and surface the banner so HR re-reads. (Matches the
-        // UserManagement short-circuit: the catch fell through to the banner.)
-        if (e.status === 412) {
-          setSaving(false)
-          return { ok, live, staleConflict, error: firstError }
-        }
+        })
       }
 
-      // (2) employee-profiles PUT — HR-gated, admin-strict
-      // If-Match. Only attempted when (a) the actor is HR and (b) we captured a
-      // profile snapshot (ETag). A non-HR actor's HR sections are hidden, but if
-      // an HR PUT 403s it is recorded honestly here.
-      //
-      // S141 / OQ-3 (a) — BLOCKER FIX (Step-0b; the third specification, after
-      // two wrong ones — see SPRINT-141.md for the full history of why the
-      // first two were wrong). The profile row's concurrency token is no
-      // longer its own `ep.version`: it is now `users.version`, the ONE
-      // aggregate token for the whole employee record (the same choice
-      // `user_agreement_codes` already made — see the running-cursor comment
-      // below at (3)+(4)). Step 1 (the users PUT, just above) bumps
-      // `users.version` UNCONDITIONALLY, even when nothing in it changed. So:
-      //   - the If-Match sent here MUST be the POST-STEP-1 token
-      //     (`live.user.etag`), never the ETag captured at dialog-open
-      //     (`live.profile.etag` — that number is now ORPHANED: nothing
-      //     compares against it any more, and re-using it 412s every time).
-      //   - on success this PUT bumps `users.version` AGAIN (S141: every
-      //     write to the employee's token bumps it, even a no-op edit, or the
-      //     token would not detect anything) — so the response's `version` /
-      //     ETag must be re-stamped onto BOTH `live.user` (version + etag) AND
-      //     `live.profile`. Re-stamping only `live.profile.etag` — the
-      //     obvious move, and what this code did before — leaves the DOB /
-      //     employment-start writes below (which share the SAME running
-      //     cursor) and `usePlacement`'s post-save unit-assign
-      //     (`usePlacement.ts` — reads `live.user.version` AFTER this whole
-      //     sequence) holding a superseded number: every one of THOSE writes
-      //     would then 412 instead, which looks like a different bug rather
-      //     than the same one moved one step later.
-      if (input.isHr && live.profile) {
-        try {
-          const ptf = Number.parseFloat(input.profile.partTimeFraction)
-          const parsedPtf = Number.isFinite(ptf) ? ptf : 1.0
-          const positionTrimmed = input.profile.position.trim()
-          const updatedProfile = await saveEmployeeProfile(live.profile.employeeId, live.user.etag, {
-            effectiveFrom,
-            partTimeFraction: parsedPtf,
-            position: positionTrimmed || null,
-            // S141 / OQ-6 (a) — only sent when the drawer detected a
-            // scheduled profile change (see the field's own doc comment).
-            ...(input.profileCarryForward !== undefined
-              ? { carryForwardToScheduledChange: input.profileCarryForward }
-              : {}),
+      // (2) employee-profiles PUT. The server demands both values (QUAL-366).
+      if (input.isHr && startLive.profile) {
+        const profile = startLive.profile
+        const ptf = readFraction(input.profile.partTimeFraction)
+        if (!Number.isFinite(ptf)) {
+          return {
+            ok: false,
+            verdict: 'nothing' as const,
+            steps: [],
+            live,
+            staleConflict: null,
+            error: UNREADABLE_FRACTION,
+          }
+        }
+        const position = input.profile.position.trim()
+        const filledPtf =
+          input.filled?.partTimeFraction === undefined
+            ? profile.partTimeFraction
+            : Number(input.filled.partTimeFraction)
+        const filledPosition = (input.filled?.position ?? profile.position ?? '').trim()
+        const changes: Change[] = []
+        if (input.applyProfile || ptf !== filledPtf) {
+          changes.push({ field: 'partTime', typed: String(ptf).replace('.', ',') })
+        }
+        if (input.applyProfile || position !== filledPosition) changes.push({ field: 'position', typed: position })
+        if (changes.length > 0) {
+          requests.push({
+            changes,
+            send: async () => {
+              const updated = await saveEmployeeProfile(profile.employeeId, live.user.etag, {
+                effectiveFrom,
+                partTimeFraction: ptf,
+                position: position || null,
+                ...(input.profileCarryForward !== undefined
+                  ? { carryForwardToScheduledChange: input.profileCarryForward }
+                  : {}),
+              })
+              live = { ...live, profile: updated, user: restamp(updated.version, updated.etag) }
+            },
           })
-          live = {
-            ...live,
-            profile: updatedProfile,
-            user: { ...live.user, version: updatedProfile.version, etag: updatedProfile.etag },
-          }
-          mark('profile', 'committed')
-        } catch (err) {
-          const e = err as StatusError
-          ok = false
-          if (e.status === 412 && staleConflict === null) {
-            staleConflict = {
-              expected: e.body?.expectedVersion,
-              actual: e.body?.actualVersion,
+        }
+      }
+
+      // (3) birth date. A date that was not read has no version, and is not sent.
+      const birthDate = input.entitlement.birthDate
+      if (input.isHr && startLive.birthDateVersion !== null && birthDate !== startLive.birthDateInitial) {
+        requests.push({
+          changes: [{ field: 'birthDate', typed: birthDate }],
+          send: async () => {
+            const saved = await setBirthDate(userId, birthDate || null, live.user.version)
+            live = {
+              ...live,
+              birthDateInitial: saved.birthDate ?? '',
+              birthDateVersion: saved.version,
+              user: restamp(saved.version, `"${saved.version}"`),
             }
-          }
-          const msg = e instanceof Error ? e.message : String(e)
-          if (firstError === null) firstError = msg
-          mark('profile', 'failed', msg)
-        }
+          },
+        })
       }
 
-      // (3)+(4) DOB + employment-start PUT — HR-gated, admin-strict If-Match.
-      //
-      // BLOCKER 1 (S76b fix-forward, joined by the profile PUT at S141 / OQ-3(a)):
-      // the users PUT (step 1), the employee-profiles PUT (step 2, above), the DOB
-      // PUT, AND the employment-start PUT ALL share ONE running concurrency token —
-      // `users.version`, the employee's single aggregate token — and each write
-      // bumps it. The DOB/employment-start versions captured at dialog-open
-      // (`birthDateVersion`/`employmentStartVersion`) are STALE the moment ANY
-      // earlier write in this sequence commits, so a blind re-use would 412 a later
-      // write against the REAL backend. The mock that accepted every PUT masked
-      // this originally; S141 re-broke it by adding a SECOND writer (the profile
-      // PUT) to the same token without re-threading it — see that step's comment.
-      //
-      // FIX — read-your-write version threading ACROSS the ENTIRE users-row
-      // sequence, one running cursor for all four writes: each step re-stamps
-      // `live.user.version`/`etag` from its own response before the next step
-      // reads it, so every write always sends the token the PREVIOUS write in
-      // THIS save actually produced. A skipped write (untouched field) does NOT
-      // advance the version — the next write inherits the latest committed
-      // users.version regardless.
-      //
-      // `live.user.version` is the AUTHORITATIVE running users.version after
-      // steps (1) and (2) (committed-or-skipped). We seed the running cursor
-      // from it and fall back to the dialog-open per-field capture only if the
-      // users row was never fetched with a version (defensive; both come from
-      // users.version).
-      let usersRowVersion: number | null =
-        live.user.version ?? live.birthDateVersion ?? live.employmentStartVersion
-
-      // (3) DOB PUT — only when HR changed it AND we have a users.version to lock.
-      if (
-        input.isHr &&
-        input.entitlement.birthDate !== live.birthDateInitial &&
-        usersRowVersion !== null
-      ) {
-        try {
-          const savedDob = await setBirthDate(
-            live.user.userId,
-            input.entitlement.birthDate || null,
-            usersRowVersion,
-          )
-          // The DOB write bumped users.version; thread it forward + re-stamp live.
-          usersRowVersion = savedDob.version
-          live = {
-            ...live,
-            birthDateInitial: savedDob.birthDate ?? '',
-            birthDateVersion: savedDob.version,
-            user: { ...live.user, version: savedDob.version, etag: `"${savedDob.version}"` },
-          }
-          mark('birthDate', 'committed')
-        } catch (err) {
-          ok = false
-          const msg = err instanceof Error ? err.message : String(err)
-          if (firstError === null) firstError = msg
-          mark('birthDate', 'failed', msg)
-        }
-      }
-
-      // (4) employment-start PUT — uses the LATEST users.version (post-DOB), not
-      // the dialog-open capture.
-      if (
-        input.isHr &&
-        input.entitlement.employmentStartDate !== live.employmentStartInitial &&
-        usersRowVersion !== null
-      ) {
-        try {
-          const savedStart = await setEmploymentStartDate(
-            live.user.userId,
-            input.entitlement.employmentStartDate || null,
-            usersRowVersion,
-          )
-          usersRowVersion = savedStart.version
-          live = {
-            ...live,
-            employmentStartInitial: savedStart.employmentStartDate ?? '',
-            employmentStartVersion: savedStart.version,
-            user: { ...live.user, version: savedStart.version, etag: `"${savedStart.version}"` },
-          }
-          mark('employmentStart', 'committed')
-        } catch (err) {
-          ok = false
-          const msg = err instanceof Error ? err.message : String(err)
-          if (firstError === null) firstError = msg
-          mark('employmentStart', 'failed', msg)
-        }
-      }
-
-      // (5) CHILD_SICK PUT — HR-gated, the DISTINCT read/create/update contract.
-      // Only when HR touched the toggle. If-None-Match:* on CREATE (no live row);
-      // If-Match on UPDATE; a 409 (create race) re-reads so HR can retry with
-      // If-Match. Ported verbatim from UserManagement.handleEditSubmit.
-      if (input.isHr && input.childSickDirty) {
-        try {
-          const savedElig = await setChildSick(
-            live.user.userId,
-            input.entitlement.childSickEligible,
-            live.childSickRowExists,
-            live.childSickVersion,
-          )
-          live = {
-            ...live,
-            childSickRowExists: savedElig.rowExists,
-            childSickVersion: savedElig.version,
-          }
-          mark('childSick', 'committed')
-        } catch (err) {
-          ok = false
-          const e = err as StatusError
-          if (e.status === 409) {
-            // Lost update — re-read so the toggle now carries rowExists+version,
-            // and surface the message so HR can re-save with If-Match.
-            try {
-              const elig: ChildSickEligibilitySnapshot = await fetchChildSickEligibility(
-                live.user.userId,
-              )
-              live = {
-                ...live,
-                childSickRowExists: elig.rowExists,
-                childSickVersion: elig.version,
-              }
-            } catch {
-              // Re-read failed too; the recorded message still tells HR to retry.
+      // (4) hire date
+      const hireDate = input.entitlement.employmentStartDate
+      if (input.isHr && startLive.employmentStartVersion !== null && hireDate !== startLive.employmentStartInitial) {
+        requests.push({
+          changes: [{ field: 'hireDate', typed: hireDate }],
+          send: async () => {
+            const saved = await setEmploymentStartDate(userId, hireDate || null, live.user.version)
+            live = {
+              ...live,
+              employmentStartInitial: saved.employmentStartDate ?? '',
+              employmentStartVersion: saved.version,
+              user: restamp(saved.version, `"${saved.version}"`),
             }
-          }
-          const msg = e instanceof Error ? e.message : String(e)
-          if (firstError === null) firstError = msg
-          mark('childSick', 'failed', msg)
-        }
+          },
+        })
       }
 
+      // (5) child's sick day, with its own version (If-None-Match: * when there is no row).
+      const eligible = input.entitlement.childSickEligible
+      if (input.isHr && startLive.childSickInitial !== null && eligible !== startLive.childSickInitial) {
+        requests.push({
+          changes: [{ field: 'childSick', typed: eligible ? 'ja' : 'nej' }],
+          send: async () => {
+            const saved = await setChildSick(userId, eligible, live.childSickRowExists, live.childSickVersion)
+            live = {
+              ...live,
+              childSickRowExists: saved.rowExists,
+              childSickVersion: saved.version,
+              childSickInitial: saved.eligible,
+            }
+          },
+        })
+      }
+
+      setSaving(true)
+      const steps: SaveStep[] = []
+      let failure: FailureKind | null = null
+      let staleConflict: StaleConflict | null = null
+      let error: string | null = null
+      for (const request of requests) {
+        let outcome: StepOutcome = 'notTried'
+        let reason: string | undefined
+        if (failure === null) {
+          try {
+            await request.send()
+            outcome = 'stored'
+          } catch (err) {
+            const e = err as StatusError
+            failure = failureKind(e.status ?? 0, e.body)
+            if (e.status === 412) {
+              staleConflict = { expected: e.body?.expectedVersion, actual: e.body?.actualVersion }
+            }
+            error = (request.reason ?? refusalReason)(e)
+            outcome = failure === 'uncertain' ? 'uncertain' : 'refused'
+            if (failure === 'refused') reason = error
+          }
+        }
+        steps.push(
+          ...request.changes.map((c) => ({ ...c, outcome, ...(reason === undefined ? {} : { reason }) })),
+        )
+      }
       setSaving(false)
-      return { ok, live, staleConflict, error: firstError }
+      return { ok: failure === null, verdict: verdictOf(steps, failure), steps, live, staleConflict, error }
     },
-    [
-      updateUser,
-      setBirthDate,
-      setEmploymentStartDate,
-      setChildSick,
-      fetchChildSickEligibility,
-      resetSections,
-      today,
-    ],
+    [updateUser, setBirthDate, setEmploymentStartDate, setChildSick, today],
   )
 
   /**
@@ -533,11 +464,9 @@ export function useEditPerson() {
   )
 
   return {
-    sections,
     saving,
     saveEdit,
     createPerson,
     fetchUser,
-    resetSections,
   }
 }

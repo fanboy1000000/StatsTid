@@ -92,6 +92,7 @@ function makeLive(version: number): EditLiveState {
     employmentStartInitial: '',
     childSickRowExists: false,
     childSickVersion: null,
+    childSickInitial: false,
   }
 }
 
@@ -101,7 +102,6 @@ function editInput(primaryOrgId: string) {
     stamdata: { displayName: 'Nyt Navn', email: 'e@x.dk', primaryOrgId, agreementCode: 'AC' },
     profile: { partTimeFraction: '1.000', position: '' },
     entitlement: { birthDate: '', employmentStartDate: '', childSickEligible: false },
-    childSickDirty: false,
     isHr: false,
   }
 }

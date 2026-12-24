@@ -83,26 +83,6 @@ export interface SectionSaveState {
   message?: string
 }
 
-/** The independently-saved sections (stamdata = the users PUT). */
-export type SaveSectionKey =
-  | 'stamdata'
-  | 'profile'
-  | 'birthDate'
-  | 'employmentStart'
-  | 'childSick'
-
-export type SectionSaveMap = Record<SaveSectionKey, SectionSaveState>
-
 export const INITIAL_SECTION_SAVE: SectionSaveState = { status: 'idle' }
-
-export function makeInitialSectionSaveMap(): SectionSaveMap {
-  return {
-    stamdata: { ...INITIAL_SECTION_SAVE },
-    profile: { ...INITIAL_SECTION_SAVE },
-    birthDate: { ...INITIAL_SECTION_SAVE },
-    employmentStart: { ...INITIAL_SECTION_SAVE },
-    childSick: { ...INITIAL_SECTION_SAVE },
-  }
-}
 
 export type { Organization }

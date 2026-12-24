@@ -122,7 +122,6 @@ export function PersonDrawer({
   const [profile, setProfile] = useState<ProfileFields>(EMPTY_PROFILE)
   const [entitlement, setEntitlement] = useState<EntitlementFields>(EMPTY_ENTITLEMENT)
   const [creds, setCreds] = useState<CreateCredentials>(EMPTY_CREDS)
-  const [childSickDirty, setChildSickDirty] = useState(false)
   // S109 — the unit fields.
   const [placementUnitId, setPlacementUnitId] = useState<string | null>(null)
   const [apex, setApex] = useState(false)
@@ -232,7 +231,6 @@ export function PersonDrawer({
     if (!open) return
     let cancelled = false
     setFormError(null)
-    setChildSickDirty(false)
     setDraftApproverId(null)
     setDraftApproverName(null)
     setProfileCarryForward(false)
@@ -338,6 +336,7 @@ export function PersonDrawer({
           employmentStartInitial: employmentStart?.employmentStartDate ?? '',
           childSickRowExists: elig?.rowExists ?? false,
           childSickVersion: elig?.version ?? null,
+          childSickInitial: elig?.eligible ?? null,
         })
       } catch (err) {
         if (!cancelled) setFormError(err instanceof Error ? err.message : String(err))
@@ -399,7 +398,6 @@ export function PersonDrawer({
   }, [])
   const onChildSickToggle = useCallback((next: boolean) => {
     setEntitlement((e) => ({ ...e, childSickEligible: next }))
-    setChildSickDirty(true)
   }, [])
 
   const orgChanged = !isNew && !!user && stamdata.primaryOrgId !== user.primaryOrgId
@@ -608,8 +606,13 @@ export function PersonDrawer({
           stamdata,
           profile,
           entitlement,
-          childSickDirty,
           isHr,
+          // What the agreement and profile fields were filled with: the opening's values, or a
+          // planned change's when the date falls inside it.
+          filled: {
+            agreementCode: agreementBaselineRef.current ?? undefined,
+            ...(profileBaselineRef.current ?? {}),
+          },
           // S141 / OQ-6 (a) — only meaningful (and only sent) when a
           // scheduled change actually exists for that field; the backend
           // otherwise ignores the flag anyway, but omitting it keeps a plain
