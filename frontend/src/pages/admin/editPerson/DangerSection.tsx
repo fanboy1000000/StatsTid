@@ -11,7 +11,7 @@
 //      selections and re-prompt — we do NOT assume a single round.
 // Success → close + signal the caller to refetch.
 import { useCallback, useState, type KeyboardEvent } from 'react'
-import { useToast } from '../../../components/ui/Toast'
+import { useOpeningToast } from './useOpeningToast'
 import { useReportingLines } from '../../../hooks/useReportingLines'
 import { PersonPickerDialog } from './PersonPickerDialog'
 import { ScheduledChangeNotice } from './ScheduledChangeNotice'
@@ -56,7 +56,7 @@ export function DangerSection({
   onRemoved,
   disabled = false,
 }: DangerSectionProps) {
-  const { toast } = useToast()
+  const { toast, alive } = useOpeningToast(personName)
   const { deletePersonWithReassignment } = useReportingLines()
   const [phase, setPhase] = useState<DialogPhase>({ kind: 'closed' })
   const [busy, setBusy] = useState(false)
@@ -104,6 +104,9 @@ export function DangerSection({
       if (result.status === 409 && result.gap) {
         // Merge: keep existing selections, surface any NEW report id (the in-lock
         // census case) — we re-prompt for the full current gap list.
+        // The dialog is gone with its drawer, so the refusal is said in a toast.
+        if (!alive.current) toast({ title: 'Fjernelse mislykkedes', description: result.gap.message, variant: 'error' })
+        if (!alive.current) onRemoved?.()
         setPhase({
           kind: 'reassign',
           gap: result.gap.reportsNeedingReassignment,
@@ -124,8 +127,10 @@ export function DangerSection({
               ? 'Du har ikke adgang til at fjerne denne medarbejder.'
               : `Kunne ikke fjerne medarbejderen (HTTP ${result.status}).`
       toast({ title: 'Fjernelse mislykkedes', description: msg, variant: 'error' })
+      // A late answer for a closed drawer: the lists are still read again.
+      if (!alive.current) onRemoved?.()
     },
-    [employeeId, deletePersonWithReassignment, toast, reset, onRemoved],
+    [employeeId, deletePersonWithReassignment, toast, alive, reset, onRemoved],
   )
 
   const handleConfirmSubmit = useCallback(() => {
@@ -186,7 +191,7 @@ export function DangerSection({
               type="button"
               className={styles.dangerBtn}
               onClick={handleConfirmSubmit}
-              disabled={busy}
+              disabled={disabled || busy}
               data-testid="danger-confirm-submit"
             >
               {busy ? 'Fjerner…' : 'Fjern medarbejder'}
@@ -226,7 +231,7 @@ export function DangerSection({
               type="button"
               className={styles.dangerBtn}
               onClick={handleReassignSubmit}
-              disabled={busy || !allChosen}
+              disabled={disabled || busy || !allChosen}
               data-testid="danger-reassign-submit"
             >
               {busy ? 'Fjerner…' : 'Fjern og omfordel'}

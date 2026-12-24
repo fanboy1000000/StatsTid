@@ -344,6 +344,7 @@ describe('PersonDrawer — TASK-14837 the HR-facts section (AC-C11g)', () => {
     expect(hrCalls('PUT')[0].headers['If-Match']).toBeUndefined()
 
     const putsBefore = hrCalls('PUT').length
+    fireEvent.change(screen.getByTestId('ep-display-name'), { target: { value: 'Nyt Navn' } })
     fireEvent.click(screen.getByRole('button', { name: 'Gem ændringer' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url.includes('/users/EMP1'))).toBe(true))
     expect(hrCalls('PUT')).toHaveLength(putsBefore)
@@ -474,6 +475,7 @@ describe('PersonDrawer — TASK-14836 FU-1 (C1-R1): the section validates and fo
     setDate('2026-03-01')
     expect(await screen.findByText('Datoen kan tidligst være 2. marts 2026.')).toBeInTheDocument()
     expect(screen.getByTestId('pd-hrf-date').getAttribute('form')).not.toBeNull()
+    fireEvent.change(screen.getByTestId('ep-display-name'), { target: { value: 'Nyt Navn' } })
     fireEvent.click(screen.getByRole('button', { name: 'Gem ændringer' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url.includes('/users/EMP1'))).toBe(true))
   })

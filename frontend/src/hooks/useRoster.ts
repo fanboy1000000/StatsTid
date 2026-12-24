@@ -73,13 +73,15 @@ export function useRoster() {
   // Refs (not state) so loadRoster stays a STABLE callback — the panel keys an
   // effect on it without re-running on every cache update.
   const loadedRef = useRef<Set<string>>(new Set())
-  const loadingRef = useRef<Set<string>>(new Set())
+  const outRef = useRef<Map<string, number>>(new Map())
+  const latestRef = useRef<Map<string, number>>(new Map())
 
-  // The single fetch+cache body; `loadRoster` and `refetchRoster` share it. The
-  // in-flight guard prevents a duplicate fetch for the same Organisation.
-  const fetchInto = useCallback(async (organisationId: string) => {
-    if (loadingRef.current.has(organisationId)) return
-    loadingRef.current.add(organisationId)
+  // The single fetch+cache body. Every call reads; only the newest read of an Organisation is
+  // cached, so an older answer never replaces a newer one. Answers the list, or null on failure.
+  const fetchInto = useCallback(async (organisationId: string): Promise<RosterResponse | null> => {
+    const mine = (latestRef.current.get(organisationId) ?? 0) + 1
+    latestRef.current.set(organisationId, mine)
+    outRef.current.set(organisationId, (outRef.current.get(organisationId) ?? 0) + 1)
     setLoading(true)
     setError(null)
     // S111 / TASK-11102 — typed via the OpenAPI TEMPLATED path key with the
@@ -90,30 +92,35 @@ export function useRoster() {
       '/api/admin/reporting-lines/tree/{organisationId}/medarbejdere',
       { params: { path: { organisationId } } },
     )
-    loadingRef.current.delete(organisationId)
-    if (result.ok) {
-      loadedRef.current.add(organisationId)
-      setByOrg((prev) => ({ ...prev, [organisationId]: result.data }))
-    } else {
-      setError(result.error)
+    const left = (outRef.current.get(organisationId) ?? 1) - 1
+    if (left > 0) outRef.current.set(organisationId, left)
+    else outRef.current.delete(organisationId)
+    if (latestRef.current.get(organisationId) === mine) {
+      if (result.ok) {
+        loadedRef.current.add(organisationId)
+        setByOrg((prev) => ({ ...prev, [organisationId]: result.data }))
+      } else {
+        setError(result.error)
+      }
     }
     // S107 Step-7a (Codex P2): keep `loading` true while ANY Organisation is still
-    // in flight (an in-flight count), so fast A→B cross-Org navigation does NOT flash
-    // the empty-state for B when A's request completes first.
-    setLoading(loadingRef.current.size > 0)
+    // in flight, so fast A→B cross-Org navigation does NOT flash the empty-state
+    // for B when A's request completes first.
+    setLoading(outRef.current.size > 0)
+    return result.ok ? result.data : null
   }, [])
 
   const loadRoster = useCallback(async (organisationId: string) => {
-    if (loadedRef.current.has(organisationId)) return
+    if (loadedRef.current.has(organisationId) || outRef.current.has(organisationId)) return
     await fetchInto(organisationId)
   }, [fetchInto])
 
   // SPRINT-108 / TASK-10801 — force a re-pull after a structure mutation (the
   // cached roster is now stale: a re-homed member, a leader change). Drops the
-  // loaded flag and re-fetches even when already cached.
+  // loaded flag and re-fetches even when already cached or already out.
   const refetchRoster = useCallback(async (organisationId: string) => {
     loadedRef.current.delete(organisationId)
-    await fetchInto(organisationId)
+    return fetchInto(organisationId)
   }, [fetchInto])
 
   return { byOrg, loading, error, loadRoster, refetchRoster }

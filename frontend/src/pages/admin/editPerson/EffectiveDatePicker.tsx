@@ -51,6 +51,7 @@
 // scheduled value back (a genuine no-op) rather than today's, and (b) refuse
 // the date entirely when it falls beyond the scheduled row's own end, where
 // no further row is known and guessing would be worse than refusing.
+import type { ReactNode } from 'react'
 import styles from '../EditPersonDrawer.module.css'
 
 /**
@@ -154,6 +155,8 @@ export interface EffectiveDatePickerProps {
   coversScheduledNote?: string | null
   /** Id of the self-lock note: set for the logged-in user's own record, where the caller disables the picker. Points the date input at the note and hides the helper text, whose "pick a later date" advice does not apply to a locked control. */
   selfLockNoteId?: string
+  /** What belongs at the date: the choices a date earlier than today offers. */
+  children?: ReactNode
 }
 
 /**
@@ -189,6 +192,7 @@ export function EffectiveDatePicker({
   blockedReason,
   coversScheduledNote,
   selfLockNoteId,
+  children,
 }: EffectiveDatePickerProps) {
   // ISO yyyy-MM-dd strings compare lexicographically = chronologically —
   // the same idiom `EmploymentHistoryPage.tsx` already relies on for its own
@@ -230,6 +234,7 @@ export function EffectiveDatePicker({
           </div>
         )}
       </div>
+      {children}
       {blockedReason ? (
         <div className={styles.sectionError} id="pd-effective-blocked" role="alert" data-testid="pd-effective-blocked">
           {blockedReason}

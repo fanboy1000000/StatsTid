@@ -41,13 +41,21 @@ function danishDate(iso: string): string {
   })
 }
 
-export function FlexCapExceptionAction(props: { employeeId: string; year: number; month: number }) {
+interface FlexCapExceptionActionProps {
+  employeeId: string
+  year: number
+  month: number
+  /** True when the host takes no writes (the locked person drawer). */
+  disabled?: boolean
+}
+
+export function FlexCapExceptionAction(props: FlexCapExceptionActionProps) {
   const { user } = useAuth()
   if (user?.employeeId === props.employeeId) return null
   return <ExceptionPanel {...props} />
 }
 
-function ExceptionPanel({ employeeId, year, month }: { employeeId: string; year: number; month: number }) {
+function ExceptionPanel({ employeeId, year, month, disabled = false }: FlexCapExceptionActionProps) {
   const { active, loading, error, grant, revoke } = useFlexCapException(employeeId, year, month)
   const [confirming, setConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -95,6 +103,7 @@ function ExceptionPanel({ employeeId, year, month }: { employeeId: string; year:
           <Button
             variant="secondary"
             size="sm"
+            disabled={disabled}
             onClick={() => { setRefusal(null); setConfirming(true) }}
           >
             {active ? 'Tilbagekald undtagelsen' : 'Giv undtagelse fra flexgrænsen'}
@@ -116,7 +125,7 @@ function ExceptionPanel({ employeeId, year, month }: { employeeId: string; year:
           <Button variant="ghost" onClick={() => setConfirming(false)} disabled={saving}>
             Annullér
           </Button>
-          <Button onClick={confirm} disabled={saving}>
+          <Button onClick={confirm} disabled={saving || disabled}>
             {saving ? 'Gemmer…' : active ? 'Tilbagekald' : 'Giv undtagelse'}
           </Button>
         </div>

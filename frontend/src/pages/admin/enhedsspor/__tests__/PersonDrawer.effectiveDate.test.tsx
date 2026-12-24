@@ -302,6 +302,8 @@ describe('PersonDrawer — S141 / TASK-14111: the picked date reaches BOTH dated
 
     fireEvent.change(screen.getByTestId('pd-effective-from'), { target: { value: '2026-10-01' } })
     fireEvent.change(screen.getByTestId('ep-position'), { target: { value: 'New Title' } })
+    // K6: the date goes on the users PUT only with the organisation or the agreement.
+    fireEvent.change(screen.getByTestId('ep-agreement'), { target: { value: 'HK' } })
 
     fireEvent.click(screen.getByRole('button', { name: 'Gem ændringer' }))
     await waitFor(() =>
@@ -546,7 +548,9 @@ function setupRouterWithProfileSchedule(profileEffectiveTo: string | null) {
 }
 
 describe('PersonDrawer — SPRINT-END BLOCKER FIX: a picked date AT OR AFTER a scheduled change re-baselines from the scheduled row', () => {
-  it('THE MISSING TEST — sends the scheduled row untouched (not today\'s stale values) when the picked date covers it and HR edits an unrelated field', async () => {
+  /** Red conditions: on the code before 15608 the profile PUT is sent and the users PUT carries the
+      organisation, the agreement and the date. */
+  it('[S156 RED] a date that covers the planned change and an edit of the name alone sends the name alone', async () => {
     setupRouterWithProfileSchedule(null) // open-ended scheduled change
     renderEdit()
     await waitForHydrated()
@@ -557,19 +561,13 @@ describe('PersonDrawer — SPRINT-END BLOCKER FIX: a picked date AT OR AFTER a s
     fireEvent.change(screen.getByTestId('ep-display-name'), { target: { value: 'New Display Name' } })
 
     fireEvent.click(screen.getByRole('button', { name: 'Gem ændringer' }))
-    await waitFor(() =>
-      expect(calls.some((c) => c.url.includes('/employee-profiles/') && c.method === 'PUT')).toBe(true),
-    )
+    await screen.findAllByText('Gemt')
 
-    const profilePut = calls.find((c) => c.url.includes('/employee-profiles/') && c.method === 'PUT')!
-    // The SCHEDULED row's own values — NOT today's (1.0 / 'Old Title'), which
-    // is exactly what would silently overwrite the colleague's decision.
-    expect(profilePut.body?.partTimeFraction).toBe(0.6)
-    expect(profilePut.body?.position).toBe('Future Title')
-    expect(profilePut.body?.effectiveFrom).toBe(SCHEDULED_FROM)
-
-    const usersPut = calls.find((c) => c.url.endsWith('/users/EMP1') && c.method === 'PUT')!
-    expect(usersPut.body?.displayName).toBe('New Display Name')
+    // Part-time and position show the planned values and were not changed, so neither they nor
+    // today's stale values are written over the colleague's decision.
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([
+      { displayName: 'New Display Name' },
+    ])
   })
 
   it('preserves per-field independence: an edited field keeps its new value while an untouched sibling field still follows the scheduled row', async () => {
@@ -591,7 +589,8 @@ describe('PersonDrawer — SPRINT-END BLOCKER FIX: a picked date AT OR AFTER a s
     expect(profilePut.body?.partTimeFraction).toBe(0.6) // untouched — the SCHEDULED fraction, not today's 1.0
   })
 
-  it('does the same for the AGREEMENT CODE: an untouched agreement code sends the scheduled code, not today\'s', async () => {
+  /** Red conditions: on the code before 15608 the users PUT carries the planned code. */
+  it('[S156 RED] an untouched agreement code is not sent, neither the planned one nor today\'s', async () => {
     setupRouterWithProfileSchedule(null)
     renderEdit({
       scheduledAgreementCode: { effectiveFrom: SCHEDULED_FROM, effectiveTo: null, agreementCode: 'PROSA' },
@@ -600,12 +599,14 @@ describe('PersonDrawer — SPRINT-END BLOCKER FIX: a picked date AT OR AFTER a s
 
     fireEvent.change(screen.getByTestId('pd-effective-from'), { target: { value: SCHEDULED_FROM } })
     fireEvent.change(screen.getByTestId('ep-display-name'), { target: { value: 'New Display Name' } }) // agreement untouched
+    expect((screen.getByTestId('ep-agreement') as HTMLSelectElement).value).toBe('PROSA')
 
     fireEvent.click(screen.getByRole('button', { name: 'Gem ændringer' }))
-    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/users/EMP1') && c.method === 'PUT')).toBe(true))
+    await screen.findAllByText('Gemt')
 
-    const usersPut = calls.find((c) => c.url.endsWith('/users/EMP1') && c.method === 'PUT')!
-    expect(usersPut.body?.agreementCode).toBe('PROSA') // the SCHEDULED code, not today's 'AC'
+    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([
+      { displayName: 'New Display Name' },
+    ])
   })
 
   it('does NOT clobber a manual edit made BEFORE the date was moved into the scheduled interval', async () => {
