@@ -93,3 +93,4 @@
 
 58. (15612) Deleting a unit whose child clashes answers `error: "unit_name_clash"`; `unitName` is the child's name. A payroll key that is null is refused with the same 422 as an empty one (today: 500), so nine rows of B-23 are red with "got 500".
 59. (15601) The total "Advarsler" and the filter "Advarsel" on the leader's page count a row with blank days, once per person also when both marks show. A mark in the column that the total does not know would be a new untruth.
+60. (CI-1's table) Added rows: a made-up code with a stale version answers 400 before 412 (today 412); an e-mail with spaces around it is stored trimmed (today not); a null payroll key (today 500). The tests of 15604 live in `AdminEndpointsAgreementCodeCheckTests`, one database for the class.
