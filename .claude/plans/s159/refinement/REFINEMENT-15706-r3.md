@@ -108,7 +108,7 @@ What is left: another cause with exactly the same three numbers is not seen. The
 | No correction found; empty list | StatsTid kan ikke se, hvad der har ændret tallet. · Ingen skylder feriedage fra et tidligere ferieår. |
 | Moved or paid out | Ved opgørelsen blev 3 dage overført til næste ferieår. Det er ikke med i tallet. Se listen over rettelser. (or: 3 dage udbetalt) |
 | Status | Venter på afgørelse · Løn kræves tilbage · Eftergivet · Kravet er trukket tilbage |
-| Status when changed | Afgørelsen passer ikke længere: 3,01 dage dengang, 0 nu. Same days, other numbers: Skylder stadig 3,01 dage, men tallene bag er ændret |
+| Status when changed | Afgørelsen passer ikke længere: 3,01 dage dengang, 0 nu. After a withdrawn claim: Kravet blev trukket tilbage. Medarbejderen skylder nu 2,12 dage. Same days, other numbers: Skylder stadig 3,01 dage, men tallene bag er ændret |
 | Could not be worked out | Jonas Holm, 2025/26: Der mangler en overenskomst for perioden. HR skal rette oplysningen, før dagene kan beregnes. (or: stillingsoplysninger; or: ferieregler for overenskomsten, som en administrator skal rette). Any other fault: Dagene kunne ikke beregnes. Kontakt en administrator. |
 | On the review list, when a decision exists; "claimed" after a waiver | Afgjort under Skyldige feriedage: løn kræves tilbage. (or: eftergivet; or: kravet er trukket tilbage) · Kravet er allerede eftergivet i afregningen af fratrædelsen. Intet er gemt. The refused waiver: Under Skyldige feriedage er det besluttet at kræve løn tilbage. Ret den afgørelse først. Intet er gemt. |
 | Own case; a leaver | Din egen sag skal afgøres af en anden i HR. · Medarbejderen er fratrådt og kan ikke se sagen i StatsTid. |
@@ -177,6 +177,8 @@ None for the owner. He may want to change assumptions 1 and 2, and is told that 
 | 22 | The review list says "Skylder 2 dage" for a debt in the leaving year | it reads as days left |
 | 23 | **Decided, then a `TERMINATION` row appears:** Jonas's 4.79 days are claimed, then the year is settled again. The case stays on the debt list, the review row shows the decision, and the waiver gets 409 with nothing stored. After "given up" the waiver goes through. With the settlement waived, "claimed" gets 409 | a claim and a waiver stand for the same days |
 | 24 | One waiting, one changed, one claimed, and one given up whose debt is now 0: the tile says 2, the list shows 3 | the tile counts decided cases, or a closed one is shown |
+| 26 | **A year waiting for review** (still employed): earned 25, brought in 5, taken 20, 5 flagged; then the hire date is corrected to 1 March 2026: the balance shows the employee and HR −2.52, a leader the recorded 5 | the balance says days left where days are owed |
+| 27 | **The tile when a year could not be worked out:** no case and one such year: "0 sager" and "1 kunne ikke beregnes" | somebody is silently missed |
 | 25 | **Latest corrections:** Mette has one, "hire date", on 12-10-2026, the day it was made; the hire date itself is nowhere in the answer. A person with only a first hire date has none. After four recalculations of the days: the three newest, newest first | a first hire date counts as a correction, or an employment date leaks |
 
 ## Risks & Conflicts

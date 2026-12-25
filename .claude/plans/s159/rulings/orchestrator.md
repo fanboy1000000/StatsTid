@@ -50,3 +50,8 @@
 36. **15706 B2.** Accepted: the fourth place that says "no vacation rules"; the two older asserts that now name the subclass (the behaviour is the same); 403 for an unknown person. Vacation registered in a year that ended before the hire date stands under "could not be worked out": it is visible, and it is a wrong record rather than a debt.
 37. **15706 A and B after Fable (code A-W-W 0/1/7; security APPROVED 0/0/4).** C1: a hire-date correction is listed only when it can have touched the year (the later of the old and the new date is after the year's first day). N1: a comment. N2: with F17 in the performance register. N3: a withdrawal with another cause than the stored one is refused (422). N5: a test with a leaving year on both lists. S3: the reason has the length limit the neighbours use, else 2,000 characters (422), in the form too. N4, N6: left as they are.
 38. **15706 C.** Accepted: the command limit of the year overview from 680 to 681 (one read for the debts). A settlement still waiting for review keeps its recorded number in the monthly balance: D6 covers settled years, and the debt shows on HR's list and in the employee's overview. The reason's limit is 1,000 characters.
+39. **15706 as a whole after Fable (A-W-W, 0 blockers, 2 warnings).**
+ - C2 replaces ruling 38's second sentence: a year waiting for review shows the minus too, to the employee and HR, while a debt is waiting or changed. A leader keeps the recorded number.
+ - D1: the tile also says how many could not be worked out.
+ - D3: a new debt after a withdrawn claim reads "Kravet blev trukket tilbage. Medarbejderen skylder nu 2,12 dage."
+ - C3 is told to the owner. D2 (a flag from the server), C4, A1, D4, D5, W1, W2: left as they are.
