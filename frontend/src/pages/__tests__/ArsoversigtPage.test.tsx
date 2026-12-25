@@ -760,6 +760,16 @@ describe('ArsoversigtPage — a debt of vacation days (S157 ruling 81)', () => {
     expect(show(closedYear(0.04, -0.04))[11]).toHaveTextContent(/^Skylder 0,04 dage$/)
   })
 
+  // The vacation year 2025/26 ends in the December of the year shown, 2026.
+  it.each([
+    ['GIVEN_UP', /^–$/],
+    ['CLAIMED', /^Skylder 2 dage$/],
+  ] as const)('a debt HR has decided as %s: the December column', (state, expected) => {
+    const ov = closedYear(2, -2)
+    ov.vacationDebts = [{ entitlementYear: 2025, state, daysOwed: 2, decidedOn: '2026-11-05' }]
+    expect(show(ov)[11]).toHaveTextContent(expected)
+  })
+
   it('a settled year without a debt keeps the dash', () => {
     const cells = show(closedYear(0, 0))
     expect(cells[11]).toHaveTextContent(/^–$/)

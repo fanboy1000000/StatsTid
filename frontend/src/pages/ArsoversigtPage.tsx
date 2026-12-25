@@ -457,6 +457,8 @@ export function ArsoversigtPage() {
                     category={cat}
                     cellClass={cellClass}
                     fullDayNorm={fullDayNorm}
+                    debtGivenUp={cat.type === 'VACATION' && data.vacationDebts.some(
+                      (d) => d.entitlementYear + 1 === data.year && d.state === 'GIVEN_UP')}
                   />
                 ))}
             </tbody>
@@ -472,13 +474,15 @@ interface CategoryGroupProps {
   cellClass: (i: number) => string
   /** Authoritative weekday norm for the days↔hours conversion (null/0 → days-only). */
   fullDayNorm: number | null
+  /** HR has given up the claim: the employee is not told that they owe the days. */
+  debtGivenUp: boolean
 }
 
 /** One leave group: header + Saldo / Afholdt / disposition (Til udløb / Til
  * udbetaling) rows. Every row renders in the category's display unit (S123):
  * VACATION is hours-first `H (D dage)`; the full-day + special-holiday
  * categories are days-only `X dage`. */
-function CategoryGroup({ category, cellClass, fullDayNorm }: CategoryGroupProps) {
+function CategoryGroup({ category, cellClass, fullDayNorm, debtGivenUp }: CategoryGroupProps) {
   const boundaryIndex = category.boundaryMonth - 1
   // Only VACATION is hours-addable; CARE_DAY/SENIOR_DAY/SPECIAL_HOLIDAY are days-only.
   const hoursFirst = category.type === 'VACATION'
@@ -488,7 +492,7 @@ function CategoryGroup({ category, cellClass, fullDayNorm }: CategoryGroupProps)
   // other type genuinely lapses ("Til udløb").
   const dispositionLabel =
     category.type === 'SPECIAL_HOLIDAY' ? 'Til udbetaling' : 'Til udløb'
-  const daysOwed = category.settlement?.daysOwed ?? 0
+  const daysOwed = debtGivenUp ? 0 : category.settlement?.daysOwed ?? 0
   return (
     <>
       <tr className={styles.group}>
