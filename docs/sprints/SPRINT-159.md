@@ -19,7 +19,8 @@ Codex reached its usage limit after the first review of the requirements, and an
 - **2026-12-25, vacation in a month that is not over:** a month counts when it has ended (option A). It was put again after the research, because the first recommendation rested on too few passages.
 - **2026-12-25, law questions are researched first,** from a kept list of sources and with a fixed method (the `law-research` skill).
 - **2026-12-25, vacation days owed from an earlier year:** option A. HR sees who owes days, how many and why; records what was decided (claimed back or given up) with a reason; for agreed vacation in advance StatsTid warns that a claim is doubtful; the case stays on HR's list until it is decided; the employee can see the debt and the outcome. StatsTid never moves the debt to the next year and never deducts pay for it. Put after TASK-15905.
-- **Open:** whether the leader's approval counts as the agreement on vacation in advance. Then the lines in `SYSTEM_TARGET.md` (TASK-15806).
+- **2026-12-25, vacation in advance (QUAL-382):** option A. Employee and leader are both told, and the leader's approval is the agreement, which StatsTid stores. Built in the next sprint.
+- **Open:** half care days (QUAL-381). Then the lines in `SYSTEM_TARGET.md` (TASK-15806).
 
 ## Plan Review
 
