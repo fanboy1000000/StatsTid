@@ -42,4 +42,23 @@ public static class VacationDebt
     /// <summary>The days owed as a positive number; 0 when there is no debt.</summary>
     public static decimal DaysOwed(string trigger, VacationSettlementSnapshot s) =>
         Remainder(trigger, s) is { } remainder && remainder < 0m ? -remainder : 0m;
+
+    /// <summary>
+    /// The days owed for a finished vacation year, as a positive number; 0 when there is no debt
+    /// (TASK-15706). The three numbers are today's, unrounded.
+    /// </summary>
+    public static decimal DaysOwed(decimal earned, decimal broughtIn, decimal taken) =>
+        throw new NotImplementedException();
+
+    /// <summary>
+    /// Where the case of a finished vacation year stands (TASK-15706), from today's numbers and the stored
+    /// decision (null when there is none): <c>WAITING</c>, <c>CHANGED</c>, <c>CLAIMED</c>, <c>GIVEN_UP</c>,
+    /// <c>WITHDRAWN</c>, or null when there is no case.
+    /// </summary>
+    public static string? StateOf(decimal earned, decimal broughtIn, decimal taken, VacationDebtDecision? decision) =>
+        throw new NotImplementedException();
 }
+
+/// <summary>A stored decision as <see cref="VacationDebt.StateOf"/> sees it: the outcome (<c>CLAIMED</c>,
+/// <c>GIVEN_UP</c> or <c>WITHDRAWN</c>) and the three numbers it was made on.</summary>
+public sealed record VacationDebtDecision(string Outcome, decimal Earned, decimal BroughtIn, decimal Taken);
