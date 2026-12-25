@@ -7,7 +7,7 @@ using static StatsTid.Tests.Regression.HrFollowUp.VacationDebtWorld;
 namespace StatsTid.Tests.Regression.Balance;
 
 /// <summary>
-/// TASK-15706, what the employee, HR and a leader read about a vacation debt
+/// What the employee, HR and a leader read about a vacation debt
 /// (REFINEMENT-15706-r3, criteria 18 and 19). Mette: 21.99 earned, 25 taken, 3.01 owed in ferieår 2025.
 /// </summary>
 [Trait("Category", "Docker")]

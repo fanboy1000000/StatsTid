@@ -705,7 +705,7 @@ public sealed class OrganisationDriftGuardRoutesTests : IClassFixture<DepartedSe
     }
 
     /// <summary>
-    /// TASK-15706, the vacation-debt decision PUT: moved while the request waits on the locked subject read, it
+    /// The vacation-debt decision PUT: moved while the request waits on the locked subject read, it
     /// answers 409 with the one sentence and stores nothing (the row check of the waiver, W6).
     /// <para><b>Red:</b> no route on the base (404 where the helper expects 409); without the guard the request
     /// answers 200 or 422.</para>

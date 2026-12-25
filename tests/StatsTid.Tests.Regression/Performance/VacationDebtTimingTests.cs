@@ -6,7 +6,7 @@ using static StatsTid.Tests.Regression.HrFollowUp.VacationDebtWorld;
 namespace StatsTid.Tests.Regression.Performance;
 
 /// <summary>
-/// TASK-15706, the speed of HR's debt list (the tile and the list are one call). <b>Size:</b> one organisation
+/// The speed of HR's debt list (the tile and the list are one call). <b>Size:</b> one organisation
 /// with 2,000 people, one finished vacation year each, all with vacation taken, 20 of them with a debt
 /// (25 earned, 27 taken: 2 owed; the others took 10). <b>Limit:</b> the median of five reads after a warm-up
 /// is at most 2 seconds. The figure is printed for the performance register (F17).

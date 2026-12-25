@@ -18,7 +18,7 @@ using static StatsTid.Tests.Regression.HrFollowUp.VacationDebtWorld;
 namespace StatsTid.Tests.Regression.Settlement;
 
 /// <summary>
-/// TASK-15706, HR's decision <c>PUT /api/vacation-debts/{employeeId}/{entitlementYear}/decision</c>
+/// HR's decision <c>PUT /api/vacation-debts/{employeeId}/{entitlementYear}/decision</c>
 /// (REFINEMENT-15706-r3, criteria 9-16 and 23). Mette: 21.99 earned, 25 taken, 3.01 owed. Jonas: left on
 /// 15 November 2026 with 10 days of 2026/27 taken and 5.21 earned, 4.79 owed.
 /// <para>Red on the base: the route does not exist (404 where the expected status is named).</para>

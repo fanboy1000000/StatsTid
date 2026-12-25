@@ -101,7 +101,7 @@ public sealed class VacationDebtTests
         Assert.Equal(0m, VacationDebt.DaysOwed("YEAR_END", snapshot));
     }
 
-    // ═══ TASK-15706: a finished year, on today's numbers ═══
+    // ═══ A finished year, on today's numbers ═══
 
     /// <summary>The one formula (REFINEMENT-15706-r3). Mette: 21.99 earned, 25 taken. Jonas: 22.88 / 25 and
     /// 5.21 / 10. Ali: 10.40 / 15. Days brought in count: 10 + 3 - 15 = 2.
