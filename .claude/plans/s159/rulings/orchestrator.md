@@ -12,3 +12,4 @@
 10. **Cycle 2, Fable A-W-W 0/5/5; W2 to W5 and the notes are taken.** One file-level note is allowed in research dossiers; a whole-year configuration gets its own text; the four rows that pass today are guards; the three records have an owner.
 11. **W1 is taken in part.** Fable read § 12 stk. 1 alone. What it lost is still in stk. 2 and 3 of the same section, in both orders. New in substance is only "i umiddelbar forlængelse af arbejdet". The fact row says all of it.
 12. **Codex hit its usage limit on 2026-12-25, until 30 December 12:43,** before it answered cycle 2. The owner is asked; nothing is built before the answer.
+13. **Owner, 2026-12-25 ("A"):** build now with Fable alone; **the sprint does not close before Codex has reviewed the plan and all the finished work** (from 30 December 12:43). An exception for this sprint only.
