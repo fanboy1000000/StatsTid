@@ -106,9 +106,9 @@ What is left: another cause with exactly the same three numbers is not seen. The
 | Columns | Medarbejder · Ferieår · Skylder · Optjent, overført og holdt · Seneste rettelse · Ferieåret sluttede · Status |
 | Age | 31-08-2026 (116 dage siden). Beside it, the latest corrections, one per line: 12-10-2026: Ansættelsesdatoen blev rettet. (or: 12-10-2026: De holdte dage blev genberegnet.) |
 | No correction found; empty list | StatsTid kan ikke se, hvad der har ændret tallet. · Ingen skylder feriedage fra et tidligere ferieår. |
-| Moved or paid out | Ved opgørelsen blev 3 dage overført til næste ferieår. De er ikke med i tallet. Se listen over rettelser. (or: 3 dage udbetalt) |
+| Moved or paid out | Ved opgørelsen blev 3 dage overført til næste ferieår. Det er ikke med i tallet. Se listen over rettelser. (or: 3 dage udbetalt) |
 | Status | Venter på afgørelse · Løn kræves tilbage · Eftergivet · Kravet er trukket tilbage |
-| Status when changed | Afgørelsen passer ikke længere: 3,01 dage dengang, 0 nu. Same days, other numbers: Tallene bag de 3,01 dage er ændret |
+| Status when changed | Afgørelsen passer ikke længere: 3,01 dage dengang, 0 nu. Same days, other numbers: Skylder stadig 3,01 dage, men tallene bag er ændret |
 | Could not be worked out | Jonas Holm, 2025/26: Der mangler en overenskomst for perioden. HR skal rette oplysningen, før dagene kan beregnes. (or: stillingsoplysninger; or: ferieregler for overenskomsten, som en administrator skal rette). Any other fault: Dagene kunne ikke beregnes. Kontakt en administrator. |
 | On the review list, when a decision exists; "claimed" after a waiver | Afgjort under Skyldige feriedage: løn kræves tilbage. (or: eftergivet; or: kravet er trukket tilbage) · Kravet er allerede eftergivet i afregningen af fratrædelsen. Intet er gemt. The refused waiver: Under Skyldige feriedage er det besluttet at kræve løn tilbage. Ret den afgørelse først. Intet er gemt. |
 | Own case; a leaver | Din egen sag skal afgøres af en anden i HR. · Medarbejderen er fratrådt og kan ikke se sagen i StatsTid. |
