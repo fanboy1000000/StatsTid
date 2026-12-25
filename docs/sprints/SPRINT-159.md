@@ -31,7 +31,7 @@ Codex reached its usage limit after the first review of the requirements, and an
 
 | Task | Codex | Fable | What changed |
 |---|---|---|---|
-| 15901, 15902, 15903 | owed | A-W-W 0/6/10 | Rulings 20 to 22: ordinary Danish citations are caught, every agreement is followed on the official site, a wrong note on compensatory rest is corrected |
+| 15901, 15902, 15903, 15906 | owed | A-W-W 0/6/10, then APPROVED 0/0/4 | Rulings 20 to 22: ordinary Danish citations are caught, every agreement is followed on the official site, a wrong note on compensatory rest is corrected |
 | 15905 (research) | owed | A-W-W 0/4/4 | Ruling 19 |
 
 ## Each corrected citation, and the section that carries it
@@ -41,7 +41,7 @@ Codex reached its usage limit after the first review of the requirements, and an
 | Five weeks (25 days); the year runs 1 September to 31 August | Ferieloven § 4 (we cited § 8) | source register, ruleset audit, `init.sql`, `EntitlementConfigEndpoints.cs` |
 | 2.08 days a month | § 5 stk. 1 | source register |
 | Vacation above four weeks can be transferred, in writing, by 31 December | § 21 stk. 1-2 (we cited § 15) | source register |
-| Vacation is taken as whole weeks | § 6 stk. 2 | ADR-032, KB index |
+| Vacation is held five days a week, in the same pattern as the work | § 6 stk. 2 | ADR-032, KB index |
 | 11 hours of rest in 24 | BEK 1017/2026 § 3 | ADR-044, `RestPeriodRule.cs`, danish-agreements |
 | Who is exempt, person by person | § 6 | ADR-044, danish-agreements |
 | On-call at home; postponement | § 16 stk. 1 and 3 | ADR-043, ADR-044, QUAL-254 |
@@ -53,9 +53,9 @@ Codex reached its usage limit after the first review of the requirements, and an
 
 | Task | What | State |
 |---|---|---|
-| TASK-15901 | The list of law sources and the law research skill | built |
-| TASK-15902 | The check of the list | built, in review |
-| TASK-15903 | Old references replaced, and five that named the wrong section | built, in review |
+| TASK-15901 | The list of law sources and the law research skill | built, approved by Fable |
+| TASK-15902 | The check of the list | built, approved by Fable |
+| TASK-15903 | Old references replaced, and five that named the wrong section | built, approved by Fable |
 | TASK-15610 | A month's vacation counts when the month has ended | in work |
 | TASK-15904 | The texts on the vacation tile | waits for 15610 |
 | TASK-15905 | Research: days owed when the person stays | in work |

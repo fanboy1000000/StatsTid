@@ -56,7 +56,7 @@
 | CIR1H-10395-2026 | Basis for the free-choice pay account and changes to the vacation agreement, 17 December 2026 (= Medst. 089-26) | https://www.retsinformation.dk/eli/retsinfo/2026/10395 | eli | not in force until 2027-01-01 | 2026-12-25 | 2026-12-25: none listed | read in S159: `.claude/plans/s159/reports/15907.md` |
 | PAV | The state's personnel guide, chapters 19, 23, 24 and 26. It lags OK26 | https://pav.medst.dk/pav/kapitel-19-arbejdstidsregler-mv/ | hand | in force | 2026-12-25 | n/a | [agreement cells](agreement-cells-reverification-research.md), [sick day and texts](sick-day-credit-and-agreement-texts-research.md) |
 | PAV-36 | The state's personnel guide, chapter 36: paying back pay paid by mistake | https://pav.medst.dk/pav/kapitel-36-tilbagebetalingefterbetaling-af-loen-pension-mv/ | hand | in force | 2026-12-25 | n/a | [days owed](vacation-debt-year-end-research.md) |
-| CFU-2026 | The OK26 settlement for the state, with annexes | https://medst.dk/media/oo1auuiu/ok26-forlig-medst-cfu.pdf | hand | in force | 2026-12-25: link only | n/a | [agreement cells](agreement-cells-reverification-research.md) |
+| CFU-2026 | The OK26 settlement for the state, with annexes | https://medst.dk/media/oo1auuiu/ok26-forlig-medst-cfu.pdf | hand | in force | 2026-12-25: annexes D, E and G read | n/a | [agreement cells](agreement-cells-reverification-research.md) |
 | DIR-2003-88 | EU Working Time Directive | https://publications.europa.eu/resource/celex/32003L0088 | hand | in force | 2026-11-13 | n/a | [rest period](rest-period-24h-research.md) |
 
 ## Known changes ahead
