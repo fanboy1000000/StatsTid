@@ -168,7 +168,7 @@ public static class HrFollowUpSettlementEndpoints
                     AgeAnchor: r.AgeAnchor,
                     AgeDays: AgeInDays(r.AgeAnchor, today),
                     PrimaryOrgId: r.PrimaryOrgId,
-                    DebtDecisionOutcome: null)) // the contract only: not looked up yet
+                    DebtDecisionOutcome: r.DebtDecisionOutcome))
                 .ToList();
 
             return Results.Ok(new PendingSettlementReviewListResponse(

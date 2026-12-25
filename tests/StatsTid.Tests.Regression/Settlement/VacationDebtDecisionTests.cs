@@ -534,6 +534,9 @@ public sealed class VacationDebtDecisionTests : IClassFixture<VacationDebtWorld>
 
         using var refused = await WaiveAsync(hr, jonas, 2026);
         await ExpectAsync(refused, HttpStatusCode.Conflict);
+        Assert.Equal(
+            "Under Skyldige feriedage er det besluttet at kræve løn tilbage. Ret den afgørelse først. Intet er gemt.",
+            (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         await AssertNotWaivedAsync(jonas);
         Assert.Equal("CLAIMED", Member(await ReviewRowAsync(hr, jonas), "debtDecisionOutcome").GetString());
     }

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using StatsTid.SharedKernel.Security;
 using StatsTid.Tests.Regression.Contracts;
 using StatsTid.Tests.Regression.HrFollowUp;
 using static StatsTid.Tests.Regression.HrFollowUp.VacationDebtWorld;
@@ -132,6 +133,36 @@ public sealed class VacationDebtBalanceTests : IClassFixture<VacationDebtWorld>
         await AssertSummaryAsync(self, person, -4.01m, 4.01m);
         await AssertSummaryAsync(hr, person, -4.01m, 4.01m);
         await AssertSummaryAsync(leader, person, 0m, 0m);
+    }
+
+    /// <summary>HR in one organisation who is a leader in the employee's reads as a leader: the scope that lets
+    /// them in decides, not their primary role.
+    /// <para><b>Red:</b> the primary role decides, and the debt is shown.</para></summary>
+    [Fact]
+    public async Task HrElsewhere_LeaderHere_ReadsAsALeader()
+    {
+        var (org, host, person) = await SettledAsync();
+        var elsewhere = NewOrg();
+        await _w.PersonAsync(elsewhere); // the other organisation exists
+        using var mixed = S120ContractAssert.ActorClient(
+            host, "mixed_" + org, StatsTidRoles.LocalHR, elsewhere,
+            new RoleScope(StatsTidRoles.LocalHR, elsewhere, "ORG_ONLY"),
+            new RoleScope(StatsTidRoles.LocalLeader, org, "ORG_ONLY"));
+
+        Assert.Empty(await DebtsAsync(mixed, person, 2026));
+        await AssertSummaryAsync(mixed, person, 0m, 0m);
+    }
+
+    /// <summary>A settled year that cannot be worked out now keeps its recorded balance.
+    /// <para><b>Red:</b> the balance fails, or shows another number.</para></summary>
+    [Fact]
+    public async Task UnworkableSettledYear_KeepsTheRecordedNumber()
+    {
+        var (org, host, person) = await SettledAsync();
+        await _w.ExecAsync("DELETE FROM employee_profiles WHERE employee_id = @e", ("e", person));
+        using var self = S120ContractAssert.EmployeeClient(host, person, org);
+
+        await AssertSummaryAsync(self, person, 0m, 0m);
     }
 
     /// <summary>GUARD, green on the base: a leader reads the recorded number of a settled year.
