@@ -1,0 +1,4 @@
+rows in each file: 493128 (new: 493128)
+726bc7ebbfd6dfe68c8264e81b8c8903abd52137c726b6406e27d8e9d2cc1370 old.txt
+726bc7ebbfd6dfe68c8264e81b8c8903abd52137c726b6406e27d8e9d2cc1370 new.txt
+old.txt: source at fa5b153c, before any change. new.txt: source at 65f4a3e3.
