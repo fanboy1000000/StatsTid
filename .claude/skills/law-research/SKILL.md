@@ -15,6 +15,7 @@ The owner is not a domain expert and relies on what we find. An answer from memo
 
 **2. Confirm the version in force.** Run `python tools/check_law_sources.py --online`. For a text that is not on the list, look it up: `https://www.retsinformation.dk/eli/lta/<year>/<number>/xml` holds `<Status>`, and `/api/document/<UniqueDocumentId>/references/0` lists later amendments and replacements.
 - `Valid` does not mean unchanged, and a listed amendment may concern another law. **Read each one far enough to say what it touches.**
+- State circulars: `https://cirkulaere.medst.dk/sitemap.xml` lists them all; each page gives status, what it replaces and what replaced it, and its number on retsinformation (CIR1H). Look at the newest ones for your subject. In S159 three from the last month were unknown to us.
 - For agreements, ask which OK period the question is about. The old text stays right for its own period.
 
 **3. Read the original, in this order.** The text itself; then the bill's remarks and the committee report; then the authority's guidance; then practice and rulings. Mirrors, unions, vendors and search summaries only help you find the way. PDF: `curl`, then `pdftotext -enc UTF-8 -layout`. Two columns get mixed: read whole sentences.

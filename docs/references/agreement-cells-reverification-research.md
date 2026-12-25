@@ -1,6 +1,6 @@
 # Agreement cells C1–C7 re-verified — research verdict (S146 track D4)
 
-> **Verified against MEDST-085-25 (HK, 12 May 2025); replaced by MEDST-087-25 on 2025-05-14.** The provisions used are word for word the same (S147).
+> **Verified against Medst. 085-25 (HK, 12 May 2025); replaced by Medst. 087-25 on 2025-05-14.** The two were compared whole (S159): only dates, references and one table of pay groups differ. For OK26, Medst. 076-26 of 3 December 2026 applies.
 
 **Date:** 2026-10-23. **Method:** a research pass (`general-purpose`, Opus 5.5, web search, 122 tool calls) on the seven agreement cells left open after the verified overtime/flex dossier (`docs/references/overtime-flex-model-research.md`, V1–V12, which this re-uses rather than redoes), then an independent adversarial verification that re-downloaded and re-read every decisive source (Opus 5.5, 92 tool calls). **Status: verified cell by cell.** Where the verification corrects the first pass, the verification governs (Part 1); the first pass is kept verbatim in Part 2. Its verdicts are authoritative for the source-register fields they touch (S146 ruling R-19); the register rows they changed are listed below.
 

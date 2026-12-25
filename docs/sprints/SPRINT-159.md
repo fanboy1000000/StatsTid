@@ -27,6 +27,28 @@ Codex reached its usage limit after the first review of the requirements, and an
 | Requirements, cycle 1 (draft 1) | BLOCKED (2/5/0) | APPROVED-WITH-WARNINGS (0/7/6) | Draft 2; rulings 1 to 7 |
 | Requirements and plan, cycle 2 (draft 2) | **not run: usage limit. Owed** | APPROVED-WITH-WARNINGS (0/5/5) | Rulings 8 to 13 |
 
+## Step 5a (per task)
+
+| Task | Codex | Fable | What changed |
+|---|---|---|---|
+| 15901, 15902, 15903 | owed | A-W-W 0/6/10 | Rulings 20 to 22: ordinary Danish citations are caught, every agreement is followed on the official site, a wrong note on compensatory rest is corrected |
+| 15905 (research) | owed | A-W-W 0/4/4 | Ruling 19 |
+
+## Each corrected citation, and the section that carries it
+
+| Claim | Section, read in the text | Where we said it |
+|---|---|---|
+| Five weeks (25 days); the year runs 1 September to 31 August | Ferieloven § 4 (we cited § 8) | source register, ruleset audit, `init.sql`, `EntitlementConfigEndpoints.cs` |
+| 2.08 days a month | § 5 stk. 1 | source register |
+| Vacation above four weeks can be transferred, in writing, by 31 December | § 21 stk. 1-2 (we cited § 15) | source register |
+| Vacation is taken as whole weeks | § 6 stk. 2 | ADR-032, KB index |
+| 11 hours of rest in 24 | BEK 1017/2026 § 3 | ADR-044, `RestPeriodRule.cs`, danish-agreements |
+| Who is exempt, person by person | § 6 | ADR-044, danish-agreements |
+| On-call at home; postponement | § 16 stk. 1 and 3 | ADR-043, ADR-044, QUAL-254 |
+| The cut to 8 hours by agreement | § 19; compensatory rest § 27 stk. 1 | ADR-044, `RestPeriodRule.cs`, `SYSTEM_TARGET.md` |
+| Short rests added together only when working at home | § 33 stk. 4 | ADR-044 |
+| The AC agreement: 16 claims | `.claude/plans/s159/reports/15906.md` | source register, ruleset audit, danish-agreements |
+
 ## Task ledger
 
 | Task | What | State |
@@ -38,5 +60,6 @@ Codex reached its usage limit after the first review of the requirements, and an
 | TASK-15904 | The texts on the vacation tile | waits for 15610 |
 | TASK-15905 | Research: days owed when the person stays | in work |
 | TASK-15906 | Research: the claims that cite the AC agreement of 2019 | done: 16 claims, the section numbers were wrong from the start; the three contradicted ones were known (QUAL-216, 232, 236) |
+| TASK-15907 | Research: what three circulars from December 2026 change (HK, care days, særlige feriedage) | in work |
 | TASK-15706 | HR sees and settles days owed from an earlier year | waits for the owner |
 | TASK-15806 | Lines in `SYSTEM_TARGET.md` | waits for the owner |

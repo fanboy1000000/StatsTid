@@ -128,5 +128,5 @@ Each item is registered or recorded; none blocks the rule above.
 
 ## Revision history
 
-- **2026-12-25 (S159).** BEK 606/2026 was replaced by BEK 1017/2026 on 2026-11-27. All sections were compared: only § 12 stk. 1 differs. After a permitted cut, compensatory rest is now given "i umiddelbar forlængelse af arbejdet" (directly after the work). No decision here changes. It bears on item 1 (QUAL-254) and on silent question (d), which stays open: the order says when the rest is given, not whether it comes on top of the next 11 hours.
+- **2026-12-25 (S159).** BEK 606/2026 was replaced by BEK 1017/2026 on 2026-11-27. All sections were compared: only § 12 stk. 1 differs, on cuts after §§ 5 and 7-9, which StatsTid does not model. The cut by agreement (§ 19) follows § 27 stk. 1, which is unchanged: compensatory rest is given directly after the work. No decision here changes, and question (d) stays open.
 - **2026-11-25 (S148 C-1).** Drafted by the Planning Drafter (Opus 5.5) from the three research files, the adjudications named in the header and the code at `bda18b03`; applied by the Orchestrator. It records the owner's rulings of 2026-11-13, the adjudications of 2026-11-12 … 2026-11-16 and the code merged as `40d3e694` and `2810ebeb`; it decides nothing new.

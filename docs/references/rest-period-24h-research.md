@@ -1,7 +1,7 @@
 # The 11-hour daily rest and the weekly rest day — verified research (S148 research pass, R1–R5)
 
 > **Verified against BEK 606/2026; replaced by BEK 1017/2026 on 2026-11-27.** Compared word for word (S159): only § 12 stk. 1 differs. Compensatory rest after §§ 5 and 7-9 is now given "i umiddelbar forlængelse af arbejdet" (directly after the work). Stk. 2 and 3 are unchanged. Nothing in the verdicts changes.
-> **Verified against LBK 2062/2021; replaced by LBK 442/2026 on 2025-09-19,** where other sources still cite it.
+> **Verified against LBK 2062/2021; replaced by LBK 1108/2025 on 2025-09-19,** and that by LBK 442/2026 on 2026-04-28.
 > **Verified against BEK 324/2002; replaced by BEK 1017/2026 on 2026-11-27,** by way of BEK 606/2026.
 
 **Date:** 2026-11-13. **Method:** a research pass (`general-purpose`, Opus 5.5, web search and direct downloads of the primary texts, read on 2026-11-12), then an independent adversarial verification that re-downloaded and re-read every decisive source (Opus 5.5, 2026-11-13), then a Fable 5.2 adjudication of what it means for StatsTid (`.claude/reviews/S148-RESEARCH-rest-24h-adjudication.md`, RR-1 … RR-8). **Status: verified claim by claim.** Where the verification corrects the first pass, **the verification governs** (Part 1); the first pass is kept verbatim in Part 2 as the record of what was claimed. What StatsTid decided on it is [ADR-044](../knowledge-base/decisions/ADR-044-rest-period-model.md).

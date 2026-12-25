@@ -742,7 +742,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `entitlement_configs.VACATION.{accrual_model, reset_month, carryover_max, pro_rate_by_part_time, is_per_episode}` (compound — 5 sub-fields beyond `annual_quota` covered in SR-AC-OK24-013) |
 | `current_encoded_value` | `IMMEDIATE / 9 / 5 / true / false` |
-| `authoritative_source` | Ferieloven LBK 152/2024: § 4 (vacation year from September 1), § 5 (earned by the month), § 21 (vacation above four weeks can be transferred by written agreement). S159: "§8 + §15" was wrong |
+| `authoritative_source` | Ferieloven LBK 152/2024: § 4 (vacation year from September 1), § 5 (earned by the month), § 21 stk. 1-2 (vacation above four weeks can be transferred by written agreement). S159: "§8 + §15" was wrong |
 | `interpretation` | VACATION accrues immediately on hire (`IMMEDIATE` accrual; not the alternative `MONTHLY` accrual where days accrue 1/12 per month). Ferieår resets September 1. Up to 5 days can be carried over to the next ferieår. Pro-rated by part-time fraction. Not per-episode (`is_per_episode = false` — annual cumulative quota, not per-event). **[S159: the model is out of date. Vacation is earned by the month (§ 5; ADR-030, S60), and part-time does not scale the days (ADR-031).]** |
 | `confidence_level` | HIGH (Ferieloven explicit) |
 | `interpretation_authority` | Folketinget (statutory law) |
