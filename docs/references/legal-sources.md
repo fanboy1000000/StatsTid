@@ -48,6 +48,7 @@
 | MEDST-035-24 | Agreement on senior schemes | https://cirkulaere.medst.dk/media/yxwgde4i/035-24.pdf | hand | in force | 2026-12-25: link only | n/a | [sick day and texts](sick-day-credit-and-agreement-texts-research.md) |
 | MEDST-059-19 | Agreement on chef-pay, 3 July 2019 | https://pav.medst.dk/media/5q4ngqxn/059-19.pdf | hand | in force | 2026-12-25: link only | n/a | [agreement cells](agreement-cells-reverification-research.md) |
 | PAV | The state's personnel guide, chapters 19, 23, 24 and 26. It lags OK26 | https://pav.medst.dk/pav/kapitel-19-arbejdstidsregler-mv/ | hand | in force | 2026-12-25 | n/a | [agreement cells](agreement-cells-reverification-research.md), [sick day and texts](sick-day-credit-and-agreement-texts-research.md) |
+| PAV-36 | The state's personnel guide, chapter 36: paying back pay paid by mistake | https://pav.medst.dk/pav/kapitel-36-tilbagebetalingefterbetaling-af-loen-pension-mv/ | hand | in force | 2026-12-25 | n/a | [days owed](vacation-debt-year-end-research.md) |
 | CFU-2026 | The OK26 settlement for the state, with annexes | https://medst.dk/media/oo1auuiu/ok26-forlig-medst-cfu.pdf | hand | in force | 2026-12-25: link only | n/a | [agreement cells](agreement-cells-reverification-research.md) |
 | DIR-2003-88 | EU Working Time Directive | https://publications.europa.eu/resource/celex/32003L0088 | hand | in force | 2026-11-13 | n/a | [rest period](rest-period-24h-research.md) |
 
@@ -65,7 +66,7 @@ Questions no source settles. Until they are answered, the middle column is our o
 
 | Question | What StatsTid does meanwhile | Decided in |
 |---|---|---|
-| What happens to vacation taken in advance and not earned back by 31 August, when the person stays? | The debt ends with the year | Not decided: TASK-15706 |
+| What happens to vacation taken in advance and not earned back by 31 August, when the person stays? May the employer claim money, and may the two agree to repay in next year's days? | The debt is set to 0 at year-end and nobody is told (QUAL-372) | Not decided: TASK-15706. [Research](vacation-debt-year-end-research.md) |
 | Is a leader's approval of the month enough as the agreement that § 7 requires for vacation in advance? No source says so | It counts as the agreement, without a warning | A code comment only (`SkemaEndpoints.cs`) |
 | Where does the 7-day period for the weekly rest day start, and does it roll? | Fixed blocks of 7 days from the 1st of the month; known to be wrong in cases | QUAL-256 |
 | What does "døgn" mean in "not 2 døgn in a row" for a shortened rest? | Not checked | QUAL-254 |

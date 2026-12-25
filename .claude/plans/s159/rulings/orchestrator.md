@@ -17,3 +17,4 @@
 15. **The law site also lists amendments and replacements** (`/api/document/<id>/references/0`), so `--online` checks them too; ruling 5's two columns stay. It is not a documented interface: when it fails, the answer is "not checked".
 16. **The AC agreement of 2019 (043-19) is cited in the source register for OK24 and OK26, and was replaced twice.** New TASK-15906: every claim is checked against CIR1H 9333/2025. No code changes in this sprint; a contradicted cell gets a register row and goes to the owner if pay depends on it.
 17. **15902's two departures are accepted:** "Konsolideret ved" is demanded only for LOV and LBK, since the site has no such group for orders and circulars. Its open point, that a row's link may name another year or number than its id, is closed by a small rule after review.
+18. **With no vacation configuration the tile shows no text under the number.** "As today" in REF's table would have kept a sentence that states the old rule.
