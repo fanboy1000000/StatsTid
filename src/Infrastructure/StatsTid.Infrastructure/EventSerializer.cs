@@ -189,6 +189,8 @@ public static class EventSerializer
         // (slice Step-0 gate (i) — its payload shape depends on the SLS cap answer).
         ["TerminationPayoutRequested"] = typeof(TerminationPayoutRequested),
         ["TerminationClaimWaived"] = typeof(TerminationClaimWaived),
+        // TASK-15706: HR's decision on a vacation debt. Rides employee-{id}.
+        ["VacationDebtDecided"] = typeof(VacationDebtDecided),
         // Sprint 97 (ADR-035): structured Enhed metadata + multi-tag membership events.
         // PURE DISPLAY metadata — ZERO authority/scope/approval meaning. Enhed*-events ride
         // enhed-{enhedId} (latest-wins, non-temporal projection into `enheder`);

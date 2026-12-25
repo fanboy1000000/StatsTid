@@ -405,6 +405,8 @@ builder.Services.AddSingleton<IAuditProjectionMapper<TerminationPayoutRequested>
 builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(TerminationPayoutRequested), nameof(TerminationPayoutRequested)));
 builder.Services.AddSingleton<IAuditProjectionMapper<TerminationClaimWaived>, StatsTid.Infrastructure.AuditMappers.TerminationClaimWaivedAuditMapper>();
 builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(TerminationClaimWaived), nameof(TerminationClaimWaived)));
+builder.Services.AddSingleton<IAuditProjectionMapper<VacationDebtDecided>, StatsTid.Infrastructure.AuditMappers.VacationDebtDecidedAuditMapper>();
+builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(VacationDebtDecided), nameof(VacationDebtDecided)));
 builder.Services.AddSingleton<IAuditProjectionMapper<SettlementReversed>, StatsTid.Infrastructure.AuditMappers.SettlementReversedAuditMapper>();
 builder.Services.AddSingleton(new RegisteredAuditEventType(typeof(SettlementReversed), nameof(SettlementReversed)));
 // S79 ADR-033 slice 4 — §22 feriehindring audit mapper (Infrastructure-located, cross-process;
