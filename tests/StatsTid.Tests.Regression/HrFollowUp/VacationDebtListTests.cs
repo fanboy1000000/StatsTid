@@ -12,7 +12,7 @@ using static StatsTid.Tests.Regression.HrFollowUp.VacationDebtWorld;
 namespace StatsTid.Tests.Regression.HrFollowUp;
 
 /// <summary>
-/// TASK-15706, HR's list of vacation days owed from a finished vacation year,
+/// HR's list of vacation days owed from a finished vacation year,
 /// <c>GET /api/hr/follow-up/vacation-debts</c> (REFINEMENT-15706-r3, criteria 1-5, 7, 8, 20, 21, 24, 25).
 /// Expected numbers are worked out by hand in each test. No settlement close runs in this class
 /// ("the close is off"). <para>Red on the base: the route does not exist (404 where 200 is expected).</para>
@@ -232,7 +232,7 @@ public sealed class VacationDebtListTests : IClassFixture<VacationDebtWorld>
         var rows = Items(await ListAsync(hr), person);
         using var self = Contracts.S120ContractAssert.EmployeeClient(host, person, org);
         var overview = await ReadOkAsync(self, $"/api/balance/{person}/year-overview?year=2026");
-        var debts = overview.GetProperty("vacationDebts").EnumerateArray().ToList();
+        var debts = Member(overview, "vacationDebts").EnumerateArray().ToList();
         using var decided = await SendAsync(hr, Decision(person, 2025, "CLAIMED", 25m, 0m, taken));
 
         if (owes)

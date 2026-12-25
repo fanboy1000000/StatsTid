@@ -390,14 +390,14 @@ public sealed class MixedRoleScopeLeakTests : IAsyncLifetime
         Assert.DoesNotContain(TargetOrg, flooredUnion!); // floored: only the STY05 subtree
     }
 
-    /// <summary>TASK-15706: the debt decision PUT and the debt list under the same HR@STY05 + Leader@STY01
+    /// <summary>The debt decision PUT and the debt list under the same HR@STY05 + Leader@STY01
     /// token: the PUT is 403 and the list holds no STY01 row. The person has a case (25 earned, 27 taken).
     /// <para><b>Red:</b> no route on the base (404); the floor left out admits the Leader scope.</para></summary>
     [Fact]
     public async Task VacationDebtDecisionAndList_MixedRoleJwt_Denied()
     {
         var emp = await SeedTargetEmployeeAsync("vdmixed");
-        await S120Exec("""
+        await ExecForEmployeeAsync("""
             INSERT INTO entitlement_balances
                 (balance_id, employee_id, entitlement_type, entitlement_year, total_quota, used, planned, carryover_in)
             VALUES (gen_random_uuid(), @e, 'VACATION', 2024, 25, 27, 0, 0)
@@ -422,7 +422,7 @@ public sealed class MixedRoleScopeLeakTests : IAsyncLifetime
             .Select(i => i.GetProperty("employeeId").GetString()).ToList());
     }
 
-    private async Task S120Exec(string sql, string employeeId)
+    private async Task ExecForEmployeeAsync(string sql, string employeeId)
     {
         await using var conn = new NpgsqlConnection(_harness.ConnectionString);
         await conn.OpenAsync();

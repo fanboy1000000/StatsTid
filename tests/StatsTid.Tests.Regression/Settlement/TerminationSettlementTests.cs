@@ -563,7 +563,7 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
     }
 
     // ════════════════════════════════════════════════════════════════════════
-    // TASK-15706 criterion 6 — a leaver's earlier year with nothing left is stored as settled.
+    // A leaver's earlier year with nothing left is stored as settled.
     // ════════════════════════════════════════════════════════════════════════
 
     /// <summary>Hired 1 October 2021 and 25 days taken: 11 x 2.08 = 22.88 earned, 2.12 owed. No hire date and 25

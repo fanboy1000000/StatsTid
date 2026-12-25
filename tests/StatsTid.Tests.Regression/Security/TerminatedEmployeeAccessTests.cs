@@ -333,7 +333,7 @@ public sealed class TerminatedEmployeeAccessTests : IAsyncLifetime
     // R9c/R9e — endpoint matrix: the reconcile-payout endpoint.
     // ════════════════════════════════════════════════════════════════════════
 
-    /// <summary>TASK-15706: a leaver's debt is decided by in-scope HR (200); a leader and HR out of scope get
+    /// <summary>A leaver's debt is decided by in-scope HR (200); a leader and HR out of scope get
     /// 403. The clock is pinned after the year 2024/25 ended; 25 earned, 27 taken.
     /// <para><b>Red:</b> no route on the base (404); the active-only access check (403 for in-scope HR).</para></summary>
     [Fact]

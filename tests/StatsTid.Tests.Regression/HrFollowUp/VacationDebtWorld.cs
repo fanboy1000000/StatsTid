@@ -170,6 +170,13 @@ public sealed class VacationDebtWorld : IAsyncLifetime
         return (item.GetProperty("state").GetString(), item.GetProperty("daysOwed").GetDecimal());
     }
 
+    /// <summary>A member the answer must have, with a failure that names it.</summary>
+    public static JsonElement Member(JsonElement element, string name)
+    {
+        Assert.True(element.TryGetProperty(name, out var value), $"the answer has no member {name}");
+        return value;
+    }
+
     public static decimal Number(JsonElement element, string name) => element.GetProperty(name).GetDecimal();
 
     public static HttpRequestMessage Decision(

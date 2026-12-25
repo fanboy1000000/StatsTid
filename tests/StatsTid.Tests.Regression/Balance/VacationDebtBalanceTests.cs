@@ -7,7 +7,7 @@ using static StatsTid.Tests.Regression.HrFollowUp.VacationDebtWorld;
 namespace StatsTid.Tests.Regression.Balance;
 
 /// <summary>
-/// TASK-15706, what the employee, HR and a leader read about a vacation debt
+/// What the employee, HR and a leader read about a vacation debt
 /// (REFINEMENT-15706-r3, criteria 18 and 19). Mette: 21.99 earned, 25 taken, 3.01 owed in ferieår 2025.
 /// </summary>
 [Trait("Category", "Docker")]
@@ -58,7 +58,7 @@ public sealed class VacationDebtBalanceTests : IClassFixture<VacationDebtWorld>
         using var response = await self.GetAsync($"/api/balance/{person}/year-overview?year=2026");
         await ExpectAsync(response, HttpStatusCode.OK);
         var raw = await response.Content.ReadAsStringAsync();
-        var debt = Assert.Single(JsonDocument.Parse(raw).RootElement.GetProperty("vacationDebts").EnumerateArray().ToList());
+        var debt = Assert.Single(Member(JsonDocument.Parse(raw).RootElement, "vacationDebts").EnumerateArray().ToList());
 
         Assert.Equal(outcome, debt.GetProperty("state").GetString());
         Assert.Equal(3.01m, Number(debt, "daysOwed"));
@@ -176,7 +176,7 @@ public sealed class VacationDebtBalanceTests : IClassFixture<VacationDebtWorld>
     private static async Task<List<JsonElement>> DebtsAsync(HttpClient client, string person, int year)
     {
         var overview = await ReadOkAsync(client, $"/api/balance/{person}/year-overview?year={year}");
-        return overview.GetProperty("vacationDebts").EnumerateArray().ToList();
+        return Member(overview, "vacationDebts").EnumerateArray().ToList();
     }
 
     private static async Task AssertSummaryAsync(HttpClient client, string person, decimal remaining, decimal owed)
