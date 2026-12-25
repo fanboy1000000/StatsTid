@@ -221,8 +221,8 @@ public sealed record YearOverviewHeader(
 /// earned so far (<c>EARNED</c>), the whole year's days granted at once (<c>FULL_YEAR</c>), or a settlement
 /// of the vacation year, finished (<c>SETTLED</c>) or waiting for a decision (<c>UNDER_REVIEW</c>). Null when
 /// the number is null. <paramref name="FerieEarnedThrough"/> ("yyyy-MM-dd") is set for <c>EARNED</c> only: all
-/// that is earned up to that date is in the number; null when nothing is earned yet. It is never a leaving
-/// date (ADR-040 D7): once the last employed day is reached it is the date read.</para>
+/// that is earned up to that date is in the number; null when nothing is earned yet. Once the last
+/// employed day is reached it is the date read (ADR-040 D7); on that day the two are the same.</para>
 /// <para>S146 / TASK-14607 (refinement C5, AC-C9) — <paramref name="FlexBalance"/> is the
 /// employee's latest RECORDED flex closing and <paramref name="FlexBalanceMonth"/> its month as
 /// <c>"YYYY-MM"</c> (the same read as <c>/summary</c>). Both are null together, meaning "no settled

@@ -33,11 +33,11 @@ public sealed class VacationTileBasisTests : IClassFixture<LeaverDebtBalanceTest
 
     /// <summary>
     /// Last employed day 20 October: 2.08 on the 19th, through 30 September. On the 25th 2.08 + 20 × 0.07 =
-    /// 3.48, and the date is the date read: the leaving date is nowhere in the body (ADR-040 D7).
+    /// 3.48, and the date is the date read: on both days the leaving date is nowhere in the body (ADR-040 D7).
     /// </summary>
     [Fact]
     [Trait("S159", "RED")]
-    public async Task Leaver_AfterTheLastDay_TheDateRead_AndNoLeavingDateInTheBody()
+    public async Task Leaver_BeforeAndAfterTheLastDay_NoLeavingDateInTheBody()
     {
         using var before = Host(2025, 10, 19);
         using var after = Host(2025, 10, 25);
@@ -50,6 +50,19 @@ public sealed class VacationTileBasisTests : IClassFixture<LeaverDebtBalanceTest
         AssertTile(Tiles(bodyAfter), 3.48m, "EARNED", "2025-10-25");
         Assert.DoesNotContain("2025-10-20", bodyBefore);
         Assert.DoesNotContain("2025-10-20", bodyAfter);
+    }
+
+    /// <summary>
+    /// Read on the last employed day, 20 October: 3.48, and the date read, which that day is the leaving date.
+    /// </summary>
+    [Fact]
+    [Trait("S159", "RED")]
+    public async Task Leaver_OnTheLastDay_TheDateReadIsTheLeavingDate()
+    {
+        using var host = Host(2025, 10, 20);
+        var person = await PersonAsync(hired: new DateOnly(2025, 9, 1), lastDay: new DateOnly(2025, 10, 20));
+
+        AssertTile(await TilesAsync(host, person), 3.48m, "EARNED", "2025-10-20");
     }
 
     /// <summary>
@@ -79,13 +92,19 @@ public sealed class VacationTileBasisTests : IClassFixture<LeaverDebtBalanceTest
     {
         using var host = Host(2025, 10, 15);
         var person = await PersonAsync(hired: new DateOnly(2025, 9, 1), agreement: "HK");
-        await _fx.ExecAsync(
-            """
-            UPDATE entitlement_configs SET accrual_model = 'IMMEDIATE'
-            WHERE entitlement_type = 'VACATION' AND agreement_code = 'HK'
-            """);
+        Task SetModelAsync(string model) => _fx.ExecAsync(
+            "UPDATE entitlement_configs SET accrual_model = @m WHERE entitlement_type = 'VACATION' AND agreement_code = 'HK'",
+            ("m", model));
 
-        AssertTile(await TilesAsync(host, person), 25m, "FULL_YEAR", null);
+        await SetModelAsync("IMMEDIATE");
+        try
+        {
+            AssertTile(await TilesAsync(host, person), 25m, "FULL_YEAR", null);
+        }
+        finally
+        {
+            await SetModelAsync("MONTHLY_ACCRUAL");
+        }
     }
 
     [Fact]
@@ -118,11 +137,19 @@ public sealed class VacationTileBasisTests : IClassFixture<LeaverDebtBalanceTest
     {
         using var host = Host(2025, 10, 15);
         var person = await PersonAsync(hired: new DateOnly(2025, 9, 1), agreement: "PROSA");
-        await _fx.ExecAsync(
-            "DELETE FROM entitlement_configs WHERE entitlement_type = @t AND agreement_code = @a",
-            ("t", "VACATION"), ("a", "PROSA"));
+        Task MoveRowsAsync(string from, string to) => _fx.ExecAsync(
+            "UPDATE entitlement_configs SET agreement_code = @to WHERE entitlement_type = 'VACATION' AND agreement_code = @from",
+            ("from", from), ("to", to));
 
-        AssertTile(await TilesAsync(host, person), null, null, null);
+        await MoveRowsAsync("PROSA", "S159_AWAY");
+        try
+        {
+            AssertTile(await TilesAsync(host, person), null, null, null);
+        }
+        finally
+        {
+            await MoveRowsAsync("S159_AWAY", "PROSA");
+        }
     }
 
     /// <summary>

@@ -100,8 +100,7 @@ public static class AccrualMath
     /// date is in the number. Null when nothing is credited.
     ///
     /// <para>It is the end of the last month that counts and in which the person was employed. Once the last
-    /// employed day is reached it is <paramref name="asOf"/> instead, because the answer goes to employees and
-    /// leaders, who may not be shown an employment date (ADR-040 D7).</para>
+    /// employed day is reached it is <paramref name="asOf"/> (ADR-040 D7); on that day the two are the same.</para>
     /// </summary>
     public static DateOnly? EarnedThrough(
         DateOnly accrualYearStart,

@@ -128,8 +128,8 @@ public class AccrualMathTests
 
     /// <summary>
     /// The date shown beside the number, vacation year 2025. It is the end of the person's last credited month;
-    /// from the last employed day on it is the date read, never the leaving date (ADR-040 D7); null when nothing
-    /// is credited. Red conditions: a date taken from the calendar gives a date in the null rows, and a
+    /// from the last employed day on it is the date read (ADR-040 D7), which on that day is the leaving date;
+    /// null when nothing is credited. Red conditions: a date taken from the calendar gives a date in the null rows, and a
     /// leaving date shown gives 2025-10-20 for 25 October.
     /// </summary>
     [Theory]
