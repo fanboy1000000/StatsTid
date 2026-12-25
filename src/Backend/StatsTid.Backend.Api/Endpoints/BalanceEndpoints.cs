@@ -53,6 +53,7 @@ public static class BalanceEndpoints
             TimeEntryProjectionRepository timeEntryProjectionRepo,
             AbsenceProjectionRepository absenceProjectionRepo,
             VacationSettlementRepository settlementRepo,
+            VacationDebtReader debtReader,
             DatedEntitlementConfigResolverFactory datedConfigResolverFactory,
             // S146 / TASK-14607 — the flex ledger's read-only view (replaces the IEventStore that
             // served only the read of a flex event nothing ever wrote; the event type is deleted).
@@ -402,7 +403,14 @@ public static class BalanceEndpoints
                         // the resolve verb — the claim never reads as §34 forfeiture and never as a
                         // positive pending remainder (remaining stays 0; the SETTLED zero-bucket
                         // rendering for unwaived rows is unchanged: both new fields are null there).
-                        displayedRemaining = 0m;
+                        //
+                        // One figure is not the recorded one: days owed that wait for HR, or have changed since
+                        // HR decided, are worked out live and shown as a minus (ADR-033 D6, amendment S159).
+                        // A leader keeps the recorded number, so for a leader nothing is worked out.
+                        var openDebt = !leaderTierRead && ec.EntitlementType == "VACATION"
+                            ? await OpenDebtAsync(debtReader, employeeId, entitlementYear, ct)
+                            : 0m;
+                        displayedRemaining = 0m - openDebt; // not -openDebt, which can reach the answer as -0
                         settlementInfo = new SettlementDispositionInfo(
                             State: settlement.SettlementState,
                             TransferDays: settlement.TransferDays,   // §21 — to next-year carryover_in
@@ -411,7 +419,7 @@ public static class BalanceEndpoints
                             ForfeitPending: false,
                             ReviewDisposition: settlement.ReviewDisposition,           // FORFEIT / WAIVED / null
                             ClaimDispositionDays: settlement.ClaimDispositionDays,     // non-null iff MODREGNING/WAIVED
-                            DaysOwed: 0m);
+                            DaysOwed: openDebt);
                     }
                     else
                     {
@@ -712,6 +720,7 @@ public static class BalanceEndpoints
             AbsenceProjectionRepository absenceProjectionRepo,
             WorkTimeProjectionRepository workTimeProjectionRepo,
             VacationSettlementRepository settlementRepo,
+            VacationDebtReader debtReader,
             DatedEntitlementConfigResolverFactory datedConfigResolverFactory,
             // S146 / TASK-14607 — the flex tile's read (replaces the IEventStore that served only
             // the read of a flex event nothing ever wrote; the event type is deleted).
@@ -1453,6 +1462,17 @@ public static class BalanceEndpoints
             var fullDayNormHours = await dailyNormCalculator.ComputeWeekdayNormAtAsync(
                 employeeId, today, user.PrimaryOrgId, ct);
 
+            // Vacation days owed: an open case whichever year is asked for, a decided one only in the year its
+            // vacation year ended. A leader sees neither, so for a leader nothing is worked out.
+            IReadOnlyList<YearOverviewVacationDebt> vacationDebts = leaderTierRead
+                ? []
+                : (await debtReader.ReadListAsync(accessibleOrgIds: null, employeeId, ct)).Cases
+                    .Where(c => IsOpen(c) || c.EntitlementYear + 1 == year)
+                    .Select(c => new YearOverviewVacationDebt(
+                        c.EntitlementYear, c.State, c.DaysOwed,
+                        c.Decision is { } decision ? CopenhagenBusinessDate.FromInstant(decision.DecidedAt) : null))
+                    .ToList();
+
             // S120 / TASK-12000 — named record (BYTE-IDENTICAL wire JSON except the ruled
             // empty-config `settlement: null` delta above + the S123 additive fullDayNormHours).
             return Results.Ok(new YearOverviewResponse(
@@ -1480,7 +1500,7 @@ public static class BalanceEndpoints
                     SeniorDayEligible: seniorDayEligible),
                 Months: months,
                 Categories: categories,
-                VacationDebts: [])); // the contract only: not looked up yet
+                VacationDebts: vacationDebts));
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<YearOverviewResponse>(StatusCodes.Status200OK); // S120 / TASK-12000
     }
@@ -1554,6 +1574,18 @@ public static class BalanceEndpoints
         ExitDeficitHours: recorded.ExitDeficitHours,
         MinusCapBreachHours: recorded.MinusCapBreachHours,
         DailyCapExcessHours: recorded.DailyCapExcessHours);
+
+    /// <summary>The case waits for HR, or its numbers have changed since HR decided.</summary>
+    private static bool IsOpen(VacationDebtCase found) => found.State is VacationDebt.Waiting or VacationDebt.Changed;
+
+    /// <summary>The days owed in one vacation year while its case is open; else 0, also for a year that cannot be
+    /// worked out, whose balance then stays the recorded one.</summary>
+    private static async Task<decimal> OpenDebtAsync(
+        VacationDebtReader debtReader, string employeeId, int entitlementYear, CancellationToken ct)
+    {
+        var list = await debtReader.ReadListAsync(accessibleOrgIds: null, employeeId, ct);
+        return list.Cases.FirstOrDefault(c => c.EntitlementYear == entitlementYear && IsOpen(c))?.DaysOwed ?? 0m;
+    }
 
     /// <summary>The Web defaults read the camelCase JSON the settlement writer stores.</summary>
     private static readonly JsonSerializerOptions SnapshotJsonOptions = new(JsonSerializerDefaults.Web);

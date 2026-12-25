@@ -390,6 +390,47 @@ public sealed class MixedRoleScopeLeakTests : IAsyncLifetime
         Assert.DoesNotContain(TargetOrg, flooredUnion!); // floored: only the STY05 subtree
     }
 
+    /// <summary>The debt decision PUT and the debt list under the same HR@STY05 + Leader@STY01
+    /// token: the PUT is 403 and the list holds no STY01 row. The person has a case (25 earned, 27 taken).
+    /// <para><b>Red:</b> no route on the base (404); the floor left out admits the Leader scope.</para></summary>
+    [Fact]
+    public async Task VacationDebtDecisionAndList_MixedRoleJwt_Denied()
+    {
+        var emp = await SeedTargetEmployeeAsync("vdmixed");
+        await ExecForEmployeeAsync("""
+            INSERT INTO entitlement_balances
+                (balance_id, employee_id, entitlement_type, entitlement_year, total_quota, used, planned, carryover_in)
+            VALUES (gen_random_uuid(), @e, 'VACATION', 2024, 25, 27, 0, 0)
+            """, emp);
+        var client = ClientWith(MixedHrLeaderToken("mix_debt"));
+
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/vacation-debts/{emp}/2024/decision")
+        {
+            Content = JsonContent.Create(new
+            {
+                cause = "ERROR_OR_CORRECTION", outcome = "CLAIMED", reason = "s159", earned = 25m, broughtIn = 0m, taken = 27m,
+            }),
+        };
+        request.Headers.TryAddWithoutValidation("If-None-Match", "*");
+        using var put = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
+
+        using var list = await client.GetAsync("/api/hr/follow-up/vacation-debts");
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        var body = await list.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.DoesNotContain(emp, body.GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("employeeId").GetString()).ToList());
+    }
+
+    private async Task ExecForEmployeeAsync(string sql, string employeeId)
+    {
+        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("e", employeeId);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     /// <summary>§24 payout-pending list (HROrAbove, LocalHR floor): the mixed HR@STY05 +
     /// leader@MIN01 JWT must NOT see a STY01 employee's settled payout row. Pre-fix the
     /// leader@MIN01 scope unioned the whole MIN01 subtree into the accessible set.

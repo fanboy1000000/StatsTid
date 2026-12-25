@@ -388,6 +388,7 @@ public static class VacationSettlementEndpoints
             int entitlementYear,
             ResolveSettlementRequest body,
             VacationSettlementRepository settlementRepo,
+            VacationDebtDecisionRepository debtDecisionRepo,
             EntitlementBalanceRepository balanceRepo,
             DbConnectionFactory connectionFactory,
             IOutboxEnqueue outbox,
@@ -740,6 +741,20 @@ public static class VacationSettlementEndpoints
                         resolved = false,
                         version = deferred.Version,
                         hint = "Deferred as suspected §22 feriehindring; remains PENDING_REVIEW until slice 4.",
+                    });
+                }
+
+                // A claim and a waiver must not stand for the same days. The decision is written under the lock
+                // held here, so it cannot change before the commit.
+                if (disposition == "WAIVED" && entitlementType == VacationType
+                    && await debtDecisionRepo.GetAsync(conn, tx, employeeId, entitlementYear, ct)
+                        is { Outcome: VacationDebt.Claimed })
+                {
+                    await tx.RollbackAsync(ct);
+                    return Results.Conflict(new
+                    {
+                        error = "Under Skyldige feriedage er det besluttet at kræve løn tilbage. " +
+                                "Ret den afgørelse først. Intet er gemt.",
                     });
                 }
 

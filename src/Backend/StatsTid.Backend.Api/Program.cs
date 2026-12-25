@@ -199,6 +199,8 @@ builder.Services.AddSingleton<HrBackdateWorklistRepository>();
 // reads over facts other contexts own. None holds a clock — "today" is computed once per request
 // in the endpoint and threaded in (PAT-028) — so all are singleton-safe.
 builder.Services.AddSingleton<HrFollowUpSettlementReadRepository>(); // TASK-14003 — HRP-005/005b/007/010; stateless over the connection factory + the settlement service's read-only valuation entry point ⇒ singleton-safe
+builder.Services.AddSingleton<VacationDebtDecisionRepository>();
+builder.Services.AddSingleton<VacationDebtReader>(); // days owed from finished vacation years; the one of these that reads the clock itself
 builder.Services.AddSingleton<HrFollowUpApprovalReadRepository>();  // TASK-14004 — HRP-011/012/013/014/015/022
 builder.Services.AddSingleton<HrFollowUpPayrollReadRepository>();   // what payroll has not received (ADR-034 D4)
 // S141 / TASK-14113 (refinement C2) — the employment-history range reads. Read-only, no clock, no

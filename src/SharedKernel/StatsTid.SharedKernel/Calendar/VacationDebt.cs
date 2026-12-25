@@ -20,6 +20,11 @@ namespace StatsTid.SharedKernel.Calendar;
 /// </para>
 ///
 /// <para>
+/// <b>A finished vacation year</b> is judged on today's numbers with the same formula, settled or not, and
+/// for everybody: <see cref="StateOf"/> says where the case stands.
+/// </para>
+///
+/// <para>
 /// <b>Left to the caller:</b> whether the debt still stands. The snapshot never changes, so the answer is
 /// the same after a waiver.
 /// </para>
@@ -28,6 +33,12 @@ namespace StatsTid.SharedKernel.Calendar;
 /// </summary>
 public static class VacationDebt
 {
+    public const string Waiting = "WAITING";
+    public const string Changed = "CHANGED";
+    public const string Claimed = "CLAIMED";
+    public const string GivenUp = "GIVEN_UP";
+    public const string Withdrawn = "WITHDRAWN";
+
     private const string TerminationTrigger = "TERMINATION";
 
     /// <summary>
@@ -36,7 +47,7 @@ public static class VacationDebt
     /// </summary>
     public static decimal? Remainder(string trigger, VacationSettlementSnapshot s) =>
         string.Equals(trigger, TerminationTrigger, StringComparison.Ordinal)
-            ? Math.Round(s.Earned + s.CarryoverIn - s.Used, 2, MidpointRounding.ToEven)
+            ? Remainder(s.Earned, s.CarryoverIn, s.Used)
             : null;
 
     /// <summary>The days owed as a positive number; 0 when there is no debt.</summary>
@@ -44,19 +55,41 @@ public static class VacationDebt
         Remainder(trigger, s) is { } remainder && remainder < 0m ? -remainder : 0m;
 
     /// <summary>
-    /// The days owed for a finished vacation year, as a positive number; 0 when there is no debt
-    /// (TASK-15706). The three numbers are today's, unrounded.
+    /// The days owed for a finished vacation year, as a positive number; 0 when there is no debt.
+    /// The three numbers are today's, unrounded.
     /// </summary>
     public static decimal DaysOwed(decimal earned, decimal broughtIn, decimal taken) =>
-        throw new NotImplementedException();
+        Math.Max(0m, -Remainder(earned, broughtIn, taken));
 
     /// <summary>
-    /// Where the case of a finished vacation year stands (TASK-15706), from today's numbers and the stored
+    /// Where the case of a finished vacation year stands, from today's numbers and the stored
     /// decision (null when there is none): <c>WAITING</c>, <c>CHANGED</c>, <c>CLAIMED</c>, <c>GIVEN_UP</c>,
     /// <c>WITHDRAWN</c>, or null when there is no case.
     /// </summary>
-    public static string? StateOf(decimal earned, decimal broughtIn, decimal taken, VacationDebtDecision? decision) =>
-        throw new NotImplementedException();
+    public static string? StateOf(decimal earned, decimal broughtIn, decimal taken, VacationDebtDecision? decision)
+    {
+        var owes = DaysOwed(earned, broughtIn, taken) > 0m;
+        if (decision is null)
+            return owes ? Waiting : null;
+
+        // Nothing owed: a claim that stands must be withdrawn; days given up need nothing more.
+        if (!owes)
+            return decision.Outcome switch
+            {
+                Claimed => Changed,
+                Withdrawn => Withdrawn,
+                _ => null,
+            };
+
+        // The days alone do not tell two debts apart, so all three numbers must be the same. A withdrawn
+        // claim covers no debt.
+        var sameNumbers = decision.Earned == earned && decision.BroughtIn == broughtIn && decision.Taken == taken;
+        return sameNumbers && decision.Outcome != Withdrawn ? decision.Outcome : Changed;
+    }
+
+    /// <summary>The one formula, rounded before its sign is read.</summary>
+    private static decimal Remainder(decimal earned, decimal broughtIn, decimal taken) =>
+        Math.Round(earned + broughtIn - taken, 2, MidpointRounding.ToEven);
 }
 
 /// <summary>A stored decision as <see cref="VacationDebt.StateOf"/> sees it: the outcome (<c>CLAIMED</c>,

@@ -164,9 +164,15 @@ public sealed class HrFollowUpSettlementReadRepository
                s.forfeit_days         AS flagged_days,
                s.version              AS version,
                s.created_at           AS age_anchor,
-               u.primary_org_id       AS primary_org_id
+               u.primary_org_id       AS primary_org_id,
+               d.outcome              AS debt_decision_outcome
         FROM vacation_settlements s
         JOIN users u ON u.user_id = s.employee_id
+        LEFT JOIN vacation_debt_decisions d
+          ON  d.employee_id      = s.employee_id
+          AND d.entitlement_year = s.entitlement_year
+          AND s.entitlement_type = 'VACATION'
+          AND s.trigger          = 'TERMINATION'
         WHERE s.settlement_state = 'PENDING_REVIEW'
           AND (@allOrgs OR u.primary_org_id = ANY(@orgIds))
 
@@ -183,7 +189,8 @@ public sealed class HrFollowUpSettlementReadRepository
                0::numeric             AS flagged_days,
                s.version              AS version,
                f.first_occurred_at    AS age_anchor,
-               u.primary_org_id       AS primary_org_id
+               u.primary_org_id       AS primary_org_id,
+               d.outcome              AS debt_decision_outcome
         FROM (
             SELECT e.data->>'employeeId'                AS employee_id,
                    e.data->>'entitlementType'           AS entitlement_type,
@@ -206,6 +213,11 @@ public sealed class HrFollowUpSettlementReadRepository
           AND s.entitlement_year = f.entitlement_year
           AND s.sequence         = f.settlement_sequence
         JOIN users u ON u.user_id = s.employee_id
+        LEFT JOIN vacation_debt_decisions d
+          ON  d.employee_id      = s.employee_id
+          AND d.entitlement_year = s.entitlement_year
+          AND s.entitlement_type = 'VACATION'
+          AND s.trigger          = 'TERMINATION'
         WHERE s.settlement_state <> 'REVERSED'
           AND (@allOrgs OR u.primary_org_id = ANY(@orgIds))
 
@@ -245,7 +257,8 @@ public sealed class HrFollowUpSettlementReadRepository
                 FlaggedDays: reader.GetDecimal(reader.GetOrdinal("flagged_days")),
                 Version: reader.GetInt64(reader.GetOrdinal("version")),
                 AgeAnchor: ToUtcOffset(reader.GetFieldValue<DateTime>(reader.GetOrdinal("age_anchor"))),
-                PrimaryOrgId: reader.GetString(reader.GetOrdinal("primary_org_id"))));
+                PrimaryOrgId: reader.GetString(reader.GetOrdinal("primary_org_id")),
+                DebtDecisionOutcome: GetNullableString(reader, "debt_decision_outcome")));
         }
         return rows;
     }
@@ -723,7 +736,8 @@ public sealed record HrFollowUpPendingReviewRow(
     decimal FlaggedDays,
     long Version,
     DateTimeOffset AgeAnchor,
-    string PrimaryOrgId);
+    string PrimaryOrgId,
+    string? DebtDecisionOutcome);
 
 /// <summary>
 /// HRP-007 storage row. <c>CrystallizedDays</c> is the snapshot's own value, copied — the

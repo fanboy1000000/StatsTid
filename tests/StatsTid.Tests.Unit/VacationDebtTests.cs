@@ -101,6 +101,52 @@ public sealed class VacationDebtTests
         Assert.Equal(0m, VacationDebt.DaysOwed("YEAR_END", snapshot));
     }
 
+    // ═══ A finished year, on today's numbers ═══
+
+    /// <summary>The one formula (REFINEMENT-15706-r3). Mette: 21.99 earned, 25 taken. Jonas: 22.88 / 25 and
+    /// 5.21 / 10. Ali: 10.40 / 15. Days brought in count: 10 + 3 - 15 = 2.
+    /// -0.005 is no debt (half to even), -0.006 is 0.01.
+    /// <para><b>Red:</b> the signature throws; half away from zero gives 0.01 at -0.005.</para></summary>
+    [Theory]
+    [InlineData("21.99", "0", "25", "3.01")]
+    [InlineData("22.88", "0", "25", "2.12")]
+    [InlineData("5.21", "0", "10", "4.79")]
+    [InlineData("10.40", "0", "15", "4.60")]
+    [InlineData("10", "3", "15", "2")]
+    [InlineData("10", "3", "12", "0")]
+    [InlineData("25", "0", "25.005", "0")]
+    [InlineData("25", "0", "25.006", "0.01")]
+    public void FinishedYear_DaysOwed(string earned, string broughtIn, string taken, string owed) =>
+        Assert.Equal(Dec(owed), VacationDebt.DaysOwed(Dec(earned), Dec(broughtIn), Dec(taken)));
+
+    /// <summary>Every row of the state table. The decision, when there is one, was made on 21.99 / 0 / 25 (3.01).
+    /// A withdrawn claim covers no debt; a given-up debt that is 0 now is no case; a claim at 0 is changed.
+    /// <para><b>Red:</b> the signature throws; days compared instead of the three numbers; "given up" covering
+    /// any debt.</para></summary>
+    [Theory]
+    // no debt now
+    [InlineData("25", "0", "25", null, null)]
+    [InlineData("25", "0", "25", "GIVEN_UP", null)]
+    [InlineData("25", "0", "25", "CLAIMED", "CHANGED")]
+    [InlineData("25", "0", "25", "WITHDRAWN", "WITHDRAWN")]
+    // a debt, no decision
+    [InlineData("21.99", "0", "25", null, "WAITING")]
+    // a debt on the same three numbers
+    [InlineData("21.99", "0", "25", "CLAIMED", "CLAIMED")]
+    [InlineData("21.99", "0", "25", "GIVEN_UP", "GIVEN_UP")]
+    // any other decision: larger, smaller, the same days on other numbers
+    [InlineData("21.99", "0", "24", "GIVEN_UP", "CHANGED")]
+    [InlineData("21.99", "0", "26", "CLAIMED", "CHANGED")]
+    [InlineData("25", "0", "28.01", "GIVEN_UP", "CHANGED")]
+    [InlineData("21.99", "1", "26", "GIVEN_UP", "CHANGED")]
+    [InlineData("21.99", "0", "25", "WITHDRAWN", "CHANGED")]
+    public void FinishedYear_State(string earned, string broughtIn, string taken, string? outcome, string? state)
+    {
+        var decision = outcome is null ? null : new VacationDebtDecision(outcome, 21.99m, 0m, 25m);
+
+        Assert.Equal(state, VacationDebt.StateOf(Dec(earned), Dec(broughtIn), Dec(taken), decision));
+    }
+
     private static decimal Dec(string value) =>
         decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
 }

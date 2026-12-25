@@ -333,6 +333,49 @@ public sealed class TerminatedEmployeeAccessTests : IAsyncLifetime
     // R9c/R9e — endpoint matrix: the reconcile-payout endpoint.
     // ════════════════════════════════════════════════════════════════════════
 
+    /// <summary>A leaver's debt is decided by in-scope HR (200); a leader and HR out of scope get
+    /// 403. The clock is pinned after the year 2024/25 ended; 25 earned, 27 taken.
+    /// <para><b>Red:</b> no route on the base (404); the active-only access check (403 for in-scope HR).</para></summary>
+    [Fact]
+    public async Task VacationDebtDecision_TerminatedTarget_HrInScopeOnly()
+    {
+        using var host = _factory.WithFixedInstant(new DateTimeOffset(2026, 10, 12, 10, 0, 0, TimeSpan.Zero));
+        var employeeId = await SeedTerminatedEmployeeAsync();
+        await using (var conn = new NpgsqlConnection(_harness.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """
+                INSERT INTO entitlement_balances
+                    (balance_id, employee_id, entitlement_type, entitlement_year, total_quota, used, planned, carryover_in)
+                VALUES (gen_random_uuid(), @e, 'VACATION', 2024, 25, 27, 0, 0)
+                """, conn);
+            cmd.Parameters.AddWithValue("e", employeeId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        async Task<HttpStatusCode> DecideAsync(string bearer)
+        {
+            var client = host.CreateClient();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/vacation-debts/{employeeId}/2024/decision")
+            {
+                Content = JsonContent.Create(new
+                {
+                    cause = "ERROR_OR_CORRECTION", outcome = "CLAIMED", reason = "s159",
+                    earned = 25m, broughtIn = 0m, taken = 27m,
+                }),
+            };
+            request.Headers.TryAddWithoutValidation("If-None-Match", "*");
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, await DecideAsync(LeaderToken("leader_vd", OrgId)));
+        Assert.Equal(HttpStatusCode.Forbidden, await DecideAsync(HrToken("hr_vd_out", DisjointOrg)));
+        Assert.Equal(HttpStatusCode.OK, await DecideAsync(HrToken("hr_vd", CoveringOrg)));
+    }
+
     /// <summary>B2 proof #2: in-subtree HR reconciles a terminated leaver's §24 payout
     /// bucket → 200 with the reconciliation marker set.</summary>
     [Fact]
