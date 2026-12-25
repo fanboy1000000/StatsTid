@@ -24,7 +24,7 @@ import { formatMonthLabel } from '../../../lib/locale'
 import { entitlementBalanceLabel } from '../../../lib/entitlementConstants'
 import { MONTH_CHANGED } from '../../../lib/monthVersion'
 import { parseBlankDaysRefusal, type BlankDaysRefusal } from '../../../lib/blankDays'
-import { formatDaLongDate } from '../../../lib/locale'
+import { formatDaLongDate, formatOwedFigure } from '../../../lib/locale'
 import { daysLabel, formatDaDate } from './followUpFormat'
 import type {
   HrPastDeadlineResponse,
@@ -61,7 +61,7 @@ interface ListShellProps {
   children?: ReactNode
 }
 
-function ListShell({
+export function ListShell({
   testId, heading, subheading, loading, error, isEmpty, emptyText, floorNote, lagNote, actionNote, children,
 }: ListShellProps) {
   return (
@@ -643,6 +643,23 @@ export function CannotRegisterList({
 
 // ── Settlement reviews (HRP-005 / 005b) ──────────────────────────────────────
 
+/** The leaving year's row that waits for a decision carries days owed, not days left (QUAL-369): the
+    settlement sends a TERMINATION row to review only when more was taken than there was. */
+function reviewDays(item: PendingSettlementReviewListResponse['items'][number]) {
+  const owes =
+    item.trigger === 'TERMINATION' && item.source === 'row' && item.settlementState === 'PENDING_REVIEW' && item.flaggedDays > 0
+  if (!owes) return item.flaggedDays
+  const figure = formatOwedFigure(item.flaggedDays)
+  return `Skylder ${figure} ${figure === '1' ? 'dag' : 'dage'}`
+}
+
+/** What HR decided under "Skyldige feriedage" about the same year's debt. */
+const DEBT_DECISION_WORDS: Record<string, string> = {
+  CLAIMED: 'løn kræves tilbage',
+  GIVEN_UP: 'eftergivet',
+  WITHDRAWN: 'kravet er trukket tilbage',
+}
+
 export function SettlementReviewsList({
   data, loading, error,
 }: { data: PendingSettlementReviewListResponse | null; loading: boolean; error: string | null }) {
@@ -673,7 +690,14 @@ export function SettlementReviewsList({
               </Badge>
             </td>
             <td>{item.trigger === 'TERMINATION' ? 'Fratrædelse' : 'Årsskifte'}</td>
-            <td>{item.flaggedDays}</td>
+            <td>
+              {reviewDays(item)}
+              {item.debtDecisionOutcome && DEBT_DECISION_WORDS[item.debtDecisionOutcome] && (
+                <div className={styles.reasonHint}>
+                  Afgjort under Skyldige feriedage: {DEBT_DECISION_WORDS[item.debtDecisionOutcome]}.
+                </div>
+              )}
+            </td>
             <td>{daysLabel(item.ageDays)}</td>
           </tr>
         ))}

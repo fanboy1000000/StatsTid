@@ -36,6 +36,7 @@ import { useHrBackdateWorklist, type BackdateWorklistRow } from '../../../hooks/
 import { useHrFollowUp, type HrPastDeadlineResponse, type HrLeaverFinalMonthResponse } from '../../../hooks/useHrFollowUp'
 import type { ApiResult } from '../../../lib/api'
 import WorklistList from './WorklistList'
+import { VacationDebtList, isOpenDebtCase } from './VacationDebtList'
 import { ReadFailed } from '../../../components/ui/ReadFailed'
 import {
   PastDeadlineList,
@@ -145,6 +146,7 @@ const TILE_KEYS = [
   'transfer-agreements',
   'payout-pending',
   'payroll-undelivered',
+  'vacation-debts',
 ] as const
 type TileKey = (typeof TILE_KEYS)[number]
 
@@ -176,6 +178,7 @@ export function OpfoelgningPage() {
     fetchTransferAgreementsNeeded,
     fetchPayoutPending,
     fetchPayrollUndelivered,
+    fetchVacationDebts,
   } = useHrFollowUp()
 
   const worklist = useFollowUpLoad<BackdateWorklistRow[]>(fetchWorklist)
@@ -226,6 +229,15 @@ export function OpfoelgningPage() {
   const transferAgreements = useFollowUpLoad(fetchTransferAgreementsNeeded)
   const payoutPending = useFollowUpLoad(fetchPayoutPending)
   const payrollUndelivered = useFollowUpLoad(fetchPayrollUndelivered)
+  // One read for the tile and the list: the server works every case out when it is asked.
+  const vacationDebts = useFollowUpLoad(fetchVacationDebts)
+  // A decision also changes what the settlement review rows say.
+  const reloadVacationDebts = vacationDebts.reload
+  const reloadSettlementReviews = settlementReviews.reload
+  const onDebtChanged = useCallback(() => {
+    reloadVacationDebts()
+    reloadSettlementReviews()
+  }, [reloadVacationDebts, reloadSettlementReviews])
   // Read again each time the list is opened. Arriving on its address is not an
   // opening: the mount read covers it. A layout effect, so the old answer is
   // never painted under the newly opened list.
@@ -308,6 +320,9 @@ export function OpfoelgningPage() {
     return Math.max(0, daysBetween(d.oldestAnchor, d.today))
   }, [payrollUndelivered.data])
 
+  const openDebts = (vacationDebts.data?.items ?? []).filter(isOpenDebtCase)
+  const openDebtOldest = openDebts.length > 0 ? Math.max(...openDebts.map((i) => i.ageDays)) : null
+
   // A failed or pending read must not look like "nothing to do". A read that is out again keeps the
   // tile's number, except after a failure (there is none) and on the payroll tile, whose list changes
   // while the page is open.
@@ -328,6 +343,7 @@ export function OpfoelgningPage() {
     transferAgreements,
     payoutPending,
     payrollUndelivered,
+    vacationDebts,
   ]
   const failedReads = tileReads.filter((read) => read.error !== null)
   const retryFailedReads = () => failedReads.forEach((read) => read.reload())
@@ -490,6 +506,17 @@ export function OpfoelgningPage() {
           countLabel="sager"
           oldestLabel={payrollUndeliveredOldest !== null ? daysLabel(payrollUndeliveredOldest) : null}
         />
+
+        <ProcessTile
+          title="Skyldige feriedage"
+          testId="tile-vacation-debts"
+          stateMessage={tileState(vacationDebts)}
+          decisionReady={false}
+          onOpen={() => openTile('vacation-debts')}
+          count={openDebts.length}
+          countLabel="sager"
+          oldestLabel={openDebtOldest !== null ? daysLabel(openDebtOldest) : null}
+        />
       </div>
 
       <p className={styles.overlapCaveat} data-testid="tile-overlap-caveat">
@@ -535,6 +562,14 @@ export function OpfoelgningPage() {
           )}
           {activeTile === 'payroll-undelivered' && (
             <PayrollUndeliveredList data={payrollUndelivered.data} loading={payrollUndelivered.loading} error={payrollUndelivered.error} />
+          )}
+          {activeTile === 'vacation-debts' && (
+            <VacationDebtList
+              data={vacationDebts.data}
+              loading={vacationDebts.loading}
+              error={vacationDebts.error}
+              onChanged={onDebtChanged}
+            />
           )}
         </div>
       )}

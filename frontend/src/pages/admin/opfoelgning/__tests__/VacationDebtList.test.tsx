@@ -125,7 +125,9 @@ const REASON_LABEL = 'Begrundelse. Skriv ikke om helbred eller andre private for
 const WARNING = 'Det er tvivlsomt, om I kan kræve betaling for ferie, der var aftalt på forskud. Få det vurderet, før I rejser kravet.'
 const saved = { cause: 'ERROR_OR_CORRECTION', outcome: 'GIVEN_UP', reason: 'Begrundet', daysOwed: 3.01, version: 1 }
 
-beforeEach(() => mockFetch.mockReset())
+beforeEach(() => {
+  mockFetch.mockReset()
+})
 
 describe('the tile (criterion 24)', () => {
   it('counts waiting and changed cases, and the list shows all three', async () => {
