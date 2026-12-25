@@ -1357,12 +1357,13 @@ public static class BalanceEndpoints
                 .GetEligibleAsOfAsync(employeeId, "CHILD_SICK", today, ct)).Eligible;
 
             // Live "remaining" for the three entitlement tiles. Local helper computes
-            // earned(asOf today) + carryoverIn − used − planned for the current ferieår of a type.
-            async Task<decimal?> CurrentRemainingAsync(string type)
+            // earned(asOf today) + carryoverIn − used − planned for the current ferieår of a type, and
+            // names what the number rests on in the branch that makes it.
+            async Task<(decimal? Days, string? Basis, DateOnly? EarnedThrough)> CurrentRemainingAsync(string type)
             {
                 var live = await entitlementConfigRepo.GetCurrentOpenAsync(
                     type, todayAgreementCode, user.OkVersion, ct);
-                if (live is null) return null;
+                if (live is null) return (null, null, null);
                 // S80 / TASK-8001 (R2/R10) — the entitlement (accrual) year + accrual start for `type`
                 // as-of today, via the shared resolver. The three tiles cover VACATION/CARE_DAY/
                 // SENIOR_DAY only (NOT SPECIAL_HOLIDAY; the child's-sick tile is a per-illness
@@ -1382,7 +1383,8 @@ public static class BalanceEndpoints
                 var planned = balance?.Planned ?? 0m;
                 // S137 / ADR-040 D9 — the today-tile's running remaining stops accruing at the
                 // last employed day (user.EmploymentEndDate; null ⇒ open-ended, unchanged).
-                var earned = string.Equals(ec.AccrualModel, MonthlyAccrualModel, StringComparison.Ordinal)
+                var isMonthlyAccrual = string.Equals(ec.AccrualModel, MonthlyAccrualModel, StringComparison.Ordinal);
+                var earned = isMonthlyAccrual
                     ? AccrualMath.EarnedToDate(
                         type, ec.AnnualQuota, ferieaarStart, user.EmploymentStartDate, today,
                         user.EmploymentEndDate)
@@ -1399,19 +1401,24 @@ public static class BalanceEndpoints
                 var settlement = await settlementRepo.GetActiveAsync(employeeId, type, entYear, ct);
                 if (settlement is not null)
                 {
+                    // A SETTLED row owes nothing (DaysOwedOn), so a debt is always UNDER_REVIEW.
                     var daysOwed = DaysOwedOnce(settlement);
                     if (daysOwed > 0m)
-                        return -daysOwed;
+                        return (-daysOwed, "UNDER_REVIEW", null);
                     return string.Equals(settlement.SettlementState, "SETTLED", StringComparison.Ordinal)
-                        ? 0m
-                        : Math.Round(settlement.ForfeitDays, 2);
+                        ? (0m, "SETTLED", null)
+                        : (Math.Round(settlement.ForfeitDays, 2), "UNDER_REVIEW", null);
                 }
-                return Math.Round(earned + carryoverIn - used - planned, 2);
+                var remaining = Math.Round(earned + carryoverIn - used - planned, 2);
+                return isMonthlyAccrual
+                    ? (remaining, "EARNED", AccrualMath.EarnedThrough(
+                        ferieaarStart, user.EmploymentStartDate, today, user.EmploymentEndDate))
+                    : (remaining, "FULL_YEAR", null);
             }
 
-            var ferieRemaining = await CurrentRemainingAsync("VACATION");
-            var careDayRemaining = await CurrentRemainingAsync("CARE_DAY");
-            var seniorDayRemaining = seniorDayEligible ? await CurrentRemainingAsync("SENIOR_DAY") : null;
+            var ferie = await CurrentRemainingAsync("VACATION");
+            var careDayRemaining = (await CurrentRemainingAsync("CARE_DAY")).Days;
+            var seniorDayRemaining = seniorDayEligible ? (await CurrentRemainingAsync("SENIOR_DAY")).Days : null;
             // The child's-sick tile: the allowance PER ILLNESS at today's agreement and OK version,
             // not a yearly remainder (no yearly cap, QUAL-236). Read from the source the Skema save
             // and catalogue read: the CHILD_SICK config dated at today under today's OK version,
@@ -1461,7 +1468,9 @@ public static class BalanceEndpoints
                 Tiles: new YearOverviewTiles(
                     FlexBalance: recordedFlex?.ClosingBalance,
                     FlexBalanceMonth: recordedFlex?.MonthLabel,
-                    FerieRemaining: ferieRemaining,
+                    FerieRemaining: ferie.Days,
+                    FerieBasis: ferie.Basis,
+                    FerieEarnedThrough: ferie.EarnedThrough?.ToString("yyyy-MM-dd"),
                     CareDayRemaining: careDayRemaining,
                     SeniorDayRemaining: seniorDayRemaining,
                     SickDaysYtd: sickDaysYtd,
