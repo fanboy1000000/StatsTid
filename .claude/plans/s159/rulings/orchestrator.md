@@ -36,3 +36,9 @@
  - Notes: age shown with the date of the latest correction; the reason stays in the row and the audit, not in the event; a year that cannot be worked out names the person and what is missing; the rest as proposed.
 28. **Unpaid leave (TASK-15908).** Researched: it earns in the first 6 months under § 4 of the state agreement, so StatsTid is right for short leaves and wrong for long ones. QUAL-383, not built in S159: it needs a leave registered as a period. The running leaving year with the close off is QUAL-384.
 29. **15706 draft 2.** (a) Agreed: "decided" means the same earned, brought-in and taken numbers, not only the same days; it replaces the first line of ruling 27 W1. A withdrawn claim covers no debt. (b) The before-tax text follows PAV 36.6.4, re-read: it depends on the year the money is repaid.
+30. **15706 r2 and 15908 after Fable (A-W-W 0/1/7 and 0/1/4), all taken.**
+ - Ruling 28 corrected: right for a leave of up to 6 months only when the person returns and takes the days in time; wrong for a leaver at any length.
+ - W7, the hand-over of a leaving year: a person-year with a decision stays on the debt list, also when a TERMINATION row carries it; the review row shows the decision. The waiver on the review list is refused (409) while the decision is "claimed"; HR changes that decision first. With "given up" it is allowed: both say the same. A waiver whose row is reversed comes back as waiting.
+ - The tile counts waiting and changed. The decided list leaves out a waiver whose debt is now 0. The three numbers are stored with the source columns' precision.
+ - The sentence on staff paid in advance is dropped (civil servants are not modelled). "Eftergiv kravet", not the days.
+ - The owner is told that a leader may see a minus in a sent month's balance while the year is not settled.

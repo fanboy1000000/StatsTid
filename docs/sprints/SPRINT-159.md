@@ -64,6 +64,6 @@ Codex reached its usage limit after the first review of the requirements, and an
 | TASK-15905 | Research: days owed when the person stays | done, reviewed by Fable |
 | TASK-15906 | Research: the claims that cite the AC agreement of 2019 | done: 16 claims, the section numbers were wrong from the start; the three contradicted ones were known (QUAL-216, 232, 236) |
 | TASK-15907 | Research: what three circulars from December 2026 change (HK, care days, særlige feriedage) | done: QUAL-380, 381; nothing built yet |
-| TASK-15908 | Research: vacation earned during unpaid leave | done: QUAL-383; review by Fable owed |
+| TASK-15908 | Research: vacation earned during unpaid leave | done: QUAL-383; reviewed by Fable (A-W-W 0/1/4, taken) |
 | TASK-15706 | HR sees and settles days owed from an earlier year | owner chose A; requirements in work |
 | TASK-15806 | Lines in `SYSTEM_TARGET.md` | waits for the owner |

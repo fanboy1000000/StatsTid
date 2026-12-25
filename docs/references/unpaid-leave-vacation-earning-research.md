@@ -1,7 +1,9 @@
 # Is vacation earned during leave without pay? (state employees; researched 2026-12-25)
 
 Marks: LAW = the law or a binding agreement says it; AUTH = an authority says it (guide, remarks, committee); OUR = our reading; NF = not found.
-All quotes were read by one researcher in the downloaded original. The Orchestrator re-read the decisive ones there on 2026-12-25: § 5 stk. 1-2 of the act, § 4 of the agreement, the bill's method for part months, the guide's 2.3.2 and chapter 7, and 090-26 § 13. All say what is claimed. Not yet read by the reviewer.
+All quotes were read by one researcher in the downloaded original. The Orchestrator re-read the decisive ones there on 2026-12-25: § 5 stk. 1-2 of the act, § 4 of the agreement, the bill's method for part months, the guide's 2.3.2 and chapter 7, and 090-26 § 13. All say what is claimed. The reviewer (Fable) read these in the originals the same day and agreed: the act § 5 stk. 1-2; the agreement §§ 2-4 and 12; the bill's part-month sentence; the guide's 2.3.2 with examples, and chapter 7; 089-26; 090-26. Read by one person only: the committee report, 027-26, the act's §§ 5 stk. 5 and 15, and the bill's p. 67.
+
+Særlige feriedage: the guide says it directly, just before 2.3.3: "Når der optjenes ferie under tjenestefrihed uden løn, optjenes der også særlige feriedage".
 
 ## Answer
 
@@ -86,7 +88,7 @@ PAV ch. 23 (edited 18.12.26) points to the agreement and that guide; PAV ch. 26 
 - § 5 stk. 2 alone, and private-sector guides, say unpaid leave earns nothing. That is right for hourly-paid and staff outside the agreement.
 
 ## Not settled (ask an expert)
-1. Hours without pay: any effect? 2. Unauthorised absence. 3. Parental leave with neither pay nor pension. 4. Whether days earned under nr. 1 may be transferred by agreement under §§ 21-22 ("udsættes i henhold til andre bestemmelser" covers postponement; transfer is not addressed). 5. How the 6 months are counted with gaps or part-time leave. 6. How the state's payroll system (SLS) computes it in practice.
+1. Hours without pay: any effect? 2. Unauthorised absence. 3. Parental leave with neither pay nor pension. 4. Whether days earned under nr. 1 may be transferred by agreement under §§ 21-22 ("udsættes i henhold til andre bestemmelser" covers postponement; transfer is not addressed). 5. How the 6 months are counted with gaps or part-time leave, and which days count as "earned on leave" when some of a person's days were taken before they left. 6. How the state's payroll system (SLS) computes it in practice.
 
 ## Not opened
 The fællesoverenskomst and AC agreement leave clauses; the ombud order (bekg. 536/1985), the 1991 leave order, the law on leave for family reasons; feriehindringsbekendtgørelsen; CJEU case law; arbitration and court rulings; PAV ch. 24, 25, 28 only searched by keyword; 090-26 only searched; STAR pages other than the earning Q&A (nothing on leave there). BEK 1054/2024 was searched and no part-month rule was seen in it.
