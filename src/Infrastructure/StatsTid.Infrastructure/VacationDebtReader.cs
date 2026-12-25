@@ -64,13 +64,14 @@ public sealed class VacationDebtReader(
         """;
 
     // A first hire date has no old date and is no correction. Only the day the event happened leaves the query,
-    // never the hire date it holds (ADR-040 D7).
+    // never the hire date it holds (ADR-040 D7). The time is the event's own: the column events.occurred_at holds the
+    // time the outbox took it in.
     private const string CorrectionsSql =
         """
         SELECT k.employee_id, k.entitlement_year, c.event_type, c.occurred_at
         FROM unnest(@employeeIds, @years) AS k(employee_id, entitlement_year)
         CROSS JOIN LATERAL (
-            SELECT e.event_type, e.occurred_at, e.global_position
+            SELECT e.event_type, (e.data->>'occurredAt')::timestamptz AS occurred_at, e.global_position
             FROM events e
             WHERE e.stream_id = 'employee-' || k.employee_id
               AND ((e.event_type = 'EmployeeEmploymentStartDateSet'
@@ -79,7 +80,7 @@ public sealed class VacationDebtReader(
                 OR (e.event_type = 'EntitlementBalanceRevalued'
                     AND e.data->>'entitlementType' = @vacationType
                     AND e.data->>'entitlementYear' = k.entitlement_year::text))
-            ORDER BY e.occurred_at DESC, e.global_position DESC
+            ORDER BY (e.data->>'occurredAt')::timestamptz DESC, e.global_position DESC
             LIMIT 3
         ) c
         ORDER BY c.occurred_at DESC, c.global_position DESC
