@@ -28,7 +28,7 @@ The model dates from S132. It became visible on real data in S148 wave 3, when t
 
 ## Why this rule: the law, verified
 
-- Arbejdsmiljøloven § 50 and BEK nr. 606 af 29/06/2026 § 3 require "at least 11 consecutive hours of rest within each period of 24 hours", and neither says where the period starts.
+- Arbejdsmiljøloven § 50 and BEK nr. 606 af 29/06/2026 [S159: now BEK 1017/2026] § 3 require "at least 11 consecutive hours of rest within each period of 24 hours", and neither says where the period starts.
 - It is not the calendar day (the European Commission's 2023 Interpretative Communication), and since 29 December 1996 it is not "24 hours from the start of normal working hours" either: Parliament removed that anchor on purpose (LOV 1196/1996; the L 59 remarks).
 - Arbejdstilsynet, which enforces the rule, gives one test, in the same words in 1997, 2016 and 2024 (MED 3503, VEJ 9576, VEJ 9666 § 2): from a point inside working time, count 24 hours back; that stretch must hold 11 unbroken hours of rest.
 - Two elements are inferences, not quotations: the test applies at every point of working time, and only the part of a rest inside the window counts. Every reading without them passes a 24-hour shift, which the appeal board called a significant breach (KEN 9938/2006) and the Commission forbids ("no more than 13 consecutive hours"). So the sources support them by elimination (V-14, V-15).
@@ -38,7 +38,7 @@ The model dates from S132. It became visible on real data in S148 wave 3, when t
 
 ### D1 — The rule: every work end, judged on the 24 hours before it (RR-1)
 - **The ends judged.** A stint is a run of intervals joined across midnight; each stint's latest end is judged. Judging at the ends is enough, because the longest rest in the window only shrinks while work goes on (V-74).
-- **The value.** The longest single unbroken rest inside the 24 elapsed hours before the end. A rest that began before the window counts from the window's start. Short rests never add up (the order allows summing only under home-work derogations, BEK 606 § 33 stk. 4). Exactly the minimum passes ("mindst 11").
+- **The value.** The longest single unbroken rest inside the 24 elapsed hours before the end. A rest that began before the window counts from the window's start. Short rests never add up (the order allows summing only under home-work derogations, BEK 606 [S159: now BEK 1017/2026] § 33 stk. 4). Exactly the minimum passes ("mindst 11").
 - **The 13 hours is derived,** 24 minus `MinimumRestHours`, not a setting of its own. The check does not read `MaxDailyHours`; that separate hours check stays as a backstop for hours that are not on the clock.
 - **One finding per day.** Among a day's failing ends, the lowest value; equal values name the earliest end.
 - **The minimum of the end's own date.** When the minimum changes on a Monday, a Sunday end is judged by Sunday's value and a Monday end by Monday's, although their windows overlap (ADR-043 D12; RR-7; TASK-14829).
@@ -63,7 +63,7 @@ The model dates from S132. It became visible on real data in S148 wave 3, when t
 - **The browser** computes the same way, in Europe/Copenhagen. A browser without Danish time-zone data shows "Hviletiden kan ikke kontrolleres i denne browser, fordi tidszonedata for Danmark mangler." instead of warnings, rather than looking compliant (`frontend/src/components/SkemaDayPanel.tsx:304`).
 
 ### D5 — The derogation covers no rest below 8 hours (RR-2)
-- Where the agreement allows a derogation (`RestPeriodDerogationAllowed`; HK and PROSA), a short rest of **8.0 hours or more is a WARNING, and one below 8 hours a VIOLATION** (`RestPeriodRule.cs:73`, `DerogationFloorHours`; `:428-430`). The 8 is the order's number (BEK 606 § 19; Statens arbejdstidsaftale § 12, identical in OK21 and OK26), not an agreement setting. The AC agreement has no rest clause and no flag.
+- Where the agreement allows a derogation (`RestPeriodDerogationAllowed`; HK and PROSA), a short rest of **8.0 hours or more is a WARNING, and one below 8 hours a VIOLATION** (`RestPeriodRule.cs:73`, `DerogationFloorHours`; `:428-430`). The 8 is the order's number (BEK 606 [S159: now BEK 1017/2026] § 19; Statens arbejdstidsaftale § 12, identical in OK21 and OK26), not an agreement setting. The AC agreement has no rest clause and no flag.
 - The warning says what StatsTid does not check: a cut is allowed at most once per 7 days (twice by local agreement), and only with equal compensatory rest straight after (`RestPeriodRule.cs:82-83`).
 
 ### D6 — What counts as work, and as rest
@@ -85,16 +85,16 @@ The model dates from S132. It became visible on real data in S148 wave 3, when t
 ## Open — not decided here
 
 Each item is registered or recorded; none blocks the rule above.
-1. **How a permitted cut is used (QUAL-254, Medium).** The derogation is one yes/no flag. StatsTid counts no uses per 7 days, does not apply "not two døgn in a row", checks no compensatory rest (equal to the cut and taken before the next work, Jaeger para. 97), records no decision, and models no postponement (BEK 606 § 16 stk. 3, § 19; CIR 9807/1983). Blocked on expert questions (a), (b), (d); needs an HRP row when designed.
-2. **The per-person exemption (QUAL-255, Medium).** BEK 606 § 6 exempts staff who set their own hours or manage, assessed for each person, never for a whole group (PAV 19.8). StatsTid checks everyone, so exempt AC staff and managers can get findings, which errs toward reporting. The shape is a dated HR fact with the assessment recorded, never an agreement-level switch.
+1. **How a permitted cut is used (QUAL-254, Medium).** The derogation is one yes/no flag. StatsTid counts no uses per 7 days, does not apply "not two døgn in a row", checks no compensatory rest (equal to the cut and taken before the next work, Jaeger para. 97), records no decision, and models no postponement (BEK 606 [S159: now BEK 1017/2026] § 16 stk. 3, § 19; CIR 9807/1983). Blocked on expert questions (a), (b), (d); needs an HRP row when designed.
+2. **The per-person exemption (QUAL-255, Medium).** BEK 606 [S159: now BEK 1017/2026] § 6 exempts staff who set their own hours or manage, assessed for each person, never for a whole group (PAV 19.8). StatsTid checks everyone, so exempt AC staff and managers can get findings, which errs toward reporting. The shape is a dated HR fact with the assessment recorded, never an agreement-level switch.
 3. **The weekly rest day (QUAL-256, High).** `CheckWeeklyRest` still counts start days in fixed 7-day blocks from the month's first day (`RestPeriodRule.cs:560-616`). It misses multi-day chains and weeks across a month edge, and flags a week that holds a 40-hour rest. The law's test is 35 unbroken hours, at most 6 døgn apart by statute and 10 working days under the state agreement § 12 stk. 3, and on-call never counts toward it. Blocked on expert questions (a), (e); the read would need about two weeks back.
 4. **On-call's two rest flags** (ADR-043 D11, note of 2026-11-25; provisional item 13).
-5. **Postponement.** CIR 9807/1983 (central administration, signed by AC) allows the rest to be postponed, up to 22 hours of work in a row; whether it still works under BEK 606 is expert question (c).
+5. **Postponement.** CIR 9807/1983 (central administration, signed by AC) allows the rest to be postponed, up to 22 hours of work in a row; whether it still works under BEK 606 [S159: now BEK 1017/2026] is expert question (c).
 6. **The boundary day's clocking (QUAL-277).** A work end on the 1st looks back into the previous month's last day, but the "not checked" list covers the period's own days only.
 7. **Several employments.** Daily rest applies to a worker's several contracts with one employer taken together (CJEU C-585/19); StatsTid models one employment per person.
 8. **The 48-hour average is outside this decision.** It ignores its configured reference period (QUAL-123), and its shown value still rounds half up against a maximum, so 48.04 reads "48.0" as a breach (recorded below the quality register's floor; `RestPeriodRule.cs:623-654`).
 
-**The silent questions** (RR-6), for the expert hand-off package (`docs/references/phase-b-handoff-package.md`): (a) the 7-døgn anchor, and whether it rolls; (b) what "døgn" means in "not 2 døgn in a row"; (c) whether CIR 9807 still works under BEK 606, and how its "arbejdsdøgn" maps onto the look-back; (d) whether compensatory hours come on top of the next rest or inside it ("on top", the stricter reading, if built before an answer); (e) how a night shift counts toward § 12 stk. 3's "arbejdsdage". Question (f) is defaulted in D6.
+**The silent questions** (RR-6), for the expert hand-off package (`docs/references/phase-b-handoff-package.md`): (a) the 7-døgn anchor, and whether it rolls; (b) what "døgn" means in "not 2 døgn in a row"; (c) whether CIR 9807 still works under BEK 606 [S159: now BEK 1017/2026], and how its "arbejdsdøgn" maps onto the look-back; (d) whether compensatory hours come on top of the next rest or inside it ("on top", the stricter reading, if built before an answer); (e) how a night shift counts toward § 12 stk. 3's "arbejdsdage". Question (f) is defaulted in D6.
 
 ## Consequences
 
@@ -128,4 +128,5 @@ Each item is registered or recorded; none blocks the rule above.
 
 ## Revision history
 
+- **2026-12-25 (S159).** BEK 606/2026 was replaced by BEK 1017/2026 on 2026-11-27. All sections were compared: only § 12 stk. 1 differs. After a permitted cut, compensatory rest is now given "i umiddelbar forlængelse af arbejdet" (directly after the work). No decision here changes. It bears on item 1 (QUAL-254) and on silent question (d), which stays open: the order says when the rest is given, not whether it comes on top of the next 11 hours.
 - **2026-11-25 (S148 C-1).** Drafted by the Planning Drafter (Opus 5.5) from the three research files, the adjudications named in the header and the code at `bda18b03`; applied by the Orchestrator. It records the owner's rulings of 2026-11-13, the adjudications of 2026-11-12 … 2026-11-16 and the code merged as `40d3e694` and `2810ebeb`; it decides nothing new.

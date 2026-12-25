@@ -1821,7 +1821,7 @@ CREATE TABLE IF NOT EXISTS entitlement_configs (
     -- 's73-full-day-only-schema' segment at the end of this file.
     full_day_only           BOOLEAN     NOT NULL DEFAULT FALSE,
     -- S68 Step-7a Codex c2 (B1 soundness) — the Danish vacation year is STATUTORILY fixed at
-    -- 1 Sep – 31 Aug (samtidighedsferie, LBK 230/2021); the entire §21/§24 settlement boundary
+    -- 1 Sep – 31 Aug (samtidighedsferie, LBK 152/2024 § 4); the entire §21/§24 settlement boundary
     -- (31 Dec of the ferieår-end year) is built on reset_month = 9 for VACATION. A VACATION config
     -- with any other reset_month is legally malformed and would let the settlement poller (which
     -- reads the live config) diverge from the dated-snapshot valuation. Pin it at the data layer so
@@ -2577,7 +2577,7 @@ $$;
 -- =========================================================================
 -- S68 / ADR-033 slice 1a (Step-7a Codex c2 B1) — VACATION reset_month must be 9.
 --   The Danish vacation year is statutorily fixed at 1 Sep – 31 Aug (samtidighedsferie,
---   LBK 230/2021); the §21/§24 settlement boundary (31 Dec of the ferieår-end year) is
+--   LBK 152/2024 § 4); the §21/§24 settlement boundary (31 Dec of the ferieår-end year) is
 --   built on reset_month = 9 for VACATION, and the close poller reads the LIVE config's
 --   reset_month while settlement valuation reads the DATED closed-year config — a non-9
 --   VACATION reset_month would let the two diverge. The base CREATE TABLE bakes the CHECK

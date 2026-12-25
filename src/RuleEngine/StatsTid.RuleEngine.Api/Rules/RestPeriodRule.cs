@@ -66,7 +66,7 @@ public static class RestPeriodRule
     /// The shortest daily rest a derogation may leave. Where the agreement allows derogation
     /// (<see cref="AgreementRuleConfig.RestPeriodDerogationAllowed"/>), a daily rest of at least
     /// this many hours is a WARNING and a shorter one a VIOLATION. It is the order's number, not
-    /// an agreement setting: BEK nr. 606 af 29/06/2026 § 19 and Statens arbejdstidsaftale § 12
+    /// an agreement setting: BEK 1017/2026 § 19 and Statens arbejdstidsaftale § 12
     /// (CIR1H nr. 9594 af 18/06/2026, Medst. 022-26; identical in OK21's CIR1H 9551). How often a
     /// cut is used and the compensatory rest after it are not checked (QUAL-254).
     /// </summary>
@@ -77,7 +77,7 @@ public static class RestPeriodRule
 
     /// <summary>
     /// What a derogation WARNING adds to its message: the limits on a cut that StatsTid does not
-    /// check (BEK nr. 606 § 19; Statens arbejdstidsaftale § 12; QUAL-254).
+    /// check (BEK 1017/2026 § 19; Statens arbejdstidsaftale § 12; QUAL-254).
     /// </summary>
     private const string DerogationNotCheckedSuffix =
         ". Hvilen kan undtagelsesvis nedsættes til 8 timer, højst 1 gang pr. 7 døgn (2 gange efter lokal aftale) og kun med tilsvarende kompenserende hvile umiddelbart efter. StatsTid kontrollerer ingen af delene.";
@@ -352,7 +352,7 @@ public static class RestPeriodRule
     }
 
     /// <summary>
-    /// Check 2: Daily rest, the authority's test (arbejdsmiljøloven § 50, BEK nr. 606 § 3,
+    /// Check 2: Daily rest, the authority's test (arbejdsmiljøloven § 50, BEK 1017/2026 § 3,
     /// AT-meddelelse 5.01.1; QUAL-253): every 24 hours must hold at least
     /// <see cref="AgreementRuleConfig.MinimumRestHours"/> unbroken hours of rest. Each work end is
     /// judged on the 24 elapsed hours before it, against the minimum in force on the end's own date

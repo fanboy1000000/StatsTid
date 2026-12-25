@@ -192,7 +192,7 @@ public static class EntitlementConfigEndpoints
                 });
             }
 
-            // 1b. VACATION reset_month is STATUTORILY 9 (1 Sep ferieår; LBK 230/2021). The §21/§24
+            // 1b. VACATION reset_month is STATUTORILY 9 (1 Sep ferieår; LBK 152/2024 § 4). The §21/§24
             //     settlement boundary depends on it; a non-9 VACATION config would let the close
             //     poller diverge from the dated-snapshot valuation (S68 Step-7a Codex c2 B1). Reject
             //     with a friendly 422 here; the DB CHECK entitlement_configs_vacation_reset_month is

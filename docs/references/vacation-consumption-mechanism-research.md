@@ -1,5 +1,7 @@
 # Vacation consumption mechanism research — §6 stk.2 / særlige feriedage (S66 / ADR-032)
 
+> **Verified against LBK 230/2021; replaced by LBK 152/2024 on 2024-02-20.** §§ 4-8, 15, 21 and 22 are the same in both (S159).
+
 **Date:** 2026-06-07. **Method:** deep-research + 2 independent adversarial refute-lens verifications (the S63/S65 discipline). **Owner adjudications:** 2026-06-07 — drop the 5÷N conversion engine + `work_days_per_week` field; ADR-031 D6 launch gate satisfied by ADR-032 D1-family landing.
 
 ## Question

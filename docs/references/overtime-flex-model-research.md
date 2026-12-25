@@ -1,5 +1,8 @@
 # Overtime vs. flex in the Danish state sector — research verdict (S146)
 
+> **Verified against MEDST-085-25 (HK, 12 May 2025); replaced by MEDST-087-25 on 2025-05-14.** The provisions used are word for word the same (S147).
+> **Verified against MEDST-043-19 (AC, 2019), which our register cites; replaced by CIR1H 9333/2025 on 2024-04-01.** The AC verdicts below rest on the new text.
+
 **Date:** 2026-10-23. **Method:** a deep-research first pass (`general-purpose`, Opus 5.5, web search, 56 tool calls), then an independent adversarial verification that re-downloaded and re-read every primary source and tried to break each claim (Opus 5.5, 78 tool calls; claims V1–V12). The S65/S66 discipline. **Status: verified claim by claim.** Where the verification corrects the first pass, the verification governs (Part 1 below; the first pass is kept verbatim in Part 2 as the record of what was claimed). **Owner rulings it informed (2026-10-23, S146):** OQ-1 = (iii), the certain payroll fixes now, the model rebuild designed in S146 and started in S147; OQ-2 = (a), S145's weekly rulings (Q2 = A, Q3 = F1, Q7 (b)) reopened provisionally — in force in code until replaced, no new work on F1 machinery; OQ-3 = (b), flex by default, overtime/merarbejde only for ordered or accepted hours. Re-verification of the remaining open cells is S146 track D4.
 
 ## Question

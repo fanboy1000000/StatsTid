@@ -362,7 +362,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `entitlement_configs.VACATION.annual_quota` |
 | `current_encoded_value` | `25` |
-| `authoritative_source` | Ferieloven (Lov om ferie, LBK nr 230 af 12/02/2021 §8 — 25 ferie-dage per ferieår) + tjenestemandslovens supplerende bestemmelser |
+| `authoritative_source` | Ferieloven (Lov om ferie, LBK 152/2024 § 4 stk. 1, five weeks and the vacation year; § 5 stk. 1, 2.08 days a month. S159: "§8" was wrong) + tjenestemandslovens supplerende bestemmelser |
 | `interpretation` | 25 paid vacation days per ferieår (September 1 → August 31). Universal Danish statutory minimum applies to all state employees regardless of agreement. |
 | `confidence_level` | HIGH (Ferieloven explicit; identical across AC / HK / PROSA / AC_RESEARCH / AC_TEACHING) |
 | `interpretation_authority` | Folketinget (statutory law) |
@@ -742,8 +742,8 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `entitlement_configs.VACATION.{accrual_model, reset_month, carryover_max, pro_rate_by_part_time, is_per_episode}` (compound — 5 sub-fields beyond `annual_quota` covered in SR-AC-OK24-013) |
 | `current_encoded_value` | `IMMEDIATE / 9 / 5 / true / false` |
-| `authoritative_source` | Ferieloven (LBK nr 230 af 12/02/2021) §8 + §15 (ferieår starts September 1; max 5 days carryover) |
-| `interpretation` | VACATION accrues immediately on hire (`IMMEDIATE` accrual; not the alternative `MONTHLY` accrual where days accrue 1/12 per month). Ferieår resets September 1. Up to 5 days can be carried over to the next ferieår. Pro-rated by part-time fraction. Not per-episode (`is_per_episode = false` — annual cumulative quota, not per-event). |
+| `authoritative_source` | Ferieloven LBK 152/2024: § 4 (vacation year from September 1), § 5 (earned by the month), § 21 (vacation above four weeks can be transferred by written agreement). S159: "§8 + §15" was wrong |
+| `interpretation` | VACATION accrues immediately on hire (`IMMEDIATE` accrual; not the alternative `MONTHLY` accrual where days accrue 1/12 per month). Ferieår resets September 1. Up to 5 days can be carried over to the next ferieår. Pro-rated by part-time fraction. Not per-episode (`is_per_episode = false` — annual cumulative quota, not per-event). **[S159: the model is out of date. Vacation is earned by the month (§ 5; ADR-030, S60), and part-time does not scale the days (ADR-031).]** |
 | `confidence_level` | HIGH (Ferieloven explicit) |
 | `interpretation_authority` | Folketinget (statutory law) |
 | `last_verified_by` | pending |
@@ -928,7 +928,7 @@ AC OK26 is a placeholder in `CentralAgreementConfigs.cs:100` — the comment rea
 | `ok_version` | OK26 |
 | `field` | All AC OK26 cells in `entitlement_configs` (5 entitlement types × ~6 sub-fields each = ~30 sub-cells; mirrors AC OK24 entitlements cell-by-cell) |
 | `current_encoded_value` | Identical to AC OK24 (see SR-AC-OK24-013..016 + SR-AC-OK24-031..036). Rows at init.sql:1346 (VACATION), 1353 (SPECIAL_HOLIDAY), 1360 (CARE_DAY), 1367 (CHILD_SICK), 1374 (SENIOR_DAY) all byte-identical to OK24 counterparts. |
-| `authoritative_source` | pending — Ferieloven (LBK nr 230 af 12/02/2021) applies to VACATION across OK versions (statutory); overenskomst-driven entitlements (CARE_DAY, CHILD_SICK, SENIOR_DAY, SPECIAL_HOLIDAY) await OK26 cirkulær |
+| `authoritative_source` | pending — Ferieloven (LBK 152/2024) applies to VACATION across OK versions (statutory); overenskomst-driven entitlements (CARE_DAY, CHILD_SICK, SENIOR_DAY, SPECIAL_HOLIDAY) await OK26 cirkulær |
 | `interpretation` | AC OK26 entitlements currently inherit AC OK24 row-by-row. Phase B verification per entitlement when OK26 cirkulær publishes. |
 | `confidence_level` | HIGH for VACATION (Ferieloven is statutory and not OK-version-specific); MEDIUM-LOW for overenskomst-driven entitlements (CARE_DAY, CHILD_SICK, SENIOR_DAY, SPECIAL_HOLIDAY) until OK26 cirkulær confirms |
 | `interpretation_authority` | Folketinget (VACATION) / Personalestyrelsen + Akademikerne (others, anticipated) |
@@ -1476,8 +1476,8 @@ HK = Handels- og Kontorfunktionærer i Staten. Distinct cirkulær from AC; subst
 | `ok_version` | OK24 |
 | `field` | `entitlement_configs.VACATION.{annual_quota, accrual_model, reset_month, carryover_max, pro_rate_by_part_time, is_per_episode}` |
 | `current_encoded_value` | `25 / IMMEDIATE / 9 / 5 / true / false` |
-| `authoritative_source` | Ferieloven (LBK nr 230 af 12/02/2021) §8 + §15 |
-| `interpretation` | Same as AC: 25 vacation days, IMMEDIATE accrual, ferieår resets September 1, up to 5 days carryover, pro-rated by part-time fraction. Universal Danish statutory minimum. |
+| `authoritative_source` | Ferieloven LBK 152/2024 §§ 4, 5 and 21 (S159: "§8 + §15" was wrong) |
+| `interpretation` | Same as AC: 25 vacation days, IMMEDIATE accrual, ferieår resets September 1, up to 5 days carryover, pro-rated by part-time fraction. Universal Danish statutory minimum. **[S159: the model is out of date. Vacation is earned by the month (§ 5; ADR-030, S60), and part-time does not scale the days (ADR-031).]** |
 | `confidence_level` | HIGH (Ferieloven explicit) |
 | `interpretation_authority` | Folketinget (statutory) |
 | `last_verified_by` | pending |
@@ -2075,7 +2075,7 @@ AC_RESEARCH compact form mirrors PROSA's "mirrors HK" convention — bundle non-
 | `ok_version` | OK24 |
 | `field` | `entitlement_configs (AC_RESEARCH, OK24, *)` — 5 entitlement rows mirroring AC base values per S37 TASK-3701 |
 | `current_encoded_value` | All 5 entitlement types mirror AC base post-S37 (with SENIOR_DAY further corrected by Bug #3 to quota=2 + min_age=62): VACATION=25/IMMEDIATE/9/5/true/false; SPECIAL_HOLIDAY=5/IMMEDIATE/9/0/true/false; CARE_DAY=2/IMMEDIATE/1/0/false/false; CHILD_SICK=1/IMMEDIATE/1/0/false/true; SENIOR_DAY=2/IMMEDIATE/1/0/false/false/min_age=62 (post-S37 TASK-3703). |
-| `authoritative_source` | Ferieloven (LBK nr 230 af 12/02/2021) §8 + §15 for VACATION (universal statutory regardless of agreement); AC overenskomst (oes.dk/media/ik0hm2lr/043-19.pdf) by structural inheritance for the other 4 entitlements (pending paragraph-level cite from real Phase B engagement). |
+| `authoritative_source` | Ferieloven LBK 152/2024 §§ 4, 5 and 21 (S159: "§8 + §15" was wrong) for VACATION (universal statutory regardless of agreement); AC overenskomst (oes.dk/media/ik0hm2lr/043-19.pdf) by structural inheritance for the other 4 entitlements (pending paragraph-level cite from real Phase B engagement). |
 | `interpretation` | AC_RESEARCH employees receive identical entitlements to AC base. Resolved S37 (interim-expert decision 2026-05-21) per ROADMAP rule correction policy: was-agreed=NO (the parties never agreed AC variants get zero entitlements; the absence was an S11 seed oversight) + materially-wrong-past-impact=NO (pre-launch posture). |
 | `confidence_level` | HIGH for VACATION (Ferieloven universal); MEDIUM for the 4 overenskomst-driven entitlements (interim verification; real Phase B should confirm paragraph cites) |
 | `interpretation_authority` | Folketinget (VACATION/Ferieloven); Personalestyrelsen + Akademikerne (others, anticipated) |

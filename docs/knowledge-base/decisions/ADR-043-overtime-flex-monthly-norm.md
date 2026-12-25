@@ -83,7 +83,7 @@ The tables part ways at night, at weekends and on 5 June.
 ## Why it happened — the part worth remembering
 
 S145 asked the owner to rule on the norm period because the agreement sources were "silent". They were not. The
-source-register rows behind the weekly rule cite 043-19 § 2, which is "Ansættelsesform" (civil servant or contract), and
+source-register rows behind the weekly rule cite 043-19 § 2 [S159: now CIR1H 9333/2025], which is "Ansættelsesform" (civil servant or contract), and
 § 4, "Basisløn" (base pay) (V12; QUAL-215); the 37/40 h thresholds were never sourced ("pending (Phase B)").
 *A wrong citation was read as an absence of evidence, and an owner ruling filled a gap that did not exist.* The rule
 this leaves for the rebuild: every encoded cell names the verified quote it rests on (a V-n or C-n), and "the sources
@@ -565,7 +565,7 @@ Each item says what the model does, the verdict it rests on and the register row
   - *Rest flag:* home on-call is rest unless it defeats rest's purpose (PAV 19.7.1), decided case by case; its default is
     held for a domain expert and never hard-coded as "always rest" (provisional item 13).
     *S148 note (2026-11-25; the S148 rest-research adjudication, RR-4):* one rest flag per type is not enough. On-call
-    at home counts as daily rest (BEK 606 § 16 stk. 1), but on-call never counts toward the weekly rest day, at home or
+    at home counts as daily rest (BEK 606 [S159: now BEK 1017/2026] § 16 stk. 1), but on-call never counts toward the weekly rest day, at home or
     at the workplace (VEJ 9638 § 4; PAV 19.7.2; `docs/references/rest-period-24h-research.md`, Part 1, correction 13),
     so the build needs a daily and a weekly flag. No interval carries on-call today, so nothing changes yet (ADR-044 D6).
 - **What retires.** On-call's second payment at 0.33 (`OnCallDutyRule.cs:36-48`; `AgreementRuleConfig.cs:47-48`) and

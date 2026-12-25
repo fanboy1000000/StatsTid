@@ -273,7 +273,7 @@ The system must enforce working time limits mandated by EU directive 2003/88/EC 
 - **Weekly rest day**: Minimum 1 uninterrupted rest period of 24 hours per 7-day period (in addition to 11-hour daily rest)
 - The system must validate registered time entries against these limits
 - Violations must generate warnings visible to the employee and their leader
-- Some agreements allow temporary derogation from the 11-hour rule — this must be configurable per agreement (`RestPeriodDerogationAllowed`, `MinimumRestHours`). The derogation softens only a rest of 8 hours or more (Statens arbejdstidsaftale § 12, BEK 606 § 19); its limit of once per 7 days and the compensatory rest it requires are not yet checked (QUAL-254)
+- Some agreements allow temporary derogation from the 11-hour rule — this must be configurable per agreement (`RestPeriodDerogationAllowed`, `MinimumRestHours`). The derogation softens only a rest of 8 hours or more (Statens arbejdstidsaftale § 12, BEK 606 [S159: now BEK 1017/2026] § 19); its limit of once per 7 days and the compensatory rest it requires are not yet checked (QUAL-254)
 
 #### Real-Time Rest Period Feedback (Skema UI)
 

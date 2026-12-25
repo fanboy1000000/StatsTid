@@ -40,7 +40,7 @@ Sources: cirkulaere.medst.dk 021-24 (§12 stk.2 window / §15 stk.2 + §17 godtg
 - A source-accessibility meta-claim about retsinformation.dk (not substantive).
 
 ## Source-quality caveats
-retsinformation.dk (eli/lta/2019/1025, /2021/230) was inaccessible (Cloudflare/JS-SPA); statutory verbatims verified via danskelove.dk (faithful mirror) cross-checked against borger.dk, Dansk Erhverv, DI, 3F, DM.dk. The 021-24 cirkulære PDF was partially machine-unreadable; §12 stk.2 verified via pdftotext extraction with statens-adm.dk as authoritative corroboration. §26 governs payout on termination/death — the controlling transfer provision is §21 (several secondary sources loosely cite §26).
+retsinformation.dk (eli/lta/2019/1025, /2021/230) [S159: now LBK 152/2024] was inaccessible (Cloudflare/JS-SPA); statutory verbatims verified via danskelove.dk (faithful mirror) cross-checked against borger.dk, Dansk Erhverv, DI, 3F, DM.dk. The 021-24 cirkulære PDF was partially machine-unreadable; §12 stk.2 verified via pdftotext extraction with statens-adm.dk as authoritative corroboration. §26 governs payout on termination/death — the controlling transfer provision is §21 (several secondary sources loosely cite §26).
 
 ## Open questions deliberately NOT taken up in S65 (deferred to §21/§26 settlement scope)
 1. Surfacing the auto-payout consequence (untaken/un-transferred 5th week paid by 31 March) in the year overview.

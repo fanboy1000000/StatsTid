@@ -53,7 +53,7 @@ These cells share `A = B = C` with HIGH source confidence per the source registe
 | `MaxDailyHours` (all 5 × both OK) | `13.0m` | `13.0` | EU WTD Art 3 derived | SR-AC-OK24-018 + cross-refs |
 | `WeeklyMaxHoursReferencePeriod` (all 5 × both OK) | `17` | `17` | EU WTD Art 16 | SR-AC-OK24-004 + cross-refs |
 | `WeeklyNormHours` (all 5 × both OK) | `37.0m` | `37.0` | Personalestyrelsen 37h universal state-sector | SR-AC-OK24-001 + cross-refs |
-| `entitlement_configs.VACATION.annual_quota` (AC + HK + PROSA) | n/a (DB-only) | `25` | Ferieloven LBK 230 §8 | SR-AC-OK24-013 + cross-refs |
+| `entitlement_configs.VACATION.annual_quota` (AC + HK + PROSA) | n/a (DB-only) | `25` | Ferieloven LBK 152/2024 § 4 (five weeks; §8 is about placing the vacation) | SR-AC-OK24-013 + cross-refs |
 | `DefaultCompensationModel` (AC family POST-S35) | `"AFSPADSERING"` | `'AFSPADSERING'` | AC cirkulær 043-19 §4 (S35-verified) | SR-AC-OK24-005 + variants |
 
 **Subtotal**: ~25 cells across all agreements ✓ MATCH

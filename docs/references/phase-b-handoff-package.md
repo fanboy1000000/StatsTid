@@ -214,7 +214,7 @@ These are the 4 candidate bugs from `agreement-ruleset-audit.md` § Candidate Bu
 |---|-------------------------|-----------------------|------------------|
 | (a) | The 7-day ("7 døgn") period of the rest rules: where does it start, and does it roll? | Counting how often a rest may be cut, and the weekly rest day | QUAL-254, QUAL-256 |
 | (b) | What does "døgn" mean in the state agreement's "ikke 2 døgn i træk" (a cut to 8 hours may not be used two days in a row), and in VEJ 9638's "det normale arbejdsdøgn"? | The "not two days in a row" check | QUAL-254 |
-| (c) | Is CIR 9807/1983 (central administration, deadline tasks: cut or postpone the rest, up to 22 hours of work in a row) still a valid derogation under BEK 606, and how does its "arbejdsdøgn" map onto the rolling 24-hour test? | Whether StatsTid must model postponement at all; today it does not | Nothing is built on it |
+| (c) | Is CIR 9807/1983 (central administration, deadline tasks: cut or postpone the rest, up to 22 hours of work in a row) still a valid derogation under BEK 606 [S159: now BEK 1017/2026], and how does its "arbejdsdøgn" map onto the rolling 24-hour test? | Whether StatsTid must model postponement at all; today it does not | Nothing is built on it |
 | (d) | Are the compensatory hours after a cut added on top of the next 11-hour rest, or part of it? | The compensatory-rest check; if built before an answer, StatsTid takes "on top", the stricter reading | QUAL-254 |
 | (e) | How does a night shift count toward the state agreement's § 12 stk. 3 "arbejdsdage" (at most 10 working days between two days off)? | The weekly rest-day check | QUAL-256 |
 
