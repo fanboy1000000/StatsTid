@@ -391,7 +391,8 @@ public sealed class MixedRoleScopeLeakTests : IAsyncLifetime
     }
 
     /// <summary>The debt decision PUT and the debt list under the same HR@STY05 + Leader@STY01
-    /// token: the PUT is 403 and the list holds no STY01 row. The person has a case (25 earned, 27 taken).
+    /// token: the PUT is 403 and the list names no STY01 person, neither as a case
+    /// nor among those that could not be worked out. The person has a case (25 earned, 27 taken).
     /// <para><b>Red:</b> no route on the base (404); the floor left out admits the Leader scope.</para></summary>
     [Fact]
     public async Task VacationDebtDecisionAndList_MixedRoleJwt_Denied()
@@ -418,8 +419,9 @@ public sealed class MixedRoleScopeLeakTests : IAsyncLifetime
         using var list = await client.GetAsync("/api/hr/follow-up/vacation-debts");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         var body = await list.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.DoesNotContain(emp, body.GetProperty("items").EnumerateArray()
-            .Select(i => i.GetProperty("employeeId").GetString()).ToList());
+        foreach (var part in new[] { "items", "cannotCompute" })
+            Assert.DoesNotContain(emp, body.GetProperty(part).EnumerateArray()
+                .Select(i => i.GetProperty("employeeId").GetString()).ToList());
     }
 
     /// <summary>§24 payout-pending list (HROrAbove, LocalHR floor): the mixed HR@STY05 +

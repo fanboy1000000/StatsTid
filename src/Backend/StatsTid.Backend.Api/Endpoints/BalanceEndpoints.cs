@@ -389,9 +389,9 @@ public static class BalanceEndpoints
                     // leader nothing is worked out. A waiting TERMINATION row holds its own debt (DaysOwedOn).
                     var daysOwed = settlement is null ? 0m : DaysOwedOn(settlement, loggerFactory);
                     if (settlement is not null && daysOwed == 0m && !leaderTierRead && ec.EntitlementType == "VACATION")
-                        daysOwed = await DebtShownAsync(
-                            debtReader, employeeId, entitlementYear,
-                            openOnly: string.Equals(settlement.SettlementState, "SETTLED", StringComparison.Ordinal), ct);
+                        daysOwed = DebtShown(
+                            (await debtReader.ReadListAsync(accessibleOrgIds: null, employeeId, ct)).Cases, entitlementYear,
+                            openOnly: string.Equals(settlement.SettlementState, "SETTLED", StringComparison.Ordinal));
 
                     decimal displayedRemaining;
                     SettlementDispositionInfo? settlementInfo; // S120 / TASK-12000 — the shared 8-key record
@@ -1014,6 +1014,12 @@ public static class BalanceEndpoints
             decimal DaysOwedOnce(VacationSettlementRow row) =>
                 owedByRow.TryGetValue(row, out var known) ? known : owedByRow[row] = DaysOwedOn(row, loggerFactory);
 
+            // The vacation debts, read once for the vacation category and the list below. A leader sees neither, so
+            // for a leader nothing is worked out.
+            IReadOnlyList<VacationDebtCase> debtCases = leaderTierRead
+                ? []
+                : (await debtReader.ReadListAsync(accessibleOrgIds: null, employeeId, ct)).Cases;
+
             // ── Categories: saldo[12] + afholdt[12] + expiring + boundaryMonth ──
             var categories = new List<YearOverviewCategory>(YearOverviewCategoryTypes.Length); // S120 — typed
             foreach (var type in YearOverviewCategoryTypes)
@@ -1321,6 +1327,10 @@ public static class BalanceEndpoints
                     var pending = !string.Equals(
                         closedSettlement.SettlementState, "SETTLED", StringComparison.Ordinal);
                     var daysOwed = DaysOwedOnce(closedSettlement);
+                    // A year waiting for review shows the days owed now, as the monthly balance does (ADR-033 D6,
+                    // amendment S159): its recorded number would say that days are about to lapse.
+                    if (pending && daysOwed == 0m && type == "VACATION")
+                        daysOwed = DebtShown(debtCases, closedEntYear, openOnly: false);
                     // Pin the D9 figure to the recorded §34 bucket (deterministic source). For a debt
                     // that column holds the days owed, and nothing is about to lapse.
                     var forfeitDays = daysOwed > 0m ? 0m : closedSettlement.ForfeitDays;
@@ -1466,15 +1476,13 @@ public static class BalanceEndpoints
                 employeeId, today, user.PrimaryOrgId, ct);
 
             // Vacation days owed: an open case whichever year is asked for, a decided one only in the year its
-            // vacation year ended. A leader sees neither, so for a leader nothing is worked out.
-            IReadOnlyList<YearOverviewVacationDebt> vacationDebts = leaderTierRead
-                ? []
-                : (await debtReader.ReadListAsync(accessibleOrgIds: null, employeeId, ct)).Cases
-                    .Where(c => IsOpen(c) || c.EntitlementYear + 1 == year)
-                    .Select(c => new YearOverviewVacationDebt(
-                        c.EntitlementYear, c.State, c.DaysOwed,
-                        c.Decision is { } decision ? CopenhagenBusinessDate.FromInstant(decision.DecidedAt) : null))
-                    .ToList();
+            // vacation year ended.
+            var vacationDebts = debtCases
+                .Where(c => IsOpen(c) || c.EntitlementYear + 1 == year)
+                .Select(c => new YearOverviewVacationDebt(
+                    c.EntitlementYear, c.State, c.DaysOwed,
+                    c.Decision is { } decision ? CopenhagenBusinessDate.FromInstant(decision.DecidedAt) : null))
+                .ToList();
 
             // S120 / TASK-12000 — named record (BYTE-IDENTICAL wire JSON except the ruled
             // empty-config `settlement: null` delta above + the S123 additive fullDayNormHours).
@@ -1583,12 +1591,8 @@ public static class BalanceEndpoints
 
     /// <summary>The days owed in one vacation year, with <paramref name="openOnly"/> only while its case is open;
     /// else 0, also for a year that cannot be worked out, whose balance then stays the recorded one.</summary>
-    private static async Task<decimal> DebtShownAsync(
-        VacationDebtReader debtReader, string employeeId, int entitlementYear, bool openOnly, CancellationToken ct)
-    {
-        var list = await debtReader.ReadListAsync(accessibleOrgIds: null, employeeId, ct);
-        return list.Cases.FirstOrDefault(c => c.EntitlementYear == entitlementYear && (!openOnly || IsOpen(c)))?.DaysOwed ?? 0m;
-    }
+    private static decimal DebtShown(IReadOnlyList<VacationDebtCase> cases, int entitlementYear, bool openOnly) =>
+        cases.FirstOrDefault(c => c.EntitlementYear == entitlementYear && (!openOnly || IsOpen(c)))?.DaysOwed ?? 0m;
 
     /// <summary>The Web defaults read the camelCase JSON the settlement writer stores.</summary>
     private static readonly JsonSerializerOptions SnapshotJsonOptions = new(JsonSerializerDefaults.Web);

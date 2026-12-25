@@ -123,6 +123,27 @@ public sealed class VacationDebtDecisionTests : IClassFixture<VacationDebtWorld>
             ("e", person)));
     }
 
+    /// <summary>A withdrawn claim cannot be withdrawn again.
+    /// <para><b>Red:</b> the second withdrawal is stored over the first.</para></summary>
+    [Fact]
+    public async Task Withdrawal_OfAWithdrawnClaim_422_NothingStored()
+    {
+        var org = NewOrg();
+        var host = _w.At(Clock);
+        var person = await _w.MetteAsync(org);
+        using var hr = Hr(host, org);
+        await DecideAsync(hr, person, 2025, "CLAIMED", 21.99m, 0m, 25m);
+        await _w.HiredAsync(person, null); // nothing owed now
+        await DecideAsync(hr, person, 2025, "WITHDRAWN", 25m, 0m, 25m, version: 1);
+
+        using var refused = await SendAsync(
+            hr, Decision(person, 2025, "WITHDRAWN", 25m, 0m, 25m, version: 2, reason: "igen"));
+
+        await ExpectAsync(refused, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("besluttet af HR|2", await _w.ScalarAsync(
+            "SELECT reason || '|' || version FROM vacation_debt_decisions WHERE employee_id = @e", ("e", person)));
+    }
+
     /// <summary>The reason may be 1,000 characters, as the other reasons in the system.
     /// <para><b>Red:</b> no limit.</para></summary>
     [Theory]
