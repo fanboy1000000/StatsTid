@@ -2,17 +2,19 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** since 2026-12-25. **It cannot close before Codex has reviewed the plan and all the finished work** (see below) |
+| **Status** | **OPEN** since 2026-12-25. Closing with Fable as the only lens, by the owner's decision of 2026-12-26 (see below) |
 | **Theme** | We know which law text is in force before we rest anything on it, and a month's vacation counts when the month has ended. |
 | **Plan** | `.claude/plans/PLAN-s159.md` |
 | **Requirements** | `.claude/plans/s159/refinement/REFINEMENT-s159-r2.md`. Rulings: `.claude/plans/s159/rulings/`. |
 | **Predecessor** | S158, closed 2026-12-24 at `d93f1101`. |
 | **Base commit (Step 7a)** | `d93f1101`, S158's close commit. |
-| **Orchestrator model** | Opus 5.6 seat. Judgment: `reviewer` on Fable 5.2, the floor. Research: Sonnet. Implementation by role name. External lens: Codex, from 30 December. |
+| **Orchestrator model** | Opus 5.6 seat. Judgment: `reviewer` on Fable 5.2, the floor. Research: Sonnet. Implementation by role name. External lens: none; Codex only read the first draft of the requirements. |
 
-## The exception: Codex comes last
+## The exception: this sprint has one review lens
 
 Codex reached its usage limit after the first review of the requirements, and answers again from 30 December 2026. The owner decided on 2026-12-25: build now with Fable as the only reviewer, and do not close the sprint before Codex has reviewed the plan and everything built. It holds for this sprint only.
+
+**2026-12-26, the owner:** "Lets continue without codex". The sprint closes without Codex's review of the plan and the finished work. So nothing built here has been read by a second, independent model. To make up for some of it, two fresh Fable reviewers, who have not seen the work before, each read one half at the end (Step 7a). The close guard is told the truth: Codex's file says NOT-RUN, let through by `SPRINT-159-verdict-WAIVED.md`; no other gate is waived.
 
 ## Owner rulings
 
@@ -30,20 +32,20 @@ Codex reached its usage limit after the first review of the requirements, and an
 | Review | Codex | Fable | What changed |
 |---|---|---|---|
 | Requirements, cycle 1 (draft 1) | BLOCKED (2/5/0) | APPROVED-WITH-WARNINGS (0/7/6) | Draft 2; rulings 1 to 7 |
-| Requirements and plan, cycle 2 (draft 2) | **not run: usage limit. Owed** | APPROVED-WITH-WARNINGS (0/5/5) | Rulings 8 to 13 |
+| Requirements and plan, cycle 2 (draft 2) | **not run: usage limit** | APPROVED-WITH-WARNINGS (0/5/5) | Rulings 8 to 13 |
 
 ## Step 5a (per task)
 
 | Task | Codex | Fable | What changed |
 |---|---|---|---|
-| 15901, 15902, 15903, 15906 | owed | A-W-W 0/6/10, then APPROVED 0/0/4 | Rulings 20 to 22: ordinary Danish citations are caught, every agreement is followed on the official site, a wrong note on compensatory rest is corrected |
-| 15610 | owed | A-W-W 0/1/5, A-W-W 0/1/1 (wording) | Ruling 24, SEC-086 |
-| 15904 | owed | APPROVED 0/0/1 | – |
-| 15706 (requirements, plan) | owed | A-W-W 0/6/12, 0/1/7; plan 0/3/9, 0/1/4; contract APPROVED | Rulings 25 to 34 |
-| 15706 (code) | owed | A+B A-W-W 0/1/7, security APPROVED; C+D A-W-W 0/2/8; fixes APPROVED 0/0/3 | Rulings 35 to 40, QUAL-383, 384 |
-| 15806 (system target) | owed | A-W-W 0/2/4, then APPROVED 0/0/1 (V1 settled in the code); T1 as today's state, not as a requirement | QUAL-385 |
-| 15908 (research) | owed | A-W-W 0/1/4 | Ruling 30 |
-| 15905 (research) | owed | A-W-W 0/4/4 | Ruling 19 |
+| 15901, 15902, 15903, 15906 | not run | A-W-W 0/6/10, then APPROVED 0/0/4 | Rulings 20 to 22: ordinary Danish citations are caught, every agreement is followed on the official site, a wrong note on compensatory rest is corrected |
+| 15610 | not run | A-W-W 0/1/5, A-W-W 0/1/1 (wording) | Ruling 24, SEC-086 |
+| 15904 | not run | APPROVED 0/0/1 | – |
+| 15706 (requirements, plan) | not run | A-W-W 0/6/12, 0/1/7; plan 0/3/9, 0/1/4; contract APPROVED | Rulings 25 to 34 |
+| 15706 (code) | not run | A+B A-W-W 0/1/7, security APPROVED; C+D A-W-W 0/2/8; fixes APPROVED 0/0/3 | Rulings 35 to 40, QUAL-383, 384 |
+| 15806 (system target) | not run | A-W-W 0/2/4, then APPROVED 0/0/1 (V1 settled in the code); T1 as today's state, not as a requirement | QUAL-385 |
+| 15908 (research) | not run | A-W-W 0/1/4 | Ruling 30 |
+| 15905 (research) | not run | A-W-W 0/4/4 | Ruling 19 |
 
 ## Each corrected citation, and the section that carries it
 
@@ -73,5 +75,5 @@ Codex reached its usage limit after the first review of the requirements, and an
 | TASK-15906 | Research: the claims that cite the AC agreement of 2019 | done: 16 claims, the section numbers were wrong from the start; the three contradicted ones were known (QUAL-216, 232, 236) |
 | TASK-15907 | Research: what three circulars from December 2026 change (HK, care days, særlige feriedage) | done: QUAL-380, 381; nothing built yet |
 | TASK-15908 | Research: vacation earned during unpaid leave | done: QUAL-383; reviewed by Fable (A-W-W 0/1/4, taken) |
-| TASK-15706 | HR sees and settles days owed from an earlier year | built and merged; approved by Fable, code and security; full CI green (run 51816011929, 17 of 17, at 14727f01); Codex owed |
-| TASK-15806 | Lines in `SYSTEM_TARGET.md` | all lines written, each approved by the owner; approved by Fable; Codex owed |
+| TASK-15706 | HR sees and settles days owed from an earlier year | built and merged; approved by Fable, code and security; full CI green (run 51816011929, 17 of 17, at 14727f01) |
+| TASK-15806 | Lines in `SYSTEM_TARGET.md` | all lines written, each approved by the owner; approved by Fable |
