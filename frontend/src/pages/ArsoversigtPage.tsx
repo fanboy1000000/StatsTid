@@ -7,7 +7,7 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Spinner } from '../components/ui/Spinner'
 import { BALANCE_LABELS } from '../lib/entitlementConstants'
-import { NO_SETTLED_MONTH, formatDanishNumber, formatYearMonthWord } from '../lib/locale'
+import { NO_SETTLED_MONTH, formatDaDayMonth, formatDanishNumber, formatYearMonthWord } from '../lib/locale'
 import styles from './ArsoversigtPage.module.css'
 
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec']
@@ -101,6 +101,31 @@ function formatCategoryValue(days: number, hoursFirst: boolean, norm: number | n
   return `${formatDanishNumber(days)} dage`
 }
 
+/** What the vacation number rests on, as the server says. A basis or date this page cannot read
+ * claims nothing. */
+function ferieSub({ ferieRemaining, ferieBasis, ferieEarnedThrough }: YearOverview['tiles']): string {
+  switch (ferieBasis) {
+    case 'EARNED': {
+      if (ferieEarnedThrough === null) {
+        return 'Intet optjent i ferieåret indtil nu. Tallet er overført ferie minus al registreret ferie'
+      }
+      const through = formatDaDayMonth(ferieEarnedThrough)
+      return through === null ? '' : `Optjent til og med ${through} plus overført, minus al registreret ferie`
+    }
+    case 'FULL_YEAR':
+      return 'Hele årets ferie plus overført, minus al registreret ferie'
+    case 'SETTLED':
+      return 'Ferieåret er afregnet'
+    case 'UNDER_REVIEW':
+      return 'Ferieåret er under afregning'
+    default:
+      // With no configuration there is neither a basis nor a number.
+      return ferieBasis === null && ferieRemaining === null
+        ? 'Optjent med denne måned minus al registreret ferie'
+        : ''
+  }
+}
+
 function buildTiles(data: YearOverview): TileSpec[] {
   const t = data.tiles
   const flexMonth = formatYearMonthWord(t.flexBalanceMonth)
@@ -118,9 +143,9 @@ function buildTiles(data: YearOverview): TileSpec[] {
       label: BALANCE_LABELS.VACATION,
       value: t.ferieRemaining,
       kind: 'hoursFirstDays',
-      // S156 rulings 14 and 49: earned counts to the end of the month under way, and all vacation
-      // registered in the vacation year is subtracted, so a minus is not by itself a debt.
-      sub: 'Optjent med denne måned minus al registreret ferie',
+      // All vacation registered in the vacation year is subtracted, so a minus is not by itself a
+      // debt (S156 rulings 14 and 49).
+      sub: ferieSub(t),
     },
     { label: BALANCE_LABELS.CARE_DAY, value: t.careDayRemaining, kind: 'daysOnly', sub: 'saldo' },
   ]

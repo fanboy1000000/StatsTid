@@ -72,6 +72,8 @@ function makeOverview(overrides: Partial<YearOverview> = {}): YearOverview {
       flexBalance: 22.5,
       flexBalanceMonth: '2026-02',
       ferieRemaining: 22,
+      ferieBasis: 'EARNED',
+      ferieEarnedThrough: '2026-02-28',
       careDayRemaining: 1,
       seniorDayRemaining: 3,
       sickDaysYtd: 4,
@@ -226,7 +228,7 @@ describe('ArsoversigtPage — header + tiles', () => {
 
 // S156 / 15603 (C-11): the labels say when each number counts to.
 describe('ArsoversigtPage — vacation labels (S156 C-11)', () => {
-  const TILE = 'Optjent med denne måned minus al registreret ferie'
+  const TILE = 'Optjent til og med 28. februar plus overført, minus al registreret ferie'
   const ferieTile = () =>
     screen.getAllByText('Ferie').find((e) => e.tagName === 'P')!.parentElement as HTMLElement
 
@@ -256,6 +258,44 @@ describe('ArsoversigtPage — vacation labels (S156 C-11)', () => {
     mockUseYearOverview.mockReturnValue(overviewHook(overdrawn(null)))
     renderPage()
     expect(ferieTile().textContent).toContain('-12,9 dage')
+  })
+
+  const NOTHING = 'Intet optjent i ferieåret indtil nu. Tallet er overført ferie minus al registreret ferie'
+  const NO_CONFIG = 'Optjent med denne måned minus al registreret ferie'
+  type Tiles = YearOverview['tiles']
+
+  function tileSub(tiles: Partial<Tiles>): string {
+    const ov = makeOverview()
+    ov.tiles = { ...ov.tiles, ...tiles }
+    mockUseYearOverview.mockReturnValue(overviewHook(ov))
+    renderPage()
+    return ferieTile().lastElementChild!.textContent ?? ''
+  }
+
+  it.each<[string, Partial<Tiles>, string]>([
+    ['earned to a month end', { ferieBasis: 'EARNED', ferieEarnedThrough: '2026-09-30' },
+      'Optjent til og med 30. september plus overført, minus al registreret ferie'],
+    ['earned to the date read, after the last employed day', { ferieBasis: 'EARNED', ferieEarnedThrough: '2026-10-25' },
+      'Optjent til og med 25. oktober plus overført, minus al registreret ferie'],
+    ['the first of a month', { ferieBasis: 'EARNED', ferieEarnedThrough: '2027-01-01' },
+      'Optjent til og med 1. januar plus overført, minus al registreret ferie'],
+    ['nothing earned', { ferieBasis: 'EARNED', ferieEarnedThrough: null }, NOTHING],
+    ['the whole year at once', { ferieBasis: 'FULL_YEAR', ferieEarnedThrough: null },
+      'Hele årets ferie plus overført, minus al registreret ferie'],
+    ['settled', { ferieBasis: 'SETTLED', ferieEarnedThrough: null }, 'Ferieåret er afregnet'],
+    ['under review', { ferieBasis: 'UNDER_REVIEW', ferieEarnedThrough: null }, 'Ferieåret er under afregning'],
+    ['no configuration', { ferieRemaining: null, ferieBasis: null, ferieEarnedThrough: null }, NO_CONFIG],
+  ])('the Ferie tile text: %s', (_case, tiles, expected) => {
+    expect(tileSub(tiles)).toBe(expected)
+  })
+
+  it.each<[string, Partial<Tiles>]>([
+    ['a basis this page does not know', { ferieBasis: 'SOMETHING_NEW' as Tiles['ferieBasis'] }],
+    ['a number with no basis', { ferieBasis: null, ferieEarnedThrough: null }],
+    ['a date that is not a date', { ferieBasis: 'EARNED', ferieEarnedThrough: '2026-13-01' }],
+  ])('claims nothing about what was earned for %s, and still shows the number', (_case, tiles) => {
+    expect(tileSub(tiles)).toBe('')
+    expect(ferieTile().textContent).toContain('162,8 t (22 dage)')
   })
 
   it('every Saldo row of the yearly table says "ved månedens udgang", and no other row does', () => {

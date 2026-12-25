@@ -165,7 +165,7 @@ describe('useBalanceSummary / useYearOverview — typed reads, exact legacy URLs
       today: '2026-03-15',
       header: { employeeName: 'Anna Berg', agreementCode: 'AC', okVersion: 'OK26', weeklyNormHours: 37 },
       tiles: {
-        flexBalance: null, flexBalanceMonth: null, ferieRemaining: null, careDayRemaining: null, seniorDayRemaining: null,
+        flexBalance: null, flexBalanceMonth: null, ferieRemaining: null, ferieBasis: null, ferieEarnedThrough: null, careDayRemaining: null, seniorDayRemaining: null,
         sickDaysYtd: 0, childSickDaysPerIllness: null, childSickCallHomeDay: false, childSickEligible: false, seniorDayEligible: false,
       },
       months: [],
