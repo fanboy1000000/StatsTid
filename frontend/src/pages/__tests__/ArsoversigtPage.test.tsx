@@ -261,7 +261,6 @@ describe('ArsoversigtPage — vacation labels (S156 C-11)', () => {
   })
 
   const NOTHING = 'Intet optjent i ferieåret indtil nu. Tallet er overført ferie minus al registreret ferie'
-  const NO_CONFIG = 'Optjent med denne måned minus al registreret ferie'
   type Tiles = YearOverview['tiles']
 
   function tileSub(tiles: Partial<Tiles>): string {
@@ -284,7 +283,7 @@ describe('ArsoversigtPage — vacation labels (S156 C-11)', () => {
       'Hele årets ferie plus overført, minus al registreret ferie'],
     ['settled', { ferieBasis: 'SETTLED', ferieEarnedThrough: null }, 'Ferieåret er afregnet'],
     ['under review', { ferieBasis: 'UNDER_REVIEW', ferieEarnedThrough: null }, 'Ferieåret er under afregning'],
-    ['no configuration', { ferieRemaining: null, ferieBasis: null, ferieEarnedThrough: null }, NO_CONFIG],
+    ['no configuration', { ferieRemaining: null, ferieBasis: null, ferieEarnedThrough: null }, ''],
   ])('the Ferie tile text: %s', (_case, tiles, expected) => {
     expect(tileSub(tiles)).toBe(expected)
   })

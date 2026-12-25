@@ -101,9 +101,9 @@ function formatCategoryValue(days: number, hoursFirst: boolean, norm: number | n
   return `${formatDanishNumber(days)} dage`
 }
 
-/** What the vacation number rests on, as the server says. A basis or date this page cannot read
- * claims nothing. */
-function ferieSub({ ferieRemaining, ferieBasis, ferieEarnedThrough }: YearOverview['tiles']): string {
+/** What the vacation number rests on, as the server says. No basis (no configuration), or a basis
+ * or date this page cannot read, claims nothing. */
+function ferieSub({ ferieBasis, ferieEarnedThrough }: YearOverview['tiles']): string {
   switch (ferieBasis) {
     case 'EARNED': {
       if (ferieEarnedThrough === null) {
@@ -119,10 +119,7 @@ function ferieSub({ ferieRemaining, ferieBasis, ferieEarnedThrough }: YearOvervi
     case 'UNDER_REVIEW':
       return 'Ferieåret er under afregning'
     default:
-      // With no configuration there is neither a basis nor a number.
-      return ferieBasis === null && ferieRemaining === null
-        ? 'Optjent med denne måned minus al registreret ferie'
-        : ''
+      return ''
   }
 }
 
