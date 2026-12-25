@@ -818,6 +818,9 @@ public sealed class VacationSettlementService
     /// <see cref="VacationCarryoverExecuted"/>, NO <see cref="VacationAutoPaidOut"/> (nothing may
     /// leak into the S69 §24 staging). Resolved via the EXISTING CAS manual FORFEIT/DEFER workflow
     /// UNCHANGED (DEFER is marker-only in 3a — no resolve disposition writes carryover_in).
+    ///
+    /// <para>With nothing left (the disposable is 0, also when days are owed) the row is <c>SETTLED</c> with 0
+    /// days and no event is sent.</para>
     /// </summary>
     private async Task<SettlementOutcome> SettleLeaverDeferredDispositionAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
@@ -834,6 +837,10 @@ public sealed class VacationSettlementService
         // remainder) — its §21/§24/§34 buckets are deliberately NOT applied (R4 no-partition).
         var disposable = Partition(snapshot).Disposable;
 
+        // Nothing left, or a debt: HR has nothing to decide on this row, so it is settled with 0 days and no
+        // event, as for a person still employed. A debt is on HR's own list (VacationDebtReader).
+        var nothingLeft = disposable == 0m;
+
         const int sequence = 1;
         var row = new VacationSettlementRow
         {
@@ -841,7 +848,7 @@ public sealed class VacationSettlementService
             EntitlementType = entitlementType,
             EntitlementYear = entitlementYear,
             Sequence = sequence,
-            SettlementState = StatePendingReview,    // fail-closed (ADR-033 D10)
+            SettlementState = nothingLeft ? StateSettled : StatePendingReview,    // fail-closed (ADR-033 D10)
             Trigger = YearEndTrigger,
             SnapshotJson = snapshotJson,
             TransferDays = 0m,
@@ -875,6 +882,14 @@ public sealed class VacationSettlementService
                     $"Vacation settlement: 23505 single-active collision for {employeeId}/{entitlementType}/" +
                     $"{entitlementYear} (leaver deferred-disposition), but no active settlement row is visible " +
                     "on re-read — refusing to fabricate an AlreadySettled outcome from the unpersisted candidate row.");
+        }
+
+        if (nothingLeft)
+        {
+            _logger.LogInformation(
+                "Vacation settlement SETTLED with nothing left (leaver) for {EmployeeId}/{Type}/{Year}.",
+                employeeId, entitlementType, entitlementYear);
+            return SettlementOutcome.Settled(persisted, partition: null);
         }
 
         // NO carryover write; NO VacationCarryoverExecuted / VacationAutoPaidOut emissions (R4).
@@ -1486,10 +1501,12 @@ public sealed class VacationSettlementService
     /// <para>The employee is read TERMINATED-INCLUSIVE (SPRINT-70 R9d), the same read the
     /// settlement pass performs: a leaver's ferieår is exactly the case that must still resolve.</para>
     /// </summary>
+    /// <param name="noLiveRules">Fail when no vacation rules are dated at the year's start, instead of
+    /// falling back to today's: the close's own rule for a leaver.</param>
     internal async Task<VacationSettlementSnapshot> ValuateForReadAsync(
         NpgsqlConnection conn, NpgsqlTransaction tx,
         string employeeId, string entitlementType, int entitlementYear,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool noLiveRules = false)
     {
         var user = await _userRepo.GetByIdIncludingTerminatedAsync(conn, tx, employeeId, ct)
             ?? throw new InvalidOperationException(
@@ -1497,7 +1514,7 @@ public sealed class VacationSettlementService
 
         var (snapshot, _) = await CaptureSnapshotAsync(
             conn, tx, employeeId, entitlementType, entitlementYear, user,
-            terminationCutoff: null, terminationDate: null, deferredDisposition: false, ct);
+            terminationCutoff: null, terminationDate: null, deferredDisposition: noLiveRules, ct);
         return snapshot;
     }
 
@@ -1704,7 +1721,7 @@ public sealed class VacationSettlementService
         // would have missed), so the service still settles every closed year D9 renders non-empty.
         if (liveConfig is null)
         {
-            throw new InvalidOperationException(
+            throw new VacationYearInputMissingException(VacationYearInput.VacationRules,
                 $"Vacation settlement: no entitlement config resolvable for {entitlementType} under " +
                 $"today's agreement '{todayAgreementCode}' or the agreements in force at the Jan-1/Sep-1 " +
                 $"{entitlementYear} probe anchors (each taken at the later of that date and the " +
@@ -1851,7 +1868,7 @@ public sealed class VacationSettlementService
         //      same strict value with the fallback re-applied, so the valuation path is byte-for-byte
         //      identical to today.
         var datedAgreementForSnapshot = await _agreementCodeRepo.GetByUserIdAtAsync(employeeId, anchorDate, ct)
-            ?? throw new InvalidOperationException(
+            ?? throw new VacationYearInputMissingException(VacationYearInput.Agreement,
                 $"Vacation settlement: no dated user_agreement_codes row covers {anchorDate:yyyy-MM-dd} " +
                 $"(the settlement anchor — the later of the ferieår start and the employment start date) " +
                 $"for employee {employeeId}; cannot capture the §24 wage-type-mapping " +
@@ -1882,7 +1899,7 @@ public sealed class VacationSettlementService
         // BYTE-IDENTICAL (its established S68 behavior must not change).
         else if (terminationCutoff is not null || deferredDisposition)
         {
-            throw new InvalidOperationException(
+            throw new VacationYearInputMissingException(VacationYearInput.VacationRules,
                 $"Vacation settlement: no dated entitlement_configs row covers {anchorDate:yyyy-MM-dd} " +
                 $"(the settlement anchor — the later of the ferieår start and the employment start date) " +
                 $"for {entitlementType} under agreement '{agreementCode}' (ok_version {okVersion}) " +
@@ -1965,7 +1982,7 @@ public sealed class VacationSettlementService
         // (A resolved profile whose Position is itself null/empty IS fine — pass it through; the emitter
         // canonicalizes null→"" for the wage_type_mappings.position '' default.)
         var settlementProfile = await _profileResolver.GetByEmployeeIdAtAsync(employeeId, anchorDate, ct)
-            ?? throw new InvalidOperationException(
+            ?? throw new VacationYearInputMissingException(VacationYearInput.Profile,
                 $"Vacation settlement: no dated employee_profiles row covers {anchorDate:yyyy-MM-dd} " +
                 $"(the settlement anchor — the later of the ferieår start and the employment start date) " +
                 $"for employee {employeeId}; cannot capture the §24 wage-type-mapping " +
