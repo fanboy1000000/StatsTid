@@ -55,3 +55,4 @@
  - D1: the tile also says how many could not be worked out.
  - D3: a new debt after a withdrawn claim reads "Kravet blev trukket tilbage. Medarbejderen skylder nu 2,12 dage."
  - C3 is told to the owner. D2 (a flag from the server), C4, A1, D4, D5, W1, W2: left as they are.
+40. **A year waiting for review keeps the minus after the decision too** (employee and HR). Its recorded number would say "5 days left" to somebody who owed days. Completes ruling 39 C2; found by the Orchestrator in e3dea4be.
