@@ -44,6 +44,7 @@ Codex reached its usage limit after the first review of the requirements, and an
 | 15706 (requirements, plan) | not run | A-W-W 0/6/12, 0/1/7; plan 0/3/9, 0/1/4; contract APPROVED | Rulings 25 to 34 |
 | 15706 (code) | not run | A+B A-W-W 0/1/7, security APPROVED; C+D A-W-W 0/2/8; fixes APPROVED 0/0/3 | Rulings 35 to 40, QUAL-383, 384 |
 | 15806 (system target) | not run | A-W-W 0/2/4, then APPROVED 0/0/1 (V1 settled in the code); T1 as today's state, not as a requirement | QUAL-385 |
+| 15907 (research) | not run | no review of its own; the decisive quotes re-read by the Orchestrator (ruling 23), and by Fable at the sprint end | QUAL-380, 381 |
 | 15908 (research) | not run | A-W-W 0/1/4 | Ruling 30 |
 | 15905 (research) | not run | A-W-W 0/4/4 | Ruling 19 |
 

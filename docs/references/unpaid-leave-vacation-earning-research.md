@@ -34,9 +34,9 @@ So a **single agreed unpaid day, or a few hours**, costs a monthly-paid employee
 | Sickness, full or part pay | yes | Act § 5 stk. 2; guide 2.3.1 | LAW |
 | Sickness without pay (not full-pay staff) | no paid vacation; sickness vacation pay from 2nd day of each spell | § 5 stk. 3-4 | LAW |
 | Parental/adoption leave with pay | yes | guide 2.3.1 | LAW |
-| Parental leave without pay but with pension (e.g. 090-26 § with 32 weeks and the extension to week 46) | yes | agreement § 4 stk. 1; 090-26 | LAW + OUR link |
+| Parental leave without pay but with pension (e.g. 090-26 § with 32 weeks and the extension to week 46) | yes | agreement § 4 stk. 1 (LAW); that pension is earned: the remarks to 090-26 § 13 (AUTH) | LAW + AUTH + OUR link |
 | Parental leave with neither | the Act: no; whether § 4 stk. 2 nr. 1 ("tjenestefrihed uden løn") covers it | | NF |
-| Child's 1st-3rd sick day, call-home day | yes (paid) | 027-26 | LAW |
+| Child's 1st-3rd sick day, call-home day | yes (paid) | 027-26 (civil servants; the same days for HK and PROSA are in their own agreements) | LAW |
 | Care days (omsorgsdage) | yes (paid) | guide 2.3.1; PAV 26.2.3.8 | AUTH |
 | Omsorgsorlov, 5 days, unpaid | yes, first-6-months rule | PAV 26 says unpaid; agreement § 4 stk. 2 nr. 1 | OUR |
 | Force majeure, unpaid, no pension | yes, via nr. 1, not via stk. 1 | 027-26 § 5 remarks; § 4 | OUR |
@@ -79,8 +79,9 @@ PAV ch. 23 (edited 18.12.26) points to the agreement and that guide; PAV ch. 26 
 | Ferievejledning 2.3.2 | "Under tjenestefrihed, hvor der hverken ydes løn eller optjenes pensionsret, optjenes ferie i de første 6 måneder af en fraværsperiode." | AUTH | https://medst.dk/media/kp4fffy1/ferievejledning-2019.pdf |
 | Same | "Hvis to tjenestefrihedsperioder ligger i direkte forlængelse af hinanden, betragtes orloven som én samlet tjenestefrihedsperiode – også selv om der holdes ferie, særlige feriedage eller omsorgsdage mellem de to perioder." | AUTH | same |
 | Ferievejledning ch. 7 | "Feriedage, der er optjent under tjenestefrihed uden løn, jf. afsnit 2.3.2. – 2.3.4., bortfalder, hvis medarbejderen fratræder, uden at dagene er holdt." | AUTH | same |
-| 027-26, remarks to § 5 (force majeure) | "Perioder med tjenestefrihed uden løn medregnes ikke i lønancienniteten, og der optjenes ikke pensionsret." | LAW (circular remark) | https://www.retsinformation.dk/eli/retsinfo/2026/9626 |
-| 090-26 (parental leave) | "Der optjenes normal pensionsret under fravær uden løn, uanset om den ansatte har ret til dagpenge." (remarks to § 13) | LAW | https://www.retsinformation.dk/eli/retsinfo/2026/10432 |
+| Same, examples 7.11 and 7.12 (p. 76) | 25 days earned, 6.24 of them on unpaid leave. 20 taken: "Der resterer 5 dage", and all 5 lapse. 15 taken: 10 left, 6.24 lapse and 3.76 are settled. So days taken count against the ordinary days first (added 2026-12-26; the first version called this unsettled) | AUTH | same |
+| 027-26, remarks to § 5 (force majeure) | "Perioder med tjenestefrihed uden løn medregnes ikke i lønancienniteten, og der optjenes ikke pensionsret." (civil servants only) | AUTH (circular remark) | https://www.retsinformation.dk/eli/retsinfo/2026/9626 |
+| 090-26 (parental leave) | "Der optjenes normal pensionsret under fravær uden løn, uanset om den ansatte har ret til dagpenge." (remarks to § 13) | AUTH (circular remark) | https://www.retsinformation.dk/eli/retsinfo/2026/10432 |
 
 ## Evidence against
 - Searched for: whether unpaid leave earns after all (agreement, guide, bill, committee report: found the § 4 exceptions, which overturn the expected answer for state staff); whether 089-26 removes them (no); single days and hours (web search, guide, PAV, HR-Løn guide, STAR page: NF).
@@ -88,7 +89,7 @@ PAV ch. 23 (edited 18.12.26) points to the agreement and that guide; PAV ch. 26 
 - § 5 stk. 2 alone, and private-sector guides, say unpaid leave earns nothing. That is right for hourly-paid and staff outside the agreement.
 
 ## Not settled (ask an expert)
-1. Hours without pay: any effect? 2. Unauthorised absence. 3. Parental leave with neither pay nor pension. 4. Whether days earned under nr. 1 may be transferred by agreement under §§ 21-22 ("udsættes i henhold til andre bestemmelser" covers postponement; transfer is not addressed). 5. How the 6 months are counted with gaps or part-time leave, and which days count as "earned on leave" when some of a person's days were taken before they left. 6. How the state's payroll system (SLS) computes it in practice.
+1. Hours without pay: any effect? 2. Unauthorised absence. 3. Parental leave with neither pay nor pension. 4. Whether days earned under nr. 1 may be transferred by agreement under §§ 21-22 ("udsættes i henhold til andre bestemmelser" covers postponement; transfer is not addressed). 5. How the 6 months are counted with gaps or part-time leave. 6. How the state's payroll system (SLS) computes it in practice.
 
 ## Not opened
 The fællesoverenskomst and AC agreement leave clauses; the ombud order (bekg. 536/1985), the 1991 leave order, the law on leave for family reasons; feriehindringsbekendtgørelsen; CJEU case law; arbitration and court rulings; PAV ch. 24, 25, 28 only searched by keyword; 090-26 only searched; STAR pages other than the earning Q&A (nothing on leave there). BEK 1054/2024 was searched and no part-month rule was seen in it.

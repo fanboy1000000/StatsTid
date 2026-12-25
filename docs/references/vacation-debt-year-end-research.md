@@ -63,7 +63,7 @@
 
 ## What it means for StatsTid
 
-- Today a person who stays and owes days gets a year-end of 0, settled at once, and nobody is told (QUAL-372). For somebody who has left, HR sees 0 for an earlier year (QUAL-369). Both hide something a person has to decide about, and waiting can lose the claim.
+- Before TASK-15706 (S159) a person who stayed and owed days got a year-end of 0, settled at once, and nobody was told (QUAL-372). For somebody who has left, HR saw 0 for an earlier year (QUAL-369). Both hid something a person has to decide about, and waiting can lose the claim. Now HR has a list of days owed.
 - StatsTid should not move a debt to the next year or deduct pay by itself. (A deduction when unearned vacation is taken is another matter: § 8 of the agreement requires it.)
 - The cause decides what HR can do, so it must be recorded. Showing the employee 0 and "settled" can itself create good faith.
 - August is earned on the 31st, so a minus before that is not a debt.

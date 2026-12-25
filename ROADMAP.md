@@ -184,8 +184,8 @@ Items 9 and 10 (access defaults; approval, overtime and the yearly overview) wer
 13. **Checks that prove what they claim: done in S158** (`docs/sprints/SPRINT-158.md`), QUAL-326 to 328. What it left: small items (S; QUAL-379).
 14. **Documents that match the code: done in S158**, QUAL-329, and `SYSTEM_TARGET.md` in S159 (TASK-15806). Next here: the comment cleanup under Governance / docs.
 
-**Owner rulings needed:** which days the yearly difference counts (built: the same as Skema); whether HR may handle their own vacation settlement (built: no); what a person sees in a month that is not over (item 7); whether a leader may read everyone in the institution or only their own
-people (SEC-006 and RES-002; `SYSTEM_TARGET.md:162` says the institution).
+**Owner rulings needed:** which days the yearly difference counts (built: the same as Skema); whether HR may handle their own vacation settlement (built: no); whether a leader may go on reading about everyone in the Organisation or only their own
+people (SEC-006 and RES-002; the role table in `SYSTEM_TARGET.md` marks it open).
 
 ### Security & access control
 *(The WS5 sweep RAN round 1, 2026-08-14 — calibration 3/3, findings in

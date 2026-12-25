@@ -39,7 +39,7 @@ Aarhus University (mitHR) and Aalborg University (Statens HR) show today's balan
 
 ## Særlige feriedage
 
-0.42 a month over the calendar year, usable from 1 May the year after, never in advance (*read*). The February 2026 settlement moves the period for days earned in 2026 to 1 May - 31 December 2027 (*read*; [CFU annex G](https://medst.dk/media/nqmhgcpe/bilag-til-cfu-forliget-2026.pdf)). **To be checked before it is built.**
+0.42 a month over the calendar year, usable from 1 May the year after, never in advance (*read*). The February 2026 settlement moves the period for days earned in 2026 to 1 May - 31 December 2027 (*read*; [CFU annex G](https://medst.dk/media/nqmhgcpe/bilag-til-cfu-forliget-2026.pdf)). Days earned in 2027 are used in the calendar year 2028, without pay (QUAL-380). **To be checked before it is built.**
 
 ## Employer's duty to show a balance
 

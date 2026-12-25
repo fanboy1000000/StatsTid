@@ -342,7 +342,7 @@ The vacation-**settlement** layer (period-end transfer / payout / forfeiture / t
 
 | Mechanism | SLS løndel | Input | Notes |
 |-----------|-----------|-------|-------|
-| Særlige feriedage — cash godtgørelse (2½%) | 5017 / 5027 / 5037 | antal dage (felt 3 to-pay / felt 4 accrued) | SLS auto-applies *"2½ % af den feriegivende løn"* (Cirkulære 021-24 §15 stk.2 default-payout + §17 calc). The 2½% rate lives in SLS, not StatsTid. |
+| Særlige feriedage — cash godtgørelse (2½%) | 5017 / 5027 / 5037 | antal dage (felt 3 to-pay / felt 4 accrued) | SLS auto-applies *"2½ % af den feriegivende løn"* (Cirkulære 021-24 §15 stk.2 default-payout + §17 calc). The 2½% rate lives in SLS, not StatsTid. **Changes for days earned from 2026 on: other periods, and from 2027 no pay (QUAL-380).** |
 | Ferielønregulering | 5062 | hours | Hour-count input. |
 | (Kroner manual correction) | 5007 | kroner | Manual-correction only — **StatsTid never emits this** (no in-app kroner). |
 
