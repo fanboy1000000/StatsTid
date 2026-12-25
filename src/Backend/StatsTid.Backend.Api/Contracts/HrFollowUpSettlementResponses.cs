@@ -83,6 +83,12 @@ namespace StatsTid.Backend.Api.Contracts;
 /// <paramref name="AgeDays"/> is that anchor's distance from the Copenhagen business date of THIS
 /// request, floored at 0 — an age is never negative.
 /// </para>
+///
+/// <para>
+/// <paramref name="DebtDecisionOutcome"/> is HR's decision on the same vacation year's debt
+/// (<see cref="VacationDebtDecisionResponse"/>), only on a <c>TERMINATION</c> row for vacation; null when
+/// there is none. No number: after a correction the two lists can differ.
+/// </para>
 /// </summary>
 public sealed record PendingSettlementReviewItem(
     string EmployeeId,
@@ -97,7 +103,8 @@ public sealed record PendingSettlementReviewItem(
     long Version,
     DateTimeOffset AgeAnchor,
     int AgeDays,
-    string PrimaryOrgId);
+    string PrimaryOrgId,
+    [property: AllowedValues("CLAIMED", "GIVEN_UP", "WITHDRAWN")] string? DebtDecisionOutcome);
 
 /// <summary>
 /// The <c>GET /api/hr/follow-up/settlement-reviews</c> 200 envelope. <paramref name="Items"/> is

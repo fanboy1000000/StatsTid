@@ -282,8 +282,21 @@ public sealed record YearOverviewCategory(
     int BoundaryMonth,
     SettlementDispositionInfo? Settlement);
 
+/// <summary>One finished vacation year with a debt case, as the employee sees it: never HR's reason.
+/// <paramref name="EntitlementYear"/> is the calendar year the vacation year starts in. The states are those of
+/// <see cref="VacationDebtItem"/>. <paramref name="DaysOwed"/> is today's debt, and <paramref name="DecidedOn"/>
+/// the day of the decision, null when there is none.</summary>
+public sealed record YearOverviewVacationDebt(
+    int EntitlementYear,
+    [property: AllowedValues("WAITING", "CHANGED", "CLAIMED", "GIVEN_UP", "WITHDRAWN")] string State,
+    decimal DaysOwed,
+    DateOnly? DecidedOn);
+
 /// <summary>The GET /api/balance/{employeeId}/year-overview 200 body.
-/// <paramref name="Today"/> is the handler's "yyyy-MM-dd" string (TimeProvider-derived).</summary>
+/// <paramref name="Today"/> is the handler's "yyyy-MM-dd" string (TimeProvider-derived).
+/// <paramref name="VacationDebts"/> holds <c>WAITING</c> and <c>CHANGED</c> cases whichever year is asked for, the
+/// others only when <paramref name="Year"/> is the year the vacation year ended. Empty for a leader. A vacation year
+/// that cannot be worked out is left out.</summary>
 public sealed record YearOverviewResponse(
     string EmployeeId,
     int Year,
@@ -291,4 +304,5 @@ public sealed record YearOverviewResponse(
     YearOverviewHeader Header,
     YearOverviewTiles Tiles,
     IReadOnlyList<YearOverviewMonth> Months,
-    IReadOnlyList<YearOverviewCategory> Categories);
+    IReadOnlyList<YearOverviewCategory> Categories,
+    IReadOnlyList<YearOverviewVacationDebt> VacationDebts);
