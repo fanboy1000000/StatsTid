@@ -114,7 +114,7 @@ Norm, overtime and merarbejde are judged **week by week, Monday to Sunday**, nev
 
 ## Compensation Model
 
-> **S146 note (2026-10-23): two cells contradicted by a verified primary source.** (1) For HK, time off vs pay is **the employer's** choice (PAV 19.2.7.1), so `EmployeeCompensationChoice = true` is contradicted; the deadline is 3 months from the end of the **norm period** (§ 10). (2) PROSA is described below as "afspadsering or payment 1:1"; § 8 gives +50%. Payroll also ignores `DefaultCompensationModel` today. See `docs/references/overtime-flex-model-research.md` (V10); register QUAL-221. The AC row's citation (043-19 § 4) is "Basisløn" (base pay), not the compensation rule (AC § 14 stk. 5-6); QUAL-215.
+> **S146 note (2026-10-23): two cells contradicted by a verified primary source.** (1) For HK, time off vs pay is **the employer's** choice (PAV 19.2.7.1), so `EmployeeCompensationChoice = true` is contradicted; the deadline is 3 months from the end of the **norm period** (§ 10). (2) PROSA is described below as "afspadsering or payment 1:1"; § 8 gives +50%. Payroll also ignores `DefaultCompensationModel` today. See `docs/references/overtime-flex-model-research.md` (V10); register QUAL-221. The AC row's citation (043-19 § 4; corrected in S159 to CIR1H 9333/2025) is "Basisløn" (base pay), not the compensation rule (AC § 14 stk. 5-6); QUAL-215.
 
 > **S147 note (2026-10-29): ADR-043 D8 decides (ACCEPTED 2026-10-29); built in S148 stage 2.** In plain words: the employer chooses for HK, PROSA and AC, time off first. The default is time off at +50 % (6 decided hours = 9 hours off); pay only when time off is judged impossible or inappropriate, recorded with a reason. `EmployeeCompensationChoice` and its routes retire, so the table's `true` cells are today's seeds, not the rule; PROSA's "1:1" becomes +50 %. The employee keeps two elections of their own: agreeing to postpone an earning's time off (up to a year), and choosing saved days at the deadline. Each earning sits in an overtime account of dated movements with § 10's 3-month clock, replacing the yearly balance (HRP-021). AC's time-off deadline is owed research (R-B).
 
@@ -127,7 +127,7 @@ The two fields govern how overtime/merarbejde compensation is delivered per agre
 
 | Agreement | DefaultCompensationModel | EmployeeCompensationChoice | Source citation | SR rows |
 |-----------|--------------------------|----------------------------|-----------------|---------|
-| AC | AFSPADSERING | false | AC overenskomst cirkulære ([oes.dk 043-19](https://oes.dk/media/ik0hm2lr/043-19.pdf)) §4 — afspadsering as far as possible; payment as fallback when afspadsering infeasible; employer determines feasibility | SR-AC-OK24-005 (model, HIGH-confidence post-S35) + SR-AC-OK24-006 (choice) |
+| AC | AFSPADSERING | false | [CIR1H 9333/2025](https://www.retsinformation.dk/eli/retsinfo/2025/9333) § 14 stk. 5-6: afspadsering as far as possible; payment as fallback when afspadsering infeasible; employer determines feasibility | SR-AC-OK24-005 (model, HIGH-confidence post-S35) + SR-AC-OK24-006 (choice) |
 | HK | AFSPADSERING | true | HK Stat overenskomst — default afspadsering within 3 months; employee has right to payment if not arranged in time | SR-HK-OK24-021 (model) + SR-HK-OK24-020 (choice) |
 | PROSA | AFSPADSERING | true | PROSA stat overenskomst — default afspadsering or payment 1:1; employee right per agreement | SR-PROSA-OK24-001 (mirrors HK bundle) |
 | AC_RESEARCH | AFSPADSERING | false | Inherits from AC base agreement | SR-AC_RESEARCH-OK24-001 (mirrors AC bundle) |

@@ -26,7 +26,7 @@ Fixed by `.claude/plans/PROGRAM-s36-s41-domain-correctness.md` L51–67.
 | 3 | `ok_version` | enum | OK24 / OK26 (forward-extensible to OK28) |
 | 4 | `field` | string | Code-side property name on `AgreementRuleConfig` (e.g., `WeeklyNormHours`, `DefaultCompensationModel`, `HasMerarbejde`) OR the cross-table reference (e.g., `entitlement_configs.VACATION.annual_quota`) |
 | 5 | `current_encoded_value` | scalar | What's actually in DB seed + `CentralAgreementConfigs.cs` today (post-S35). Format must be exact (string with quotes for enums; numeric without; boolean `true`/`false`). |
-| 6 | `authoritative_source` | URL + paragraph | PDF URL + paragraph (e.g., `https://oes.dk/media/ik0hm2lr/043-19.pdf §4`). `pending` if Phase B will determine. |
+| 6 | `authoritative_source` | URL + paragraph | PDF URL + paragraph (e.g., `https://www.retsinformation.dk/eli/retsinfo/2025/9333 § 14 stk. 5`). `pending` if Phase B will determine. |
 | 7 | `interpretation` | plain text | One-line rule statement in plain language. Should answer "what does this cell mean?" without requiring the reader to click the source. |
 | 8 | `confidence_level` | enum (4 values) | **HIGH / MEDIUM / LOW / N/A-for-agreement**. HIGH = explicit cirkulær statement; MEDIUM = inferred with strong precedent or universally-accepted convention; LOW = ambiguous, contested, or inferred from secondary source only; **N/A-for-agreement = field is functionally inert in this agreement** (feature flag disabled at agreement level; value exists in seed but never reaches a rule's decision — e.g., `EveningRate` for AC where supplement is disabled). PROGRAM L51-67 nominally enumerated 3 values (HIGH / MEDIUM / LOW); TASK-3601 extended to 4 to handle inert-cell semantics cleanly (formalized in this schema row per S37 TASK-3705 cosmetic absorption of Reviewer W2 finding). **Phase E continuous-validation tests (S39 TASK-3905) must filter `N/A-for-agreement` cells** to avoid spurious failures on inert supplement rates — seed-parity tests assert intended encoding only on non-inert cells. |
 | 9 | `interpretation_authority` | enum | Personalestyrelsen (employer-side default per ROADMAP commitment) / Akademikerne / DM / HK / PROSA / negotiated / contested / EU (for WTD-transposed cells). |
@@ -122,7 +122,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `WeeklyNormHours` |
 | `current_encoded_value` | `37.0` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf §2 (Personalestyrelsen / Medst — Aftale om arbejdstid) |
+| `authoritative_source` | CIR1H 9333/2025 § 13 stk. 1: "gennemsnitlig 37 timer ugentlig" (an average). S159: 043-19 § 2, cited before, is about the form of employment |
 | `interpretation` | Standard weekly norm for full-time AC employees is 37 hours, matching the universal Danish state employee norm. |
 | `confidence_level` | HIGH (universally-accepted state-sector convention; AC overenskomst confirms) |
 | `interpretation_authority` | Personalestyrelsen |
@@ -142,7 +142,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `MaxOvertimeHoursPerPeriod` |
 | `current_encoded_value` | `0` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf §4 (merarbejde regime — no fixed cap per period) |
+| `authoritative_source` | CIR1H 9333/2025 § 14: merarbejde, no cap. Annex 6 caps the duty at 20 or 35 hours a quarter for some allowance holders. S159: 043-19 § 4, cited before, is base pay |
 | `interpretation` | AC has no fixed cap on merarbejde hours per period; the value `0` is sentinel for "no cap applies". S17 Overtime Governance feature uses this field only for HK / PROSA where caps exist. |
 | `confidence_level` | MEDIUM (the sentinel-zero convention is project-internal; cirkulær doesn't fix a cap so the encoding is correct, but reader of the seed needs to know `0` means "no cap" not "zero hours"). |
 | `interpretation_authority` | Personalestyrelsen |
@@ -202,16 +202,16 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `DefaultCompensationModel` |
 | `current_encoded_value` | `"AFSPADSERING"` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf §4 (AC overenskomst cirkulær 043-19, Personalestyrelsen / Medst) — afspadsering as far as possible; payment as fallback when afspadsering infeasible |
+| `authoritative_source` | CIR1H 9333/2025 § 14 stk. 5-6 (S159: 043-19 § 4, cited before, is base pay): afspadsering as far as possible; payment as fallback when afspadsering infeasible |
 | `interpretation` | AC default compensation for merarbejde is afspadsering (time-off-in-lieu). UDBETALING is a fallback only when afspadsering is infeasible per cirkulær §4. AC employees do not have an unconditional employee-side choice between models (`EmployeeCompensationChoice = false` — see SR-AC-OK24-006). |
 | `confidence_level` | HIGH (S146 D4) |
 | `interpretation_authority` | Personalestyrelsen |
 | `last_verified_by` | Orchestrator (Claude), per S35 TASK-3503 |
 | `decision_date` | 2026-05-18 (S35 TASK-3503 commit `cbaea7d`) |
 | `supersession_history` | (none) |
-| `bug_correction_history` | `[{date: 2026-05-18, from_value: "UDBETALING", to_value: "AFSPADSERING", source_url: "https://oes.dk/media/ik0hm2lr/043-19.pdf §4", commit: "cbaea7d", classifier: "Orchestrator (Claude)", was_agreed: NO, materially_wrong: NO_PRE_LAUNCH, action: "bug-fix-without-recompute"}]` |
+| `bug_correction_history` | `[{date: 2026-05-18, from_value: "UDBETALING", to_value: "AFSPADSERING", source_url: "https://oes.dk/media/ik0hm2lr/043-19.pdf §4 [S159: wrong section; now CIR1H 9333/2025 § 14 stk. 5-6]", commit: "cbaea7d", classifier: "Orchestrator (Claude)", was_agreed: NO, materially_wrong: NO_PRE_LAUNCH, action: "bug-fix-without-recompute"}]` |
 | `disputed?` | false |
-| `notes` | **First concrete application of the ROADMAP rule correction policy's bug-correction-when-classified path.** Bug originated in S17 when `DefaultCompensationModel` field was added; AC entries in `CentralAgreementConfigs.cs` inherited the model default `"UDBETALING"` from `AgreementRuleConfig.cs:67` without explicit override; matching `init.sql` seed rows perpetuated. Forward-only correction; no past periods exist (pre-launch posture); no retroactive recompute. Same correction propagates to AC_RESEARCH + AC_TEACHING (TASK-3605). **S146 (2026-10-23), disputed: contradicted by a verified primary source.** AC compensation model: the cited 043-19 § 4 is "Basisløn" (base pay). The encoded value may still hold (AC § 14 stk. 5-6: time off where possible, otherwise pay, each +50%), but the citation does not support it. `docs/references/overtime-flex-model-research.md` V9, V12; QUAL-215, QUAL-221. `confidence_level` is left for S146 D4's verdict (D4 overwrites both fields when it lands). **S146 D4 verdict (2026-10-23):** C7: the encoded value AFSPADSERING is CONFIRMED by AC § 14 stk. 5 ("ydes så vidt muligt i form af afspadsering"); the cited 043-19 § 4 is "Basisløn" and is the wrong citation, so the value stands on CIR1H 9333 § 14 stk. 5-6. D4 overrides D3's flag (R-19). `docs/references/agreement-cells-reverification-research.md` C7. |
+| `notes` | **First concrete application of the ROADMAP rule correction policy's bug-correction-when-classified path.** Bug originated in S17 when `DefaultCompensationModel` field was added; AC entries in `CentralAgreementConfigs.cs` inherited the model default `"UDBETALING"` from `AgreementRuleConfig.cs:67` without explicit override; matching `init.sql` seed rows perpetuated. Forward-only correction; no past periods exist (pre-launch posture); no retroactive recompute. Same correction propagates to AC_RESEARCH + AC_TEACHING (TASK-3605). **S146 (2026-10-23), disputed: contradicted by a verified primary source.** AC compensation model: the cited 043-19 [S159: now CIR1H 9333/2025] § 4 is "Basisløn" (base pay). The encoded value may still hold (AC § 14 stk. 5-6: time off where possible, otherwise pay, each +50%), but the citation does not support it. `docs/references/overtime-flex-model-research.md` V9, V12; QUAL-215, QUAL-221. `confidence_level` is left for S146 D4's verdict (D4 overwrites both fields when it lands). **S146 D4 verdict (2026-10-23):** C7: the encoded value AFSPADSERING is CONFIRMED by AC § 14 stk. 5 ("ydes så vidt muligt i form af afspadsering"); the cited 043-19 § 4 is "Basisløn" and is the wrong citation, so the value stands on CIR1H 9333 § 14 stk. 5-6. D4 overrides D3's flag (R-19). `docs/references/agreement-cells-reverification-research.md` C7. |
 
 ### SR-AC-OK24-006 — EmployeeCompensationChoice
 
@@ -222,7 +222,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `EmployeeCompensationChoice` |
 | `current_encoded_value` | `false` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf §4 (employer-determined feasibility of afspadsering; AC employee does not have an unconditional model choice) |
+| `authoritative_source` | CIR1H 9333/2025 § 14 stk. 5-6: no choice when the hours are earned. § 15 stk. 1: when the deadline for time off has passed, the employee may choose saved days instead of pay. S159: 043-19 § 4, cited before, is base pay |
 | `interpretation` | AC employee does NOT have an unconditional choice between afspadsering and udbetaling for merarbejde compensation. Employer determines whether afspadsering is feasible per §4; if not, fallback to udbetaling. Contrast HK where `EmployeeCompensationChoice = true` (employee choice within rules). |
 | `confidence_level` | HIGH (paired with SR-AC-OK24-005; both verified in S35 TASK-3503 same source pass) |
 | `interpretation_authority` | Personalestyrelsen |
@@ -242,7 +242,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `HasMerarbejde` |
 | `current_encoded_value` | `true` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf §4 (AC overenskomst — merarbejde regime applies to AC) |
+| `authoritative_source` | CIR1H 9333/2025 § 14 stk. 1-2: compensation for merarbejde can be given; groups with their own schemes are left out. S159: 043-19 § 4, cited before, is base pay |
 | `interpretation` | AC employees are subject to the merarbejde regime (additional work beyond norm compensated as afspadsering or, fallback, as udbetaling). Distinct from overtime — AC has `HasOvertime = false`. |
 | `confidence_level` | HIGH |
 | `interpretation_authority` | Personalestyrelsen |
@@ -251,7 +251,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `supersession_history` | (none) |
 | `bug_correction_history` | (none) |
 | `disputed?` | true |
-| `notes` | **Role-distinction caveat**: AC chefkonsulent loses contractual merarbejde compensation right per AC overenskomst (the PROGRAM L31–32 gap). Cell value `true` is correct at agreement level but the rule engine treats all AC employees identically because `User.EmploymentCategory` is vestigial. ADR-024 D2 (S38) will introduce tri-state `MerarbejdeCompensationRight: CONTRACTUAL / DISCRETIONARY / NONE` to express this. Cross-ref: `role-dimension-audit.md` (TASK-3606). **S146 (2026-10-23), disputed: contradicted by a verified primary source.** AC merarbejde: the cited 043-19 § 4 is "Basisløn". AC merarbejde is a claim decided by the employer (ordered or necessary, larger extent over normally at least 4 weeks, +50%; AC § 14), not an automatic 1:1 payment per week. `docs/references/overtime-flex-model-research.md` V9, V12; QUAL-215, QUAL-220. `confidence_level` is left for S146 D4's verdict (D4 overwrites both fields when it lands). **S147 verdict (2026-10-29, ADR-043 D4, D5, ACCEPTED):** AC merarbejde is a claim the employee raises and the employer decides (ordered or a precondition for the job, of larger extent over normally at least 4 weeks, +50 %; AC § 14), judged over the period each claim states (F-6 = (a)); whether a person may raise one is the overtime regime HR records per person (CONTRACTUAL only; the AC values are ADR-024 D2's three states, provisional). Built in S148 stage 3; until then AC extra work is flex only (from stage 1). |
+| `notes` | **Role-distinction caveat**: AC chefkonsulent loses contractual merarbejde compensation right per AC overenskomst (the PROGRAM L31–32 gap). Cell value `true` is correct at agreement level but the rule engine treats all AC employees identically because `User.EmploymentCategory` is vestigial. ADR-024 D2 (S38) will introduce tri-state `MerarbejdeCompensationRight: CONTRACTUAL / DISCRETIONARY / NONE` to express this. Cross-ref: `role-dimension-audit.md` (TASK-3606). **S146 (2026-10-23), disputed: contradicted by a verified primary source.** AC merarbejde: the cited 043-19 § 4 [S159: now CIR1H 9333/2025] is "Basisløn". AC merarbejde is a claim decided by the employer (ordered or necessary, larger extent over normally at least 4 weeks, +50%; AC § 14), not an automatic 1:1 payment per week. `docs/references/overtime-flex-model-research.md` V9, V12; QUAL-215, QUAL-220. `confidence_level` is left for S146 D4's verdict (D4 overwrites both fields when it lands). **S147 verdict (2026-10-29, ADR-043 D4, D5, ACCEPTED):** AC merarbejde is a claim the employee raises and the employer decides (ordered or a precondition for the job, of larger extent over normally at least 4 weeks, +50 %; AC § 14), judged over the period each claim states (F-6 = (a)); whether a person may raise one is the overtime regime HR records per person (CONTRACTUAL only; the AC values are ADR-024 D2's three states, provisional). Built in S148 stage 3; until then AC extra work is flex only (from stage 1). |
 
 ### SR-AC-OK24-008 — OvertimeRequiresPreApproval
 
@@ -502,7 +502,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `NormModel + NormPeriodWeeks + AnnualNormHours` (compound — these 3 fields together encode the norm-period model) |
 | `current_encoded_value` | `NormModel = "WEEKLY_HOURS"; NormPeriodWeeks = 1; AnnualNormHours = 1924` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf §2 (37h weekly norm × 52 weeks = 1924h annual) |
+| `authoritative_source` | CIR1H 9333/2025 § 13 stk. 1 gives an average of 37 hours and no period, so a 1-week norm period is **not found**. 1924 is found only as the divisor for an hourly rate (§ 14 stk. 6). S159: 043-19 § 2, cited before, is about the form of employment |
 | `interpretation` | AC OK24 uses the standard WEEKLY_HOURS norm model: 37h per week, 1-week norm period, no multi-week averaging. The `AnnualNormHours = 1924` field is set for forward-compat with ANNUAL_ACTIVITY consumers (AC_RESEARCH + AC_TEACHING use ANNUAL_ACTIVITY model with same 1924 / 1680 annual targets) but is not consulted by AC's weekly-norm rule path. |
 | `confidence_level` | LOW (S146 D4) |
 | `interpretation_authority` | Personalestyrelsen |
@@ -511,7 +511,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `supersession_history` | (none) |
 | `bug_correction_history` | (none) |
 | `disputed?` | true |
-| `notes` | **Schema observation**: this cell groups 3 schema fields because their values jointly encode the norm-period model — they're not independently meaningful (changing `NormModel` from `WEEKLY_HOURS` to `ANNUAL_ACTIVITY` makes `NormPeriodWeeks` irrelevant). The 15-column schema handles this via `field` accepting compound names. Phase E seed-parity tests should treat the triple atomically. Cross-ref: SR-AC_RESEARCH-OK24-XXX will document the ANNUAL_ACTIVITY variant where `NormPeriodWeeks` becomes inert. **S146 (2026-10-23), disputed: contradicted by a verified primary source.** AC norm period: the cited 043-19 § 2 is "Ansættelsesform" (civil servant or contract), not a norm period, and no primary source makes AC weekly (union guidance: quarterly for administrative AC, annual for special consultants). `docs/references/overtime-flex-model-research.md` V12; QUAL-215, QUAL-216. `confidence_level` is left for S146 D4's verdict (D4 overwrites both fields when it lands). **S146 D4 verdict (2026-10-23):** C5: the AC agreement sets no norm period (§ 13: 37 h a week on average); extra work is reported at least quarterly; some teachers and special/chief consultants are on an annual norm. Never weekly. `docs/references/agreement-cells-reverification-research.md` C5; QUAL-216. **S147 verdict (2026-10-29, ADR-043 D1, ACCEPTED; owner F-6 = (a)):** AC flex settles each calendar month on the same month-norm function as HK and PROSA (7.4 h a working day, pro rata), and the AC norm falls on weekday søgnehelligdage: a labelled default for the domain expert (ADR-043 provisional item 4), because the AC agreement sets no period. The annual-norm variants keep `ANNUAL_ACTIVITY`; how their flex settles is an open design gap. `NormPeriodWeeks` retires (S148 config stage and stage 1). |
+| `notes` | **Schema observation**: this cell groups 3 schema fields because their values jointly encode the norm-period model — they're not independently meaningful (changing `NormModel` from `WEEKLY_HOURS` to `ANNUAL_ACTIVITY` makes `NormPeriodWeeks` irrelevant). The 15-column schema handles this via `field` accepting compound names. Phase E seed-parity tests should treat the triple atomically. Cross-ref: SR-AC_RESEARCH-OK24-XXX will document the ANNUAL_ACTIVITY variant where `NormPeriodWeeks` becomes inert. **S146 (2026-10-23), disputed: contradicted by a verified primary source.** AC norm period: the cited 043-19 § 2 [S159: now CIR1H 9333/2025] is "Ansættelsesform" (civil servant or contract), not a norm period, and no primary source makes AC weekly (union guidance: quarterly for administrative AC, annual for special consultants). `docs/references/overtime-flex-model-research.md` V12; QUAL-215, QUAL-216. `confidence_level` is left for S146 D4's verdict (D4 overwrites both fields when it lands). **S146 D4 verdict (2026-10-23):** C5: the AC agreement sets no norm period (§ 13: 37 h a week on average); extra work is reported at least quarterly; some teachers and special/chief consultants are on an annual norm. Never weekly. `docs/references/agreement-cells-reverification-research.md` C5; QUAL-216. **S147 verdict (2026-10-29, ADR-043 D1, ACCEPTED; owner F-6 = (a)):** AC flex settles each calendar month on the same month-norm function as HK and PROSA (7.4 h a working day, pro rata), and the AC norm falls on weekday søgnehelligdage: a labelled default for the domain expert (ADR-043 provisional item 4), because the AC agreement sets no period. The annual-norm variants keep `ANNUAL_ACTIVITY`; how their flex settles is an open design gap. `NormPeriodWeeks` retires (S148 config stage and stage 1). |
 
 ### SR-AC-OK24-021 — HasOvertime
 
@@ -522,7 +522,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `HasOvertime` |
 | `current_encoded_value` | `false` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf §4 (AC overenskomst — merarbejde regime, not overtime regime) |
+| `authoritative_source` | CIR1H 9333/2025 § 14 stk. 1. S159: 043-19 § 4, cited before, is base pay |
 | `interpretation` | AC employees are NOT subject to the standard overtime regime (where hours beyond a daily/weekly threshold automatically trigger 50% / 100% supplement). Excess hours instead route through the merarbejde regime (see SR-AC-OK24-007). The `HasOvertime = false` flag disables `OvertimeRule.Evaluate` from emitting OVERTIME_50 / OVERTIME_100 events for AC employees. |
 | `confidence_level` | HIGH (explicit cirkulær framework — AC has merarbejde, HK/PROSA have overtime; these are mutually exclusive regimes per project-internal convention but underlying cirkulær clearly distinguishes them) |
 | `interpretation_authority` | Personalestyrelsen |
@@ -531,7 +531,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `supersession_history` | (none) |
 | `bug_correction_history` | (none) |
 | `disputed?` | true |
-| `notes` | Mutually exclusive with `HasMerarbejde` in project-internal convention. AC = (false, true); HK = (true, false); PROSA = (true, false). Renders `OvertimeThreshold50/100` cells inert for AC (see SR-AC-OK24-022 + SR-AC-OK24-023). **S146 (2026-10-23), disputed: contradicted by a verified primary source.** AC HasOvertime: the value (no overtime for AC) agrees with the sources, but the cited 043-19 § 4 is "Basisløn"; the authority is AC § 14 (merarbejde) and the state working-time agreement. `docs/references/overtime-flex-model-research.md` V9, V12; QUAL-215. `confidence_level` is left for S146 D4's verdict (D4 overwrites both fields when it lands). **S147 verdict (2026-10-29, ADR-043 D4, ACCEPTED):** the value stands (AC earns no overtime); whether an AC employee may raise a merarbejde claim is decided per person by the HR-recorded overtime regime (ADR-024 D2's three states, provisional), not by this agreement-level flag. |
+| `notes` | Mutually exclusive with `HasMerarbejde` in project-internal convention. AC = (false, true); HK = (true, false); PROSA = (true, false). Renders `OvertimeThreshold50/100` cells inert for AC (see SR-AC-OK24-022 + SR-AC-OK24-023). **S146 (2026-10-23), disputed: contradicted by a verified primary source.** AC HasOvertime: the value (no overtime for AC) agrees with the sources, but the cited 043-19 § 4 [S159: now CIR1H 9333/2025] is "Basisløn"; the authority is AC § 14 (merarbejde) and the state working-time agreement. `docs/references/overtime-flex-model-research.md` V9, V12; QUAL-215. `confidence_level` is left for S146 D4's verdict (D4 overwrites both fields when it lands). **S147 verdict (2026-10-29, ADR-043 D4, ACCEPTED):** the value stands (AC earns no overtime); whether an AC employee may raise a merarbejde claim is decided per person by the HR-recorded overtime regime (ADR-024 D2's three states, provisional), not by this agreement-level flag. |
 
 ### SR-AC-OK24-022 — OvertimeThreshold50 (inert)
 
@@ -582,7 +582,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `EveningSupplementEnabled + NightSupplementEnabled + WeekendSupplementEnabled + HolidaySupplementEnabled + EveningStart + EveningEnd + NightStart + NightEnd + WeekendSaturdayRate + WeekendSundayRate + HolidayRate` (compound — 11 columns; see notes) |
 | `current_encoded_value` | `false / false / false / false / 17 / 23 / 23 / 6 / 1.50 / 2.0 / 2.0` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf — AC overenskomst does not provide hourly supplements for evening / night / weekend / holiday work. AC's compensation model is merarbejde, not per-hour supplements. |
+| `authoritative_source` | CIR1H 9333/2025, whole text searched (S159): AC overenskomst does not provide hourly supplements for evening / night / weekend / holiday work. AC's compensation model is merarbejde, not per-hour supplements. |
 | `interpretation` | AC employees receive NO hourly supplements for unsocial hours (evening / night / weekend / holiday). The 4 boolean flags disable the supplement rules at the agreement level; the time-window + rate values are functionally inert. Each flag's `false` is the source-of-truth decision; the inert-for-AC time-windows + rates are project-internal placeholders matching the HK / PROSA default time windows and HK / PROSA supplement rates so the schema column DEFAULTs apply uniformly across all rows. |
 | `confidence_level` | HIGH for the 4 boolean flags (AC overenskomst clearly does not provide supplements); N/A-for-agreement for the 7 time-window + rate values (inert) |
 | `interpretation_authority` | Personalestyrelsen (for the disablement); n/a (for the inert values) |
@@ -602,7 +602,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `OnCallDutyEnabled` |
 | `current_encoded_value` | `false` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf — AC overenskomst does not provide on-call duty (rådighedsvagt) compensation at the agreement level. |
+| `authoritative_source` | CIR1H 9333/2025 has no general rule on on-call duty (S159, whole text searched). Annex 6 pays it in named workplaces, e.g. Energistyrelsen. |
 | `interpretation` | AC employees are NOT subject to on-call duty compensation at the agreement level. **Caveat**: specific roles within AC (e.g., researchers on field deployment, lab-monitor obligations) may have on-call arrangements via local agreement — see `local_configurations` per ADR-017. Agreement-level default is `false`. |
 | `confidence_level` | MEDIUM (AC standard is no on-call; LOW would be too pessimistic since the historical absence is well-established, but Phase B should confirm whether any AC role has on-call as a contractual baseline) |
 | `interpretation_authority` | Personalestyrelsen |
@@ -642,7 +642,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `CallInWorkEnabled + CallInMinimumHours + CallInRate` (compound — 3 columns) |
 | `current_encoded_value` | `false / 3.0 / 1.0` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf — AC overenskomst does not provide call-in (tilkald) compensation at the agreement level. |
+| `authoritative_source` | CIR1H 9333/2025, whole text searched (S159): AC overenskomst does not provide call-in (tilkald) compensation at the agreement level. |
 | `interpretation` | AC employees are NOT subject to call-in compensation at agreement level. The 3.0-hour minimum + 1.0× rate are HK / PROSA reference values, inert for AC. Same local-agreement caveat as on-call (SR-AC-OK24-025). |
 | `confidence_level` | MEDIUM for the boolean (AC no-call-in is standard); N/A-for-agreement for the inert minimum-hours + rate |
 | `interpretation_authority` | Personalestyrelsen |
@@ -662,7 +662,7 @@ The 20 cells below validate the 15-column schema works on real AC OK24 data, bef
 | `ok_version` | OK24 |
 | `field` | `TravelTimeEnabled` |
 | `current_encoded_value` | `true` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf — AC employees on official travel are compensated for travel time per the working / non-working split |
+| `authoritative_source` | CIR1H 9333/2025 § 13 stk. 6 **contradicts the split**: travel in service counts in full, at most 13 hours a day unless agreed locally (S159). See QUAL-232 |
 | `interpretation` | AC employees are entitled to travel-time compensation for official trips. The split between "working" (full-rate) and "non-working" (half-rate) travel applies per AC overenskomst. |
 | `confidence_level` | MEDIUM (the boolean is well-established as `true` for state-sector AC; cirkulær-paragraph specifically on AC travel-time may need Phase B verification) |
 | `interpretation_authority` | Personalestyrelsen |
@@ -996,7 +996,7 @@ HK = Handels- og Kontorfunktionærer i Staten. Distinct cirkulær from AC; subst
 | `ok_version` | OK24 |
 | `field` | `WeeklyNormHours + NormModel + NormPeriodWeeks + AnnualNormHours` |
 | `current_encoded_value` | `37.0 / "WEEKLY_HOURS" / 1 / 1924` |
-| `authoritative_source` | https://oes.dk/media/ik0hm2lr/043-19.pdf §2 (the 37h weekly norm is universal state-sector convention; the same Aftale om arbejdstid governs); HK cirkulær mirrors |
+| `authoritative_source` | CIR1H 9551/2021 (OK24) and CIR1H 9594/2026 (OK26), both § 4: an average of 37 hours, **counted over one month**, not a week (S159; ADR-043). An annual norm of 1924 is not found. The AC text cited before does not cover HK staff |
 | `interpretation` | HK weekly norm = 37h, standard WEEKLY_HOURS model with 1-week norm period. Same as AC OK24 (SR-AC-OK24-001, SR-AC-OK24-020) — universal state-sector norm. |
 | `confidence_level` | HIGH (universal convention) |
 | `interpretation_authority` | Personalestyrelsen |
@@ -2075,7 +2075,7 @@ AC_RESEARCH compact form mirrors PROSA's "mirrors HK" convention — bundle non-
 | `ok_version` | OK24 |
 | `field` | `entitlement_configs (AC_RESEARCH, OK24, *)` — 5 entitlement rows mirroring AC base values per S37 TASK-3701 |
 | `current_encoded_value` | All 5 entitlement types mirror AC base post-S37 (with SENIOR_DAY further corrected by Bug #3 to quota=2 + min_age=62): VACATION=25/IMMEDIATE/9/5/true/false; SPECIAL_HOLIDAY=5/IMMEDIATE/9/0/true/false; CARE_DAY=2/IMMEDIATE/1/0/false/false; CHILD_SICK=1/IMMEDIATE/1/0/false/true; SENIOR_DAY=2/IMMEDIATE/1/0/false/false/min_age=62 (post-S37 TASK-3703). |
-| `authoritative_source` | Ferieloven LBK 152/2024 §§ 4, 5 and 21 (S159: "§8 + §15" was wrong) for VACATION (universal statutory regardless of agreement); AC overenskomst (oes.dk/media/ik0hm2lr/043-19.pdf) by structural inheritance for the other 4 entitlements (pending paragraph-level cite from real Phase B engagement). |
+| `authoritative_source` | Ferieloven LBK 152/2024 §§ 4, 5 and 21 (S159: "§8 + §15" was wrong) for VACATION (universal statutory regardless of agreement); CIR1H 9333/2025 § 18 stk. 6 for the child's sick day: 1st **and** 2nd day, so 1 is wrong (QUAL-236). Særlige feriedage, care days and senior days are not in the AC agreement; it lists the agreements that hold them (annex 1), not opened in S159. |
 | `interpretation` | AC_RESEARCH employees receive identical entitlements to AC base. Resolved S37 (interim-expert decision 2026-05-21) per ROADMAP rule correction policy: was-agreed=NO (the parties never agreed AC variants get zero entitlements; the absence was an S11 seed oversight) + materially-wrong-past-impact=NO (pre-launch posture). |
 | `confidence_level` | HIGH for VACATION (Ferieloven universal); MEDIUM for the 4 overenskomst-driven entitlements (interim verification; real Phase B should confirm paragraph cites) |
 | `interpretation_authority` | Folketinget (VACATION/Ferieloven); Personalestyrelsen + Akademikerne (others, anticipated) |

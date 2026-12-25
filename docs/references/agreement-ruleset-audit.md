@@ -54,7 +54,7 @@ These cells share `A = B = C` with HIGH source confidence per the source registe
 | `WeeklyMaxHoursReferencePeriod` (all 5 × both OK) | `17` | `17` | EU WTD Art 16 | SR-AC-OK24-004 + cross-refs |
 | `WeeklyNormHours` (all 5 × both OK) | `37.0m` | `37.0` | Personalestyrelsen 37h universal state-sector | SR-AC-OK24-001 + cross-refs |
 | `entitlement_configs.VACATION.annual_quota` (AC + HK + PROSA) | n/a (DB-only) | `25` | Ferieloven LBK 152/2024 § 4 (five weeks; §8 is about placing the vacation) | SR-AC-OK24-013 + cross-refs |
-| `DefaultCompensationModel` (AC family POST-S35) | `"AFSPADSERING"` | `'AFSPADSERING'` | AC cirkulær 043-19 §4 (S35-verified) | SR-AC-OK24-005 + variants |
+| `DefaultCompensationModel` (AC family POST-S35) | `"AFSPADSERING"` | `'AFSPADSERING'` | CIR1H 9333/2025 § 14 stk. 5-6 (S159) | SR-AC-OK24-005 + variants |
 
 **Subtotal**: ~25 cells across all agreements ✓ MATCH
 
@@ -80,7 +80,7 @@ These cells have code = seed byte-equivalence + MEDIUM confidence on intended va
 
 | Cell | Original code value | Original seed value | Source | Correction commit |
 |------|---------------------|---------------------|--------|-------------------|
-| `DefaultCompensationModel` (AC family pre-S35) | `"UDBETALING"` (inherited from `AgreementRuleConfig.cs:67` default) | `'UDBETALING'` for AC + AC_RESEARCH + AC_TEACHING (6 rows total) | AC cirkulær 043-19 §4: "AFSPADSERING" | `cbaea7d` (S35 TASK-3503; classifier Orchestrator/Claude; date 2026-05-18) |
+| `DefaultCompensationModel` (AC family pre-S35) | `"UDBETALING"` (inherited from `AgreementRuleConfig.cs:67` default) | `'UDBETALING'` for AC + AC_RESEARCH + AC_TEACHING (6 rows total) | AC cirkulær 043-19 §4 [S159: wrong section; now CIR1H 9333/2025 § 14 stk. 5-6]: "AFSPADSERING" | `cbaea7d` (S35 TASK-3503; classifier Orchestrator/Claude; date 2026-05-18) |
 
 **S35 TASK-3503 RESOLVED DRIFT-IN-SEED**: pre-launch `bug-with-no-past-impact` per ROADMAP rule correction policy first concrete application. Code (`CentralAgreementConfigs.cs` AC + AC_RESEARCH + AC_TEACHING entries) + seed (init.sql 6 rows) updated together. DB column DEFAULT kept as `'UDBETALING'` per Step 0b Reviewer NOTE — documentary legacy fallback never fires. Post-S35: AC family now MATCH (with HIGH source confidence).
 

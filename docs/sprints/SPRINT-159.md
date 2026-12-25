@@ -33,10 +33,10 @@ Codex reached its usage limit after the first review of the requirements, and an
 |---|---|---|
 | TASK-15901 | The list of law sources and the law research skill | built |
 | TASK-15902 | The check of the list | built, in review |
-| TASK-15903 | Old references replaced, and five that named the wrong section | in work |
+| TASK-15903 | Old references replaced, and five that named the wrong section | built, in review |
 | TASK-15610 | A month's vacation counts when the month has ended | in work |
 | TASK-15904 | The texts on the vacation tile | waits for 15610 |
 | TASK-15905 | Research: days owed when the person stays | in work |
-| TASK-15906 | Research: the claims that cite the AC agreement of 2019 | in work |
+| TASK-15906 | Research: the claims that cite the AC agreement of 2019 | done: 16 claims, the section numbers were wrong from the start; the three contradicted ones were known (QUAL-216, 232, 236) |
 | TASK-15706 | HR sees and settles days owed from an earlier year | waits for the owner |
 | TASK-15806 | Lines in `SYSTEM_TARGET.md` | waits for the owner |
