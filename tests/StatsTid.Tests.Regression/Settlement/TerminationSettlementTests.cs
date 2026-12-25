@@ -387,7 +387,7 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         var employeeId = await SeedEmployeeAsync(agreement);
         await MarkLeaverAsync(employeeId, EndDate);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<VacationYearInputMissingException>(
             () => SettleAsync(service, employeeId, EndDateFerieaar, Termination));
 
         Assert.Contains("entitlement_configs", ex.Message);
@@ -407,7 +407,7 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         var employeeId = await SeedEmployeeAsync(agreement);
         await MarkLeaverAsync(employeeId, EndDate);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<VacationYearInputMissingException>(
             () => SettleAsync(service, employeeId, PriorClosedYear, YearEnd));
 
         Assert.Contains("fails closed", ex.Message);
