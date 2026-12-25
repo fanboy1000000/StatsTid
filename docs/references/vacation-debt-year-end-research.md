@@ -14,7 +14,7 @@
    - **(a) Vacation in advance was agreed:** the pay was owed when it was paid (the bill on § 15), so it was no mistake. Set-off is given only on leaving, and even then the employer cannot claim the rest. Said of leaving; that it holds all the more for somebody who stays is our reading. **A claim is doubtful, and open.**
    - **(b) A mistake or a later correction:** the state's general rules on pay paid by mistake (authority; that they fit vacation days is our reading). They are starting points in an area PAV itself calls not entirely clear. As a rule the person pays back only what they should have seen was wrong, and justified good faith blocks the claim. For staff paid in advance, repayment is the starting point.
 4. **People decide, and with the employee.** PAV: the facts are normally looked into with the employee; an agreement should come first where possible, and a deduction without one can be possible; the ministry that pays decides whether to claim.
-5. **Time works against a claim** (PAV): waiting after the error is found can lose it, the test gets stricter with time, and after 31 December the amount is claimed before tax instead of after.
+5. **Time works against a claim** (PAV): waiting after the error is found can lose it, the test gets stricter with time, and an amount repaid in a later calendar year than it was paid out is claimed before tax instead of after (PAV 36.6.4: "Hvis tilbagebetalingen sker i et senere kalenderår, skal der kræves tilbagebetaling af det for meget udbetalte bruttobeløb"; re-read 2026-12-25).
 
 ## The sources
 

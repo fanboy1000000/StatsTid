@@ -27,13 +27,12 @@ StatsTid never moves the debt to the next year, never deducts pay and never deci
 | **Still employed:** the remainder is cut to 0. With nothing left over, the year is stored as settled and no event is sent | `I/VacationSettlementService.cs:2076`, `:380-381`, `:484-530` |
 | **A leaver's earlier year:** the same cut, but the row waits for review with 0 days on it. A remainder of exactly 0 gives the same row | `:835`, `:844`, `:849` |
 | **The leaving year** is right since S157 when the close is on: the debt is stored, and HR can waive it | `:1425-1434`; `E/VacationSettlementEndpoints.cs:746-829` |
-| **The close is off** until a go-live date is set | `I/SettlementCloseService.cs:313` |
-| **When on, it settles 2025/26 on 1 January 2027 at the earliest,** four months after the debt exists | `:1025-1028` |
+| **The close is off** until a go-live date is set. When on, it settles 2025/26 on 1 January 2027 at the earliest, four months after the debt exists | `I/SettlementCloseService.cs:313`, `:1025-1028` |
 | **A read that values a year without storing anything exists.** It stops earning at the last employed day. One person's failure does not empty the list that uses it | `I/VacationSettlementService.cs:1489-1502`, `:1933-1937`; `I/HrFollowUpSettlementReadRepository.cs:613-675` |
 | **A correction in a settled year** changes neither the row nor the counted days (`used`). The difference is kept in `pending_used_delta`; the two together are always the days registered now | `I/EntitlementBalanceRepository.cs:297-311`, `:346` |
 | **Some settled years cannot be settled again:** a year that moved days onwards is refused | `I/SettlementReversalService.cs:266-274` |
 | **"Planned" days are always 0:** nothing in `src/` calls the only method that could store another number | `I/EntitlementBalanceRepository.cs:67-75` |
-| **Unpaid leave does not reduce what a person earns.** The calculation is not told about it | `SK/Calendar/AccrualMath.cs:61-67` |
+| **Unpaid leave does not reduce what a person earns.** That is right for the first 6 months of a leave, if the person comes back and takes the days in time; not for long leaves (QUAL-383) | `SK/Calendar/AccrualMath.cs:61-67`; `docs/references/unpaid-leave-vacation-earning-research.md` |
 | **The booking limit is what the person can earn in the whole year** plus days brought in. The last day is left out of it on purpose. So a person who stays gets a debt only by a later correction; a leaver can get one by leaving | `E/SkemaEndpoints.cs:2022-2028`, `:2065-2072` |
 | **The balance summary answers a leader** when the month is sent, and the code already knows whether the reader is a leader. A settled year shows 0 | `E/BalanceEndpoints.cs:102-109`, `:392-405` |
 | **The mark `DeferredDisposition`** on a leaver's earlier year has one reader in the product: HR's "prevented from taking vacation" decision. It is reached only by a row that waits for review | `E/VacationSettlementEndpoints.cs:552-560`, `:675-676` |
@@ -88,7 +87,7 @@ What is left: another cause with exactly the same three numbers is not seen. The
 | Example | What happens |
 |---|---|
 | **1. Mette, still employed.** Recorded as hired 1 September 2025; took 25 days. On 12 October 2026 HR corrects the hire date to 15 October 2025. She had registered nothing before that day; otherwise the correction is refused (`E/EmploymentDateEndpoints.cs:311-319`) | Earned becomes 17 × 0.07 + 10 × 2.08 = 21.99. She owes 3.01 days. The case is on the list the same day. HR chooses "mistake or correction" and "claimed" with a reason; the row leaves the waiting list |
-| **2. Agreed vacation in advance, with unpaid leave** | **Not found today:** StatsTid credits full earning during unpaid leave (Risk 1). When an agreed advance does lead to a debt, HR chooses "agreed in advance", and the warning is shown before "claimed" can be saved. It warns; it does not stop |
+| **2. Ali: vacation agreed in advance, then he leaves.** Employed all of 2025/26. In autumn 2026 he takes 15 days, agreed with his leader. He then resigns; last day 31 January 2027. The booking limit does not look at the last day | 2026/27: earned 5 × 2.08 = 10.40, he owes 4.60. With the close off he is on the list from 31 August 2027. HR chooses "agreed in advance"; the warning is shown before "claimed" can be saved. It warns; it does not stop. **For somebody who stays, an agreed advance alone gives no debt today:** the year always ends fully earned. That case comes with QUAL-383 |
 | **3. Jonas, a leaver.** Hired 1 October 2025, recorded as 1 September; took 25 days; last day 15 November 2026; took 10 days in 2026/27. HR corrects the hire date after he left | 2025/26: earned 22.88, he owes 2.12. 2026/27: earned 2 × 2.08 + 15 × 0.07 = 5.21, he owes 4.79. With the close on, that is a row on the review list from November 2026. With it off, it is on the new list from 31 August 2027 |
 | **4. Mette, again.** On 20 November the correction proves wrong and is undone | The debt is 0, but a claim stands. The row comes back, and HR withdraws the claim with a reason. Both decisions are in the audit table. Had the days been given up, nothing would come back |
 | **5. Mette's year was settled first.** Earned 25, took 22, 3 days moved to 2026/27 by agreement. Then the hire date is corrected | The debt is 0.01. The row also says that 3 days were moved on, and points to the correction list |
@@ -101,30 +100,26 @@ What is left: another cause with exactly the same three numbers is not seen. The
 |---|---|
 | Heading and tile | Skyldige feriedage |
 | Under the heading | Medarbejdere, der har holdt flere feriedage, end de optjente og fik overført i et afsluttet ferieår. StatsTid flytter ikke dagene og trækker ikke i løn. |
-| Reminder on time | Afgør sagen hurtigt: Venter I, kan kravet gå tabt. Efter årsskiftet i det år, lønnen blev udbetalt, opgøres et krav før skat. |
+| Reminder on time | Afgør sagen hurtigt: Venter I, kan kravet gå tabt. Betales lønnen først tilbage i et senere kalenderår, end den blev udbetalt, skal kravet opgøres før skat. |
 | Columns | Medarbejder · Ferieår · Skylder · Optjent, overført og holdt · Seneste rettelse · Ferieåret sluttede · Status |
 | Age | 31-08-2026 (116 dage siden). Beside it: Seneste rettelse 12-10-2026 |
-| No correction found | StatsTid kan ikke se, hvad der har ændret tallet. |
+| No correction found; empty list | StatsTid kan ikke se, hvad der har ændret tallet. · Ingen skylder feriedage fra et tidligere ferieår. |
 | Moved or paid out | Ved opgørelsen blev 3 dage overført til næste ferieår. De er ikke med i tallet. Se listen over rettelser. (or: 3 dage udbetalt) |
 | Status | Venter på afgørelse · Løn kræves tilbage · Eftergivet · Kravet er trukket tilbage |
 | Status when changed | Afgørelsen passer ikke længere: 3,01 dage dengang, 0 nu. Same days, other numbers: Tallene bag de 3,01 dage er ændret |
-| Empty | Ingen skylder feriedage fra et tidligere ferieår. |
 | Could not be worked out | Jonas Holm, 2025/26: Der mangler en overenskomst for perioden. HR skal rette oplysningen, før dagene kan beregnes. (or: stillingsoplysninger; or: ferieregler for overenskomsten, som en administrator skal rette) |
-| Own case | Din egen sag skal afgøres af en anden i HR. |
-| A leaver | Medarbejderen er fratrådt og kan ikke se sagen i StatsTid. |
+| Own case; a leaver | Din egen sag skal afgøres af en anden i HR. · Medarbejderen er fratrådt og kan ikke se sagen i StatsTid. |
 
 **HR's form**
 
 | Place | Text |
 |---|---|
 | Cause | Hvorfor skylder medarbejderen dage? ( ) Ferie på forskud, som var aftalt ( ) En fejl eller en senere rettelse |
-| Outcome | Hvad er besluttet? ( ) Kræv løn tilbage for dagene. HR klarer kravet uden for StatsTid ( ) Eftergiv dagene |
-| Outcome at 0 | ( ) Træk kravet tilbage |
+| Outcome | Hvad er besluttet? ( ) Kræv løn tilbage for dagene. HR klarer kravet uden for StatsTid ( ) Eftergiv dagene. At 0 only: ( ) Træk kravet tilbage |
 | Warning: agreed and claimed | Det er tvivlsomt, om I kan kræve betaling for ferie, der var aftalt på forskud. Få det vurderet, før I rejser kravet. |
 | Help: mistake or correction | Som hovedregel skal medarbejderen kun betale tilbage, hvis vedkommende burde have indset fejlen. For ansatte, der får løn forud, er udgangspunktet, at der skal betales tilbage. |
 | Reason (required) | Begrundelse. Skriv ikke om helbred eller andre private forhold. |
-| Numbers changed (409) | Tallene er ændret. Medarbejderen skylder nu 2,12 dage. Se sagen igen. Intet er gemt. |
-| Someone else was first (412) | En anden har ændret sagen. Den er hentet igen. Intet er gemt. |
+| Numbers changed (409); someone else was first (412) | Tallene er ændret. Medarbejderen skylder nu 2,12 dage. Se sagen igen. Intet er gemt. · En anden har ændret sagen. Den er hentet igen. Intet er gemt. |
 
 **The employee's year overview**
 
@@ -132,8 +127,7 @@ What is left: another cause with exactly the same three numbers is not seen. The
 |---|---|
 | Days owed; waiting or changed | Du har holdt 3,01 flere feriedage, end du optjente og fik overført i ferieåret 2025/26. HR ser på sagen. |
 | Changed, and nothing owed now | Tallet for ferieåret 2025/26 er rettet, og du skylder ingen dage. HR ser på sagen igen. |
-| Claimed | HR har den 05-11-2026 besluttet at kræve løn tilbage for 3,01 feriedage. Kontakt HR, hvis du har spørgsmål. |
-| Given up | HR har den 05-11-2026 besluttet ikke at kræve løn tilbage for 3,01 feriedage. |
+| Claimed; given up | HR har den 05-11-2026 besluttet at kræve løn tilbage for 3,01 feriedage. Kontakt HR, hvis du har spørgsmål. · HR har den 05-11-2026 besluttet ikke at kræve løn tilbage for 3,01 feriedage. |
 | Claim withdrawn | HR har den 24-11-2026 trukket kravet for ferieåret 2025/26 tilbage. |
 
 A waiting or changed case is shown whichever year is on screen. A decided or withdrawn one is shown in the year the vacation year ended. Days given up whose debt is now 0 show no line.
@@ -148,8 +142,7 @@ None for the owner. He may want to change assumptions 1 and 2.
 2. **The leader sees neither case nor decision.** It is a pay matter between HR and the person. Before a year is settled, a sent month's balance can show the leader a minus, as today.
 3. A person who has left cannot log in, so HR has to tell them. The row says so.
 4. Age is counted from the end of the vacation year, with the latest correction's date beside it. An unrelated correction must not make an old case look new.
-5. HR repairs a year that cannot be worked out; missing vacation rules for an agreement are an administrator's.
-6. No real data: the database is reseeded, nothing is migrated.
+5. HR repairs a year that cannot be worked out; missing vacation rules for an agreement are an administrator's. No real data: the database is reseeded, nothing is migrated.
 
 ## Acceptance Criteria
 
@@ -171,7 +164,7 @@ None for the owner. He may want to change assumptions 1 and 2.
 | 14 | The settlement is reversed: the case and its decision are unchanged | they hang on the settlement row |
 | 15 | A decision writes row, audit row, event and audit projection, or none. A correction keeps both versions. The reason is in neither event nor projection | something is outside the transaction, or the reason leaves the table |
 | 16 | After any decision, next year's days brought in, pay lines and settled rows are unchanged | StatsTid moves or deducts |
-| 17 | "Agreed" and "claimed" together show the warning before saving. It can be saved | the warning is missing, or it blocks |
+| 17 | Ali, example 2 (4.60 days): "agreed" and "claimed" together show the warning before saving. It can be saved | the warning is missing, or it blocks |
 | 18 | The employee sees days, outcome and date, never the reason. "Trukket tilbage" is its own text. A leader who asks for the year overview gets no case | the reason or the case leaks |
 | 19 | **Monthly balance of the settled year, 3.01 owed:** employee and HR get −3.01, the leader 0. After the decision all three get 0. Changed again to 4.00: −4.00, −4.00 and 0 | the leader can see the debt, or see HR decide |
 | 20 | A year that cannot be worked out names the person, the year and what is missing, without dates; the others are listed. The employee's page says nothing, not "0" | one failure empties the list, or is silent |
@@ -180,19 +173,17 @@ None for the owner. He may want to change assumptions 1 and 2.
 
 ## Risks & Conflicts
 
-1. **Unpaid leave is invisible** in what a person earns, so the owner's own example gives no debt. It is being researched and has its own register row (ruling 26a). Nothing here is designed for it.
+1. **Long unpaid leave gives no debt (QUAL-383, not built here).** After 6 months of unpaid leave without pension, monthly-paid state staff earn nothing more, but StatsTid goes on counting. Somebody who stays, took vacation in advance and then had 9 months of leave owes days that nobody is told about. When QUAL-383 is built, the list finds them with no change here, because it uses the same calculation.
 2. **ADR-033 D6 must be amended, not only noted.** It says that balance readers show 0 for a settled year and never recalculate. New: while a debt is open, the employee and HR get the live minus. What is paid, moved and settled still follows the record.
 3. **Speed.** Every person who took vacation is valued for every finished year, one at a time, and the tile pays the same price. Measure list and tile on a large seeded organisation and record it in the performance register. If it is slow, value only years changed since the last check; do not write the rule in SQL.
 4. **The number can be a small part of the truth.** Days moved on or paid out in a settled year are not in the debt (example 5: 0.01 of 3.01). The row says so. A year that moved days cannot be settled again, so HR handles those days by hand.
 5. **A correction to a leaving year that has a `TERMINATION` row** comes on the correction list, as today, and the debt follows when the year is settled again. It is not on the new list.
-6. **A decision does not claim anything.** "Løn kræves tilbage" is a note, and the form says that HR handles the money outside StatsTid.
-7. **"Efter årsskiftet i det år, lønnen blev udbetalt"** is more exact than the dossier, which says only "after 31 December". Read the source again before the text is built.
+6. **"Efter årsskiftet i det år, lønnen blev udbetalt"** is more exact than the dossier, which says only "after 31 December". Read the source again before the text is built.
 
 ## What is left out
 
-- A debt in the running leaving year while the close is off: register row. The last pay is where it can be set off, and that choice is parked (`E/VacationSettlementEndpoints.cs:437`).
-- A warning when vacation is taken in advance (QUAL-382), and særlige feriedage, which cannot be booked in advance.
-- Entering a case by hand, partial claims, reminders, letters, any link to pay, and a button for settling a year again.
+- A debt in the running leaving year while the close is off (QUAL-384). The last pay is where it can be set off, and that choice is parked (`E/VacationSettlementEndpoints.cs:437`).
+- A warning when vacation is taken in advance (QUAL-382); særlige feriedage, which cannot be booked in advance; entering a case by hand, partial claims, reminders, letters, any link to pay, and a button for settling a year again.
 
 ## Task split
 
@@ -203,7 +194,7 @@ None for the owner. He may want to change assumptions 1 and 2.
 | B | `backend-infrastructure`, extended to `SK/Calendar/` | The rule, the reader, the leaver's settled row, the two calls | M |
 | C | `backend-infrastructure`, after B | `E/BalanceEndpoints.cs` and its contract; the review list's debt | S |
 | D | `ux`, after the types | Tile, list, form, the employee's line; criteria 17 and 22, and the texts of 3, 5, 18 and 20 | M |
-| Records | Orchestrator | ADR-033 D6 amended, HRP-034, the event catalogue, QUAL-369 and QUAL-372, the row for the running leaving year | S |
+| Records | Orchestrator | ADR-033 D6 amended, HRP-034, the event catalogue, QUAL-369 and QUAL-372; QUAL-383 and 384 are written | S |
 
 Order: A, then the tests, B, C, D. One owner at a time for `VacationSettlementService.cs`. **B and C both get a security review.** If something must be cut: point 9 of the approach first, then the list of latest recalculations. The employee's line is not cut; the owner decided it.
 
@@ -213,8 +204,7 @@ One proposal goes further than ruling 27's W1 (the three numbers, not the days a
 
 ## Revision history
 
-- **Draft 1**, 2026-12-25: first version.
-- **Draft 2**, 2026-12-25, after Fable (0/6/12) and ruling 27:
+- **Draft 1**, 2026-12-25. **Draft 2**, 2026-12-25, after Fable (0/6/12), ruling 27 and the research on unpaid leave (example 2 is now one that happens today; Risk 1 names QUAL-383):
   - **W1:** any other number is "changed", for both outcomes; made stricter with the three numbers. **W2:** the finished leaving year is in (criterion 7); 4.79 days, not 4.8. **W3:** both cases in (4, 5); case (a) uses 10 days, since 25 do not fit in one August.
   - **W4:** the minus is for employee and HR, the leader keeps the recorded number (19); D6 is amended. **W5:** "optjente", money is claimed, and a withdrawn claim has its own outcome and texts. **W6:** moved and paid-out days are on the row; 0.01 expected (3).
-  - **N1:** nothing to change. **N2:** settled: the mark's one reader never meets a settled row; exactly 0 is stored as settled (6). **N3:** criterion 21. **N4:** the latest correction's date beside the age. **N5, N6, N9:** texts; N6's year has a check in Risk 7. **N7:** the tile is measured too. **N8:** the row says what is missing and who repairs it. **N10:** no consumer reads the event today (Payroll picks four other types, `SettlementInboxLineRepository.cs:108`), and the reason is kept out of it. **N11:** criteria 9, 13, 14. **N12:** C gets the security review.
+  - **N1:** nothing to change. **N2:** settled: the mark's one reader never meets a settled row; exactly 0 is stored as settled (6). **N3:** criterion 21. **N4:** the latest correction's date beside the age. **N5, N6, N9:** texts; N6's year has a check in Risk 6. **N7:** the tile is measured too. **N8:** the row says what is missing and who repairs it. **N10:** no consumer reads the event today (Payroll picks four other types, `SettlementInboxLineRepository.cs:108`), and the reason is kept out of it. **N11:** criteria 9, 13, 14. **N12:** C gets the security review.
