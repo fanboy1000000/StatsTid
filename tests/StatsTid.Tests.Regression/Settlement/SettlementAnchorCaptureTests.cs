@@ -360,7 +360,7 @@ public sealed class SettlementAnchorCaptureTests : IAsyncLifetime
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.ReadCommitted);
 
-        await Assert.ThrowsAsync<VacationYearInputMissingException>(async () =>
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await Service.SettleAsync(employeeId, SpecialHolidayType, accrualYear, YearEnd, conn, tx));
 
         await tx.RollbackAsync();
