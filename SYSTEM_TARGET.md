@@ -43,14 +43,14 @@ Norm Time
 Part-time (pro rata)
 Norm period: one calendar month for HK, PROSA and AC — 7.4 h × the month's working days, pro rata for part-timers, minus public holidays (søgnehelligdage) that fall on a weekday the person would work; a local agreement may set another settlement period (§ G)
 
-> *(S147, 2026-10-29: ADR-043 D1, D6; owner-approved spec update.)* In plain words: the hours a person owes are counted per calendar month, not per week, and a weekday public holiday lowers them. This is the state's own rule for HK and PROSA (§ 4 stk. 2; `docs/references/overtime-flex-model-research.md` V1); for AC it is a labelled default, because the AC agreement sets no period (`docs/references/agreement-cells-reverification-research.md` C5). Replaces "Irregular norm periods (e.g. 4-week norm)" and its S146 contradiction note. Decided; built in S148 stage 1. Until then payroll still judges each Monday–Sunday week, and no public holiday lowers the norm.
+> *(S147, 2026-10-29: ADR-043 D1, D6; owner-approved spec update.)* In plain words: the hours a person owes are counted per calendar month, not per week, and a weekday public holiday lowers them. This is the state's own rule for HK and PROSA (§ 4 stk. 2; `docs/references/overtime-flex-model-research.md` V1); for AC it is a labelled default, because the AC agreement sets no period (`docs/references/agreement-cells-reverification-research.md` C5). Replaces "Irregular norm periods (e.g. 4-week norm)" and its S146 contradiction note. Built in S150.
 Flex Arrangements
 Each institution's own flex caps, set locally; there is no central flex cap
 Carryover rules
 Automatic conversion to time-off
 Forfeiture above a cap (recorded), a leaver's settlement, and the exceptions a local agreement allows, including 1:1 cash by agreement; no automatic payout (§ G)
 
-> *(S147, 2026-10-30: ADR-043 D6; owner-approved spec update.)* In plain words: there is no central state flex agreement (PAV 19.5.1), so the central "maximum saldo" had no source, and flex above a cap is forfeited and shown rather than paid out automatically. Replaces "Maximum saldo" and "Automatic payout rules". Decided; built in S148's config stage (the settings) and stage 1 (their pay effect). Until then pay runs on today's central caps, and flex above them is paid out.
+> *(S147, 2026-10-30: ADR-043 D6; owner-approved spec update.)* In plain words: there is no central state flex agreement (PAV 19.5.1), so the central "maximum saldo" had no source, and flex above a cap is forfeited and shown rather than paid out automatically. Replaces "Maximum saldo" and "Automatic payout rules". Built in S148 (the settings) and S150 (their pay effect).
 Merarbejde vs Overarbejde
 System must:
 Distinguish between merarbejde and overarbejde
@@ -64,7 +64,7 @@ No traditional overtime logic
 Travel time is the only special time type; no on-call *(S147, 2026-10-30: ADR-043 D11, owner D-3 = (c); owner-approved spec update. Replaces "Possible on-call obligations". Decided; built with D11's later stage, S148 stage 2 or later)*
 
 HK:
-Overtime at a flat +50 %, only for hours a leader ordered or accepted (§ L) *(S147, 2026-10-30: ADR-043 D4, D3; owner-approved spec update. Replaces "50% / 100% supplement". Decided; built in S148 stage 1. Until then payroll pays the weekly 50 % / 100 % bands)*
+Overtime at a flat +50 %, only for hours a leader ordered or accepted (§ L) *(S147, 2026-10-30: ADR-043 D4, D3; owner-approved spec update. Replaces "50% / 100% supplement". Decided; built in stage 2. Until then every hour above the month's norm goes to flex, with no +50 %)*
 Time compensation vs payout
 
 PROSA:
@@ -92,7 +92,7 @@ Employment profile
 Agreement version
 Calendar integration required.
 
-> *(S147, 2026-10-29: ADR-043 D9; owner-approved spec update.)* In plain words: not every special day is a public holiday. Grundlovsdag, 24 and 31 December and 1 May are not (`docs/references/agreement-cells-reverification-research.md` C1); without a recorded local custom they are ordinary working days. Holidays are keyed by date, not by agreement version (Store Bededag ended by law on 1 January 2024). A paid customary day is credited like a day of paid absence; it does not lower the norm. Decided; the customary-days table is built in S148's config stage, and the calendar split and its pay effect in stage 1. Until then the code keeps three separate holiday lists, and all three count Grundlovsdag as a holiday.
+> *(S147, 2026-10-29: ADR-043 D9; owner-approved spec update.)* In plain words: not every special day is a public holiday. Grundlovsdag, 24 and 31 December and 1 May are not (`docs/references/agreement-cells-reverification-research.md` C1); without a recorded local custom they are ordinary working days. Holidays are keyed by date, not by agreement version (Store Bededag ended by law on 1 January 2024). A paid customary day is credited like a day of paid absence; it does not lower the norm. Built in S148 (the customary-days table) and S150 (one holiday calendar, and the effect on pay).
 
 ### D. Absence Types (State-Specific Rules)
 
@@ -117,21 +117,21 @@ All absence effects must be rule-driven and version-aware.
 The Danish state operates a multi-org hierarchy with varying degrees of centralization.
 
 System must support:
-Hierarchical organization types: Ministry → Styrelse (agency) → Afdeling (department) → Team
+Hierarchical organization types: Ministry (MAO) → Organisation (for example a styrelse) → units of five kinds: direktion, område, kontor, team, enhed (ADR-038)
 Each organization has a parent reference and a materialized path for efficient subtree queries
 Organizations are linked to agreements (agreement_code, ok_version)
-Some ministries have centralized HR placed in a child organization (e.g. a styrelse) that covers the entire ministry subtree
-Subtree resolution must be efficient (single query) for scope-based authorization
+Some ministries have centralized HR; each HR person is assigned every Organisation they serve by name, and gets no access from the place in the tree (ADR-035)
+Scope-based authorization compares the target Organisation with the assigned ones; it never resolves a subtree (ADR-035)
 
 Reporting-line hierarchy (ADR-027): Complementing the org-unit hierarchy, each employee may have a designated manager via a temporal reporting-line model. Relationships: PRIMARY (one per employee) and ACTING (temporary delegation / vikarierende leder). Approval authority is scoped to the employee's Organisation (the earlier independent-reporting-tree-root / same-tree cross-org model was narrowed to Organisation scope in S95: `ValidateSameTree` → `ValidateSameOrganisation`). The reporting line determines approval routing; org-scope authority determines approval authorization.
 
 Examples:
 Finansministeriet (Ministry)
-├── Økonomistyrelsen (Styrelse) — may host centralized HR for all of Finansministeriet
-├── Statens It (Styrelse)
-│   ├── Drift (Afdeling)
-│   └── Udvikling (Afdeling)
-└── Digitaliseringsstyrelsen (Styrelse)
+├── Økonomistyrelsen (Organisation) — its HR staff can be assigned the other Organisations by name
+├── Statens It (Organisation)
+│   ├── Drift (unit)
+│   └── Udvikling (unit)
+└── Digitaliseringsstyrelsen (Organisation)
 
 ### F. Roles and Authorization
 
@@ -140,13 +140,13 @@ System must implement 5 roles with organization-scoped access control.
 | Role | Scope | Key Capabilities |
 |------|-------|------------------|
 | **Global Admin** | All organizations | Manage state agreements (create, configure, publish, archive — see §I), manage OK version transitions (e.g. OK24 → OK26), create/manage organizations, manage all users |
-| **Local Admin** | Assigned org(s) + descendants | Configure local settings within central agreement constraints, manage local users |
-| **Local HR** | Explicitly assigned org subtree | View/edit all employees' time registrations within scope, organization statistics, employee management |
-| **Local Leader** | Assigned team/org | Approve/reject time registration periods, employee oversight (sick days, vacation balances) |
+| **Local Admin** | Assigned Organisation(s) | Configure local settings within central agreement constraints, manage local users |
+| **Local HR** | Assigned Organisation(s) | View/edit all employees' time registrations within scope, organization statistics, employee management |
+| **Local Leader** | The employees they are the assigned approver for, by reporting line or as unit leader (ADR-027, ADR-035) | Approve/reject time registration periods, employee oversight (sick days, vacation balances) |
 | **Employee** | Own data only | Register time, view own registrations, submit periods for approval, view own balances |
 
 Authorization constraints:
-> **Current model — ADR-035 flat authority (S93):** authority follows an EXPLICIT set of one-or-more Organisations, never the org tree. The `ORG_AND_DESCENDANTS` / subtree language in this section and the "+ descendants" / "subtree" wording in the role table above describe the SUPERSEDED design — the bounding by an org-set is kept, only the subtree/ancestor inheritance is removed. Read "descendants"/"subtree" here as "the explicit Organisation set."
+> **Current model — ADR-035 flat authority (S93):** authority follows an EXPLICIT set of one-or-more Organisations, never the org tree.
 Each role assignment is scoped with a scope type: GLOBAL or ORG_ONLY (an explicit set of one-or-more Organisations)
 Scope resolution matches the target org against that explicit org-set — subtree inheritance is retired (ADR-035)
 A user may hold multiple role assignments (e.g. Leader for Team A, HR for Styrelse B)
@@ -170,8 +170,8 @@ Local administrators can configure operational parameters within centrally defin
 Five controlled configuration areas:
 1. **Working Time Planning** — settlement period (the calendar month by default; another period only by local agreement), planning start day, planning calendar
 
-> *(S147, 2026-10-29: ADR-043 D1, D6; owner-approved spec update.)* In plain words: the norm period is no longer a number of weeks an institution picks. The state's rule is the calendar month; a local agreement may set another settlement period (*"medmindre andet er aftalt"*). S148 builds the one value `month`; other values are recorded for the domain expert (ADR-043 provisional item 19). Replaces "Norm period length (1/4/8/12 weeks)" and its S146 contradiction note. Decided; built in S148's config stage (the setting) and stage 1 (its effect on pay).
-2. **Flex Rules** — each institution's own, in dated local settings, with no central flex cap: the plus cap, the minus cap and the daily credit cap (each unset unless the institution sets it), the cap-test period, the action above the cap (forfeit and record by default; or a manager's exception, a transfer to the overtime account, 1:1 cash by agreement), the leaving action, the paid-absence credit basis, office hours (an optional clock window per weekday), customary days off (§ C), warning thresholds. Whether a person is on the flex scheme at all is a dated fact HR records per person. *(S147, 2026-10-29: ADR-043 D6, D2, D3, D9; owner-approved spec update. In plain words: there is no central state flex agreement (PAV 19.5.1), so the central caps had no source; "within central limit" and "payout triggers" are withdrawn, and flex above a cap is forfeited and shown, not paid. Decided; the settings are built in S148's config stage, their pay effect in stage 1. Until then pay still runs on today's central caps, and flex above them is paid out.)*
+> *(S147, 2026-10-29: ADR-043 D1, D6; owner-approved spec update.)* In plain words: the norm period is no longer a number of weeks an institution picks. The state's rule is the calendar month; a local agreement may set another settlement period (*"medmindre andet er aftalt"*). S148 builds the one value `month`; other values are recorded for the domain expert (ADR-043 provisional item 19). Replaces "Norm period length (1/4/8/12 weeks)" and its S146 contradiction note. Built in S148 (the setting) and S150 (its effect on pay).
+2. **Flex Rules** — each institution's own, in dated local settings, with no central flex cap: the plus cap, the minus cap and the daily credit cap (each unset unless the institution sets it), the cap-test period, the action above the cap (forfeit and record by default; or a manager's exception, a transfer to the overtime account, 1:1 cash by agreement), the leaving action, the paid-absence credit basis, office hours (an optional clock window per weekday), customary days off (§ C), warning thresholds. Whether a person is on the flex scheme at all is a dated fact HR records per person. *(S147, 2026-10-29: ADR-043 D6, D2, D3, D9; owner-approved spec update. In plain words: there is no central state flex agreement (PAV 19.5.1), so the central caps had no source; "within central limit" and "payout triggers" are withdrawn, and flex above a cap is forfeited and shown, not paid. Built in S148 (the settings) and S150 (their pay effect); the transfer to the overtime account comes with stage 2.)*
 3. **Organizational Structure** — Departments, cost centers, projects, approval chains
 4. **Local Agreements (Lokalaftaler)** — Parameterized policies within central framework agreement boundaries
 5. **Operational Configuration** — Approval flows, cutoff dates, lock periods, exemptions
@@ -189,7 +189,7 @@ Time registrations must be approved by a leader before payroll export.
 
 System must support:
 Period types: weekly or monthly
-Period status lifecycle: DRAFT → SUBMITTED → APPROVED or REJECTED
+Period status lifecycle: DRAFT → EMPLOYEE_APPROVED → APPROVED or REJECTED. A sent or approved month can be reopened to DRAFT until it is exported to payroll; a rejected month is edited and sent again. SUBMITTED exists only on older rows
 Employees submit their own periods
 Leaders approve/reject periods for employees. The system routes pending approvals to the employee's designated manager (ADR-027). Approval **authority** (ADR-035 flat model): the designated/effective approver — via the ADR-027 edge, including a unit leader — OR an HR/Admin actor by org-scope over the employee's Organisation. The unfloored leader-by-org-scope approval branch and the per-tree REQUIRED-mode `428` org-scope-fallback confirmation (ADR-027 D11) were retired in S94.
 Only APPROVED periods may be exported to payroll
@@ -199,7 +199,7 @@ Rejection must include a reason
 All status transitions must be auditable (who, when, reason)
 
 Approval constraints:
-A leader may only approve periods for employees in their assigned organizational scope
+A leader may only approve periods for the employees they are the assigned approver for (see above)
 **Segregation of duties (four-eyes; owner OQ-1 = (a), S147).** A month carries two signatures from two different people. Whoever sent the month (the employee, or HR sending on the employee's behalf) can neither approve nor reject it. There is no exception path. Nobody approves or rejects their own month. Reopening is not a signature and stays allowed. The rule is enforced at the endpoint, inside the transaction that records the decision, and again at the payroll export (SEC-009, SEC-053; `docs/SECURITY.md` § "Segregation of duties")
 Payroll export endpoint must enforce the approval guard — unapproved periods are blocked
 Period approval does not affect the rule engine — it is a workflow gate before payroll export
@@ -213,7 +213,7 @@ Agreement configurations are stored in PostgreSQL as the single source of truth.
 
 The rule engine remains pure: it receives `AgreementRuleConfig` as a parameter and never performs I/O. The service layer loads configs from the database and passes them to the rule engine.
 
-> *(S147, 2026-10-29: ADR-043 D12; owner-approved spec update.)* In plain words: what a GlobalAdmin publishes here, and what an institution sets in its local profile, is what payroll calculates with. For each day of a month, payroll resolves the published agreement config, the position override and the institution's local profile in force that day (central → position → local) at the service layer, and passes them to the pure rule engine in the request; every value a calculation used is frozen into its proof. Each published agreement config and position override carries an "applies from" date. A publish never changes an exported month; an exported month changes only by an explicit correction. Decided; built in S148's config stage. Until then the rule engine reads configs compiled into the code, so these editors change screens and booking but not pay, and from S148 stage 0 they say so ("affects screens and booking; does not yet affect pay").
+> *(S147, 2026-10-29: ADR-043 D12; owner-approved spec update.)* In plain words: what a GlobalAdmin publishes here, and what an institution sets in its local profile, is what payroll calculates with. For each day of a month, payroll resolves the published agreement config, the position override and the institution's local profile in force that day (central → position → local) at the service layer, and passes them to the pure rule engine in the request; every value a calculation used is frozen into its proof. Each published agreement config and position override carries an "applies from" date. A publish never changes an exported month; an exported month changes only by an explicit correction. Built in S148.
 
 #### Versioning Lifecycle
 Each agreement config follows an immutable versioning lifecycle:
@@ -288,6 +288,7 @@ This feedback loop ensures employees are aware of the compliance impact before s
 The analysis must be client-side (based on already-loaded period data) for immediate feedback — no server round-trip required. The definitive compliance check remains server-side in the rule engine.
 
 #### Voluntary Unsocial Hours (Frivilligt arbejde uden for normal tid)
+*Not built. The rest check would respect the mark, but nothing lets an employee set it. ADR-043 and ADR-044 (D6) have it changed or withdrawn; see QUAL-255.*
 
 Employees may voluntarily choose to work during hours that would otherwise constitute a rest period violation. This is common for researchers working late, employees attending voluntary evening events, or flexible scheduling where the employee initiates the non-standard hours.
 
