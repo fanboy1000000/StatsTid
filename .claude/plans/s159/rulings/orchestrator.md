@@ -44,3 +44,5 @@
  - The owner is told that a leader may see a minus in a sent month's balance while the year is not settled.
 31. **15706 r3 and plan.** The other way round is refused too: "claimed" cannot be recorded on a year whose settlement was waived (409, criterion 23).
 32. **15706 plan after Fable (A-W-W 0/3/9), all taken** (plan draft 2, REF criterion 25). The latest corrections are kept and tested, not cut: the owner decided that HR sees why. The security review is on Fable, inside Step 5a. ADR-033 D6 is amended now, before the code.
+33. **15706 B1.** Errors are declared without a body, as in the neighbours; D reads `code` and `daysOwed` by hand. A 409 without a code is the changed organisation. `decidedOn` is set whenever a decision exists. A body member left out gives 400 (accepted: a missing number must not be read as 0).
+34. **15706 contract after Fable (APPROVED 0/0/5).** The reason is null in the reader's own case on HR's list; 400 is declared; the refused waiver has a text (REF). In state CHANGED the employee's page ignores `decidedOn`.

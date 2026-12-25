@@ -58,7 +58,7 @@ StatsTid never moves the debt to the next year, never deducts pay and never deci
 - The page sends the three numbers it showed. If one is another now, the answer is 409 with the new ones, and nothing is stored.
 - Decision, audit row and event (`VacationDebtDecided`) are stored together or not at all. **The reason is in the row and the audit table, not in the event.**
 
-**The hand-over between the two lists (leaving year only).** While the decision is "claimed", the waiver on the review list is refused (409); HR changes the decision first. With "given up" the waiver is allowed: both say the same. The other way round, "claimed" is refused (409) while the settlement stands as waived. *This last sentence is the drafter's; ruling 30 covers one direction only.* If a waived settlement is reversed and there is no decision, the case comes back as waiting.
+**The hand-over between the two lists (leaving year only).** While the decision is "claimed", the waiver on the review list is refused (409); HR changes the decision first. With "given up" the waiver is allowed: both say the same. The other way round, "claimed" is refused (409) while the settlement stands as waived. (Rulings 30 and 31.) If a waived settlement is reversed and there is no decision, the case comes back as waiting.
 
 **What HR sees as help with the cause:** earned, brought in and taken; the latest change of the hire date; the latest recalculations of the year's days (`EmployeeEmploymentStartDateSet`, `EntitlementBalanceRevalued`), three at most, with dates. StatsTid suggests no cause.
 
@@ -110,7 +110,7 @@ What is left: another cause with exactly the same three numbers is not seen. The
 | Status | Venter på afgørelse · Løn kræves tilbage · Eftergivet · Kravet er trukket tilbage |
 | Status when changed | Afgørelsen passer ikke længere: 3,01 dage dengang, 0 nu. Same days, other numbers: Tallene bag de 3,01 dage er ændret |
 | Could not be worked out | Jonas Holm, 2025/26: Der mangler en overenskomst for perioden. HR skal rette oplysningen, før dagene kan beregnes. (or: stillingsoplysninger; or: ferieregler for overenskomsten, som en administrator skal rette). Any other fault: Dagene kunne ikke beregnes. Kontakt en administrator. |
-| On the review list, when a decision exists; "claimed" after a waiver | Afgjort under Skyldige feriedage: løn kræves tilbage. (or: eftergivet; or: kravet er trukket tilbage) · Kravet er allerede eftergivet i afregningen af fratrædelsen. Intet er gemt. |
+| On the review list, when a decision exists; "claimed" after a waiver | Afgjort under Skyldige feriedage: løn kræves tilbage. (or: eftergivet; or: kravet er trukket tilbage) · Kravet er allerede eftergivet i afregningen af fratrædelsen. Intet er gemt. The refused waiver: Under Skyldige feriedage er det besluttet at kræve løn tilbage. Ret den afgørelse først. Intet er gemt. |
 | Own case; a leaver | Din egen sag skal afgøres af en anden i HR. · Medarbejderen er fratrådt og kan ikke se sagen i StatsTid. |
 
 **HR's form**
@@ -168,7 +168,7 @@ None for the owner. He may want to change assumptions 1 and 2, and is told that 
 | 15 | A decision writes row, audit row, event and audit projection, or none. A correction keeps both versions. The reason is in neither event nor projection | something is outside the transaction, or the reason leaves the table |
 | 16 | After any decision, next year's days brought in, pay lines and settled rows are unchanged | StatsTid moves or deducts |
 | 17 | Ali, example 2 (4.60 days): "agreed" and "claimed" together show the warning before saving. It can be saved | the warning is missing, or it blocks |
-| 18 | The employee sees days, outcome and date, never the reason. "Trukket tilbage" is its own text. A leader who asks for the year overview gets no case | the reason or the case leaks |
+| 18 | The employee sees days, outcome and date, never the reason. The same for a person in HR who meets their own case on HR's list: the reason is empty there. "Trukket tilbage" is its own text. A leader who asks for the year overview gets no case | the reason or the case leaks |
 | 19 | **Monthly balance of the settled year, 3.01 owed:** employee and HR get −3.01, the leader 0. After the decision all three get 0. Changed again to 4.01 (21.99 / 0 / 26): −4.01, −4.01 and 0 | the leader can see the debt, or see HR decide |
 | 20 | A year that cannot be worked out names the person, the year and what is missing, without dates; the others are listed. The employee's page says nothing, not "0" | one failure empties the list, or is silent |
 | 21 | A leaver with no vacation rules dated at the year's start is in that group, not valued by today's rules | the reader is softer than the close (`I/VacationSettlementService.cs:1883-1892`) |
