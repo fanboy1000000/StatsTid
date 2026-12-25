@@ -178,6 +178,7 @@ function DecisionForm({
       <Textarea
         id={`${id}-reason`}
         rows={3}
+        maxLength={1000}
         required
         value={draft.reason}
         disabled={busy}
