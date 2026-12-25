@@ -167,9 +167,9 @@ public sealed class VacationDebtBalanceTests : IClassFixture<VacationDebtWorld>
 
     /// <summary>Criterion 26: a year waiting for review, 25 earned, 5 brought in, 20 taken, 5 days flagged. With no
     /// debt all three read the recorded 5. The hire date is then corrected to 1 March 2026 (12.48 earned): the
-    /// employee and HR read -2.52, with nothing about to lapse, and the leader still the recorded 5. Once HR has
-    /// decided, all three read 5.
-    /// <para><b>Red:</b> days are shown as left where days are owed.</para></summary>
+    /// employee and HR read -2.52, with nothing about to lapse, and the leader still the recorded 5. The same
+    /// after HR has decided, as long as the days are owed.
+    /// <para><b>Red:</b> days are shown as left where days are owed, before or after the decision.</para></summary>
     [Fact]
     public async Task YearWaitingForReview_EmployeeAndHrSeeTheDebt_TheLeaderTheRecordedNumber()
     {
@@ -192,8 +192,9 @@ public sealed class VacationDebtBalanceTests : IClassFixture<VacationDebtWorld>
         await AssertSummaryAsync(leader, person, 5m, 0m, waiting: 5m);
 
         await DecideAsync(hr, person, 2025, "GIVEN_UP", 12.48m, 5m, 20m);
-        foreach (var reader in new[] { self, hr, leader })
-            await AssertSummaryAsync(reader, person, 5m, 0m, waiting: 5m);
+        await AssertSummaryAsync(self, person, -2.52m, 2.52m, waiting: 0m);
+        await AssertSummaryAsync(hr, person, -2.52m, 2.52m, waiting: 0m);
+        await AssertSummaryAsync(leader, person, 5m, 0m, waiting: 5m);
     }
 
     /// <summary>GUARD, green on the base: a leader reads the recorded number of a settled year.

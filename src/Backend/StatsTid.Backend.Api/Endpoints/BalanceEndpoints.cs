@@ -382,13 +382,16 @@ public static class BalanceEndpoints
                     var settlement = await settlementRepo.GetActiveAsync(
                         employeeId, ec.EntitlementType, entitlementYear, ct);
 
-                    // One figure is not the recorded one: days owed that wait for HR, or have changed since HR
-                    // decided, are worked out live and shown as a minus, whether the year is settled or waits
-                    // for review (ADR-033 D6, amendment S159). A leader keeps the recorded number, so for a
+                    // One figure is not the recorded one: days owed are worked out live and shown as a minus
+                    // (ADR-033 D6, amendment S159). In a settled year only while they wait for HR, or have
+                    // changed since HR decided: its recorded number is 0. In a year waiting for review also
+                    // after the decision: its recorded number would say that days are left. A leader keeps the recorded number, so for a
                     // leader nothing is worked out. A waiting TERMINATION row holds its own debt (DaysOwedOn).
                     var daysOwed = settlement is null ? 0m : DaysOwedOn(settlement, loggerFactory);
                     if (settlement is not null && daysOwed == 0m && !leaderTierRead && ec.EntitlementType == "VACATION")
-                        daysOwed = await OpenDebtAsync(debtReader, employeeId, entitlementYear, ct);
+                        daysOwed = await DebtShownAsync(
+                            debtReader, employeeId, entitlementYear,
+                            openOnly: string.Equals(settlement.SettlementState, "SETTLED", StringComparison.Ordinal), ct);
 
                     decimal displayedRemaining;
                     SettlementDispositionInfo? settlementInfo; // S120 / TASK-12000 — the shared 8-key record
@@ -1578,13 +1581,13 @@ public static class BalanceEndpoints
     /// <summary>The case waits for HR, or its numbers have changed since HR decided.</summary>
     private static bool IsOpen(VacationDebtCase found) => found.State is VacationDebt.Waiting or VacationDebt.Changed;
 
-    /// <summary>The days owed in one vacation year while its case is open; else 0, also for a year that cannot be
-    /// worked out, whose balance then stays the recorded one.</summary>
-    private static async Task<decimal> OpenDebtAsync(
-        VacationDebtReader debtReader, string employeeId, int entitlementYear, CancellationToken ct)
+    /// <summary>The days owed in one vacation year, with <paramref name="openOnly"/> only while its case is open;
+    /// else 0, also for a year that cannot be worked out, whose balance then stays the recorded one.</summary>
+    private static async Task<decimal> DebtShownAsync(
+        VacationDebtReader debtReader, string employeeId, int entitlementYear, bool openOnly, CancellationToken ct)
     {
         var list = await debtReader.ReadListAsync(accessibleOrgIds: null, employeeId, ct);
-        return list.Cases.FirstOrDefault(c => c.EntitlementYear == entitlementYear && IsOpen(c))?.DaysOwed ?? 0m;
+        return list.Cases.FirstOrDefault(c => c.EntitlementYear == entitlementYear && (!openOnly || IsOpen(c)))?.DaysOwed ?? 0m;
     }
 
     /// <summary>The Web defaults read the camelCase JSON the settlement writer stores.</summary>
