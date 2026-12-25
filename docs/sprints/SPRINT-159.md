@@ -32,6 +32,8 @@ Codex reached its usage limit after the first review of the requirements, and an
 | Task | Codex | Fable | What changed |
 |---|---|---|---|
 | 15901, 15902, 15903, 15906 | owed | A-W-W 0/6/10, then APPROVED 0/0/4 | Rulings 20 to 22: ordinary Danish citations are caught, every agreement is followed on the official site, a wrong note on compensatory rest is corrected |
+| 15610 | owed | A-W-W 0/1/5, A-W-W 0/1/1 (wording) | Ruling 24, SEC-086 |
+| 15904 | owed | APPROVED 0/0/1 | – |
 | 15905 (research) | owed | A-W-W 0/4/4 | Ruling 19 |
 
 ## Each corrected citation, and the section that carries it
@@ -56,7 +58,7 @@ Codex reached its usage limit after the first review of the requirements, and an
 | TASK-15901 | The list of law sources and the law research skill | built, approved by Fable |
 | TASK-15902 | The check of the list | built, approved by Fable |
 | TASK-15903 | Old references replaced, and five that named the wrong section | built, approved by Fable |
-| TASK-15610 | A month's vacation counts when the month has ended | built and merged; Fable A-W-W 0/1/5, fixes in check |
+| TASK-15610 | A month's vacation counts when the month has ended | built and merged; approved by Fable but for one wording, now corrected |
 | TASK-15904 | The texts on the vacation tile | built and merged, approved by Fable |
 | TASK-15905 | Research: days owed when the person stays | done, reviewed by Fable |
 | TASK-15906 | Research: the claims that cite the AC agreement of 2019 | done: 16 claims, the section numbers were wrong from the start; the three contradicted ones were known (QUAL-216, 232, 236) |
