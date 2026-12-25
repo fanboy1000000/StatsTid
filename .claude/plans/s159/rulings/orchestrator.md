@@ -43,3 +43,4 @@
  - The sentence on staff paid in advance is dropped (civil servants are not modelled). "Eftergiv kravet", not the days.
  - The owner is told that a leader may see a minus in a sent month's balance while the year is not settled.
 31. **15706 r3 and plan.** The other way round is refused too: "claimed" cannot be recorded on a year whose settlement was waived (409, criterion 23).
+32. **15706 plan after Fable (A-W-W 0/3/9), all taken** (plan draft 2, REF criterion 25). The latest corrections are kept and tested, not cut: the owner decided that HR sees why. The security review is on Fable, inside Step 5a. ADR-033 D6 is amended now, before the code.

@@ -109,7 +109,7 @@ What is left: another cause with exactly the same three numbers is not seen. The
 | Moved or paid out | Ved opgørelsen blev 3 dage overført til næste ferieår. De er ikke med i tallet. Se listen over rettelser. (or: 3 dage udbetalt) |
 | Status | Venter på afgørelse · Løn kræves tilbage · Eftergivet · Kravet er trukket tilbage |
 | Status when changed | Afgørelsen passer ikke længere: 3,01 dage dengang, 0 nu. Same days, other numbers: Tallene bag de 3,01 dage er ændret |
-| Could not be worked out | Jonas Holm, 2025/26: Der mangler en overenskomst for perioden. HR skal rette oplysningen, før dagene kan beregnes. (or: stillingsoplysninger; or: ferieregler for overenskomsten, som en administrator skal rette) |
+| Could not be worked out | Jonas Holm, 2025/26: Der mangler en overenskomst for perioden. HR skal rette oplysningen, før dagene kan beregnes. (or: stillingsoplysninger; or: ferieregler for overenskomsten, som en administrator skal rette). Any other fault: Dagene kunne ikke beregnes. Kontakt en administrator. |
 | On the review list, when a decision exists; "claimed" after a waiver | Afgjort under Skyldige feriedage: løn kræves tilbage. (or: eftergivet; or: kravet er trukket tilbage) · Kravet er allerede eftergivet i afregningen af fratrædelsen. Intet er gemt. |
 | Own case; a leaver | Din egen sag skal afgøres af en anden i HR. · Medarbejderen er fratrådt og kan ikke se sagen i StatsTid. |
 
@@ -161,8 +161,8 @@ None for the owner. He may want to change assumptions 1 and 2, and is told that 
 | 8 | A remainder of −0.005 is no debt; −0.006 is 0.01. The same on the list, in the decision and for the employee | the rule is rounded or repeated in SQL |
 | 9 | Every row of the state table. Given up on earned 21.99, brought in 0, taken 25 (3.01 owed). Then, in the same order: **21.99 / 0 / 24** (2.01), **21.99 / 0 / 26** (4.01) and **25 / 0 / 28.01** (3.01 again) are all back on the list; **21.99 / 0 / 25** again is not | a new debt counts as forgiven, or HR is asked twice about the same facts |
 | 10 | At 0 without a claim: any decision 422. At 0 after a claim: only "withdrawn". With a debt: "withdrawn" 422. A blank reason or an unknown cause 422. Nothing stored | the check is only on the page |
-| 11 | One of the three numbers changed between reading and saving: 409. Two at once: one is stored, the other gets 412 | numbers or version are not checked under the lock |
-| 12 | One's own case: 403, whatever the role. HR of another organisation, a leader, and HR in A who is leader in B for somebody in B: 403. HR for a leaver: allowed | the check follows the role and not the scope |
+| 11 | One of the three numbers changed between reading and saving: 409. Two at once: one is stored, the other gets 412. A missing or malformed version header: 428 | numbers or version are not checked under the lock |
+| 12 | One's own case: 403, whatever the role. HR of another organisation, a leader, and HR in A who is leader in B for somebody in B: 403. HR for a leaver: allowed, and the row says that the person has left, without a date | the check follows the role and not the scope |
 | 13 | The person moves to another organisation after the decision: the new HR sees case and decision, the old HR does not | scope follows the organisation at the decision |
 | 14 | The settlement is reversed: the case and its decision are unchanged | they hang on the settlement row |
 | 15 | A decision writes row, audit row, event and audit projection, or none. A correction keeps both versions. The reason is in neither event nor projection | something is outside the transaction, or the reason leaves the table |
@@ -175,6 +175,7 @@ None for the owner. He may want to change assumptions 1 and 2, and is told that 
 | 22 | The review list says "Skylder 2 dage" for a debt in the leaving year | it reads as days left |
 | 23 | **Decided, then a `TERMINATION` row appears:** Jonas's 4.79 days are claimed, then the year is settled again. The case stays on the debt list, the review row shows the decision, and the waiver gets 409 with nothing stored. After "given up" the waiver goes through. With the settlement waived, "claimed" gets 409 | a claim and a waiver stand for the same days |
 | 24 | One waiting, one changed, one claimed, and one given up whose debt is now 0: the tile says 2, the list shows 3 | the tile counts decided cases, or a closed one is shown |
+| 25 | **Latest corrections:** Mette has one, "hire date", on 12-10-2026, the day it was made; the hire date itself is nowhere in the answer. A person with only a first hire date has none. After four recalculations of the days: the three newest, newest first | a first hire date counts as a correction, or an employment date leaks |
 
 ## Risks & Conflicts
 
@@ -217,5 +218,6 @@ The plan is `.claude/plans/s159/PLAN-15706.md`. One sentence in the hand-over go
   - **W7:** the hand-over is ruled and has criterion 23; criterion 7 and Risk 5 follow it. The opposite direction is added as a proposal.
   - **N1:** three numbers per case in criterion 9 (2.01 and 4.01 days instead of 2.00 and 4.00, because whole days taken give those); the tile and the decided list (24); no event for the leaver's settled year (6); numbers stored as read.
   - **N2:** assumption 2 says it in plain words. **N3:** the sentence on pay in advance is dropped. **N4:** Risk 6 is closed. **N5:** "Eftergiv kravet". **N6:** criterion 5 is on Mette. **N7:** nothing to change.
+  - **After the plan review (Fable 0/3/9), ruling 32:** criterion 25; the text for any other fault; 428.
   - **W8** (the research, not this task): Risk 1 names the leaver.
   - **From the plan:** Risk 3 names a remedy that needs no stored mark. `VacationDebtTests.cs:100-101` stays. A finished year is judged on today's numbers, never on the stored snapshot, so what that test says is still true.
