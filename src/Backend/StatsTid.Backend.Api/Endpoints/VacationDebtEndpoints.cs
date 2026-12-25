@@ -62,7 +62,7 @@ public static class VacationDebtEndpoints
         //   412 another version, or a decision exists already
         //   422 the year has not ended, there is no case, or the year cannot be worked out
         //   409 code NUMBERS_CHANGED, with the new daysOwed: one of the three numbers is another now
-        //   422 the outcome does not fit the debt, or a withdrawal has another cause than the claim
+        //   422 the outcome does not fit the debt, or a withdrawal has no standing claim or another cause than it
         //   409 code SETTLEMENT_WAIVED: "claimed" while the settlement of the leaving year stands as waived
         //   200 the new decision, its version as ETag.
         app.MapPut("/api/vacation-debts/{employeeId}/{entitlementYear:int}/decision", async (
@@ -159,6 +159,8 @@ public static class VacationDebtEndpoints
             if (isWithdrawal != (current.DaysOwed == 0m))
                 return Results.UnprocessableEntity(new { error = "The outcome does not fit the days owed.", daysOwed = current.DaysOwed });
 
+            if (isWithdrawal && stored?.Outcome != VacationDebt.Claimed)
+                return Results.UnprocessableEntity(new { error = "Only a claim that stands can be withdrawn." });
             if (isWithdrawal && request.Cause != stored?.Cause)
                 return Results.UnprocessableEntity(new { error = "A withdrawal keeps the cause of the claim." });
 

@@ -168,7 +168,7 @@ public sealed class VacationDebtBalanceTests : IClassFixture<VacationDebtWorld>
     /// <summary>Criterion 26: a year waiting for review, 25 earned, 5 brought in, 20 taken, 5 days flagged. With no
     /// debt all three read the recorded 5. The hire date is then corrected to 1 March 2026 (12.48 earned): the
     /// employee and HR read -2.52, with nothing about to lapse, and the leader still the recorded 5. The same
-    /// after HR has decided, as long as the days are owed.
+    /// after HR has decided, as long as the days are owed. The year overview's vacation category says the same.
     /// <para><b>Red:</b> days are shown as left where days are owed, before or after the decision.</para></summary>
     [Fact]
     public async Task YearWaitingForReview_EmployeeAndHrSeeTheDebt_TheLeaderTheRecordedNumber()
@@ -184,17 +184,26 @@ public sealed class VacationDebtBalanceTests : IClassFixture<VacationDebtWorld>
         using var leader = S120ContractAssert.LeaderClient(host, "leader_" + org, org);
 
         foreach (var reader in new[] { self, hr, leader })
+        {
             await AssertSummaryAsync(reader, person, 5m, 0m, waiting: 5m);
+            await AssertOverviewAsync(reader, person, 0m, waiting: 5m);
+        }
 
         await _w.HiredAsync(person, new DateOnly(2026, 3, 1));
         await AssertSummaryAsync(self, person, -2.52m, 2.52m, waiting: 0m);
         await AssertSummaryAsync(hr, person, -2.52m, 2.52m, waiting: 0m);
         await AssertSummaryAsync(leader, person, 5m, 0m, waiting: 5m);
+        await AssertOverviewAsync(self, person, 2.52m, waiting: 0m);
+        await AssertOverviewAsync(hr, person, 2.52m, waiting: 0m);
+        await AssertOverviewAsync(leader, person, 0m, waiting: 5m);
 
         await DecideAsync(hr, person, 2025, "GIVEN_UP", 12.48m, 5m, 20m);
         await AssertSummaryAsync(self, person, -2.52m, 2.52m, waiting: 0m);
         await AssertSummaryAsync(hr, person, -2.52m, 2.52m, waiting: 0m);
         await AssertSummaryAsync(leader, person, 5m, 0m, waiting: 5m);
+        await AssertOverviewAsync(self, person, 2.52m, waiting: 0m);
+        await AssertOverviewAsync(hr, person, 2.52m, waiting: 0m);
+        await AssertOverviewAsync(leader, person, 0m, waiting: 5m);
     }
 
     /// <summary>GUARD, green on the base: a leader reads the recorded number of a settled year.
@@ -252,7 +261,21 @@ public sealed class VacationDebtBalanceTests : IClassFixture<VacationDebtWorld>
         var vacation = summary.GetProperty("entitlements").EnumerateArray()
             .Single(e => e.GetProperty("type").GetString() == "VACATION");
         Assert.Equal(remaining, Number(vacation, "remaining"));
-        var settlement = vacation.GetProperty("settlement");
+        AssertSettlement(vacation.GetProperty("settlement"), owed, waiting);
+    }
+
+    /// <summary>The vacation category of 2026: the vacation year 2025, which ended that year.</summary>
+    private static async Task AssertOverviewAsync(HttpClient client, string person, decimal owed, decimal waiting)
+    {
+        var overview = await ReadOkAsync(client, $"/api/balance/{person}/year-overview?year=2026");
+        var vacation = overview.GetProperty("categories").EnumerateArray()
+            .Single(c => c.GetProperty("type").GetString() == "VACATION");
+        Assert.Equal(waiting, Number(vacation, "expiring"));
+        AssertSettlement(vacation.GetProperty("settlement"), owed, waiting);
+    }
+
+    private static void AssertSettlement(JsonElement settlement, decimal owed, decimal waiting)
+    {
         Assert.Equal(owed, Number(settlement, "daysOwed"));
         Assert.Equal(waiting, Number(settlement, "forfeitDays"));
         Assert.Equal(waiting > 0m, settlement.GetProperty("forfeitPending").GetBoolean());
