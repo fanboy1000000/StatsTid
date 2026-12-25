@@ -3649,6 +3649,46 @@ CREATE INDEX IF NOT EXISTS idx_vacation_settlement_audit_employee
 CREATE INDEX IF NOT EXISTS idx_vacation_settlement_audit_at
     ON vacation_settlement_audit (audit_at);
 
+-- vacation_debt_decisions — what HR decided about vacation days a person owes
+-- from a finished vacation year (TASK-15706). One row per person and year.
+-- earned / brought_in / taken are the numbers the decision was made on; NUMERIC
+-- without a scale, so they are stored exactly as read and "the same numbers"
+-- can be told. No key on a settlement row: a debt can exist without one.
+CREATE TABLE IF NOT EXISTS vacation_debt_decisions (
+    employee_id         TEXT          NOT NULL REFERENCES users(user_id),
+    entitlement_year    INT           NOT NULL,
+    cause               TEXT          NOT NULL CHECK (cause IN ('AGREED_ADVANCE', 'ERROR_OR_CORRECTION')),
+    outcome             TEXT          NOT NULL CHECK (outcome IN ('CLAIMED', 'GIVEN_UP', 'WITHDRAWN')),
+    reason              TEXT          NOT NULL CHECK (btrim(reason) <> ''),
+    earned              NUMERIC       NOT NULL,
+    brought_in          NUMERIC       NOT NULL,
+    taken               NUMERIC       NOT NULL,
+    version             BIGINT        NOT NULL DEFAULT 1,
+    decided_by          TEXT          NOT NULL,
+    decided_at          TIMESTAMPTZ   NOT NULL,   -- the application's clock, no DB default
+    PRIMARY KEY (employee_id, entitlement_year)
+);
+
+-- vacation_debt_decision_audit — append-only, every version of a decision with
+-- the whole row, the reason included. Same convention as vacation_settlement_audit.
+CREATE TABLE IF NOT EXISTS vacation_debt_decision_audit (
+    audit_id            BIGSERIAL     PRIMARY KEY,
+    employee_id         TEXT          NOT NULL,
+    entitlement_year    INT           NOT NULL,
+    action              TEXT          NOT NULL CHECK (action IN ('CREATED', 'UPDATED')),
+    previous_data       JSONB         NULL,
+    new_data            JSONB         NOT NULL,
+    version_before      BIGINT        NULL,
+    version_after       BIGINT        NOT NULL,
+    actor_id            TEXT          NOT NULL,
+    actor_role          TEXT          NOT NULL,
+    audit_at            TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_vacation_debt_decision_audit_employee
+    ON vacation_debt_decision_audit (employee_id);
+CREATE INDEX IF NOT EXISTS idx_vacation_debt_decision_audit_at
+    ON vacation_debt_decision_audit (audit_at);
+
 -- vacation_transfer_agreement_audit — append-only audit for
 -- vacation_transfer_agreements. Same convention as vacation_settlement_audit.
 CREATE TABLE IF NOT EXISTS vacation_transfer_agreement_audit (

@@ -5,7 +5,7 @@
 > Update the schema in `init.sql`, then run `python tools/generate_db_schema.py`.
 > CI fails (`tools/check_docs.py`) if this file drifts from init.sql.
 
-**Total: 76 tables** (56 primary, 20 audit).
+**Total: 78 tables** (57 primary, 21 audit).
 
 ---
 
@@ -1660,6 +1660,53 @@
 - `idx_vacation_settlement_audit_employee` on (employee_id)
 - `idx_vacation_settlement_audit_at` on (audit_at)
 
+## vacation_debt_decisions
+
+| Column | Type | Null | Key | Default |
+|--------|------|------|-----|---------|
+| employee_id | TEXT | No | FK→users |  |
+| entitlement_year | INT | No |  |  |
+| cause | TEXT | No |  |  |
+| outcome | TEXT | No |  |  |
+| reason | TEXT | No |  |  |
+| earned | NUMERIC | No |  |  |
+| brought_in | NUMERIC | No |  |  |
+| taken | NUMERIC | No |  |  |
+| version | BIGINT | No |  | 1 |
+| decided_by | TEXT | No |  |  |
+| decided_at | TIMESTAMPTZ | No |  |  |
+
+**Constraints:**
+- CONSTRAINT vacation_debt_decisions_cause_check CHECK (cause IN ('AGREED_ADVANCE', 'ERROR_OR_CORRECTION'))
+- CONSTRAINT vacation_debt_decisions_outcome_check CHECK (outcome IN ('CLAIMED', 'GIVEN_UP', 'WITHDRAWN'))
+- CONSTRAINT vacation_debt_decisions_reason_check CHECK (btrim(reason) <> '')
+- CONSTRAINT vacation_debt_decisions_pkey PRIMARY KEY (employee_id, entitlement_year)
+- CONSTRAINT vacation_debt_decisions_employee_id_fkey FOREIGN KEY (employee_id) REFERENCES users(user_id)
+
+## vacation_debt_decision_audit
+
+| Column | Type | Null | Key | Default |
+|--------|------|------|-----|---------|
+| audit_id | BIGSERIAL | No | PK |  |
+| employee_id | TEXT | No |  |  |
+| entitlement_year | INT | No |  |  |
+| action | TEXT | No |  |  |
+| previous_data | JSONB | Yes |  |  |
+| new_data | JSONB | No |  |  |
+| version_before | BIGINT | Yes |  |  |
+| version_after | BIGINT | No |  |  |
+| actor_id | TEXT | No |  |  |
+| actor_role | TEXT | No |  |  |
+| audit_at | TIMESTAMPTZ | No |  | NOW() |
+
+**Constraints:**
+- CONSTRAINT vacation_debt_decision_audit_action_check CHECK (action IN ('CREATED', 'UPDATED'))
+- CONSTRAINT vacation_debt_decision_audit_pkey PRIMARY KEY (audit_id)
+
+**Indexes:**
+- `idx_vacation_debt_decision_audit_employee` on (employee_id)
+- `idx_vacation_debt_decision_audit_at` on (audit_at)
+
 ## vacation_transfer_agreement_audit
 
 | Column | Type | Null | Key | Default |
@@ -2024,15 +2071,17 @@
 | 63 | vacation_settlements | -- |
 | 64 | vacation_transfer_agreements | -- |
 | 65 | vacation_settlement_audit | audit |
-| 66 | vacation_transfer_agreement_audit | audit |
-| 67 | settlement_payroll_inbox | -- |
-| 68 | settlement_export_lines | -- |
-| 69 | termination_payout_requests | -- |
-| 70 | user_skema_preferences | -- |
-| 71 | user_absence_selections | -- |
-| 72 | manager_vikar | -- |
-| 73 | payroll_export_records | -- |
-| 74 | payroll_deliveries | -- |
-| 75 | payroll_corrections | -- |
-| 76 | hr_backdate_worklist | -- |
+| 66 | vacation_debt_decisions | -- |
+| 67 | vacation_debt_decision_audit | audit |
+| 68 | vacation_transfer_agreement_audit | audit |
+| 69 | settlement_payroll_inbox | -- |
+| 70 | settlement_export_lines | -- |
+| 71 | termination_payout_requests | -- |
+| 72 | user_skema_preferences | -- |
+| 73 | user_absence_selections | -- |
+| 74 | manager_vikar | -- |
+| 75 | payroll_export_records | -- |
+| 76 | payroll_deliveries | -- |
+| 77 | payroll_corrections | -- |
+| 78 | hr_backdate_worklist | -- |
 
