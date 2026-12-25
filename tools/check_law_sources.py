@@ -33,6 +33,8 @@ TOP_LINES = 20  # how far down a research dossier its file-level note may stand
 STALE_DAYS = 90
 AT_A_TIME, PER_REQUEST_SECONDS, TOTAL_SECONDS = 4, 20.0, 60.0
 
+NEAR = 80  # how far round a number the pattern is tried; the longest form is about 40
+WORK = [0]  # characters handed to the citation patterns, for the self-test
 OFFICIAL_ID = re.compile(r"([A-Z][A-Z0-9]*)-(\d+)-(\d{4})")
 CIRCULAR_ID = re.compile(r"MEDST-(\d+-\d{2})")  # a state circular: 043-19
 SECOND_NAME = re.compile(r"\(=\s*([^)]*)\)")  # in the text cell: (= Medst. 022-26)
@@ -188,6 +190,26 @@ def forms(row_id: str) -> re.Pattern[str]:
     ]))
 
 
+def needle(row_id: str) -> str:
+    """The plain text that every form of this id holds."""
+    official, circular = OFFICIAL_ID.fullmatch(row_id), CIRCULAR_ID.fullmatch(row_id)
+    return official[2] if official else circular[1] if circular else row_id
+
+
+def cites(pattern: re.Pattern[str], needles: set[str], line: str) -> bool:
+    """pattern.search(line), tried only near a needle: the whole pattern at every position of
+    every file takes minutes."""
+    for word in needles:
+        at = line.find(word)
+        while at >= 0:
+            start, end = max(0, at - NEAR), at + len(word) + NEAR
+            WORK[0] += min(end, len(line)) - start
+            if pattern.search(line, start, end):
+                return True
+            at = line.find(word, at + 1)
+    return False
+
+
 def replacements(rows: list[dict[str, str]]) -> dict[str, list[str]]:
     """Replaced id -> the ids that follow it, to the end of the chain."""
     after = {r["id"]: m.group(1) for r in rows if (m := REPLACED.fullmatch(r["state"]))}
@@ -217,8 +239,9 @@ def line_findings(rows: list[dict[str, str]], files: dict[str, str]) -> list[tup
     """(path, line, replaced id, its replacement) for each line that names only the old text."""
     chains = replacements(rows)
     second = {r["id"]: r["second"] for r in rows}
-    patterns = {i: re.compile("|".join(forms(n).pattern for n in [i, *second.get(i, [])]))
-                for old, chain in chains.items() for i in [old, *chain]}
+    names = {i: [i, *second.get(i, [])] for old, chain in chains.items() for i in [old, *chain]}
+    patterns = {i: (re.compile("|".join(forms(n).pattern for n in ns)), {needle(n) for n in ns})
+                for i, ns in names.items()}
     # A guide's id has no number, so only a numbered text can be found stale.
     old_ids = [old for old in chains
                if OFFICIAL_ID.fullmatch(old) or CIRCULAR_ID.fullmatch(old)]
@@ -228,13 +251,19 @@ def line_findings(rows: list[dict[str, str]], files: dict[str, str]) -> list[tup
             continue
         lines = text.split("\n")
         for old in old_ids:
+            if not any(word in text for word in patterns[old][1]):
+                continue
+
+            def names_old(line: str) -> bool:
+                return cites(*patterns[old], line)
+
             def names_successor(line: str) -> bool:
-                return any(patterns[new].search(line) for new in chains[old])
-            if is_dossier(path) and any(patterns[old].search(l) and names_successor(l)
+                return any(cites(*patterns[new], line) for new in chains[old])
+            if is_dossier(path) and any(names_old(l) and names_successor(l)
                                         for l in lines[:TOP_LINES]):
                 continue
             found += [(path, n, old, chains[old][0]) for n, line in enumerate(lines, 1)
-                      if patterns[old].search(line) and not names_successor(line)]
+                      if names_old(line) and not names_successor(line)]
     return sorted(found)
 
 
@@ -557,6 +586,15 @@ def selftest() -> int:
     expect("exemption, wrong pair", red("LBK 230/2021 is now LBK 152/2024" + body, dossier), 1)
     expect("exemption outside a dossier", red(note + body, "docs/references/a.md"), 1)
     expect("exemption too far down", red("\n" * TOP_LINES + note + body, dossier), 1)
+
+    for name, text in (("1 MB", "an ordinary line of text without any citation\n" * 22_000),
+                       ("one line of 100,000 characters", "word " * 20_000)):
+        before = WORK[0]
+        expect(f"long text without hits, {name}", (red(text), WORK[0] - before), (0, 0))
+    before = WORK[0]
+    expect("one hit in a long line is found",
+           red("word " * 20_000 + "LBK 230/2021" + " word" * 20_000), 1)
+    expect("and only its surroundings are searched", WORK[0] - before < 1_000, True)
 
     link = "https://www.retsinformation.dk/eli/lta/2023/214/pdf"
     expect("link without a row", red(link), 1)
