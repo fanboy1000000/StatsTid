@@ -280,15 +280,16 @@ public sealed class LeaverDebtBalanceTests : IClassFixture<LeaverDebtBalanceTest
     }
 
     /// <summary>
-    /// A year not settled, person still employed: earned 10 + carried 2 − used 5 − planned 3 = 4,
-    /// on the tile and in the summary. Earned 10 by hand: hired 8 October 2025, read in February
-    /// 2026: October has 24 days × 0.07 = 1.68, plus November to February at 2.08 = 8.32.
-    /// <para><b>Red conditions (GUARD, passes today).</b> Deliberate error: the planned days are
-    /// left out for a year without a settlement; <c>Expected: 4, Actual: 7</c>.</para>
+    /// A year not settled, person still employed, carried 2 − used 5 − planned 3 = −6 plus what is earned.
+    /// By hand: hired 8 October 2025, October has 24 days × 0.07 = 1.68 and each later month gives 2.08.
+    /// The summary is about the end of February: 1.68 + 4 × 2.08 = 10, so 4. The tile is read on
+    /// 16 February, which has not ended: 1.68 + 3 × 2.08 = 7.92, so 1.92.
+    /// <para><b>Red conditions.</b> A month that counts from its first day puts 4 on the tile. Deliberate
+    /// error: the planned days are left out for a year without a settlement; the tile says 4.92.</para>
     /// </summary>
     [Fact]
     [Trait("S157", "GUARD")]
-    public async Task UnsettledYear_StillEmployed_FourOnTileAndSummary()
+    public async Task UnsettledYear_StillEmployed_FourAtMonthEnd_1Point92OnTheTile()
     {
         var person = await _fx.NewPersonAsync();
         await _fx.HiredAsync(person, new DateOnly(2025, 10, 8));
@@ -298,7 +299,7 @@ public sealed class LeaverDebtBalanceTests : IClassFixture<LeaverDebtBalanceTest
         var overview = await GetOverviewAsync(self, person, 2026);
         var summary = await GetSummaryVacationAsync(self, person, 2026, 2);
 
-        Assert.Equal(4m, overview.GetProperty("tiles").GetProperty("ferieRemaining").GetDecimal());
+        Assert.Equal(1.92m, overview.GetProperty("tiles").GetProperty("ferieRemaining").GetDecimal());
         Assert.Equal(10m, summary.GetProperty("earned").GetDecimal());
         Assert.Equal(4m, summary.GetProperty("remaining").GetDecimal());
         Assert.Equal(JsonValueKind.Null, summary.GetProperty("settlement").ValueKind);
@@ -333,7 +334,7 @@ public sealed class LeaverDebtBalanceTests : IClassFixture<LeaverDebtBalanceTest
         overview.GetProperty("categories").EnumerateArray()
             .Single(c => c.GetProperty("type").GetString() == type);
 
-    private static string Snapshot(
+    internal static string Snapshot(
         decimal earned, decimal carried, decimal used, decimal planned, bool terminated,
         bool deferred = false) =>
         JsonSerializer.Serialize(
@@ -390,10 +391,10 @@ public sealed class LeaverDebtBalanceTests : IClassFixture<LeaverDebtBalanceTest
                 await _harness.DisposeAsync();
         }
 
-        public async Task<string> NewPersonAsync()
+        public async Task<string> NewPersonAsync(string agreement = "AC")
         {
             var id = "emp_s157_debt_" + Guid.NewGuid().ToString("N")[..8];
-            await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, id, Org, "AC", "OK24");
+            await RegressionSeed.SeedEmployeeAsync(_harness.ConnectionString, id, Org, agreement, "OK24");
             return id;
         }
 
@@ -465,7 +466,7 @@ public sealed class LeaverDebtBalanceTests : IClassFixture<LeaverDebtBalanceTest
                 ("e", person), ("y", year), ("state", state), ("trigger", trigger),
                 ("snapshot", snapshot), ("forfeit", forfeit));
 
-        private Task ExecAsync(string sql, params (string Name, object Value)[] parameters) =>
+        public Task ExecAsync(string sql, params (string Name, object Value)[] parameters) =>
             S120ContractAssert.ExecAsync(_harness.ConnectionString, sql, parameters);
     }
 }

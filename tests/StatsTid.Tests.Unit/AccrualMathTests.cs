@@ -13,8 +13,7 @@ namespace StatsTid.Tests.Unit;
 /// quota, the sum never exceeds it, only the twelve months from the year start count, and the total is
 /// rounded once, to two decimals, ties to even.</para>
 ///
-/// <para>Only <see cref="AMonthUnderWay_CountsToItsEnd_4Point16On15October"/> reads a day inside a month
-/// that is not the person's own last day: what such a month gives is a separate question (15610).</para>
+/// <para>A month counts when it has ended, on its last day; for a leaver, on the last employed day.</para>
 /// </summary>
 public class AccrualMathTests
 {
@@ -81,15 +80,98 @@ public class AccrualMathTests
     // ── the month that is not over ──
 
     /// <summary>
-    /// Employed for the whole year, read on 15 October 2025: September 2.08 and the whole of October 2.08,
-    /// 4.16. The month under way counts to its end, as before S156. The owner has not decided what it should
-    /// give (Question 1): 15610-T REWRITES this row to the answer.
-    /// GUARD: mutation is AccrualMath.LastDayCounted answering null until the last employed day has come (2.08).
+    /// Employed for the whole year, read on 15 October 2025: September 2.08, and nothing for October, which
+    /// has not ended. Red conditions: a month that counts from its first day gives 4.16.
     /// </summary>
     [Fact]
-    [Trait("S156", "GUARD")]
-    public void AMonthUnderWay_CountsToItsEnd_4Point16On15October()
-        => Assert.Equal(4.16m, Earned(Vacation, 25m, VacationYear, D(2025, 10, 15)));
+    [Trait("S159", "RED")]
+    public void AMonthUnderWay_DoesNotCount_2Point08On15October()
+        => Assert.Equal(2.08m, Earned(Vacation, 25m, VacationYear, D(2025, 10, 15)));
+
+    /// <summary>
+    /// Vacation read inside a month that has not ended, or whose last day for the person has not come. A whole
+    /// month 2.08; 1 to 20 October 20 x 0.07 = 1.40; 20 to 31 October 12 x 0.07 = 0.84. Red conditions: a month
+    /// that counts from its first day gives 2.08, 4.16, 4.16, 6.24, 3.48, 0.84 and 0.84.
+    /// </summary>
+    [Theory]
+    [Trait("S159", "RED")]
+    [InlineData("2025-09-01", null, "2025-09-15", "0")]
+    [InlineData("2025-09-01", null, "2025-10-14", "2.08")]
+    [InlineData("2025-09-01", null, "2025-10-30", "2.08")]
+    [InlineData("2025-09-01", null, "2025-11-01", "4.16")]
+    [InlineData("2025-09-01", "2025-10-20", "2025-10-19", "2.08")]
+    [InlineData("2025-10-20", null, "2025-10-15", "0")]
+    [InlineData("2025-10-20", null, "2025-10-25", "0")]
+    public void AMonthNotOver_GivesNothingYet(string hired, string? lastDay, string asOf, string expected)
+        => AssertEarned(hired, lastDay, asOf, expected);
+
+    /// <summary>
+    /// The month counts ON its last day, and for a leaver on the last employed day, not at the calendar
+    /// month's end. GUARD: mutations are a month that counts only from the day after (2.08, 4.16, 3.48 and
+    /// 0.84 are missing their last month) and a leaver's last month that waits for the month's end (2.08 on
+    /// 20 and 25 October).
+    /// </summary>
+    [Theory]
+    [Trait("S159", "GUARD")]
+    [InlineData("2025-09-01", null, "2025-09-30", "2.08")]
+    [InlineData("2025-09-01", null, "2025-10-31", "4.16")]
+    [InlineData("2025-09-01", "2025-10-20", "2025-10-20", "3.48")]
+    [InlineData("2025-09-01", "2025-10-20", "2025-10-25", "3.48")]
+    [InlineData("2025-10-20", null, "2025-10-31", "0.84")]
+    public void AMonthCounts_OnItsLastDay(string hired, string? lastDay, string asOf, string expected)
+        => AssertEarned(hired, lastDay, asOf, expected);
+
+    private static void AssertEarned(string hired, string? lastDay, string asOf, string expected)
+        => Assert.Equal(decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            Earned(Vacation, 25m, VacationYear, DateOnly.Parse(asOf), DateOnly.Parse(hired),
+                lastDay is null ? null : DateOnly.Parse(lastDay)));
+
+    /// <summary>
+    /// The date shown beside the number, vacation year 2025. It is the end of the person's last credited month;
+    /// from the last employed day on it is the date read, never the leaving date (ADR-040 D7); null when nothing
+    /// is credited. Red conditions: a date taken from the calendar gives a date in the null rows, and a
+    /// leaving date shown gives 2025-10-20 for 25 October.
+    /// </summary>
+    [Theory]
+    [Trait("S159", "RED")]
+    [InlineData("2025-09-01", null, "2025-09-15", null)]
+    [InlineData("2025-09-01", null, "2025-09-30", "2025-09-30")]
+    [InlineData("2025-09-01", null, "2025-10-15", "2025-09-30")]
+    [InlineData("2025-09-01", null, "2025-10-31", "2025-10-31")]
+    [InlineData(null, null, "2026-08-31", "2026-08-31")]
+    [InlineData("2025-10-20", null, "2025-10-25", null)]
+    [InlineData("2025-10-20", null, "2025-11-05", "2025-10-31")]
+    [InlineData("2025-09-01", "2025-10-20", "2025-10-19", "2025-09-30")]
+    [InlineData("2025-09-01", "2025-10-20", "2025-10-20", "2025-10-20")]
+    [InlineData("2025-09-01", "2025-10-20", "2025-10-25", "2025-10-25")]
+    [InlineData("2025-09-01", "2025-10-31", "2025-12-15", "2025-12-15")]
+    [InlineData("2024-01-01", "2025-06-30", "2025-10-15", null)]
+    public void EarnedThrough_IsThePersonsOwnDate(string? hired, string? lastDay, string asOf, string? expected)
+    {
+        static DateOnly? Date(string? text) => text is null ? null : DateOnly.Parse(text);
+        Assert.Equal(Date(expected),
+            AccrualMath.EarnedThrough(VacationYear, Date(hired), DateOnly.Parse(asOf), Date(lastDay)));
+    }
+
+    /// <summary>Another monthly type follows the same rule while its earning year runs: read on 15 October,
+    /// nine whole months, 9 x 0.42 = 3.78. Red conditions: 4.20.</summary>
+    [Fact]
+    [Trait("S159", "RED")]
+    public void SpecialHoliday_InsideTheEarningYear_AMonthUnderWayDoesNotCount()
+        => Assert.Equal(3.78m, Earned(SpecialHoliday, 5m, Calendar2025, D(2025, 10, 15)));
+
+    /// <summary>
+    /// Særlige feriedage are taken after their earning year, so a date inside a month gives the whole year's
+    /// figure: hired 1 July 2025, 6 x 0.42 = 2.52. GUARD: mutation is judging the earning year's months by the
+    /// day of the month read.
+    /// </summary>
+    [Theory]
+    [Trait("S159", "GUARD")]
+    [InlineData(2026, 5, 6)]
+    [InlineData(2026, 5, 15)]
+    [InlineData(2027, 4, 14)]
+    public void SpecialHoliday_InsideAMonthOfTheTakingPeriod_IsTheWholeEarningYear(int y, int m, int d)
+        => Assert.Equal(2.52m, Earned(SpecialHoliday, 5m, Calendar2025, D(y, m, d), hired: D(2025, 7, 1)));
 
     /// <summary>Red conditions: today 25/12 = 2.0833... . Hired 2 March: 30 of 31 days is
     /// 30 x 0.07 = 2.10, held at 2.08.</summary>
