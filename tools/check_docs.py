@@ -17,6 +17,8 @@ HARD checks (exit 1 on failure):
   5. Shortcut tags: every `shortcut(<tag>):` comment in tracked code is in the
      valid form and backed by a row in its register (PAT-032); `pending` never
      reaches master. Git-based; skipped gracefully if git is unavailable.
+  6. Law sources: the list in docs/references/legal-sources.md is well formed, and no
+     checked file names a replaced law text alone (check_law_sources.py, offline).
 
 SOFT checks (report-only warnings, never fail):
   4. Doc freshness: docs carrying an `<!-- anchor-sprint: N -->` marker that
@@ -31,6 +33,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # an embedded python does not add it
+import check_law_sources  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 KB = REPO / "docs" / "knowledge-base"
@@ -286,6 +291,14 @@ def check_shortcuts() -> None:
         print(f"[ok] shortcuts: {len(found)}, all registered")
 
 
+def check_legal_sources() -> None:
+    errors = check_law_sources.offline(check_law_sources.read_files(REPO))
+    if errors:
+        failures.append("law sources (check_law_sources.py):\n    " + "\n    ".join(errors))
+    else:
+        print("[ok] law sources")
+
+
 def main() -> int:
     print("== StatsTid doc consistency check ==")
     check_db_schema()
@@ -293,6 +306,7 @@ def main() -> int:
     check_sprint_inventory()
     check_freshness()
     check_shortcuts()
+    check_legal_sources()
 
     if warnings:
         print("\nWARNINGS (report-only):")
