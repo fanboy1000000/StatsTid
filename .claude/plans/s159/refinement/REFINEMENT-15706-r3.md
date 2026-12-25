@@ -202,7 +202,7 @@ None for the owner. He may want to change assumptions 1 and 2, and is told that 
 | D | `ux`, after the types | Tile, list, form, the employee's line; criteria 17, 22 and 24 (the tile), and the texts of 3, 5, 18, 20 and 23 | M |
 | Records | Orchestrator | ADR-033 D6 amended, HRP-034, the event catalogue, QUAL-369 and QUAL-372; QUAL-383 and 384 are written | S |
 
-Order: A, then the tests, B, C, D. One owner at a time for `VacationSettlementService.cs`. **B and C both get a security review.** If something must be cut: point 9 of the approach first, then the list of latest recalculations. The employee's line is not cut; the owner decided it.
+Order: A, then the tests, B, C, D. One owner at a time for `VacationSettlementService.cs`. **B and C both get a security review.** If something must be cut: point 9 of the approach first. The employee's line is not cut; the owner decided it.
 
 ## Readiness: READY
 
