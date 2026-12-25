@@ -294,6 +294,23 @@ public sealed class VacationDebtDecisionTests : IClassFixture<VacationDebtWorld>
         Assert.Equal("0", await _w.DecisionCountAsync(person));
     }
 
+    /// <summary>An unknown person gets the scope check's 403, like somebody outside the caller's organisations, so
+    /// the answer does not tell whether the person exists.
+    /// <para><b>Red:</b> another answer than the 403.</para></summary>
+    [Fact]
+    public async Task UnknownPerson_403_NothingStored()
+    {
+        var org = NewOrg();
+        var host = _w.At(Clock);
+        await _w.PersonAsync(org); // the organisation exists
+        using var hr = Hr(host, org);
+
+        using var refused = await SendAsync(hr, Decision("nobody_" + org, 2025, "GIVEN_UP", 21.99m, 0m, 25m));
+
+        await ExpectAsync(refused, HttpStatusCode.Forbidden);
+        Assert.Equal("0", await _w.DecisionCountAsync("nobody_" + org));
+    }
+
     /// <summary>Criterion 12: HR without a LocalHR scope has no list either (403), and a leaver is decided by HR
     /// while the row says the person has left, with no date.</summary>
     [Fact]

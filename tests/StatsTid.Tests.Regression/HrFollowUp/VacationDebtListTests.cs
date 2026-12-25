@@ -278,6 +278,24 @@ public sealed class VacationDebtListTests : IClassFixture<VacationDebtWorld>
         Assert.Empty(Items(list, noProfile));
     }
 
+    /// <summary>Days are registered in a year that ended before the person was hired: nothing is missing, but the
+    /// year cannot be worked out. The entry says OTHER, and the hire date stays out of it.
+    /// <para><b>Red:</b> the fault is reported as a missing input.</para></summary>
+    [Fact]
+    public async Task HiredAfterTheYearEnded_CannotBeWorkedOut_Other()
+    {
+        var org = NewOrg();
+        var host = _w.At(Noon(2026, 10, 12));
+        var person = await _w.PersonAsync(org, hired: new DateOnly(2026, 9, 15), prefix: "late");
+        await _w.TakenAsync(person, 2025, 2m);
+        using var hr = Hr(host, org);
+
+        var list = await ListAsync(hr);
+
+        AssertCannot(list.GetProperty("cannotCompute").EnumerateArray().ToList(), person, "OTHER");
+        Assert.Empty(Items(list, person));
+    }
+
     private static void AssertCannot(List<JsonElement> failed, string person, string missing)
     {
         var entry = Assert.Single(failed, f => f.GetProperty("employeeId").GetString() == person);
