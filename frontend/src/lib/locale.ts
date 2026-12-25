@@ -23,6 +23,17 @@ export function formatDaLongDate(iso: string): string {
   }
 }
 
+/** "2026-09-30" -> "30. september", read from the string so no time zone can move the day.
+ * Returns null for anything that is not a well-formed `YYYY-MM-DD`. */
+export function formatDaDayMonth(iso: string | null | undefined): string | null {
+  const m = typeof iso === 'string' ? /^\d{4}-(\d{2})-(\d{2})$/.exec(iso) : null
+  if (!m) return null
+  const month = Number(m[1])
+  const day = Number(m[2])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  return `${day}. ${DANISH_MONTHS[month - 1].toLowerCase()}`
+}
+
 /** S146 / TASK-14608 — shared empty-state text for a flex balance with no settled (paid) month. */
 export const NO_SETTLED_MONTH = 'ingen afregnet måned'
 

@@ -35,6 +35,8 @@ function overview(child: { eligible: boolean; days: number | null; callHome: boo
       flexBalance: null,
       flexBalanceMonth: null,
       ferieRemaining: 22,
+      ferieBasis: 'EARNED',
+      ferieEarnedThrough: '2026-02-28',
       careDayRemaining: 1,
       seniorDayRemaining: null,
       sickDaysYtd: 0,
