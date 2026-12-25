@@ -12,7 +12,7 @@ Be event-sourced
 Be replayable
 Support historical recalculation
 Support OK version transitions (e.g. OK24 → OK26)
-Support multi-organization hierarchy (Ministry → Styrelse → Afdeling → Team)
+Support multi-organization hierarchy (Ministry (MAO) → Organisation → units; ADR-038)
 Support 5-role access control scoped to organizations
 Support local configuration within central agreement constraints
 Support GlobalAdmin-managed agreement configuration with draft/active/archived lifecycle
@@ -118,7 +118,7 @@ The Danish state operates a multi-org hierarchy with varying degrees of centrali
 
 System must support:
 Hierarchical organization types: Ministry (MAO) → Organisation (for example a styrelse) → units of five kinds: direktion, område, kontor, team, enhed (ADR-038)
-Each organization has a parent reference and a materialized path for efficient subtree queries
+Each organization has a parent reference and a materialized path, used to build and list the tree; who may do what follows the named Organisations, not the path (ADR-035)
 Organizations are linked to agreements (agreement_code, ok_version)
 Some ministries have centralized HR; each HR person is assigned every Organisation they serve by name, and gets no access from the place in the tree (ADR-035)
 Scope-based authorization compares the target Organisation with the assigned ones; it never resolves a subtree (ADR-035)
@@ -142,7 +142,7 @@ System must implement 5 roles with organization-scoped access control.
 | **Global Admin** | All organizations | Manage state agreements (create, configure, publish, archive — see §I), manage OK version transitions (e.g. OK24 → OK26), create/manage organizations, manage all users |
 | **Local Admin** | Assigned Organisation(s) | Configure local settings within central agreement constraints, manage local users |
 | **Local HR** | Assigned Organisation(s) | View/edit all employees' time registrations within scope, organization statistics, employee management |
-| **Local Leader** | The employees they are the assigned approver for, by reporting line or as unit leader (ADR-027, ADR-035) | Approve/reject time registration periods, employee oversight (sick days, vacation balances) |
+| **Local Leader** | The employees they are the assigned approver for, by reporting line or as unit leader (ADR-027, ADR-035). *Today a leader can also read about other employees in the same Organisation; whether that stays is open (SEC-006)* | Approve/reject time registration periods, employee oversight (sick days, vacation balances) |
 | **Employee** | Own data only | Register time, view own registrations, submit periods for approval, view own balances |
 
 Authorization constraints:
@@ -282,6 +282,8 @@ When an employee registers time in Skema, the UI must perform **client-side rest
 1. **Show an inline warning** on the time entry explaining the situation: e.g. "Denne registrering giver kun 8 timers sammenhængende hvile i de 24 timer før arbejdet slutter onsdag 11. marts kl. 14:00. Hvile under 11 timer registreres som et hviletidsbrud, der er synligt for din leder og kan udløse kompenserende hvile."
 2. **Prompt the employee to decide**: Present the `VoluntaryUnsocialHours` toggle directly in the warning context — not buried in a settings menu. The employee makes an active, informed choice at the moment of registration.
 3. **Show the consequence**: If the employee does NOT mark it as voluntary, the warning should clarify that the registration will be flagged as a rest period breach, visible to their leader, and may trigger compensatory rest.
+
+*Items 2 and 3 are not built: see the note under "Voluntary Unsocial Hours".*
 
 This feedback loop ensures employees are aware of the compliance impact before submitting, and makes the voluntary/involuntary distinction a natural part of the registration flow rather than an afterthought.
 
@@ -436,7 +438,7 @@ The system must explicitly model the choice between time-off compensation (afspa
 #### Wage Type Mapping
 - OVERTIME_50_PAYOUT → SLS code (monetary)
 - OVERTIME_50_AFSPADSERING → SLS code (time-off)
-- ~~OVERTIME_100_PAYOUT~~, ~~OVERTIME_100_AFSPADSERING~~: retire *(S147, 2026-10-30: ADR-043 D4, D8; owner-approved spec update. Overtime is a flat +50 %, so there is no 100 % rate. Decided; the line retires in S148 stage 1, the wage types in stage 2)*
+- ~~OVERTIME_100_PAYOUT~~, ~~OVERTIME_100_AFSPADSERING~~: retire *(S147, 2026-10-30: ADR-043 D4, D8; owner-approved spec update. Overtime is a flat +50 %, so there is no 100 % rate. The 100 % rate left the calculation in S150; the wage types retire in stage 2)*
 - MERARBEJDE_PAYOUT → SLS code
 - MERARBEJDE_AFSPADSERING → SLS code
 - These must be added to the wage_type_mappings table

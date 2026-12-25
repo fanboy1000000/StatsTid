@@ -41,6 +41,7 @@ Codex reached its usage limit after the first review of the requirements, and an
 | 15904 | owed | APPROVED 0/0/1 | – |
 | 15706 (requirements, plan) | owed | A-W-W 0/6/12, 0/1/7; plan 0/3/9, 0/1/4; contract APPROVED | Rulings 25 to 34 |
 | 15706 (code) | owed | A+B A-W-W 0/1/7, security APPROVED; C+D A-W-W 0/2/8; fixes APPROVED 0/0/3 | Rulings 35 to 40, QUAL-383, 384 |
+| 15806 (system target) | owed | A-W-W 0/2/4, all taken; T1 as today's state, not as a requirement | QUAL-385 |
 | 15908 (research) | owed | A-W-W 0/1/4 | Ruling 30 |
 | 15905 (research) | owed | A-W-W 0/4/4 | Ruling 19 |
 
