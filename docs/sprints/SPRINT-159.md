@@ -22,7 +22,8 @@ Codex reached its usage limit after the first review of the requirements, and an
 - **2026-12-25, vacation in advance (QUAL-382):** option A. Employee and leader are both told, and the leader's approval is the agreement, which StatsTid stores. Built in the next sprint.
 - **2026-12-25, care days (QUAL-381):** option A. Whole and half days; not single hours. Built in the next sprint.
 - **2026-12-25, `SYSTEM_TARGET.md` (TASK-15806):** yes to E1 to E7 and E9 (`REFINEMENT-s158-r2.md`, Part E, group 1): the text catches up, no requirement changes.
-- **Open:** weekly periods (E7w), then the child's sick days (E8).
+- **2026-12-25, weekly periods (E7w):** yes, they leave the requirements. A month is approved as a whole.
+- **Open:** the child's sick days (E8).
 
 ## Plan Review
 
@@ -72,4 +73,4 @@ Codex reached its usage limit after the first review of the requirements, and an
 | TASK-15907 | Research: what three circulars from December 2026 change (HK, care days, særlige feriedage) | done: QUAL-380, 381; nothing built yet |
 | TASK-15908 | Research: vacation earned during unpaid leave | done: QUAL-383; reviewed by Fable (A-W-W 0/1/4, taken) |
 | TASK-15706 | HR sees and settles days owed from an earlier year | built and merged; approved by Fable, code and security; full CI green (run 51816011929, 17 of 17, at 14727f01); Codex owed |
-| TASK-15806 | Lines in `SYSTEM_TARGET.md` | group 1 written; E7w and E8 wait for the owner; Codex owed |
+| TASK-15806 | Lines in `SYSTEM_TARGET.md` | group 1 and E7w written; E8 waits for the owner; Codex owed |

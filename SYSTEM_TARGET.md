@@ -188,7 +188,7 @@ Local config changes are effective after re-evaluation (not retroactive by defau
 Time registrations must be approved by a leader before payroll export.
 
 System must support:
-Period types: weekly or monthly
+Period types: monthly
 Period status lifecycle: DRAFT → EMPLOYEE_APPROVED → APPROVED or REJECTED. A sent or approved month can be reopened to DRAFT until it is exported to payroll; a rejected month is edited and sent again. SUBMITTED exists only on older rows
 Employees submit their own periods
 Leaders approve/reject periods for employees. The system routes pending approvals to the employee's designated manager (ADR-027). Approval **authority** (ADR-035 flat model): the designated/effective approver — via the ADR-027 edge, including a unit leader — OR an HR/Admin actor by org-scope over the employee's Organisation. The unfloored leader-by-org-scope approval branch and the per-tree REQUIRED-mode `428` org-scope-fallback confirmation (ADR-027 D11) were retired in S94.
