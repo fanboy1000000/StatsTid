@@ -40,7 +40,7 @@ public sealed record SettlementDispositionInfo(
     [property: AllowedValues("FORFEIT", "DEFER", "MODREGNING", "WAIVED", "FERIEHINDRING")]
     string? ReviewDisposition,
     decimal? ClaimDispositionDays,  // non-null iff MODREGNING/WAIVED
-    decimal DaysOwed);              // a debt still waiting for a decision (VacationDebt), as a positive number; else 0
+    decimal DaysOwed);              // the debt shown (VacationDebt), as a positive number; else 0
 
 /// <summary>One element of <see cref="BalanceSummaryResponse.Entitlements"/> — the 10-member
 /// per-entitlement row. <paramref name="Settlement"/> is null for an unsettled year (the S117
