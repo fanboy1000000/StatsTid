@@ -211,8 +211,8 @@ describe('the list', () => {
   it('criterion 3: says which days the settlement moved or paid out', async () => {
     serve({ items: [item({ daysOwed: 0.01, daysMovedOn: 3 }), item({ employeeId: 'bo', employeeName: 'Bo Berg', daysPaidOut: 3 })] })
     renderPage()
-    expect(await block('mette')).toHaveTextContent('Ved opgørelsen blev 3 dage overført til næste ferieår. De er ikke med i tallet. Se listen over rettelser.')
-    expect(screen.getByTestId('list-vacation-debts')).toHaveTextContent('Ved opgørelsen blev 3 dage udbetalt. De er ikke med i tallet. Se listen over rettelser.')
+    expect(await block('mette')).toHaveTextContent('Ved opgørelsen blev 3 dage overført til næste ferieår. Det er ikke med i tallet. Se listen over rettelser.')
+    expect(screen.getByTestId('list-vacation-debts')).toHaveTextContent('Ved opgørelsen blev 3 dage udbetalt. Det er ikke med i tallet. Se listen over rettelser.')
   })
 
   it.each([
@@ -253,7 +253,7 @@ describe('the list', () => {
     serve({ items: [CHANGED, item({ state: 'CHANGED', earned: 25, taken: 28.01, decision: decision({ outcome: 'GIVEN_UP' }) })] })
     renderPage()
     expect(await row('jonas')).toHaveTextContent('Afgørelsen passer ikke længere: 3,01 dage dengang, 0 nu.')
-    expect(await row('mette')).toHaveTextContent('Tallene bag de 3,01 dage er ændret')
+    expect(await row('mette')).toHaveTextContent('Skylder stadig 3,01 dage, men tallene bag er ændret')
   })
 
   it('criterion 18: one\'s own case has no form and no reason; a leaver is marked', async () => {

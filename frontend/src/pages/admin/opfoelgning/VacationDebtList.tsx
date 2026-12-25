@@ -28,7 +28,7 @@ function statusText({ state, daysOwed, decision }: VacationDebtItem): string {
     case 'CHANGED':
       if (!decision) return ''
       return decision.daysOwed === daysOwed
-        ? `Tallene bag de ${owedDays(daysOwed)} er ændret`
+        ? `Skylder stadig ${owedDays(daysOwed)}, men tallene bag er ændret`
         : `Afgørelsen passer ikke længere: ${owedDays(decision.daysOwed)} dengang, ${formatOwedFigure(daysOwed)} nu.`
     case 'CLAIMED':
       return 'Løn kræves tilbage'
@@ -296,9 +296,9 @@ export function VacationDebtList({
                 own && 'Din egen sag skal afgøres af en anden i HR.',
                 item.hasLeft && 'Medarbejderen er fratrådt og kan ikke se sagen i StatsTid.',
                 item.daysMovedOn > 0 &&
-                  `Ved opgørelsen blev ${owedDays(item.daysMovedOn)} overført til næste ferieår. De er ikke med i tallet. Se listen over rettelser.`,
+                  `Ved opgørelsen blev ${owedDays(item.daysMovedOn)} overført til næste ferieår. Det er ikke med i tallet. Se listen over rettelser.`,
                 item.daysPaidOut > 0 &&
-                  `Ved opgørelsen blev ${owedDays(item.daysPaidOut)} udbetalt. De er ikke med i tallet. Se listen over rettelser.`,
+                  `Ved opgørelsen blev ${owedDays(item.daysPaidOut)} udbetalt. Det er ikke med i tallet. Se listen over rettelser.`,
               ].filter((note): note is string => typeof note === 'string')
               return (
                 <Fragment key={key}>
