@@ -42,6 +42,7 @@ window away from being unrecoverable.
 | F14 | A customary-day write holds the exclusive pay-inputs lock for its whole transaction: since TASK-15051 it re-derives every covered employee's bookings on the days whose custom changes, one employee at a time with about thirty statements per re-derived booking day, so payroll and every dated writer wait for the whole write (S150, TASK-15011; re-scoped at TASK-15051's merge) | **OPEN — registered, revisit** (R-5a-73; R-5a-151 item 1). The hand-off's per-day reads are retired (set-based since TASK-15051). **Measured:** 1.0-1.5 s for the demo world's 1,925 covered employees; 60 s for 3,251 employees with 6,459 booking days re-derived. **Medium.** Upgrade before one write can re-derive about 3,000 booking days (about 30 s, F9's cliff), or with F12's upgrade. See below |
 | F15 | The holiday calendar rebuilds a year's holidays on every `IsHoliday` call: about 45 % of the monthly core's time and most of its allocations (S150, TASK-15030) | **OPEN — registered, revisit** (measured, not fixed: small against one HTTP round trip per month). Upgrade: a per-year cache or a precomputed lookup, when a bulk recalculation is timed. See below |
 | F16 | The year overview reads the employment record once per working day: 512 of the 680 database commands of one page load (S155, TASK-15507) | **OPEN — registered, revisit** (older than S155, counted there). See below |
+| F17 | HR's list of vacation debts works out one person-year at a time: 9.3 seconds for 2,000 people (S159, TASK-15706) | **FIXED in S159, before it shipped:** 0.15 seconds. It can come back. See below |
 
 ---
 
@@ -530,6 +531,23 @@ year, the same with 1 and with 60 days of absence. S155's own calculation reads 
 
 **Disposition: registered, revisit.** Upgrade: let the norm loop take its records from the same timeline; the page then makes
 about 170 commands. The test's limits of 256 and 680 go down with it.
+
+## F17 — the list of vacation debts (S159, recorded 2026-12-25)
+
+One organisation, 2,000 people, one finished year each, 20 with a debt; median of five reads on a private PostgreSQL 16.
+Limit: 2 seconds (`VacationDebtTimingTests`).
+
+| Version | Time |
+|---|---|
+| Every year with vacation taken is worked out in full | 9,325 ms |
+| Years where nothing can be owed are set aside first | 147 ms |
+
+**How.** Somebody who took no more than they would have earned with the lowest yearly quota of any agreement, plus the
+days brought in, owes nothing. The rule itself is not written twice. A year with a decision is never set aside.
+
+**It can come back.** Every vacation quota is 25 days today. One agreement with a much lower quota makes the shortcut set
+almost nobody aside, and the timing test seeds its own rows, so it would not notice. One person's year overview became 3 to
+20 ms slower; its command limit is 681 now (one read for the debts).
 
 ## Standing convention
 

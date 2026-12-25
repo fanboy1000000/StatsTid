@@ -191,6 +191,8 @@ No page in source is unrouted. (`EntitlementConfigEditor` was deleted in S152, T
 
 **New in S153:** the eleventh tile, "Ikke modtaget af løn", and its list: months, corrections and payouts that payroll has not received, in one read. The list is read-only; there is no "send now" (owner OQ-1 = B). The tile says "Henter…" while the read is out and "Kunne ikke hentes" when it fails, never "0 sager". Since S156 all eleven tiles do (QUAL-322), and one line above them, "N af 11 kunne ikke hentes." with "Prøv igen", reads only the failed ones again. It never carries urgency colour.
 
+**New in S159:** the twelfth tile, "Skyldige feriedage", with a list and a form (`VacationDebtList.tsx`): who owes vacation days from a finished year, why, and what HR decided. `ArsoversigtPage` shows the employee the days and the outcome, never the reason.
+
 ## Hooks (`src/hooks/`)
 
 | Hook | Description |

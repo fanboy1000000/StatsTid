@@ -59,7 +59,7 @@ type Outcome = 'CLAIMED' | 'GIVEN_UP' | 'WITHDRAWN'
 
 /** What HR has written for the one open case. It lives in the list, so a refused save and the
     reading that follows keep it. */
-// shortcut(pending): leaving the list or opening another case drops the draft, and "Log ud" does not wait for
+// shortcut(QUAL-BF-035): leaving the list or opening another case drops the draft, and "Log ud" does not wait for
 // this save (lib/pageSaves.ts); upgrade when HR reports a lost reason text or an unseen refusal.
 interface Draft {
   key: string

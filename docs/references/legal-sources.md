@@ -76,7 +76,7 @@ Questions no source settles. Until they are answered, the middle column is our o
 
 | Question | What StatsTid does meanwhile | Decided in |
 |---|---|---|
-| What happens to vacation taken in advance and not earned back by 31 August, when the person stays? May the employer claim money, and may the two agree to repay in next year's days? | The debt is set to 0 at year-end and nobody is told (QUAL-372) | Not decided: QUAL-372, TASK-15706. [Research](vacation-debt-year-end-research.md) |
+| What happens to vacation taken in advance and not earned back by 31 August, when the person stays? May the employer claim money, and may the two agree to repay in next year's days? | HR sees the debt and decides: claimed back or given up, with a warning when the vacation was agreed. No days are moved, no pay is deducted | S159, TASK-15706 (owner, 2026-12-25). [Research](vacation-debt-year-end-research.md) |
 | Is a leader's approval of the month enough as the agreement that § 7 requires for vacation in advance? No source says so | It counts as the agreement, without a warning | A code comment only (`SkemaEndpoints.cs`) |
 | Where does the 7-day period for the weekly rest day start, and does it roll? | Fixed blocks of 7 days from the 1st of the month; known to be wrong in cases | QUAL-256 |
 | What does "døgn" mean in "not 2 døgn in a row" for a shortened rest? | Not checked | QUAL-254 |
