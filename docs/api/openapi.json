@@ -5364,6 +5364,97 @@
         }
       }
     },
+    "/api/hr/follow-up/vacation-debts": {
+      "get": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.VacationDebtListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/vacation-debts/{employeeId}/{entitlementYear}/decision": {
+      "put": {
+        "tags": [
+          "StatsTid.Backend.Api"
+        ],
+        "parameters": [
+          {
+            "name": "employeeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entitlementYear",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.DecideVacationDebtRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.VacationDebtDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "412": {
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "description": "Unprocessable Content"
+          },
+          "428": {
+            "description": "Precondition Required"
+          }
+        }
+      }
+    },
     "/api/vacation-settlements/{employeeId}/{entitlementType}/{entitlementYear}/resolve": {
       "post": {
         "tags": [
@@ -7464,6 +7555,41 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.DecideVacationDebtRequest": {
+        "required": [
+          "broughtIn",
+          "cause",
+          "earned",
+          "outcome",
+          "reason",
+          "taken"
+        ],
+        "type": "object",
+        "properties": {
+          "cause": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "earned": {
+            "type": "number",
+            "format": "double"
+          },
+          "broughtIn": {
+            "type": "number",
+            "format": "double"
+          },
+          "taken": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -9995,6 +10121,7 @@
         "required": [
           "ageAnchor",
           "ageDays",
+          "debtDecisionOutcome",
           "employeeId",
           "entitlementType",
           "entitlementYear",
@@ -10067,6 +10194,15 @@
           },
           "primaryOrgId": {
             "type": "string"
+          },
+          "debtDecisionOutcome": {
+            "enum": [
+              "CLAIMED",
+              "GIVEN_UP",
+              "WITHDRAWN"
+            ],
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -12480,6 +12616,208 @@
         },
         "additionalProperties": false
       },
+      "StatsTid.Backend.Api.Contracts.VacationDebtCannotComputeItem": {
+        "required": [
+          "employeeId",
+          "employeeName",
+          "entitlementYear",
+          "missing"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "entitlementYear": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing": {
+            "enum": [
+              "AGREEMENT",
+              "PROFILE",
+              "VACATION_RULES",
+              "OTHER"
+            ],
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.VacationDebtCorrection": {
+        "required": [
+          "kind",
+          "on"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "HIRE_DATE",
+              "DAYS_RECALCULATED"
+            ],
+            "type": "string"
+          },
+          "on": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.VacationDebtDecisionResponse": {
+        "required": [
+          "cause",
+          "daysOwed",
+          "outcome",
+          "reason",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "cause": {
+            "enum": [
+              "AGREED_ADVANCE",
+              "ERROR_OR_CORRECTION"
+            ],
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "CLAIMED",
+              "GIVEN_UP",
+              "WITHDRAWN"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysOwed": {
+            "type": "number",
+            "format": "double"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.VacationDebtItem": {
+        "required": [
+          "ageDays",
+          "broughtIn",
+          "corrections",
+          "daysMovedOn",
+          "daysOwed",
+          "daysPaidOut",
+          "decision",
+          "earned",
+          "employeeId",
+          "employeeName",
+          "entitlementYear",
+          "hasLeft",
+          "state",
+          "taken"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string"
+          },
+          "employeeName": {
+            "type": "string"
+          },
+          "entitlementYear": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "enum": [
+              "WAITING",
+              "CHANGED",
+              "CLAIMED",
+              "GIVEN_UP",
+              "WITHDRAWN"
+            ],
+            "type": "string"
+          },
+          "daysOwed": {
+            "type": "number",
+            "format": "double"
+          },
+          "earned": {
+            "type": "number",
+            "format": "double"
+          },
+          "broughtIn": {
+            "type": "number",
+            "format": "double"
+          },
+          "taken": {
+            "type": "number",
+            "format": "double"
+          },
+          "daysMovedOn": {
+            "type": "number",
+            "format": "double"
+          },
+          "daysPaidOut": {
+            "type": "number",
+            "format": "double"
+          },
+          "ageDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hasLeft": {
+            "type": "boolean"
+          },
+          "corrections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.VacationDebtCorrection"
+            }
+          },
+          "decision": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.VacationDebtDecisionResponse"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.VacationDebtListResponse": {
+        "required": [
+          "cannotCompute",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.VacationDebtItem"
+            }
+          },
+          "cannotCompute": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.VacationDebtCannotComputeItem"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "StatsTid.Backend.Api.Contracts.VacationTransferAgreementCannotComputeItem": {
         "required": [
           "employeeId",
@@ -12898,6 +13236,7 @@
           "months",
           "tiles",
           "today",
+          "vacationDebts",
           "year"
         ],
         "type": "object",
@@ -12928,6 +13267,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.YearOverviewCategory"
+            }
+          },
+          "vacationDebts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTid.Backend.Api.Contracts.YearOverviewVacationDebt"
             }
           }
         },
@@ -13005,6 +13350,41 @@
           },
           "seniorDayEligible": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatsTid.Backend.Api.Contracts.YearOverviewVacationDebt": {
+        "required": [
+          "daysOwed",
+          "decidedOn",
+          "entitlementYear",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "entitlementYear": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "enum": [
+              "WAITING",
+              "CHANGED",
+              "CLAIMED",
+              "GIVEN_UP",
+              "WITHDRAWN"
+            ],
+            "type": "string"
+          },
+          "daysOwed": {
+            "type": "number",
+            "format": "double"
+          },
+          "decidedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "additionalProperties": false

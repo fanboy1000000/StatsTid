@@ -1479,7 +1479,8 @@ public static class BalanceEndpoints
                     ChildSickEligible: childSickEligible,
                     SeniorDayEligible: seniorDayEligible),
                 Months: months,
-                Categories: categories));
+                Categories: categories,
+                VacationDebts: [])); // the contract only: not looked up yet
         }).RequireAuthorization("EmployeeOrAbove")
         .Produces<YearOverviewResponse>(StatusCodes.Status200OK); // S120 / TASK-12000
     }

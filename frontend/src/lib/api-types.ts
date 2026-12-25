@@ -5448,6 +5448,139 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/hr/follow-up/vacation-debts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.VacationDebtListResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vacation-debts/{employeeId}/{entitlementYear}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    employeeId: string;
+                    entitlementYear: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.DecideVacationDebtRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.VacationDebtDecisionResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Precondition Failed */
+                412: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unprocessable Content */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Precondition Required */
+                428: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vacation-settlements/{employeeId}/{entitlementType}/{entitlementYear}/resolve": {
         parameters: {
             query?: never;
@@ -6253,6 +6386,17 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        "StatsTid.Backend.Api.Contracts.DecideVacationDebtRequest": {
+            cause: string;
+            outcome: string;
+            reason: string;
+            /** Format: double */
+            earned: number;
+            /** Format: double */
+            broughtIn: number;
+            /** Format: double */
+            taken: number;
+        };
         "StatsTid.Backend.Api.Contracts.DelegatedEmployeeItem": {
             employeeId: string;
             displayName: string | null;
@@ -6987,6 +7131,8 @@ export interface components {
             /** Format: int32 */
             ageDays: number;
             primaryOrgId: string;
+            /** @enum {string|null} */
+            debtDecisionOutcome: "CLAIMED" | "GIVEN_UP" | "WITHDRAWN" | null;
         };
         "StatsTid.Backend.Api.Contracts.PendingSettlementReviewListResponse": {
             items: components["schemas"]["StatsTid.Backend.Api.Contracts.PendingSettlementReviewItem"][];
@@ -7651,6 +7797,60 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        "StatsTid.Backend.Api.Contracts.VacationDebtCannotComputeItem": {
+            employeeId: string;
+            employeeName: string;
+            /** Format: int32 */
+            entitlementYear: number;
+            /** @enum {string} */
+            missing: "AGREEMENT" | "PROFILE" | "VACATION_RULES" | "OTHER";
+        };
+        "StatsTid.Backend.Api.Contracts.VacationDebtCorrection": {
+            /** @enum {string} */
+            kind: "HIRE_DATE" | "DAYS_RECALCULATED";
+            /** Format: date */
+            on: string;
+        };
+        "StatsTid.Backend.Api.Contracts.VacationDebtDecisionResponse": {
+            /** @enum {string} */
+            cause: "AGREED_ADVANCE" | "ERROR_OR_CORRECTION";
+            /** @enum {string} */
+            outcome: "CLAIMED" | "GIVEN_UP" | "WITHDRAWN";
+            reason: string | null;
+            /** Format: double */
+            daysOwed: number;
+            /** Format: int64 */
+            version: number;
+        };
+        "StatsTid.Backend.Api.Contracts.VacationDebtItem": {
+            employeeId: string;
+            employeeName: string;
+            /** Format: int32 */
+            entitlementYear: number;
+            /** @enum {string} */
+            state: "WAITING" | "CHANGED" | "CLAIMED" | "GIVEN_UP" | "WITHDRAWN";
+            /** Format: double */
+            daysOwed: number;
+            /** Format: double */
+            earned: number;
+            /** Format: double */
+            broughtIn: number;
+            /** Format: double */
+            taken: number;
+            /** Format: double */
+            daysMovedOn: number;
+            /** Format: double */
+            daysPaidOut: number;
+            /** Format: int32 */
+            ageDays: number;
+            hasLeft: boolean;
+            corrections: components["schemas"]["StatsTid.Backend.Api.Contracts.VacationDebtCorrection"][];
+            decision: components["schemas"]["StatsTid.Backend.Api.Contracts.VacationDebtDecisionResponse"] | null;
+        };
+        "StatsTid.Backend.Api.Contracts.VacationDebtListResponse": {
+            items: components["schemas"]["StatsTid.Backend.Api.Contracts.VacationDebtItem"][];
+            cannotCompute: components["schemas"]["StatsTid.Backend.Api.Contracts.VacationDebtCannotComputeItem"][];
+        };
         "StatsTid.Backend.Api.Contracts.VacationTransferAgreementCannotComputeItem": {
             employeeId: string;
             primaryOrgId: string;
@@ -7779,6 +7979,7 @@ export interface components {
             tiles: components["schemas"]["StatsTid.Backend.Api.Contracts.YearOverviewTiles"];
             months: components["schemas"]["StatsTid.Backend.Api.Contracts.YearOverviewMonth"][];
             categories: components["schemas"]["StatsTid.Backend.Api.Contracts.YearOverviewCategory"][];
+            vacationDebts: components["schemas"]["StatsTid.Backend.Api.Contracts.YearOverviewVacationDebt"][];
         };
         "StatsTid.Backend.Api.Contracts.YearOverviewTiles": {
             /** Format: double */
@@ -7800,6 +8001,16 @@ export interface components {
             childSickCallHomeDay: boolean;
             childSickEligible: boolean;
             seniorDayEligible: boolean;
+        };
+        "StatsTid.Backend.Api.Contracts.YearOverviewVacationDebt": {
+            /** Format: int32 */
+            entitlementYear: number;
+            /** @enum {string} */
+            state: "WAITING" | "CHANGED" | "CLAIMED" | "GIVEN_UP" | "WITHDRAWN";
+            /** Format: double */
+            daysOwed: number;
+            /** Format: date */
+            decidedOn: string | null;
         };
         "StatsTid.Backend.Api.Endpoints.AdminEndpoints.CreateOrganizationRequest": {
             orgId?: string | null;
