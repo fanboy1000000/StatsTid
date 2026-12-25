@@ -246,6 +246,7 @@ latent 500 path the moment real windows exist, without touching the profile reso
   settled week (QUAL-209; *2026-12-18, S150 W3: gone too: payroll pays such a month part by part, TASK-15070, and the
   worklist blocks no row, TASK-15071; QUAL-209 closed*). The truncation ruling above is unchanged and still governs any caller whose rule set
   holds an AlignedWindow or Reject rule.
+- **D7 precision note (S159, 2026-12-25):** the year overview's vacation tile sends `ferieEarnedThrough`. Once the last employed day is reached it is the day of reading, never the stored employment date; on the last day itself the two are the same. The number beside it has followed the last day since S137 (D9).
 - **D7 precision note (S137 Reviewer NOTE, 2026-09-02):** the planner's D4 refusal messages carry the
   period, the EMPLOYED-segment count and the interior boundary CAUSE names (e.g. `EmploymentStarted`) — never
   a segment date. On a ≥ 2-EMPLOYED refusal that message can reveal that an employment edge EXISTS inside the
