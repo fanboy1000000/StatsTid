@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using StatsTid.Backend.Api.Services;
+using StatsTid.Infrastructure;
 using StatsTid.Infrastructure.Outbox;
 using StatsTid.SharedKernel.Security;
 using StatsTid.Tests.Regression.Contracts;
@@ -99,6 +100,46 @@ public sealed class VacationDebtDecisionTests : IClassFixture<VacationDebtWorld>
 
         await _w.HiredAsync(person, new DateOnly(2025, 10, 15));
         Assert.Equal(("CHANGED", 3.01m), StateAndDays(await ListAsync(hr), person));
+    }
+
+    /// <summary>A withdrawal keeps the claim's cause.
+    /// <para><b>Red:</b> the stored cause is replaced.</para></summary>
+    [Fact]
+    public async Task Withdrawal_WithAnotherCause_422_NothingStored()
+    {
+        var org = NewOrg();
+        var host = _w.At(Clock);
+        var person = await _w.MetteAsync(org);
+        using var hr = Hr(host, org);
+        await DecideAsync(hr, person, 2025, "CLAIMED", 21.99m, 0m, 25m);
+        await _w.HiredAsync(person, null); // nothing owed now
+
+        using var refused = await SendAsync(
+            hr, Decision(person, 2025, "WITHDRAWN", 25m, 0m, 25m, version: 1, cause: "AGREED_ADVANCE"));
+
+        await ExpectAsync(refused, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("CLAIMED|ERROR_OR_CORRECTION|1", await _w.ScalarAsync(
+            "SELECT outcome || '|' || cause || '|' || version FROM vacation_debt_decisions WHERE employee_id = @e",
+            ("e", person)));
+    }
+
+    /// <summary>The reason may be 1,000 characters, as the other reasons in the system.
+    /// <para><b>Red:</b> no limit.</para></summary>
+    [Theory]
+    [InlineData(1000, HttpStatusCode.OK, "1")]
+    [InlineData(1001, HttpStatusCode.UnprocessableEntity, "0")]
+    public async Task Reason_AtMost1000Characters(int length, HttpStatusCode expected, string stored)
+    {
+        var org = NewOrg();
+        var host = _w.At(Clock);
+        var person = await _w.MetteAsync(org);
+        using var hr = Hr(host, org);
+
+        using var response = await SendAsync(
+            hr, Decision(person, 2025, "CLAIMED", 21.99m, 0m, 25m, reason: new string('x', length)));
+
+        await ExpectAsync(response, expected);
+        Assert.Equal(stored, await _w.DecisionCountAsync(person));
     }
 
     // ═══ 10: which decision is possible ═══
@@ -539,6 +580,39 @@ public sealed class VacationDebtDecisionTests : IClassFixture<VacationDebtWorld>
             (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         await AssertNotWaivedAsync(jonas);
         Assert.Equal("CLAIMED", Member(await ReviewRowAsync(hr, jonas), "debtDecisionOutcome").GetString());
+    }
+
+    /// <summary>A claimed leaving year, then settled by the close itself: both lists show the same days, though
+    /// the debt list reads what was taken from the balance and the close from the registered days.
+    /// <para><b>Red:</b> the two count differently.</para></summary>
+    [Fact]
+    public async Task LeavingYearOnBothLists_ShowsTheSameDays()
+    {
+        var org = NewOrg();
+        var host = _w.At(Noon(2027, 9, 1));
+        var jonas = await _w.PersonAsync(org, hired: new DateOnly(2025, 10, 1), lastDay: new DateOnly(2026, 11, 15));
+        await _w.TakenAsync(jonas, 2026, 10m);
+        await _w.ExecAsync(
+            """
+            INSERT INTO absences_projection
+                (event_id, employee_id, date, absence_type, hours, feriedage, agreement_code, ok_version, occurred_at, outbox_id)
+            SELECT gen_random_uuid(), @e, d::date, 'VACATION', 7.4, 1, 'AC', 'OK24', NOW(), 0
+            FROM generate_series(DATE '2026-09-07', DATE '2026-09-18', INTERVAL '1 day') AS d
+            WHERE EXTRACT(ISODOW FROM d) < 6
+            """, ("e", jonas));
+        using var hr = Hr(host, org);
+        await DecideAsync(hr, jonas, 2026, "CLAIMED", 5.21m, 0m, 10m);
+        await using (var conn = new NpgsqlConnection(_w.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+            await host.Services.GetRequiredService<VacationSettlementService>()
+                .SettleAsync(jonas, "VACATION", 2026, "TERMINATION", conn, tx);
+            await tx.CommitAsync();
+        }
+
+        Assert.Equal(("CLAIMED", 4.79m), StateAndDays(await ListAsync(hr), jonas));
+        Assert.Equal(4.79m, Number(await ReviewRowAsync(hr, jonas), "flaggedDays"));
     }
 
     /// <summary>A review row without a decision says null; a leaving year a TERMINATION row carries without a

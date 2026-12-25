@@ -63,7 +63,9 @@ public sealed class VacationDebtReader(
           AND (d.employee_id IS NOT NULL OR s.trigger IS DISTINCT FROM 'TERMINATION')
         """;
 
-    // A first hire date has no old date and is no correction. Only the day the event happened leaves the query,
+    // A first hire date has no old date and is no correction, and a change between two dates before the year began
+    // cannot have touched it (GREATEST passes over a removed date). The outbox writes to events a moment after the
+    // commit, so a correction just made can be missing. Only the day the event happened leaves the query,
     // never the hire date it holds (ADR-040 D7). The time is the event's own: the column events.occurred_at holds the
     // time the outbox took it in.
     private const string CorrectionsSql =
@@ -76,7 +78,9 @@ public sealed class VacationDebtReader(
             WHERE e.stream_id = 'employee-' || k.employee_id
               AND ((e.event_type = 'EmployeeEmploymentStartDateSet'
                     AND e.data->>'oldStartDate' IS NOT NULL
-                    AND e.data->>'oldStartDate' IS DISTINCT FROM e.data->>'newStartDate')
+                    AND e.data->>'oldStartDate' IS DISTINCT FROM e.data->>'newStartDate'
+                    AND GREATEST((e.data->>'oldStartDate')::date, (e.data->>'newStartDate')::date)
+                        > make_date(k.entitlement_year, 9, 1))
                 OR (e.event_type = 'EntitlementBalanceRevalued'
                     AND e.data->>'entitlementType' = @vacationType
                     AND e.data->>'entitlementYear' = k.entitlement_year::text))

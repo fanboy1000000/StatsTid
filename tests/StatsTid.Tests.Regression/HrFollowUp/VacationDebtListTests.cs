@@ -408,6 +408,28 @@ public sealed class VacationDebtListTests : IClassFixture<VacationDebtWorld>
         Assert.DoesNotContain("2025-09-01", raw, StringComparison.Ordinal);
     }
 
+    /// <summary>A hire date corrected from one day in 2015 to another cannot have touched the year 2025/26: it is
+    /// not listed, and it takes no place from the recalculations.
+    /// <para><b>Red:</b> every change of the hire date is listed.</para></summary>
+    [Fact]
+    public async Task HireDateCorrectedBeforeTheYearBegan_IsNotListed()
+    {
+        var org = NewOrg();
+        var host = _w.At(Noon(2026, 11, 2));
+        var longAgo = await _w.PersonAsync(org, hired: new DateOnly(2015, 4, 1), prefix: "long");
+        await _w.TakenAsync(longAgo, 2025, 27m); // 25 earned, 2 owed
+        foreach (var day in new[] { 5, 6, 7 })
+            await EmitRevaluedAsync(host.Services, longAgo, org, 2025, new DateTime(2026, 10, day, 10, 0, 0, DateTimeKind.Utc));
+        await EmitStartDateAsync(host.Services, longAgo, org, new DateOnly(2015, 3, 1), new DateOnly(2015, 4, 1),
+            new DateTime(2026, 10, 12, 10, 0, 0, DateTimeKind.Utc));
+        using var hr = Hr(host, org);
+
+        Assert.Equal(
+            new[] { ("DAYS_RECALCULATED", "2026-10-07"), ("DAYS_RECALCULATED", "2026-10-06"),
+                    ("DAYS_RECALCULATED", "2026-10-05") },
+            Corrections(await ListAsync(hr), longAgo));
+    }
+
     private static (string, string)[] Corrections(JsonElement list, string person) =>
         Item(list, person).GetProperty("corrections").EnumerateArray()
             .Select(c => (c.GetProperty("kind").GetString()!, c.GetProperty("on").GetString()!))

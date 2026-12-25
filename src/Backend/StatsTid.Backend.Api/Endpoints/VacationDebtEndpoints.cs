@@ -22,6 +22,9 @@ public static class VacationDebtEndpoints
 {
     private const string DecisionRoute = "PUT /api/vacation-debts/{employeeId}/{entitlementYear}/decision";
 
+    /// <summary>As the other reasons HR and leaders write.</summary>
+    private const int MaxReasonLength = 1000;
+
     public static WebApplication MapVacationDebtEndpoints(this WebApplication app)
     {
         // GET /api/hr/follow-up/vacation-debts: the cases in the organisations where the caller is HR.
@@ -54,12 +57,12 @@ public static class VacationDebtEndpoints
         //   400 a member of the body is missing (the binder)
         //   403 outside the caller's HR scope (leavers are inside it), or one's own case
         //   428 the version header missing, both, or malformed
-        //   422 an unknown cause or outcome, or a blank reason
+        //   422 an unknown cause or outcome, or a blank or too long reason
         //   404 the person is gone · 409 the person has changed organisation (SEC-062)
         //   412 another version, or a decision exists already
         //   422 the year has not ended, there is no case, or the year cannot be worked out
         //   409 code NUMBERS_CHANGED, with the new daysOwed: one of the three numbers is another now
-        //   422 the outcome does not fit the debt
+        //   422 the outcome does not fit the debt, or a withdrawal has another cause than the claim
         //   409 code SETTLEMENT_WAIVED: "claimed" while the settlement of the leaving year stands as waived
         //   200 the new decision, its version as ETag.
         app.MapPut("/api/vacation-debts/{employeeId}/{entitlementYear:int}/decision", async (
@@ -100,6 +103,8 @@ public static class VacationDebtEndpoints
                 return Results.UnprocessableEntity(new { error = "outcome must be 'CLAIMED', 'GIVEN_UP' or 'WITHDRAWN'." });
             if (string.IsNullOrWhiteSpace(request.Reason))
                 return Results.UnprocessableEntity(new { error = "A reason is required." });
+            if (request.Reason.Length > MaxReasonLength)
+                return Results.UnprocessableEntity(new { error = $"The reason must be at most {MaxReasonLength} characters." });
 
             await using var conn = connectionFactory.Create();
             await conn.OpenAsync(ct);
@@ -153,6 +158,9 @@ public static class VacationDebtEndpoints
             var isWithdrawal = request.Outcome == VacationDebt.Withdrawn;
             if (isWithdrawal != (current.DaysOwed == 0m))
                 return Results.UnprocessableEntity(new { error = "The outcome does not fit the days owed.", daysOwed = current.DaysOwed });
+
+            if (isWithdrawal && request.Cause != stored?.Cause)
+                return Results.UnprocessableEntity(new { error = "A withdrawal keeps the cause of the claim." });
 
             // A claim and a waiver must not stand for the same days.
             if (request.Outcome == VacationDebt.Claimed
