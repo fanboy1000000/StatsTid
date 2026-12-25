@@ -347,8 +347,8 @@ The system must track annual entitlements (budgets) for absence types that have 
 - Must validate against quota before accepting registration
 
 #### Child Sick Days (Barns sygedag)
-- 1st sick day: statutory right (all employees)
-- 2nd and 3rd sick day: agreement-specific (configurable: `ChildSickDaysEntitlement` = 1, 2, or 3)
+- Granted under the agreements, not by statute: the employer *may* grant the days when conditions at the workplace allow it (`docs/references/sick-day-credit-and-agreement-texts-research.md`, P-1)
+- Number of days: set per agreement and version in the entitlement settings; today 2 days per illness under OK24, and 3 under OK26 plus the remaining hours of the day the child falls ill (AC under OK26 provisional, QUAL-BF-004)
 - Per-event quota (not annual) — resets per sickness episode
 - System must track episodes, not just individual days
 
