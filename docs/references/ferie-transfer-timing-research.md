@@ -1,5 +1,7 @@
 # Ferie Transfer Timing — Deep Research Verdict (S65 OQ-1)
 
+> **S159 (2026-12-25): the part on særlige feriedage holds for days earned up to 2025.** Days earned in 2026 are used from 1 May to 31 December 2027, and days earned from 2027 are without pay. See QUAL-380.
+
 **Date:** 2026-06-06 · **Method:** adversarially-verified deep research (5 search angles, 16 sources fetched, 50 claims extracted, 25 verified by 3-vote adversarial panels → 23 confirmed / 2 killed, 98 agents)
 **Question:** Under the Ferielov (2020 samtidighedsferie model), when does the right/decision to transfer untaken vacation legally crystallize — 31 Aug (ferieår end) or 31 Dec (ferieafholdelsesperiode end)? Plus the state-sector særlige feriedage timeline.
 **Consumed by:** SPRINT-65 OQ-1 resolution (`boundaryMonth = 12`), ADR-030 transferable-projection annotation (TASK-6505), ROADMAP særlige-feriedage follow-up.
