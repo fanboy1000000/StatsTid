@@ -382,6 +382,14 @@ public static class BalanceEndpoints
                     var settlement = await settlementRepo.GetActiveAsync(
                         employeeId, ec.EntitlementType, entitlementYear, ct);
 
+                    // One figure is not the recorded one: days owed that wait for HR, or have changed since HR
+                    // decided, are worked out live and shown as a minus, whether the year is settled or waits
+                    // for review (ADR-033 D6, amendment S159). A leader keeps the recorded number, so for a
+                    // leader nothing is worked out. A waiting TERMINATION row holds its own debt (DaysOwedOn).
+                    var daysOwed = settlement is null ? 0m : DaysOwedOn(settlement, loggerFactory);
+                    if (settlement is not null && daysOwed == 0m && !leaderTierRead && ec.EntitlementType == "VACATION")
+                        daysOwed = await OpenDebtAsync(debtReader, employeeId, entitlementYear, ct);
+
                     decimal displayedRemaining;
                     SettlementDispositionInfo? settlementInfo; // S120 / TASK-12000 — the shared 8-key record
                     if (settlement is null)
@@ -403,14 +411,7 @@ public static class BalanceEndpoints
                         // the resolve verb — the claim never reads as §34 forfeiture and never as a
                         // positive pending remainder (remaining stays 0; the SETTLED zero-bucket
                         // rendering for unwaived rows is unchanged: both new fields are null there).
-                        //
-                        // One figure is not the recorded one: days owed that wait for HR, or have changed since
-                        // HR decided, are worked out live and shown as a minus (ADR-033 D6, amendment S159).
-                        // A leader keeps the recorded number, so for a leader nothing is worked out.
-                        var openDebt = !leaderTierRead && ec.EntitlementType == "VACATION"
-                            ? await OpenDebtAsync(debtReader, employeeId, entitlementYear, ct)
-                            : 0m;
-                        displayedRemaining = 0m - openDebt; // not -openDebt, which can reach the answer as -0
+                        displayedRemaining = 0m - daysOwed; // not -daysOwed, which can reach the answer as -0
                         settlementInfo = new SettlementDispositionInfo(
                             State: settlement.SettlementState,
                             TransferDays: settlement.TransferDays,   // §21 — to next-year carryover_in
@@ -419,7 +420,7 @@ public static class BalanceEndpoints
                             ForfeitPending: false,
                             ReviewDisposition: settlement.ReviewDisposition,           // FORFEIT / WAIVED / null
                             ClaimDispositionDays: settlement.ClaimDispositionDays,     // non-null iff MODREGNING/WAIVED
-                            DaysOwed: openDebt);
+                            DaysOwed: daysOwed);
                     }
                     else
                     {
@@ -430,10 +431,9 @@ public static class BalanceEndpoints
                         // claim fields are surfaced for shape-uniformity with the SETTLED branch — a
                         // PENDING_REVIEW row can carry reviewDisposition only as the DEFER marker, and
                         // claimDispositionDays is always null here by the 7100 pairing CHECK.)
-                        // Unless the row is a debt: then forfeit_days holds the days owed, not days left.
-                        // A guard: a leaver's debt row exists only once the person is deactivated, and
-                        // this summary does not answer for a deactivated person.
-                        var daysOwed = DaysOwedOn(settlement, loggerFactory);
+                        // With days owed there are none left, and nothing is about to lapse.
+                        // For a leaver's debt row this is a guard: it exists only once the person is
+                        // deactivated, and this summary does not answer for a deactivated person.
                         displayedRemaining = daysOwed > 0m ? -daysOwed : Math.Round(settlement.ForfeitDays, 2);
                         settlementInfo = new SettlementDispositionInfo(
                             State: settlement.SettlementState,
