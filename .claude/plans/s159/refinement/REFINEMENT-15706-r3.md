@@ -104,7 +104,7 @@ What is left: another cause with exactly the same three numbers is not seen. The
 | Under the heading | Medarbejdere, der har holdt flere feriedage, end de optjente og fik overført i et afsluttet ferieår. StatsTid flytter ikke dagene og trækker ikke i løn. |
 | Reminder on time | Afgør sagen hurtigt: Venter I, kan kravet gå tabt. Betales lønnen først tilbage i et senere kalenderår, end den blev udbetalt, skal kravet opgøres før skat. |
 | Columns | Medarbejder · Ferieår · Skylder · Optjent, overført og holdt · Seneste rettelse · Ferieåret sluttede · Status |
-| Age | 31-08-2026 (116 dage siden). Beside it: Seneste rettelse 12-10-2026 |
+| Age | 31-08-2026 (116 dage siden). Beside it, the latest corrections, one per line: 12-10-2026: Ansættelsesdatoen blev rettet. (or: 12-10-2026: De holdte dage blev genberegnet.) |
 | No correction found; empty list | StatsTid kan ikke se, hvad der har ændret tallet. · Ingen skylder feriedage fra et tidligere ferieår. |
 | Moved or paid out | Ved opgørelsen blev 3 dage overført til næste ferieår. De er ikke med i tallet. Se listen over rettelser. (or: 3 dage udbetalt) |
 | Status | Venter på afgørelse · Løn kræves tilbage · Eftergivet · Kravet er trukket tilbage |
@@ -130,10 +130,12 @@ What is left: another cause with exactly the same three numbers is not seen. The
 |---|---|
 | Days owed; waiting or changed | Du har holdt 3,01 flere feriedage, end du optjente og fik overført i ferieåret 2025/26. HR ser på sagen. |
 | Changed, and nothing owed now | Tallet for ferieåret 2025/26 er rettet, og du skylder ingen dage. HR ser på sagen igen. |
-| Claimed; given up | HR har den 05-11-2026 besluttet at kræve løn tilbage for 3,01 feriedage. Kontakt HR, hvis du har spørgsmål. · HR har den 05-11-2026 besluttet ikke at kræve løn tilbage for 3,01 feriedage. |
+| Claimed; given up | HR har den 05-11-2026 besluttet at kræve løn tilbage for 3,01 feriedage fra ferieåret 2025/26. Kontakt HR, hvis du har spørgsmål. · HR har den 05-11-2026 besluttet ikke at kræve løn tilbage for 3,01 feriedage fra ferieåret 2025/26. |
 | Claim withdrawn | HR har den 24-11-2026 trukket kravet for ferieåret 2025/26 tilbage. |
 
 A waiting or changed case is shown whichever year is on screen. A decided or withdrawn one is shown in the year the vacation year ended. Days given up whose debt is now 0 show no line.
+
+**Exactly one day:** "1 feriedag mere, end du optjente …", "for 1 feriedag", "Skylder 1 dag", "skylder nu 1 dag", "blev 1 dag overført".
 
 ## Open Questions
 
