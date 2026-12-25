@@ -258,7 +258,7 @@ public sealed class VacationByDaySettlementTests : IClassFixture<VacationByDayDa
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
         var valuation = (Task<VacationSettlementSnapshot>)method!.Invoke(
-            service, new object[] { conn, tx, employeeId, Vacation, Ferieaar, CancellationToken.None })!;
+            service, new object[] { conn, tx, employeeId, Vacation, Ferieaar, CancellationToken.None, false })!;
         var snapshot = await valuation;
         await tx.RollbackAsync();
 
