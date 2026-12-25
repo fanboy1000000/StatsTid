@@ -455,7 +455,7 @@ public sealed class SettlementExportEmitterTests : IAsyncLifetime
         await using var tx = await conn.BeginTransactionAsync();
 
         // Capture fails closed: no dated agreement/profile covers 2024-09-01 ⇒ InvalidOperationException.
-        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        await Assert.ThrowsAsync<VacationYearInputMissingException>(async () =>
             await svc.SettleAsync(emp, SettlementEmitterFixture.VacationType, 2024, "YEAR_END", conn, tx));
         await tx.RollbackAsync();
 
