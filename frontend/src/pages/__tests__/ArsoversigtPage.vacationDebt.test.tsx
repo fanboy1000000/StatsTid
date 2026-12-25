@@ -50,15 +50,29 @@ describe('ArsoversigtPage — vacation days owed', () => {
 
   it('claimed', () =>
     expect(renderDebts(debt({ state: 'CLAIMED', decidedOn: '2026-11-05' })))
-      .toEqual(['HR har den 05-11-2026 besluttet at kræve løn tilbage for 3,01 feriedage. Kontakt HR, hvis du har spørgsmål.']))
+      .toEqual(['HR har den 05-11-2026 besluttet at kræve løn tilbage for 3,01 feriedage fra ferieåret 2025/26. Kontakt HR, hvis du har spørgsmål.']))
 
   it('given up', () =>
     expect(renderDebts(debt({ state: 'GIVEN_UP', decidedOn: '2026-11-05' })))
-      .toEqual(['HR har den 05-11-2026 besluttet ikke at kræve løn tilbage for 3,01 feriedage.']))
+      .toEqual(['HR har den 05-11-2026 besluttet ikke at kræve løn tilbage for 3,01 feriedage fra ferieåret 2025/26.']))
 
   it('a withdrawn claim', () =>
     expect(renderDebts(debt({ state: 'WITHDRAWN', daysOwed: 0, decidedOn: '2026-11-24' })))
       .toEqual(['HR har den 24-11-2026 trukket kravet for ferieåret 2025/26 tilbage.']))
+
+  it('one day owed has its own form', () =>
+    expect(renderDebts(debt({ daysOwed: 1 })))
+      .toEqual(['Du har holdt 1 feriedag mere, end du optjente og fik overført i ferieåret 2025/26. HR ser på sagen.']))
+
+  it('1,01 days does not', () =>
+    expect(renderDebts(debt({ daysOwed: 1.01 })))
+      .toEqual(['Du har holdt 1,01 flere feriedage, end du optjente og fik overført i ferieåret 2025/26. HR ser på sagen.']))
+
+  it.each([
+    ['CLAIMED', 'HR har den 05-11-2026 besluttet at kræve løn tilbage for 1 feriedag fra ferieåret 2025/26. Kontakt HR, hvis du har spørgsmål.'],
+    ['GIVEN_UP', 'HR har den 05-11-2026 besluttet ikke at kræve løn tilbage for 1 feriedag fra ferieåret 2025/26.'],
+  ] as const)('%s, one day', (state, text) =>
+    expect(renderDebts(debt({ state, daysOwed: 1, decidedOn: '2026-11-05' }))).toEqual([text]))
 
   it('one line for each year, above the balance tiles', () => {
     expect(renderDebts(debt({}), debt({ entitlementYear: 2024, daysOwed: 2 }))).toHaveLength(2)

@@ -41,6 +41,12 @@ function statusText({ state, daysOwed, decision }: VacationDebtItem): string {
   }
 }
 
+/** What was corrected; an unknown kind shows its date only. */
+const CORRECTION_TEXT: Record<string, string> = {
+  HIRE_DATE: 'Ansættelsesdatoen blev rettet.',
+  DAYS_RECALCULATED: 'De holdte dage blev genberegnet.',
+}
+
 const MISSING_TEXT: Record<VacationDebtListResponse['cannotCompute'][number]['missing'], string> = {
   AGREEMENT: 'Der mangler en overenskomst for perioden. HR skal rette oplysningen, før dagene kan beregnes.',
   PROFILE: 'Der mangler stillingsoplysninger for perioden. HR skal rette oplysningen, før dagene kan beregnes.',
@@ -304,7 +310,12 @@ export function VacationDebtList({
                     <td>
                       {item.corrections.length === 0
                         ? 'StatsTid kan ikke se, hvad der har ændret tallet.'
-                        : item.corrections.map((c, i) => <div key={i}>{formatDaNumericDate(c.on)}</div>)}
+                        : item.corrections.map((c, i) => (
+                          <div key={i}>
+                            {formatDaNumericDate(c.on)}
+                            {CORRECTION_TEXT[c.kind] && `: ${CORRECTION_TEXT[c.kind]}`}
+                          </div>
+                        ))}
                     </td>
                     {/* The vacation year ends on 31 August. */}
                     <td>{`31-08-${item.entitlementYear + 1} (${daysLabel(item.ageDays)} siden)`}</td>

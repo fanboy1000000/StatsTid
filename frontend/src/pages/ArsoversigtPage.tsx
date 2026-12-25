@@ -137,10 +137,13 @@ function ferieSub({ ferieBasis, ferieEarnedThrough }: YearOverview['tiles']): st
 function vacationDebtText({ state, entitlementYear, daysOwed, decidedOn }: YearOverview['vacationDebts'][number]): string | null {
   const year = formatVacationYear(entitlementYear)
   const days = formatOwedFigure(daysOwed)
+  // Exactly one day has its own form.
+  const oneDay = days === '1'
+  const counted = `${days} ${oneDay ? 'feriedag' : 'feriedage'}`
   const decided = decidedOn === null ? null : formatDaNumericDate(decidedOn)
   if (state === 'WAITING' || state === 'CHANGED') {
     if (daysOwed > 0) {
-      return `Du har holdt ${days} flere feriedage, end du optjente og fik overført i ferieåret ${year}. HR ser på sagen.`
+      return `Du har holdt ${oneDay ? '1 feriedag mere' : `${days} flere feriedage`}, end du optjente og fik overført i ferieåret ${year}. HR ser på sagen.`
     }
     return state === 'CHANGED'
       ? `Tallet for ferieåret ${year} er rettet, og du skylder ingen dage. HR ser på sagen igen.`
@@ -149,9 +152,9 @@ function vacationDebtText({ state, entitlementYear, daysOwed, decidedOn }: YearO
   if (decided === null) return null
   switch (state) {
     case 'CLAIMED':
-      return `HR har den ${decided} besluttet at kræve løn tilbage for ${days} feriedage. Kontakt HR, hvis du har spørgsmål.`
+      return `HR har den ${decided} besluttet at kræve løn tilbage for ${counted} fra ferieåret ${year}. Kontakt HR, hvis du har spørgsmål.`
     case 'GIVEN_UP':
-      return `HR har den ${decided} besluttet ikke at kræve løn tilbage for ${days} feriedage.`
+      return `HR har den ${decided} besluttet ikke at kræve løn tilbage for ${counted} fra ferieåret ${year}.`
     case 'WITHDRAWN':
       return `HR har den ${decided} trukket kravet for ferieåret ${year} tilbage.`
     default:

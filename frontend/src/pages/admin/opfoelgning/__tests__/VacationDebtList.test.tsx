@@ -167,18 +167,21 @@ describe('the list', () => {
       'Medarbejder', 'Ferieår', 'Skylder', 'Optjent, overført og holdt', 'Seneste rettelse', 'Ferieåret sluttede', 'Status',
     ])
     expect(within(line).getAllByRole('cell').slice(0, 6).map((c) => c.textContent)).toEqual([
-      'Mette Hansen', '2025/26', '3,01 dage', '21,99 / 0 / 25', '12-10-2026', '31-08-2026 (116 dage siden)',
+      'Mette Hansen', '2025/26', '3,01 dage', '21,99 / 0 / 25', '12-10-2026: Ansættelsesdatoen blev rettet.', '31-08-2026 (116 dage siden)',
     ])
     expect(line).toHaveTextContent('Venter på afgørelse')
   })
 
-  it('criterion 25: the corrections are shown newest first, and none is said in words', async () => {
+  it('criterion 25: each correction is named, newest first, and none is said in words', async () => {
     serve({ items: [
-      item({ corrections: [{ kind: 'DAYS_RECALCULATED', on: '2026-11-03' }, { kind: 'HIRE_DATE', on: '2026-10-12' }] }),
+      item({ corrections: [{ kind: 'DAYS_RECALCULATED', on: '2026-11-03' }, { kind: 'HIRE_DATE', on: '2026-10-12' }, { kind: 'SOMETHING_NEW', on: '2026-10-01' }] }),
       item({ employeeId: 'bo', employeeName: 'Bo Berg', corrections: [] }),
     ] })
     renderPage()
-    expect(within(await row('mette')).getAllByRole('cell')[4].textContent).toBe('03-11-202612-10-2026')
+    const lines = within(await row('mette')).getAllByRole('cell')[4].children
+    expect([...lines].map((l) => l.textContent)).toEqual([
+      '03-11-2026: De holdte dage blev genberegnet.', '12-10-2026: Ansættelsesdatoen blev rettet.', '01-10-2026',
+    ])
     expect(await row('bo')).toHaveTextContent('StatsTid kan ikke se, hvad der har ændret tallet.')
   })
 
@@ -210,6 +213,26 @@ describe('the list', () => {
     renderPage()
     expect(await block('mette')).toHaveTextContent('Ved opgørelsen blev 3 dage overført til næste ferieår. De er ikke med i tallet. Se listen over rettelser.')
     expect(screen.getByTestId('list-vacation-debts')).toHaveTextContent('Ved opgørelsen blev 3 dage udbetalt. De er ikke med i tallet. Se listen over rettelser.')
+  })
+
+  it.each([
+    [1, '1 dag'],
+    [1.01, '1,01 dage'],
+  ])('%s days owed reads "%s"', async (daysOwed, words) => {
+    serve({ items: [item({ daysOwed, daysMovedOn: daysOwed })] })
+    renderPage()
+    expect(within(await row('mette')).getAllByRole('cell')[2].textContent).toBe(words)
+    expect(await block('mette')).toHaveTextContent(`Ved opgørelsen blev ${words} overført til næste ferieår.`)
+  })
+
+  it('a refused save says "skylder nu 1 dag" for one day', async () => {
+    serve({ items: [WAITING], put: { status: 409, body: { code: 'NUMBERS_CHANGED', daysOwed: 1 }, after: [item({ daysOwed: 1, earned: 24 })] } })
+    const user = userEvent.setup()
+    renderPage()
+    await open(user, 'Mette Hansen')
+    await fill(user)
+    await save(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Medarbejderen skylder nu 1 dag. Se sagen igen.')
   })
 
   it.each([
