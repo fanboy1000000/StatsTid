@@ -217,6 +217,12 @@ public sealed record YearOverviewHeader(
 /// <summary>The <c>tiles</c> member of <see cref="YearOverviewResponse"/> — the designed 6
 /// current-balance tiles + the two eligibility affordances. The nullable remainings are null
 /// when the type has no config (or the employee is ineligible).
+/// <para><paramref name="FerieBasis"/> says what <paramref name="FerieRemaining"/> rests on: the days
+/// earned so far (<c>EARNED</c>), the whole year's days granted at once (<c>FULL_YEAR</c>), or a settlement
+/// of the vacation year, finished (<c>SETTLED</c>) or waiting for a decision (<c>UNDER_REVIEW</c>). Null when
+/// the number is null. <paramref name="FerieEarnedThrough"/> ("yyyy-MM-dd") is set for <c>EARNED</c> only: all
+/// that is earned up to that date is in the number; null when nothing is earned yet. Once the last
+/// employed day is reached it is the date read (ADR-040 D7); on that day the two are the same.</para>
 /// <para>S146 / TASK-14607 (refinement C5, AC-C9) — <paramref name="FlexBalance"/> is the
 /// employee's latest RECORDED flex closing and <paramref name="FlexBalanceMonth"/> its month as
 /// <c>"YYYY-MM"</c> (the same read as <c>/summary</c>). Both are null together, meaning "no settled
@@ -233,6 +239,9 @@ public sealed record YearOverviewTiles(
     decimal? FlexBalance,
     string? FlexBalanceMonth,
     decimal? FerieRemaining,
+    [property: AllowedValues("EARNED", "FULL_YEAR", "SETTLED", "UNDER_REVIEW")]
+    string? FerieBasis,
+    string? FerieEarnedThrough,
     decimal? CareDayRemaining,
     decimal? SeniorDayRemaining,
     int SickDaysYtd,

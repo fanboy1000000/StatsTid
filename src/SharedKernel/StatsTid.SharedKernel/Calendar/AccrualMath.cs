@@ -26,6 +26,7 @@ public static class AccrualMath
     ///   <item>VACATION: 2,08 for a whole month, else 0,07 for each calendar day, at most 2,08.</item>
     ///   <item>Every other type: 0,42 for a whole month, else 0,42 × days ÷ days in the month.</item>
     ///   <item>Twelve whole months are exactly the quota, and the sum never exceeds it.</item>
+    ///   <item>A month counts when it has ended: on its last day, or for a leaver on the last employed day.</item>
     ///   <item>Only the twelve months from <paramref name="accrualYearStart"/> count, however late
     ///     <paramref name="asOf"/> is.</item>
     ///   <item>The sum is rounded once, here, to two decimals (ties to even), so that the screens, the
@@ -69,20 +70,10 @@ public static class AccrualMath
         var earned = 0m;
         var wholeMonths = 0;
 
-        for (var i = 0; i < 12; i++)
+        foreach (var (firstDay, lastDay) in CreditedMonths(accrualYearStart, employmentStart, asOf, employmentEnd))
         {
-            var monthStart = accrualYearStart.AddMonths(i);
-            var monthEnd = monthStart.AddMonths(1).AddDays(-1);
-
-            var firstDay = employmentStart > monthStart ? employmentStart.Value : monthStart;
-            var lastDay = employmentEnd < monthEnd ? employmentEnd.Value : monthEnd;
-            if (LastDayCounted(monthStart, lastDay, asOf) is not { } lastCounted || lastCounted < firstDay)
-            {
-                continue;
-            }
-
-            var days = lastCounted.DayNumber - firstDay.DayNumber + 1;
-            var daysInMonth = monthEnd.DayNumber - monthStart.DayNumber + 1;
+            var days = lastDay.DayNumber - firstDay.DayNumber + 1;
+            var daysInMonth = DateTime.DaysInMonth(firstDay.Year, firstDay.Month);
             var isWholeMonth = days == daysInMonth;
             if (isWholeMonth)
             {
@@ -105,10 +96,51 @@ public static class AccrualMath
     }
 
     /// <summary>
-    /// The last day that counts in a month, or null when the month does not count yet. This is the only
-    /// place that decides what a month that is not over gives: a month under way on
-    /// <paramref name="asOf"/> counts to its last employed day, the month's end when no leaving date falls in it.
+    /// The date to show beside <see cref="EarnedToDate"/>: everything earned in the earning year up to this
+    /// date is in the number. Null when nothing is credited.
+    ///
+    /// <para>It is the end of the last month that counts and in which the person was employed. Once the last
+    /// employed day is reached it is <paramref name="asOf"/> (ADR-040 D7); on that day the two are the same.</para>
     /// </summary>
-    private static DateOnly? LastDayCounted(DateOnly monthStart, DateOnly lastEmployedDay, DateOnly asOf) =>
-        asOf < monthStart ? null : lastEmployedDay;
+    public static DateOnly? EarnedThrough(
+        DateOnly accrualYearStart,
+        DateOnly? employmentStart,
+        DateOnly asOf,
+        DateOnly? employmentEnd)
+    {
+        DateOnly? lastCredited = null;
+        foreach (var (_, lastDay) in CreditedMonths(accrualYearStart, employmentStart, asOf, employmentEnd))
+        {
+            lastCredited = lastDay;
+        }
+
+        return lastCredited is not null && employmentEnd <= asOf ? asOf : lastCredited;
+    }
+
+    /// <summary>The first and last day credited in each month of the earning year that gives any.</summary>
+    private static IEnumerable<(DateOnly FirstDay, DateOnly LastDay)> CreditedMonths(
+        DateOnly accrualYearStart, DateOnly? employmentStart, DateOnly asOf, DateOnly? employmentEnd)
+    {
+        for (var i = 0; i < 12; i++)
+        {
+            var monthStart = accrualYearStart.AddMonths(i);
+            var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+
+            var firstDay = employmentStart > monthStart ? employmentStart.Value : monthStart;
+            var lastEmployedDay = employmentEnd < monthEnd ? employmentEnd.Value : monthEnd;
+            if (LastDayCounted(lastEmployedDay, asOf) is { } lastDay && lastDay >= firstDay)
+            {
+                yield return (firstDay, lastDay);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The last day that counts in a month, or null when the month does not count yet. This is the only
+    /// place that decides when a month is earned: when <paramref name="asOf"/> has reached the last day the
+    /// person is employed in it, the month's end when no leaving date falls in it
+    /// (docs/references/vacation-earning-moment-research.md).
+    /// </summary>
+    private static DateOnly? LastDayCounted(DateOnly lastEmployedDay, DateOnly asOf) =>
+        asOf < lastEmployedDay ? null : lastEmployedDay;
 }

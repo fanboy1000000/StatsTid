@@ -7786,6 +7786,9 @@ export interface components {
             flexBalanceMonth: string | null;
             /** Format: double */
             ferieRemaining: number | null;
+            /** @enum {string|null} */
+            ferieBasis: "EARNED" | "FULL_YEAR" | "SETTLED" | "UNDER_REVIEW" | null;
+            ferieEarnedThrough: string | null;
             /** Format: double */
             careDayRemaining: number | null;
             /** Format: double */

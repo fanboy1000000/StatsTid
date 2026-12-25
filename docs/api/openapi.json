@@ -12939,6 +12939,8 @@
           "childSickCallHomeDay",
           "childSickDaysPerIllness",
           "childSickEligible",
+          "ferieBasis",
+          "ferieEarnedThrough",
           "ferieRemaining",
           "flexBalance",
           "flexBalanceMonth",
@@ -12960,6 +12962,20 @@
           "ferieRemaining": {
             "type": "number",
             "format": "double",
+            "nullable": true
+          },
+          "ferieBasis": {
+            "enum": [
+              "EARNED",
+              "FULL_YEAR",
+              "SETTLED",
+              "UNDER_REVIEW"
+            ],
+            "type": "string",
+            "nullable": true
+          },
+          "ferieEarnedThrough": {
+            "type": "string",
             "nullable": true
           },
           "careDayRemaining": {
