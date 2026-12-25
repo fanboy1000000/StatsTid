@@ -47,6 +47,7 @@ function overview(child: { eligible: boolean; days: number | null; callHome: boo
     },
     months: [],
     categories: [],
+    vacationDebts: [],
   }
 }
 

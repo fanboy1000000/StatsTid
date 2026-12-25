@@ -169,6 +169,7 @@ describe('useBalanceSummary / useYearOverview — typed reads, exact legacy URLs
         sickDaysYtd: 0, childSickDaysPerIllness: null, childSickCallHomeDay: false, childSickEligible: false, seniorDayEligible: false,
       },
       months: [],
+      vacationDebts: [],
       categories: [
         {
           type: 'VACATION', label: 'Ferie',

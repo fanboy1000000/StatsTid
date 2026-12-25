@@ -34,6 +34,21 @@ export function formatDaDayMonth(iso: string | null | undefined): string | null 
   return `${day}. ${DANISH_MONTHS[month - 1].toLowerCase()}`
 }
 
+/** A vacation debt's days: two decimals, as stored, without a zero at the end ("2,92", "4,6", "2"). */
+export function formatOwedFigure(days: number): string {
+  return formatDanishNumber(days, 2).replace(/(,\d)0$/, '$1')
+}
+
+/** The vacation year that starts in September of `year`: 2025 -> "2025/26". */
+export function formatVacationYear(year: number): string {
+  return `${year}/${String((year + 1) % 100).padStart(2, '0')}`
+}
+
+/** "2026-11-05" -> "05-11-2026", read from the string so no time zone can move the day. */
+export function formatDaNumericDate(iso: string): string {
+  return iso.split('-').reverse().join('-')
+}
+
 /** S146 / TASK-14608 — shared empty-state text for a flex balance with no settled (paid) month. */
 export const NO_SETTLED_MONTH = 'ingen afregnet måned'
 

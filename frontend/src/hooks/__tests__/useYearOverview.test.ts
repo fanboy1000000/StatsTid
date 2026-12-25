@@ -22,6 +22,7 @@ const { mockGet, OVERVIEW_2025, OVERVIEW_2026 } = vi.hoisted(() => {
     },
     months: [],
     categories: [],
+    vacationDebts: [],
   }
   return {
     mockGet: vi.fn(),

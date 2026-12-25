@@ -50,6 +50,10 @@ export type HrPayrollUndeliveredResponse =
   Schemas['StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredResponse']
 export type HrPayrollUndeliveredItem = Schemas['StatsTid.Backend.Api.Contracts.HrPayrollUndeliveredItem']
 
+export type VacationDebtListResponse = Schemas['StatsTid.Backend.Api.Contracts.VacationDebtListResponse']
+export type VacationDebtItem = Schemas['StatsTid.Backend.Api.Contracts.VacationDebtItem']
+export type DecideVacationDebtRequest = Schemas['StatsTid.Backend.Api.Contracts.DecideVacationDebtRequest']
+
 export function useHrFollowUp() {
   const fetchPastDeadline = useCallback((summary: boolean) => {
     return apiClient.get('/api/hr/follow-up/past-deadline', { query: { summary } })
@@ -91,7 +95,12 @@ export function useHrFollowUp() {
     return apiClient.get('/api/hr/follow-up/payroll-undelivered')
   }, [])
 
+  const fetchVacationDebts = useCallback(() => {
+    return apiClient.get('/api/hr/follow-up/vacation-debts')
+  }, [])
+
   return {
+    fetchVacationDebts,
     fetchPastDeadline,
     fetchLeaverFinalMonth,
     fetchApprovedNotExported,
@@ -133,4 +142,19 @@ export function useLeaverMonthActions() {
   }, [])
 
   return { sendMonth, approvePeriod, rejectPeriod }
+}
+
+/** HR's decision on one vacation debt. `version` is the stored decision's, or null the first time:
+    the server then refuses if somebody else decided first (412). */
+export function useDecideVacationDebt() {
+  return useCallback(
+    (employeeId: string, entitlementYear: number, version: number | null, body: DecideVacationDebtRequest) => {
+      const route = '/api/vacation-debts/{employeeId}/{entitlementYear}/decision'
+      const call = { params: { path: { employeeId, entitlementYear } }, body }
+      return version === null
+        ? apiFetchWithEtag(route, { method: 'PUT', ...call, ifNoneMatch: '*' })
+        : apiFetchWithEtag(route, { method: 'PUT', ...call, ifMatch: formatVersionAsIfMatch(version) })
+    },
+    [],
+  )
 }

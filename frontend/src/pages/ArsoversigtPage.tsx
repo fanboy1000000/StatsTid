@@ -6,8 +6,17 @@ import { useYearOverview, type YearOverview, type YearOverviewCategory } from '.
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Spinner } from '../components/ui/Spinner'
+import { Alert } from '../components/ui/Alert'
 import { BALANCE_LABELS } from '../lib/entitlementConstants'
-import { NO_SETTLED_MONTH, formatDaDayMonth, formatDanishNumber, formatYearMonthWord } from '../lib/locale'
+import {
+  NO_SETTLED_MONTH,
+  formatDaDayMonth,
+  formatDaNumericDate,
+  formatDanishNumber,
+  formatOwedFigure,
+  formatVacationYear,
+  formatYearMonthWord,
+} from '../lib/locale'
 import styles from './ArsoversigtPage.module.css'
 
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec']
@@ -77,10 +86,9 @@ function tileDisplay(tile: TileSpec, norm: number | null): TileDisplay | null {
   return { primary: formatDanishNumber(tile.value), unit: 'dage', paren: null }
 }
 
-/** "Skylder 2 dage", "Skylder 2,92 dage". Two decimals, as the debt is stored, without a zero at the
- * end. */
+/** "Skylder 2 dage", "Skylder 2,92 dage". */
 function formatOwedDays(days: number): string {
-  const figure = formatDanishNumber(days, 2).replace(/(,\d)0$/, '$1')
+  const figure = formatOwedFigure(days)
   return `Skylder ${figure} ${figure === '1' ? 'dag' : 'dage'}`
 }
 
@@ -120,6 +128,37 @@ function ferieSub({ ferieBasis, ferieEarnedThrough }: YearOverview['tiles']): st
       return 'Ferieåret er under afregning'
     default:
       return ''
+  }
+}
+
+/** The employee's line about days owed from a finished vacation year; null for a state (or a
+ * combination) this page cannot word, which then shows nothing. In state CHANGED the decision date is
+ * the old decision's and is not shown. */
+function vacationDebtText({ state, entitlementYear, daysOwed, decidedOn }: YearOverview['vacationDebts'][number]): string | null {
+  const year = formatVacationYear(entitlementYear)
+  const days = formatOwedFigure(daysOwed)
+  // Exactly one day has its own form.
+  const oneDay = days === '1'
+  const counted = `${days} ${oneDay ? 'feriedag' : 'feriedage'}`
+  const decided = decidedOn === null ? null : formatDaNumericDate(decidedOn)
+  if (state === 'WAITING' || state === 'CHANGED') {
+    if (daysOwed > 0) {
+      return `Du har holdt ${oneDay ? '1 feriedag mere' : `${days} flere feriedage`}, end du optjente og fik overført i ferieåret ${year}. HR ser på sagen.`
+    }
+    return state === 'CHANGED'
+      ? `Tallet for ferieåret ${year} er rettet, og du skylder ingen dage. HR ser på sagen igen.`
+      : null
+  }
+  if (decided === null) return null
+  switch (state) {
+    case 'CLAIMED':
+      return `HR har den ${decided} besluttet at kræve løn tilbage for ${counted} fra ferieåret ${year}. Kontakt HR, hvis du har spørgsmål.`
+    case 'GIVEN_UP':
+      return `HR har den ${decided} besluttet ikke at kræve løn tilbage for ${counted} fra ferieåret ${year}.`
+    case 'WITHDRAWN':
+      return `HR har den ${decided} trukket kravet for ferieåret ${year} tilbage.`
+    default:
+      return null
   }
 }
 
@@ -267,6 +306,17 @@ export function ArsoversigtPage() {
           </Button>
         </div>
       </div>
+
+      {data.vacationDebts.map((debt) => {
+        const text = vacationDebtText(debt)
+        return (
+          text && (
+            <div key={debt.entitlementYear} data-testid="vacation-debt">
+              <Alert variant="warning" announce={false}>{text}</Alert>
+            </div>
+          )
+        )
+      })}
 
       {/* Balance and allowance tiles — Barns sygedag is a per-illness allowance, not a balance
           (ineligible entitlements are omitted, not em-dashed) */}

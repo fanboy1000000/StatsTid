@@ -416,6 +416,7 @@ describe('S112 typed derivation — real committed spec', () => {
       | '/api/overtime/pre-approval/{id}/approve'
       | '/api/overtime/pre-approval/{id}/reject'
       | '/api/vacation-transfer-agreements/{employeeId}'
+      | '/api/vacation-debts/{employeeId}/{entitlementYear}/decision'
       | '/api/agreement-configs/{configId}'
       | '/api/admin/position-overrides/{overrideId}'
       | '/api/admin/wage-type-mappings'
