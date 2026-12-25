@@ -704,6 +704,31 @@ public sealed class OrganisationDriftGuardRoutesTests : IClassFixture<DepartedSe
         Assert.True(await ScalarBoolAsync("SELECT (unit_id IS NULL)::text FROM users WHERE user_id = @u", person));
     }
 
+    /// <summary>
+    /// TASK-15706, the vacation-debt decision PUT: moved while the request waits on the locked subject read, it
+    /// answers 409 with the one sentence and stores nothing (the row check of the waiver, W6).
+    /// <para><b>Red:</b> no route on the base (404 where the helper expects 409); without the guard the request
+    /// answers 200 or 422.</para>
+    /// </summary>
+    [Fact]
+    public async Task VacationDebtDecision_OrganisationChangedUnderTheLock_409_NothingWritten()
+    {
+        var person = await SeedPersonAsync(Cs, "STY01");
+
+        var raced = await RaceUsersRowAsync(person, HrClient(), _ =>
+        {
+            var request = Json(HttpMethod.Put, $"/api/vacation-debts/{person}/2025/decision",
+                new { cause = "ERROR_OR_CORRECTION", outcome = "CLAIMED", reason = "s159 drift race",
+                      earned = 25m, broughtIn = 0m, taken = 26m });
+            request.Headers.TryAddWithoutValidation("If-None-Match", "*");
+            return request;
+        });
+
+        await AssertDriftRefusedAsync(raced);
+        Assert.Equal(0L, await ScalarLongAsync(Cs,
+            "SELECT COUNT(*) FROM vacation_debt_decisions WHERE employee_id = @e", ("e", person)));
+    }
+
     // ═════════════════════════════════════════════════════════════════════════════════════
     //  The choreographies
     // ═════════════════════════════════════════════════════════════════════════════════════

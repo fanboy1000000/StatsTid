@@ -562,6 +562,58 @@ public sealed class TerminationSettlementTests : IAsyncLifetime
         Assert.Equal(0L, await CountAsync("settlement_export_lines", "employee_id = @e", ("e", employeeId)));
     }
 
+    // ════════════════════════════════════════════════════════════════════════
+    // TASK-15706 criterion 6 — a leaver's earlier year with nothing left is stored as settled.
+    // ════════════════════════════════════════════════════════════════════════
+
+    /// <summary>Hired 1 October 2021 and 25 days taken: 11 x 2.08 = 22.88 earned, 2.12 owed. No hire date and 25
+    /// taken: exactly 0. Both are SETTLED with 0 days, with no review and no event; the debt is on HR's debt list.
+    /// <para><b>Red:</b> the row still waits for review with 0 days on it.</para></summary>
+    [Theory]
+    [InlineData(true)]  // 2.12 owed
+    [InlineData(false)] // exactly nothing left
+    public async Task LeaverOtherFerieaar_NothingLeft_SettledWithZero_NoReview_NoEvent(bool hiredInOctober)
+    {
+        var service = BootService();
+        var employeeId = await SeedEmployeeAsync();
+        if (hiredInOctober)
+            await Contracts.S120ContractAssert.ExecAsync(_harness.ConnectionString,
+                "UPDATE users SET employment_start_date = DATE '2021-10-01' WHERE user_id = @e",
+                ("e", employeeId));
+        await SeedBalanceAsync(employeeId, PriorClosedYear, used: 25m, planned: 0m, carryoverIn: 0m);
+        await MarkLeaverAsync(employeeId, EndDate);
+
+        var outcome = await SettleAsync(service, employeeId, PriorClosedYear, YearEnd);
+
+        Assert.True(outcome.DidSettle);
+        var row = await ReadActiveSettlementAsync(employeeId, PriorClosedYear);
+        Assert.Equal(YearEnd, row!.Value.Trigger);
+        Assert.Equal("SETTLED", row.Value.State);
+        Assert.Equal(0m, row.Value.Transfer);
+        Assert.Equal(0m, row.Value.Payout);
+        Assert.Equal(0m, row.Value.Forfeit);
+        Assert.Equal(0L, await CountAsync("outbox_events", "stream_id = 'employee-' || @e", ("e", employeeId)));
+    }
+
+    /// <summary>GUARD, green on the base: with 5 days left (20 taken of 25) the review row of 5 and its flag are
+    /// as before. <para><b>Red:</b> a row with days left is settled without review.</para></summary>
+    [Fact]
+    [Trait("S159", "GUARD")]
+    public async Task Guard_LeaverOtherFerieaar_FiveDaysLeft_WaitsForReview()
+    {
+        var service = BootService();
+        var employeeId = await SeedEmployeeAsync();
+        await SeedBalanceAsync(employeeId, PriorClosedYear, used: 20m, planned: 0m, carryoverIn: 0m);
+        await MarkLeaverAsync(employeeId, EndDate);
+
+        await SettleAsync(service, employeeId, PriorClosedYear, YearEnd);
+
+        var row = await ReadActiveSettlementAsync(employeeId, PriorClosedYear);
+        Assert.Equal("PENDING_REVIEW", row!.Value.State);
+        Assert.Equal(5m, row.Value.Forfeit);
+        Assert.Equal(1L, await CountOutboxByTypeAsync(employeeId, "SettlementManualReviewFlagged"));
+    }
+
     /// <summary>The leaver predicate is STRICT (end date &lt; Copenhagen today): a FUTURE-dated
     /// end date is not yet a leaver — the ACTIVE-employee YEAR_END auto-partition runs unchanged
     /// (byte-identical S68 behavior; the R4 fork must not over-trigger).</summary>
