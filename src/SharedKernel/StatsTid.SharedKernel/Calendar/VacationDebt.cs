@@ -55,14 +55,14 @@ public static class VacationDebt
         Remainder(trigger, s) is { } remainder && remainder < 0m ? -remainder : 0m;
 
     /// <summary>
-    /// The days owed for a finished vacation year, as a positive number; 0 when there is no debt
-    /// (TASK-15706). The three numbers are today's, unrounded.
+    /// The days owed for a finished vacation year, as a positive number; 0 when there is no debt.
+    /// The three numbers are today's, unrounded.
     /// </summary>
     public static decimal DaysOwed(decimal earned, decimal broughtIn, decimal taken) =>
         Math.Max(0m, -Remainder(earned, broughtIn, taken));
 
     /// <summary>
-    /// Where the case of a finished vacation year stands (TASK-15706), from today's numbers and the stored
+    /// Where the case of a finished vacation year stands, from today's numbers and the stored
     /// decision (null when there is none): <c>WAITING</c>, <c>CHANGED</c>, <c>CLAIMED</c>, <c>GIVEN_UP</c>,
     /// <c>WITHDRAWN</c>, or null when there is no case.
     /// </summary>
