@@ -390,7 +390,7 @@ public sealed class MixedRoleScopeLeakTests : IAsyncLifetime
         Assert.DoesNotContain(TargetOrg, flooredUnion!); // floored: only the STY05 subtree
     }
 
-    /// <summary>TASK-15706: the debt decision PUT and the debt list under the same HR@STY05 + Leader@STY01
+    /// <summary>The debt decision PUT and the debt list under the same HR@STY05 + Leader@STY01
     /// token: the PUT is 403 and the list holds no STY01 row. The person has a case (25 earned, 27 taken).
     /// <para><b>Red:</b> no route on the base (404); the floor left out admits the Leader scope.</para></summary>
     [Fact]
