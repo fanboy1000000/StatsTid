@@ -108,6 +108,8 @@ public sealed class VacationDebtReader(
         await using (var tx = await conn.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct))
         {
             candidates = await ReadCandidatesAsync(conn, tx, accessibleOrgIds, employeeId, year: null, today, ct);
+            if (candidates.Count == 0) // most people, on their own page
+                return new VacationDebtList([], []);
             var people = candidates.Select(c => c.EmployeeId).Distinct().ToList();
             decisions = (await decisionRepo.GetForEmployeesAsync(conn, tx, people, ct))
                 .ToDictionary(d => (d.EmployeeId, d.EntitlementYear));
