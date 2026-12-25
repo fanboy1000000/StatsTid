@@ -35,6 +35,9 @@ Codex reached its usage limit after the first review of the requirements, and an
 | 15901, 15902, 15903, 15906 | owed | A-W-W 0/6/10, then APPROVED 0/0/4 | Rulings 20 to 22: ordinary Danish citations are caught, every agreement is followed on the official site, a wrong note on compensatory rest is corrected |
 | 15610 | owed | A-W-W 0/1/5, A-W-W 0/1/1 (wording) | Ruling 24, SEC-086 |
 | 15904 | owed | APPROVED 0/0/1 | – |
+| 15706 (requirements, plan) | owed | A-W-W 0/6/12, 0/1/7; plan 0/3/9, 0/1/4; contract APPROVED | Rulings 25 to 34 |
+| 15706 (code) | owed | A+B A-W-W 0/1/7, security APPROVED; C+D A-W-W 0/2/8; fixes APPROVED 0/0/3 | Rulings 35 to 40, QUAL-383, 384 |
+| 15908 (research) | owed | A-W-W 0/1/4 | Ruling 30 |
 | 15905 (research) | owed | A-W-W 0/4/4 | Ruling 19 |
 
 ## Each corrected citation, and the section that carries it
@@ -65,5 +68,5 @@ Codex reached its usage limit after the first review of the requirements, and an
 | TASK-15906 | Research: the claims that cite the AC agreement of 2019 | done: 16 claims, the section numbers were wrong from the start; the three contradicted ones were known (QUAL-216, 232, 236) |
 | TASK-15907 | Research: what three circulars from December 2026 change (HK, care days, særlige feriedage) | done: QUAL-380, 381; nothing built yet |
 | TASK-15908 | Research: vacation earned during unpaid leave | done: QUAL-383; reviewed by Fable (A-W-W 0/1/4, taken) |
-| TASK-15706 | HR sees and settles days owed from an earlier year | built and merged; Fable on A and B: code 0/1/7, security approved; the rest in review |
+| TASK-15706 | HR sees and settles days owed from an earlier year | built and merged; approved by Fable, code and security; CI running; Codex owed |
 | TASK-15806 | Lines in `SYSTEM_TARGET.md` | waits for the owner |
