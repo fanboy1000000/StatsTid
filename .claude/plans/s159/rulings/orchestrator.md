@@ -42,3 +42,4 @@
  - The tile counts waiting and changed. The decided list leaves out a waiver whose debt is now 0. The three numbers are stored with the source columns' precision.
  - The sentence on staff paid in advance is dropped (civil servants are not modelled). "Eftergiv kravet", not the days.
  - The owner is told that a leader may see a minus in a sent month's balance while the year is not settled.
+31. **15706 r3 and plan.** The other way round is refused too: "claimed" cannot be recorded on a year whose settlement was waived (409, criterion 23).
