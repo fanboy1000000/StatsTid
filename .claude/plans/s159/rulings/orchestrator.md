@@ -1,0 +1,14 @@
+# Sprint 159: rulings
+
+1. **Owner, 2026-12-25 ("Yes and go with A"):** the list of law sources and the law research skill are built first, then used on the question of days owed. A month that is not over: option A, a month counts when it has ended (TASK-15610 is taken up again).
+2. **Owner, 2026-12-25 ("Do the research first"):** a legal question is researched before a recommendation. The skill carries this.
+3. **Told, not asked:** the month counts on its last day; the online check is run at sprint start and is not a CI gate; 90 days for sources checked by hand.
+4. **Refinement cycle 1 (Codex BLOCKED 2/5/0, Fable A-W-W 0/7/6): everything is taken.** The table of callers replaces "only one caller". The tile's text follows the branch that made the number. The unit of the check is the line, with one way to keep an old citation: a bracket that names the new text.
+5. **"In force" and "checked for amendments" are two columns.** The official status cannot show amendments.
+6. **Part D checks the claim, not the numbering.** Five citations name a section that never said it (Fable W6).
+7. **BEK 606/2026 was replaced by BEK 1017/2026 on 27 November 2026;** one sentence differs and no number changes. Found by the first try of the check. It joins Part D.
+8. **The skill starts in `CLAUDE.md`,** because the mistake was made in conversation (Fable W7).
+9. **The plan is reviewed together with requirements, draft 2.** The sprint is small, and the plan adds only who and when.
+10. **Cycle 2, Fable A-W-W 0/5/5; W2 to W5 and the notes are taken.** One file-level note is allowed in research dossiers; a whole-year configuration gets its own text; the four rows that pass today are guards; the three records have an owner.
+11. **W1 is taken in part.** Fable read § 12 stk. 1 alone. What it lost is still in stk. 2 and 3 of the same section, in both orders. New in substance is only "i umiddelbar forlængelse af arbejdet". The fact row says all of it.
+12. **Codex hit its usage limit on 2026-12-25, until 30 December 12:43,** before it answered cycle 2. The owner is asked; nothing is built before the answer.
