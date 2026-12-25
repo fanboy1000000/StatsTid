@@ -483,14 +483,14 @@ public sealed class VacationDebtDecisionTests : IClassFixture<VacationDebtWorld>
         await _w.SettlementAsync(jonas, 2026, "TERMINATION", "PENDING_REVIEW", forfeit: 4.79m, earned: 5.21m, used: 10m);
 
         Assert.Equal(("CLAIMED", 4.79m), StateAndDays(await ListAsync(hr), jonas));
-        Assert.Equal("CLAIMED", (await ReviewRowAsync(hr, jonas)).GetProperty("debtDecisionOutcome").GetString());
+        Assert.Equal("CLAIMED", Member(await ReviewRowAsync(hr, jonas), "debtDecisionOutcome").GetString());
 
         using var refused = await WaiveAsync(hr, jonas, 2026);
         await ExpectAsync(refused, HttpStatusCode.Conflict);
         await AssertNotWaivedAsync(jonas);
 
         await DecideAsync(hr, jonas, 2026, "GIVEN_UP", 5.21m, 0m, 10m, version: 1);
-        Assert.Equal("GIVEN_UP", (await ReviewRowAsync(hr, jonas)).GetProperty("debtDecisionOutcome").GetString());
+        Assert.Equal("GIVEN_UP", Member(await ReviewRowAsync(hr, jonas), "debtDecisionOutcome").GetString());
         using var waived = await WaiveAsync(hr, jonas, 2026);
         await ExpectAsync(waived, HttpStatusCode.OK);
 
@@ -518,7 +518,7 @@ public sealed class VacationDebtDecisionTests : IClassFixture<VacationDebtWorld>
         using var refused = await WaiveAsync(hr, jonas, 2026);
         await ExpectAsync(refused, HttpStatusCode.Conflict);
         await AssertNotWaivedAsync(jonas);
-        Assert.Equal("CLAIMED", (await ReviewRowAsync(hr, jonas)).GetProperty("debtDecisionOutcome").GetString());
+        Assert.Equal("CLAIMED", Member(await ReviewRowAsync(hr, jonas), "debtDecisionOutcome").GetString());
     }
 
     /// <summary>A review row without a decision says null; a leaving year a TERMINATION row carries without a
@@ -533,7 +533,7 @@ public sealed class VacationDebtDecisionTests : IClassFixture<VacationDebtWorld>
         await _w.SettlementAsync(jonas, 2026, "TERMINATION", "PENDING_REVIEW", forfeit: 4.79m, earned: 5.21m, used: 10m);
         using var hr = Hr(host, org);
 
-        Assert.Equal(JsonValueKind.Null, (await ReviewRowAsync(hr, jonas)).GetProperty("debtDecisionOutcome").ValueKind);
+        Assert.Equal(JsonValueKind.Null, Member(await ReviewRowAsync(hr, jonas), "debtDecisionOutcome").ValueKind);
         using var refused = await SendAsync(hr, Decision(jonas, 2026, "CLAIMED", 5.21m, 0m, 10m));
         await ExpectAsync(refused, HttpStatusCode.UnprocessableEntity);
     }

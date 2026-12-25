@@ -232,7 +232,7 @@ public sealed class VacationDebtListTests : IClassFixture<VacationDebtWorld>
         var rows = Items(await ListAsync(hr), person);
         using var self = Contracts.S120ContractAssert.EmployeeClient(host, person, org);
         var overview = await ReadOkAsync(self, $"/api/balance/{person}/year-overview?year=2026");
-        var debts = overview.GetProperty("vacationDebts").EnumerateArray().ToList();
+        var debts = Member(overview, "vacationDebts").EnumerateArray().ToList();
         using var decided = await SendAsync(hr, Decision(person, 2025, "CLAIMED", 25m, 0m, taken));
 
         if (owes)
