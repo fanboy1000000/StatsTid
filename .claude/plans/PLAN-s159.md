@@ -25,7 +25,8 @@ After S159 one list says which law texts StatsTid rests on, and a script says wh
 | **15610** `backend-infrastructure` (extended into `AccrualMath.cs`, its tests and the generated `api-types.ts`, cross-domain authorized; one agent, because the rule and the date must be one thing; the endpoint never works the date out itself) | `AccrualMath.cs`, `BalanceEndpoints.cs`, its response contract, `docs/api/openapi.json`, `frontend/src/lib/api-types.ts` (generated), `AccrualMathTests.cs`, `LeaverDebtBalanceTests.cs`, year-overview tests | Part E, server | 5, 6, 7 | – |
 | **15904** `ux` | `ArsoversigtPage.tsx`, its tests, the typed-wire test and fixtures | Part E, the text | 7 | 15610's contract |
 | **15905** research (Sonnet), then a check of quotes by another | A dossier | Part F | 8 | 15901's skill |
-| **15906 to 15908** | Reserved for what the reviews find | | | |
+| **15906** research (Sonnet), check of quotes by the Orchestrator | `docs/references/` only | The claims that cite the AC agreement of 2019, checked against the one that replaced it (ruling 16) | 4 | – |
+| **15907 to 15909** | Reserved for what the reviews find | | | |
 
 ## Waves
 

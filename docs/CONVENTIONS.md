@@ -71,6 +71,12 @@ What this means in practice:
   dedicated hardening/cleanup pass (security disclosure, secrets, credentials, dependency audit)
   is required first — treat that as owed work, deferred by choice, not as done.
 
+## Questions of law
+
+What a law, a state agreement or an authority requires is looked up, never remembered. Start from
+`docs/references/legal-sources.md`; a text that is not on that list, or is marked replaced there, is not cited as the
+rule in force. If your task needs an answer the list and its dossiers do not give, stop and tell the Orchestrator.
+
 ## Audience & Explanation Standard
 
 **The product owner is a product manager, not the code's author — decisions and information must

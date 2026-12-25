@@ -13,3 +13,6 @@
 11. **W1 is taken in part.** Fable read § 12 stk. 1 alone. What it lost is still in stk. 2 and 3 of the same section, in both orders. New in substance is only "i umiddelbar forlængelse af arbejdet". The fact row says all of it.
 12. **Codex hit its usage limit on 2026-12-25, until 30 December 12:43,** before it answered cycle 2. The owner is asked; nothing is built before the answer.
 13. **Owner, 2026-12-25 ("A"):** build now with Fable alone; **the sprint does not close before Codex has reviewed the plan and all the finished work** (from 30 December 12:43). An exception for this sprint only.
+14. **A leaving date is never shown to the employee or the leader (ADR-040 D7), found by 15610's builder.** After the last employed day the tile's date is the date read. REF's text table is corrected.
+15. **The law site also lists amendments and replacements** (`/api/document/<id>/references/0`), so `--online` checks them too; ruling 5's two columns stay. It is not a documented interface: when it fails, the answer is "not checked".
+16. **The AC agreement of 2019 (043-19) is cited in the source register for OK24 and OK26, and was replaced twice.** New TASK-15906: every claim is checked against CIR1H 9333/2025. No code changes in this sprint; a contradicted cell gets a register row and goes to the owner if pay depends on it.

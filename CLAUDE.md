@@ -30,6 +30,7 @@ This file is the hub. It defines the invariants + trade-offs and points to deepe
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Service topology, bounded contexts, dependency rules, technology stack |
 | [docs/SECURITY.md](docs/SECURITY.md) | JWT patterns, RBAC model, scope validation, known security gotchas (see the doc's own FAIL cross-references) |
 | [docs/FRONTEND.md](docs/FRONTEND.md) | Design system, component library, routing, hooks, CSS conventions |
+| [docs/references/legal-sources.md](docs/references/legal-sources.md) | **The law texts, agreements and guides StatsTid rests on: which version is in force, when it was last checked, changes ahead, and the questions to ask an expert.** Checked in CI by `tools/check_law_sources.py`; `--online` at sprint start |
 | [docs/references/danish-agreements.md](docs/references/danish-agreements.md) | AC/HK/PROSA agreement rules, entitlement quotas, wage type mappings |
 | [docs/generated/db-schema.md](docs/generated/db-schema.md) | All database tables with columns, keys, indexes — **generated** by `tools/generate_db_schema.py` from init.sql; drift fails CI via `tools/check_docs.py` |
 
@@ -69,6 +70,8 @@ This file is the hub. It defines the invariants + trade-offs and points to deepe
 | [docs/references/sick-day-credit-and-agreement-texts-research.md](docs/references/sick-day-credit-and-agreement-texts-research.md) | S147 verified research: a paid sick day under state flex is credited with the day's planned hours, else 7.4 h × fraction (HK/PROSA sourced; AC-agreement staff by local agreement, a default by analogy); særlige feriedage in fractions re-confirmed; on-call 1/3 and 3/4, call-in min 3 h, travel max 13 h; the part-timer award still unimplemented (28 Oct 2026); §§ 13–14 identical OK24/OK26; the child's-sick-day quotas corrected (QUAL-236) |
 | [docs/references/tender-requirements-analysis.md](docs/references/tender-requirements-analysis.md) | 2026-10-26 verified overview (not a plan): two historical state tenders for time-and-absence systems (Erhvervsministeriet 2023, Vejdirektoratet 2025) measured requirement by requirement against StatsTid, 215 rows rated Met / Partly / Not met / Outside software; the eight product defects it surfaced are in the QUAL and SEC registers |
 | [docs/references/rest-period-24h-research.md](docs/references/rest-period-24h-research.md) | S148 verified research: the 11-hour daily rest is judged on the 24 hours before each work end (not the calendar day, not the start of the working day since 29 Dec 1996), so no work may end more than 13 hours after the last full rest; the state agreement's § 12 cut to 8 hours (once per 7 days, compensatory rest owed); the per-person § 6 exemption; the weekly rest day is 35 unbroken hours and on-call never counts toward it; five questions the sources leave silent. |
+| [docs/references/vacation-settlement-law-research.md](docs/references/vacation-settlement-law-research.md) | S67 verified research behind ADR-033: §§ 7, 21-26 and 34 of ferieloven and the state agreement on vacation, for settling a vacation year and a leaver |
+| [docs/references/day-attribution-midnight-crossing-research.md](docs/references/day-attribution-midnight-crossing-research.md) | Which day the hours of work across midnight belong to |
 | [docs/references/agreement-ruleset-audit.md](docs/references/agreement-ruleset-audit.md) | DRAFT S36 ruleset coverage audit |
 | [docs/references/role-dimension-audit.md](docs/references/role-dimension-audit.md) | DRAFT S36 role-within-agreement gap audit |
 | [docs/references/phase-b-handoff-package.md](docs/references/phase-b-handoff-package.md) | Phase B expert-engagement handoff package |
@@ -120,6 +123,8 @@ For trivial changes (single-file fix, typo, < 10 lines changed in one domain), t
 Before planning or coding any user request to build, create, implement, fix, add, update, change, or develop: invoke the `refine-requirements` skill first. This ensures requirements are clarified, risks are surfaced, and architecture is cross-referenced before work begins.
 
 **Skip only when:** the task is mechanical with an obvious fix (e.g., a clear error message pointing to a clear bug, a typo, or a direct user instruction like "rename X to Y").
+
+**Questions of law come first.** Before answering or recommending anything that rests on what Danish law, a state agreement or an authority requires, in conversation too, invoke the `law-research` skill, or say plainly that the answer is "not researched". Sources and their status: [docs/references/legal-sources.md](docs/references/legal-sources.md).
 
 # How to Use This System
 

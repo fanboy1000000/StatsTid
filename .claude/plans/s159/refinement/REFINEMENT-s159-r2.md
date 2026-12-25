@@ -82,12 +82,12 @@ For each citation of a replaced text: find the sentence in the text in force tha
 
 **The text follows the number.** `CurrentRemainingAsync` returns the number and what it rests on, from the same branch. The response gets `ferieBasis` and `ferieEarnedThrough` (a date or null); the date comes from a public function in `AccrualMath` that uses the same private rule.
 
-`ferieEarnedThrough` is **the person's** last credited day in this vacation year: the end of the last month that counts and in which they were employed, or their last employed day. Null when nothing is credited.
+`ferieEarnedThrough` is **the person's** last credited day in this vacation year: the end of the last month that counts and in which they were employed, or the date read once their last employed day has come. Null when nothing is credited.
 
 | State | Example | Text under the number |
 |---|---|---|
 | `EARNED`, date set | 15 October, employed since 1 September | "Optjent til og med 30. september plus overført, minus al registreret ferie" |
-| `EARNED`, last employed day passed | left 20 October, read 25 October | "Optjent til og med 20. oktober plus overført, minus al registreret ferie" |
+| `EARNED`, last employed day passed | left 20 October, read 25 October | "Optjent til og med 25. oktober plus overført, minus al registreret ferie": the date read, never the leaving date (ADR-040 D7, ruling 14) |
 | `FULL_YEAR` | a configuration that grants the whole year at once; none today, but nothing prevents it | "Hele årets ferie plus overført, minus al registreret ferie" |
 | `EARNED`, null | 15 September; hired 20 October and read on the 15th or 25th; a year the person was not employed in | "Intet optjent i ferieåret indtil nu. Tallet er overført ferie minus al registreret ferie" |
 | `SETTLED` | an active settlement row, settled | "Ferieåret er afregnet" |
