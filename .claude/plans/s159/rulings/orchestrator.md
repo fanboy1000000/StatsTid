@@ -34,3 +34,4 @@
  - W5: "end du optjente"; money, not days, is claimed; a withdrawn claim has its own outcome and text.
  - W6: the row shows days moved on or paid out by the settlement, and points to the correction list; the number expected is stated.
  - Notes: age shown with the date of the latest correction; the reason stays in the row and the audit, not in the event; a year that cannot be worked out names the person and what is missing; the rest as proposed.
+28. **Unpaid leave (TASK-15908).** Researched: it earns in the first 6 months under § 4 of the state agreement, so StatsTid is right for short leaves and wrong for long ones. QUAL-383, not built in S159: it needs a leave registered as a period. The running leaving year with the close off is QUAL-384.

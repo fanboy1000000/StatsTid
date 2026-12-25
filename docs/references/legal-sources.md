@@ -83,5 +83,6 @@ Questions no source settles. Until they are answered, the middle column is our o
 | Does the 1983 circular on postponed rest still work under the present order? | No postponement | ADR-044 |
 | Does compensatory rest come on top of the next 11 hours, or inside them? | Not checked. "On top" if built first. § 27 stk. 1 of the order says when it is given (directly after the work), not this | ADR-044, QUAL-254 |
 | How does a night shift count toward the 10 working days between rest days? | Not modelled | QUAL-256 |
+| Do a few hours without pay, unauthorised absence, or parental leave with neither pay nor pension reduce the vacation earned? How does the state's payroll system count the 6 months of unpaid leave? | Nothing reduces earning | QUAL-383. [Research](unpaid-leave-vacation-earning-research.md) |
 | Does the 2½ % payment still apply to særlige feriedage earned in 2027, beside the 2.60 % set aside? | The 2½ % rule for all years | QUAL-380 |
 | Does the chef-pay rule reach PROSA pay groups 3-4 who do not meet § 8 stk. 3? | Not modelled | [agreement cells](agreement-cells-reverification-research.md) § 7 |

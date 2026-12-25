@@ -172,7 +172,7 @@ Items 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:
 The blank weekday (QUAL-335), the project page (QUAL-336, QUAL-283) and item 8, the audit trail, were finished in S154 (`docs/sprints/SPRINT-154.md`). The leader sees accepted blank days since S156 (QUAL-358).
 
 **Next: soon**
-**First in line: særlige feriedage from 2027** (M to L; QUAL-380, found in S159). New agreements change when they are used and that they are without pay. Then half care days (S; QUAL-381, an owner decision) and vacation in advance without an agreement (M; QUAL-382, an owner decision).
+**First in line: særlige feriedage from 2027** (M to L; QUAL-380, found in S159). New agreements change when they are used and that they are without pay. Then half care days (S; QUAL-381, an owner decision) and vacation in advance without an agreement (M; QUAL-382, an owner decision). Long unpaid leave gives too much vacation (M; QUAL-383).
 
 Items 9 and 10 (access defaults; approval, overtime and the yearly overview) were finished in S155 (`docs/sprints/SPRINT-155.md`).
 
