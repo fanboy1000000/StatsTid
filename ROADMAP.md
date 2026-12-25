@@ -165,7 +165,6 @@ Items 3 to 6 were finished in S152 (`docs/sprints/SPRINT-152.md`). What it left:
 - **Unsaved text on admin pages** (M): Back in the agreement editor, QUAL-332; switching forms, QUAL-342.
 
 7. **Vacation for part months: done in S156** (`docs/sprints/SPRINT-156.md`), QUAL-308 with QUAL-360. What it left:
-   - how much an employee sees in a month that is not over (S; TASK-15610, waits for the owner);
    - a debt in a leaver's earlier year (S; QUAL-369, TASK-15706, waits for the owner), a year-end debt of people still employed (M; QUAL-372, needs research first), and vacation between two employments (M; QUAL-364);
    - before real data: year-end settlements and særlige feriedage say which rule they were counted by, as terminations do (S);
    - the demo data generator can book more than the new limit for people hired in late July, only with a rolling September date (S, Low).

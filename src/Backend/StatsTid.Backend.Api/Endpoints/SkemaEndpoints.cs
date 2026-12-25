@@ -2079,8 +2079,8 @@ public static class SkemaEndpoints
                             // S137 / ADR-040 D9 — user.EmploymentEndDate is passed, as in
                             // the Balance reads. Bookings after the last day are refused earlier, so it
                             // never moves the as-of date. For SPECIAL_HOLIDAY it changes nothing new: the
-                            // days are taken after the earning year. For another monthly type a last day
-                            // later in the absence month lowers the limit: that month is a part month.
+                            // days are taken after the earning year. For another monthly type the
+                            // absence month gives nothing until it has ended.
                             accruableCap = AccrualMath.EarnedToDate(
                                 entitlementType, config.AnnualQuota, entitlementYearStart,
                                 user.EmploymentStartDate, firstAbsenceDate, user.EmploymentEndDate);
