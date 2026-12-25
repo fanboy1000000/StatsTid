@@ -84,6 +84,7 @@ function makeOverview(overrides: Partial<YearOverview> = {}): YearOverview {
       seniorDayEligible: true,
     },
     months,
+    vacationDebts: [],
     categories: [
       {
         type: 'VACATION',

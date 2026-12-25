@@ -1,6 +1,6 @@
 // SPRINT-140 / TASK-14006 (refinement B4) — the HR follow-up landing page.
 // Pins, each independently falsifiable:
-//  - all ELEVEN tiles render;
+//  - all TWELVE tiles render;
 //  - the §21 tile shows its closed state at an "October" anchor and its open
 //    state (count + days-to-deadline) at a "November" anchor;
 //  - colour appears on exactly the four decision-ready tiles (§21, leaver's
@@ -114,7 +114,7 @@ const cannotRegisterResponse = {
 }
 
 const settlementReviewsResponse = {
-  items: [{ employeeId: 'e7', entitlementType: 'VACATION', entitlementYear: 2024, settlementSequence: 1, source: 'event', settlementState: 'SETTLED', trigger: 'TERMINATION', reviewDisposition: null, flaggedDays: 2, version: 1, ageAnchor: '2025-08-30T00:00:00Z', ageDays: 10, primaryOrgId: 'org1' }],
+  items: [{ employeeId: 'e7', entitlementType: 'VACATION', entitlementYear: 2024, settlementSequence: 1, source: 'event', settlementState: 'SETTLED', trigger: 'TERMINATION', reviewDisposition: null, flaggedDays: 2, version: 1, ageAnchor: '2025-08-30T00:00:00Z', ageDays: 10, primaryOrgId: 'org1', debtDecisionOutcome: null }],
   count: 1, today: TODAY, eventSourceLagNote: 'Opdateres ca. et publikationsinterval efter hændelsen.',
 }
 
@@ -131,6 +131,11 @@ const payoutPendingResponse = {
 const payrollUndeliveredResponse = {
   today: TODAY, count: 1, oldestAnchor: '2025-09-03',
   items: [{ kind: 'EXPORT', employeeId: 'e1', displayName: 'Anna And', orgId: 'org1', year: 2025, month: 8, entitlementType: null, entitlementYear: null, waitingSince: '2025-09-03T10:00:00Z', daysWaiting: 6, attempts: 3, reason: 'REFUSED', missingPayCode: null, errorDetail: null }],
+}
+
+const vacationDebtsResponse = {
+  items: [{ employeeId: 'e12', employeeName: 'Ida Iversen', entitlementYear: 2024, state: 'WAITING', daysOwed: 2, earned: 23, broughtIn: 0, taken: 25, daysMovedOn: 0, daysPaidOut: 0, ageDays: 9, hasLeft: false, corrections: [], decision: null }],
+  cannotCompute: [],
 }
 
 const transferAgreementsOpen = {
@@ -175,6 +180,7 @@ function installFetchMock(
     if (url.includes('/api/hr/follow-up/termination-payouts-unrequested')) return jsonResponse(terminationPayoutsResponse)
     if (url.includes('/api/hr/follow-up/transfer-agreements-needed')) return jsonResponse(transferAgreements)
     if (url.includes('/api/vacation-settlements/payout-pending')) return jsonResponse(payoutPendingResponse)
+    if (url.includes('/api/hr/follow-up/vacation-debts')) return jsonResponse(vacationDebtsResponse)
     if (url.includes('/api/hr/follow-up/payroll-undelivered')) {
       return jsonResponse(payrollUndeliveredResponse)
     }
@@ -196,16 +202,14 @@ function renderPage(initialTile?: string, strict = false) {
 }
 
 const READY_TILE_TESTIDS = ['tile-past-deadline', 'tile-leaver-final-month', 'tile-approved-not-exported', 'tile-transfer-agreements']
-const NOT_READY_TILE_TESTIDS = ['tile-worklist', 'tile-uncovered-approvers', 'tile-cannot-register', 'tile-settlement-reviews', 'tile-termination-payouts', 'tile-payout-pending', 'tile-payroll-undelivered']
+const NOT_READY_TILE_TESTIDS = ['tile-worklist', 'tile-uncovered-approvers', 'tile-cannot-register', 'tile-settlement-reviews', 'tile-termination-payouts', 'tile-payout-pending', 'tile-payroll-undelivered', 'tile-vacation-debts']
 
 beforeEach(() => {
   mockFetch.mockReset()
 })
 
-describe('OpfoelgningPage — the eleven tiles', () => {
-  // S153 [RED] P-9: the eleventh tile. Red conditions: the base has ten, so
-  // `tile-payroll-undelivered` is not found.
-  it('renders all eleven tiles', async () => {
+describe('OpfoelgningPage — the twelve tiles', () => {
+  it('renders all twelve tiles', async () => {
     installFetchMock(transferAgreementsOpen)
     renderPage()
     await waitFor(() => expect(screen.getByTestId('tile-worklist-count')).toBeInTheDocument())
@@ -213,7 +217,7 @@ describe('OpfoelgningPage — the eleven tiles', () => {
       expect(screen.getByTestId(id)).toBeInTheDocument()
     }
     // Each ProcessTile's wrapper ends in "-tile".
-    expect(screen.getByTestId('opfoelgning-tile-grid').querySelectorAll('[data-testid$="-tile"]')).toHaveLength(11)
+    expect(screen.getByTestId('opfoelgning-tile-grid').querySelectorAll('[data-testid$="-tile"]')).toHaveLength(12)
   })
 
   it.each([
@@ -228,7 +232,7 @@ describe('OpfoelgningPage — the eleven tiles', () => {
     expect(line).not.toHaveTextContent('VACATION')
   })
 
-  it('colour appears on exactly the four decision-ready tiles, and on none of the other seven — despite every tile here having a non-zero count', async () => {
+  it('colour appears on exactly the four decision-ready tiles, and on none of the other eight — despite every tile here having a non-zero count', async () => {
     installFetchMock(transferAgreementsOpen)
     renderPage()
     await waitFor(() => {
@@ -237,7 +241,7 @@ describe('OpfoelgningPage — the eleven tiles', () => {
       expect(screen.getByTestId('tile-payroll-undelivered-count').textContent).toBe('1')
     })
     // Sanity: every "not ready" tile DOES have a non-zero count in this fixture,
-    // so an un-gated colour rule would light all eleven up, not just four.
+    // so an un-gated colour rule would light all twelve up, not just four.
     expect(screen.getByTestId('tile-uncovered-approvers-count').textContent).toBe('2')
     expect(screen.getByTestId('tile-settlement-reviews-count').textContent).toBe('1')
 
@@ -599,6 +603,7 @@ const TILES = [
   { key: 'transfer-agreements', title: '§21 — femte ferieuge' },
   { key: 'payout-pending', title: 'Udbetaling afventer afstemning' },
   { key: 'payroll-undelivered', title: 'Ikke modtaget af løn' },
+  { key: 'vacation-debts', title: 'Skyldige feriedage' },
 ]
 
 /** Which read a request is: the tile's key, `<key>-full` for the two lazy lists, or null for a write. */
@@ -820,7 +825,7 @@ describe('[S156] OpfoelgningPage — a re-read keeps the number (B-1a)', () => {
 })
 
 describe('[S156] OpfoelgningPage — "Prøv igen" above the tiles (B-2)', () => {
-  // [S156 RED] Red conditions: the page has no line about failed reads; "2 af 11 kunne ikke hentes."
+  // [S156 RED] Red conditions: the page has no line about failed reads; "2 af 12 kunne ikke hentes."
   // is not found.
   it('[S156 RED] with two failed reads it says so and reads those two and no other', async () => {
     const reads = installReads()
@@ -828,7 +833,7 @@ describe('[S156] OpfoelgningPage — "Prøv igen" above the tiles (B-2)', () => 
     reads.fail('payroll-undelivered')
     const user = userEvent.setup()
     renderPage()
-    const line = await screen.findByText(/2 af 11 kunne ikke hentes\./)
+    const line = await screen.findByText(/2 af 12 kunne ikke hentes\./)
     const grid = screen.getByTestId('opfoelgning-tile-grid')
     expect(line.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
@@ -915,7 +920,7 @@ describe('[S156] OpfoelgningPage — while "Prøv igen" reads (ruling 66 a)', ()
     reads.fail('payout-pending')
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText(/2 af 11 kunne ikke hentes\./)
+    await screen.findByText(/2 af 12 kunne ikke hentes\./)
 
     const releaseCannot = reads.hold('cannot-register')
     const releasePayout = reads.hold('payout-pending')
@@ -923,7 +928,7 @@ describe('[S156] OpfoelgningPage — while "Prøv igen" reads (ruling 66 a)', ()
 
     await expectTileSays('cannot-register', 'Kan ikke registrere tid', 'Henter…')
     await expectTileSays('payout-pending', 'Udbetaling afventer afstemning', 'Henter…')
-    expect(screen.getByText(/2 af 11 kunne ikke hentes\./)).toBeInTheDocument()
+    expect(screen.getByText(/2 af 12 kunne ikke hentes\./)).toBeInTheDocument()
     expect(retryButton()).toBeDisabled()
 
     releaseCannot({ count: 1, items: [], today: '2025-09-01' })
@@ -943,11 +948,11 @@ describe('[S156] OpfoelgningPage — while "Prøv igen" reads (ruling 66 a)', ()
     reads.fail('cannot-register')
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText(/1 af 11 kunne ikke hentes\./)
+    await screen.findByText(/1 af 12 kunne ikke hentes\./)
     await user.click(retryButton())
     await waitFor(() => expect(readCount('cannot-register')).toBe(2))
     await waitFor(() => expect(retryButton()).toBeEnabled())
-    expect(screen.getByText(/1 af 11 kunne ikke hentes\./)).toBeInTheDocument()
+    expect(screen.getByText(/1 af 12 kunne ikke hentes\./)).toBeInTheDocument()
     expect(retryButton()).toHaveFocus()
   })
 })
