@@ -27,6 +27,10 @@ function statusText({ state, daysOwed, decision }: VacationDebtItem): string {
       return 'Venter på afgørelse'
     case 'CHANGED':
       if (!decision) return ''
+      // A withdrawn claim was made on no number of days worth comparing with.
+      if (decision.outcome === 'WITHDRAWN') {
+        return `Kravet blev trukket tilbage. Medarbejderen skylder nu ${owedDays(daysOwed)}.`
+      }
       return decision.daysOwed === daysOwed
         ? `Skylder stadig ${owedDays(daysOwed)}, men tallene bag er ændret`
         : `Afgørelsen passer ikke længere: ${owedDays(decision.daysOwed)} dengang, ${formatOwedFigure(daysOwed)} nu.`

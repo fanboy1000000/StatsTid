@@ -144,6 +144,20 @@ describe('the tile (criterion 24)', () => {
     ])
   })
 
+  it('criterion 27: also says how many years could not be worked out', async () => {
+    serve({ items: [], cannotCompute: [{ employeeId: 'bo', employeeName: 'Bo Berg', entitlementYear: 2025, missing: 'PROFILE' }] })
+    renderPage('')
+    await waitFor(() => expect(screen.getByTestId('tile-vacation-debts-footnote')).toHaveTextContent('1 kunne ikke beregnes'))
+    expect(screen.getByTestId('tile-vacation-debts-count')).toHaveTextContent('0')
+  })
+
+  it('has no such line when every year was worked out', async () => {
+    serve({ items: [WAITING] })
+    renderPage('')
+    await waitFor(() => expect(screen.getByTestId('tile-vacation-debts-count')).toHaveTextContent('1'))
+    expect(screen.queryByTestId('tile-vacation-debts-footnote')).toBeNull()
+  })
+
   it('says it could not be read instead of 0', async () => {
     serve({ items: [] })
     const base = mockFetch.getMockImplementation()!
@@ -254,6 +268,13 @@ describe('the list', () => {
     renderPage()
     expect(await row('jonas')).toHaveTextContent('Afgørelsen passer ikke længere: 3,01 dage dengang, 0 nu.')
     expect(await row('mette')).toHaveTextContent('Skylder stadig 3,01 dage, men tallene bag er ændret')
+  })
+
+  it('a new debt after a withdrawn claim says so', async () => {
+    serve({ items: [item({ state: 'CHANGED', daysOwed: 2.12, earned: 22.88, decision: decision({ outcome: 'WITHDRAWN', daysOwed: 0 }) })] })
+    renderPage()
+    expect(await row('mette')).toHaveTextContent('Kravet blev trukket tilbage. Medarbejderen skylder nu 2,12 dage.')
+    expect(await row('mette')).not.toHaveTextContent('dengang')
   })
 
   it('criterion 18: one\'s own case has no form and no reason; a leaver is marked', async () => {

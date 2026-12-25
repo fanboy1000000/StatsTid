@@ -323,6 +323,8 @@ export function OpfoelgningPage() {
   const openDebts = (vacationDebts.data?.items ?? []).filter(isOpenDebtCase)
   const openDebtOldest = openDebts.length > 0 ? Math.max(...openDebts.map((i) => i.ageDays)) : null
 
+  const debtsNotComputed = (vacationDebts.data?.cannotCompute ?? []).length
+
   // A failed or pending read must not look like "nothing to do". A read that is out again keeps the
   // tile's number, except after a failure (there is none) and on the payroll tile, whose list changes
   // while the page is open.
@@ -516,6 +518,7 @@ export function OpfoelgningPage() {
           count={openDebts.length}
           countLabel="sager"
           oldestLabel={openDebtOldest !== null ? daysLabel(openDebtOldest) : null}
+          footnote={debtsNotComputed > 0 ? `${debtsNotComputed} kunne ikke beregnes` : undefined}
         />
       </div>
 
