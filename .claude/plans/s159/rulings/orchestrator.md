@@ -56,3 +56,5 @@
  - D3: a new debt after a withdrawn claim reads "Kravet blev trukket tilbage. Medarbejderen skylder nu 2,12 dage."
  - C3 is told to the owner. D2 (a flag from the server), C4, A1, D4, D5, W1, W2: left as they are.
 40. **A year waiting for review keeps the minus after the decision too** (employee and HR). Its recorded number would say "5 days left" to somebody who owed days. Completes ruling 39 C2; found by the Orchestrator in e3dea4be.
+41. **Sprint-end review, the code half (0/1/4).** The year overview follows the balance: for a year waiting for review, the employee and HR see the debt and no days about to lapse; a leader keeps the recorded numbers. Taken too: a withdrawn claim cannot be withdrawn again (422), and the mixed-role test also reads `cannotCompute`. The at-once vacation rule is QUAL-386.
+42. **Sprint-end review, the documents half (0/4/4).** All taken, each checked at its source first. Two exceptions: `SYSTEM_TARGET.md` gets no pointer to QUAL-380, because the owner approves each line there; it follows when QUAL-380 is built. Old `hand` rows and the registers stay outside the script; line 5 of the list now says what the check does not see.
