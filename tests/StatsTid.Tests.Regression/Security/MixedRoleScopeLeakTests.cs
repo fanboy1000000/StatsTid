@@ -397,11 +397,11 @@ public sealed class MixedRoleScopeLeakTests : IAsyncLifetime
     public async Task VacationDebtDecisionAndList_MixedRoleJwt_Denied()
     {
         var emp = await SeedTargetEmployeeAsync("vdmixed");
-        await ExecForEmployeeAsync("""
+        await Contracts.S120ContractAssert.ExecAsync(_harness.ConnectionString, """
             INSERT INTO entitlement_balances
                 (balance_id, employee_id, entitlement_type, entitlement_year, total_quota, used, planned, carryover_in)
             VALUES (gen_random_uuid(), @e, 'VACATION', 2024, 25, 27, 0, 0)
-            """, emp);
+            """, ("e", emp));
         var client = ClientWith(MixedHrLeaderToken("mix_debt"));
 
         using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/vacation-debts/{emp}/2024/decision")
@@ -420,15 +420,6 @@ public sealed class MixedRoleScopeLeakTests : IAsyncLifetime
         var body = await list.Content.ReadFromJsonAsync<JsonElement>();
         Assert.DoesNotContain(emp, body.GetProperty("items").EnumerateArray()
             .Select(i => i.GetProperty("employeeId").GetString()).ToList());
-    }
-
-    private async Task ExecForEmployeeAsync(string sql, string employeeId)
-    {
-        await using var conn = new NpgsqlConnection(_harness.ConnectionString);
-        await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("e", employeeId);
-        await cmd.ExecuteNonQueryAsync();
     }
 
     /// <summary>§24 payout-pending list (HROrAbove, LocalHR floor): the mixed HR@STY05 +
