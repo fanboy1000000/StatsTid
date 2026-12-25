@@ -18,7 +18,8 @@ Codex reached its usage limit after the first review of the requirements, and an
 
 - **2026-12-25, vacation in a month that is not over:** a month counts when it has ended (option A). It was put again after the research, because the first recommendation rested on too few passages.
 - **2026-12-25, law questions are researched first,** from a kept list of sources and with a fixed method (the `law-research` skill).
-- **Open:** what HR can do with days owed from an earlier year (TASK-15706), after TASK-15905. Then whether the leader's approval counts as the agreement on vacation in advance. Then the lines in `SYSTEM_TARGET.md` (TASK-15806).
+- **2026-12-25, vacation days owed from an earlier year:** option A. HR sees who owes days, how many and why; records what was decided (claimed back or given up) with a reason; for agreed vacation in advance StatsTid warns that a claim is doubtful; the case stays on HR's list until it is decided; the employee can see the debt and the outcome. StatsTid never moves the debt to the next year and never deducts pay for it. Put after TASK-15905.
+- **Open:** whether the leader's approval counts as the agreement on vacation in advance. Then the lines in `SYSTEM_TARGET.md` (TASK-15806).
 
 ## Plan Review
 
@@ -63,5 +64,5 @@ Codex reached its usage limit after the first review of the requirements, and an
 | TASK-15905 | Research: days owed when the person stays | done, reviewed by Fable |
 | TASK-15906 | Research: the claims that cite the AC agreement of 2019 | done: 16 claims, the section numbers were wrong from the start; the three contradicted ones were known (QUAL-216, 232, 236) |
 | TASK-15907 | Research: what three circulars from December 2026 change (HK, care days, særlige feriedage) | done: QUAL-380, 381; nothing built yet |
-| TASK-15706 | HR sees and settles days owed from an earlier year | waits for the owner |
+| TASK-15706 | HR sees and settles days owed from an earlier year | owner chose A; requirements in work |
 | TASK-15806 | Lines in `SYSTEM_TARGET.md` | waits for the owner |
