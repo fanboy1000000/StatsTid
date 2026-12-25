@@ -36,7 +36,7 @@ public sealed class VacationDebtReader(
     // no more than was brought in owes nothing. A year with a decision is always looked at.
     private const string CandidatesSql =
         """
-        SELECT u.user_id, u.display_name, u.employment_end_date, k.entitlement_year,
+        SELECT u.user_id, u.display_name, u.employment_start_date, u.employment_end_date, k.entitlement_year,
                COALESCE(b.carryover_in, 0), COALESCE(b.used + b.pending_used_delta, 0),
                COALESCE(s.transfer_days + s.feriehindring_transfer_days, 0.00), COALESCE(s.payout_days, 0.00)
         FROM (
@@ -89,7 +89,7 @@ public sealed class VacationDebtReader(
     /// <summary>
     /// Every case in the given organisations (null = all), or of one person. Waiting and changed cases come first,
     /// then the oldest year, then the person's id. A year that cannot be worked out is reported beside the others
-    /// and does not stop them.
+    /// and does not stop them, unless nothing can be owed for it at all.
     /// </summary>
     public async Task<VacationDebtList> ReadListAsync(
         IReadOnlyCollection<string>? accessibleOrgIds, string? employeeId = null, CancellationToken ct = default)
@@ -107,6 +107,12 @@ public sealed class VacationDebtReader(
             var people = candidates.Select(c => c.EmployeeId).Distinct().ToList();
             decisions = (await decisionRepo.GetForEmployeesAsync(conn, tx, people, ct))
                 .ToDictionary(d => (d.EmployeeId, d.EntitlementYear));
+
+            // A valuation makes about ten database reads, and nearly everybody has taken vacation. So the years where
+            // nothing can be owed are set aside first; a year with a decision never is.
+            var lowestQuota = await ReadLowestQuotaAsync(conn, tx, ct);
+            candidates.RemoveAll(c =>
+                !decisions.ContainsKey((c.EmployeeId, c.EntitlementYear)) && NothingCanBeOwed(c, lowestQuota));
         }
 
         var cases = new List<VacationDebtCase>();
@@ -206,13 +212,36 @@ public sealed class VacationDebtReader(
             rows.Add(new Candidate(
                 EmployeeId: reader.GetString(0),
                 EmployeeName: reader.GetString(1),
-                LastDay: reader.IsDBNull(2) ? null : reader.GetFieldValue<DateOnly>(2),
-                EntitlementYear: reader.GetInt32(3),
-                BroughtIn: reader.GetDecimal(4),
-                Taken: reader.GetDecimal(5),
-                DaysMovedOn: reader.GetDecimal(6),
-                DaysPaidOut: reader.GetDecimal(7)));
+                Hired: reader.IsDBNull(2) ? null : reader.GetFieldValue<DateOnly>(2),
+                LastDay: reader.IsDBNull(3) ? null : reader.GetFieldValue<DateOnly>(3),
+                EntitlementYear: reader.GetInt32(4),
+                BroughtIn: reader.GetDecimal(5),
+                Taken: reader.GetDecimal(6),
+                DaysMovedOn: reader.GetDecimal(7),
+                DaysPaidOut: reader.GetDecimal(8)));
         return rows;
+    }
+
+    /// <summary>
+    /// True when the person owes nothing even at the lowest yearly quota of any agreement: the real quota is that or
+    /// more, and more is never earned from less. It is the same calculation and the same rule as the valuation, so it
+    /// can only set aside, never find, a debt.
+    /// </summary>
+    private static bool NothingCanBeOwed(Candidate c, decimal lowestQuota)
+    {
+        var period = EntitlementPeriodResolver.ResolveForYear(VacationType, VacationResetMonth, c.EntitlementYear);
+        var earnedAtLeast = AccrualMath.EarnedToDate(
+            VacationType, lowestQuota, period.AccrualStart, c.Hired, period.AccrualEnd, c.LastDay);
+        return VacationDebt.DaysOwed(earnedAtLeast, c.BroughtIn, c.Taken) == 0m;
+    }
+
+    /// <summary>Over every dated row of every agreement and OK version; 0 when there is none.</summary>
+    private static async Task<decimal> ReadLowestQuotaAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT COALESCE(MIN(annual_quota), 0) FROM entitlement_configs WHERE entitlement_type = @vacationType", conn, tx);
+        cmd.Parameters.AddWithValue("vacationType", VacationType);
+        return (decimal)(await cmd.ExecuteScalarAsync(ct))!;
     }
 
     private static async Task<ILookup<(string, int), VacationDebtCorrectionMade>> ReadCorrectionsAsync(
@@ -237,7 +266,7 @@ public sealed class VacationDebtReader(
         EntitlementPeriodResolver.ResolveForYear(VacationType, VacationResetMonth, entitlementYear).AccrualEnd;
 
     private sealed record Candidate(
-        string EmployeeId, string EmployeeName, DateOnly? LastDay, int EntitlementYear,
+        string EmployeeId, string EmployeeName, DateOnly? Hired, DateOnly? LastDay, int EntitlementYear,
         decimal BroughtIn, decimal Taken, decimal DaysMovedOn, decimal DaysPaidOut);
 }
 
