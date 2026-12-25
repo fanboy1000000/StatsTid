@@ -5523,6 +5523,13 @@ export interface paths {
                         "application/json": components["schemas"]["StatsTid.Backend.Api.Contracts.VacationDebtDecisionResponse"];
                     };
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Forbidden */
                 403: {
                     headers: {
@@ -7809,7 +7816,7 @@ export interface components {
             cause: "AGREED_ADVANCE" | "ERROR_OR_CORRECTION";
             /** @enum {string} */
             outcome: "CLAIMED" | "GIVEN_UP" | "WITHDRAWN";
-            reason: string;
+            reason: string | null;
             /** Format: double */
             daysOwed: number;
             /** Format: int64 */

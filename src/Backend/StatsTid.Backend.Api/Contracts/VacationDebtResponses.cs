@@ -47,12 +47,13 @@ public sealed record VacationDebtCorrection(
     DateOnly On);
 
 /// <summary>HR's decision: a member of the list and the answer to the PUT, where the version is also the <c>ETag</c>.</summary>
+/// <param name="Reason">HR's note. Null in the reader's own case: nobody sees the reason about themselves.</param>
 /// <param name="DaysOwed">The days owed when it was decided; 0 for a withdrawn claim.</param>
 /// <param name="Version">Sent back as <c>If-Match</c> when the decision is changed.</param>
 public sealed record VacationDebtDecisionResponse(
     [property: AllowedValues("AGREED_ADVANCE", "ERROR_OR_CORRECTION")] string Cause,
     [property: AllowedValues("CLAIMED", "GIVEN_UP", "WITHDRAWN")] string Outcome,
-    string Reason,
+    string? Reason,
     decimal DaysOwed,
     long Version);
 
