@@ -493,6 +493,10 @@ jobs:
         # It stops on a table rule it cannot read; these cases prove that it does (QUAL-327).
         run: python tools/generate_db_schema.py --selftest
 
+      - name: Check the check of law sources itself
+        # No network: prepared answers only. The list itself is checked by check_docs.py below.
+        run: python tools/check_law_sources.py --selftest
+
       - name: Run doc-consistency gate
         # Hard-fails on: db-schema.md drift vs init.sql, KB INDEX orphans/dangling links,
         # and sprints that shipped in git with no SPRINT-<n>.md log. Freshness is report-only.
