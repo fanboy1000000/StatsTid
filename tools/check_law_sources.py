@@ -37,6 +37,21 @@ OFFICIAL_ID = re.compile(r"([A-Z][A-Z0-9]*)-(\d+)-(\d{4})")
 CIRCULAR_ID = re.compile(r"MEDST-(\d+-\d{2})")  # a state circular: 043-19
 SECOND_NAME = re.compile(r"\(=\s*([^)]*)\)")  # in the text cell: (= Medst. 022-26)
 REFERENCES = "https://www.retsinformation.dk/api/document/{}/references/0"
+# The words that name a type of text, short and long; matched without regard to case.
+TYPE_WORDS = {
+    "LBK": (r"lbk\.?", "lovbekendtgørelse(?:n)?"),
+    "BEK": (r"bek\.?", "bekendtgørelse(?:n)?"),
+    "LOV": (r"lov(?:en)?",),
+    "CIR": (r"cir(?:1h)?\.?", "cirkulære(?:t)?"),
+    "VEJ": (r"vej\.?", "vejledning(?:en)?"),
+}
+# One lookbehind each (they must be of fixed width): `nr.` after another type is another text.
+AFTER_A_TYPE = "".join(
+    rf"(?<!(?<!\w)(?i:{word}{end}) )"
+    for word in ("lbk", "bek", "lov", "loven", "cir", "cir1h", "vej", "lovbekendtgørelse",
+                 "lovbekendtgørelsen", "bekendtgørelse", "bekendtgørelsen", "cirkulære",
+                 "cirkulæret", "vejledning", "vejledningen")
+    for end in ("", r"\."))
 ELI_ADDRESS = re.compile(r"https://www\.retsinformation\.dk/eli/(?:lta|retsinfo)/\d{4}/\d+(?!\d)")
 ELI_PATH = re.compile(r"eli/(lta|retsinfo)/(\d{4})/(\d+)")
 IN_FORCE = re.compile(r"in force")
@@ -75,6 +90,8 @@ def parse_table(text: str) -> tuple[list[dict[str, str]], list[str]]:
     if not table or [c.lower() for c in table[0][1]] != COLUMNS:
         return [], [f"{LIST_PATH}: the table under `{HEADING}` must have the columns "
                     + " | ".join(COLUMNS)]
+    if len(table) <= 2:
+        return [], [f"{LIST_PATH}: the table under `{HEADING}` has no rows"]
 
     rows: list[dict[str, str]] = []
     errors: list[str] = []
@@ -108,6 +125,14 @@ def parse_table(text: str) -> tuple[list[dict[str, str]], list[str]]:
             errors.append(f"{where}: check must be `eli` or `hand`")
         elif check == "eli" and not ELI_ADDRESS.search(row["link"]):
             errors.append(f"{where}: an `eli` row links to https://www.retsinformation.dk/eli/...")
+        elif check == "eli":
+            # A circular's own number (043-19) is not the site's: then its second name counts.
+            named = (OFFICIAL_ID.fullmatch(rid) or next(
+                filter(None, map(OFFICIAL_ID.fullmatch, row["second"])), None))
+            link = ELI_PATH.search(ELI_ADDRESS.search(row["link"]).group(0))
+            if named and (named[3], named[2]) != (link[2], link[3]):
+                errors.append(f"{where}: the link is to {link[3]}/{link[2]}, "
+                              f"not {named[2]}/{named[3]}")
         replaced, not_yet = REPLACED.fullmatch(state), NOT_YET.fullmatch(state)
         state_date = replaced.group(2) if replaced else not_yet.group(1) if not_yet else None
         if not (IN_FORCE.fullmatch(state) or APPLIES.fullmatch(state) or replaced or not_yet):
@@ -147,17 +172,18 @@ def forms(row_id: str) -> re.Pattern[str]:
     if not m:
         return re.compile(literal)
     kind, number, year = m.groups()
-    word = "CIR(?:1H)?" if kind.startswith("CIR") else kind
+    words = TYPE_WORDS.get("CIR" if kind.startswith("CIR") else kind, (re.escape(kind),))
+    word = f"(?i:{'|'.join(words)})"
     register = "retsinfo" if kind.startswith("CIR") else "lta"
     # What may stand between `af`/`of` and the year: 12/02/, 29. juni, 20 February.
     day = r"(?:\d{1,2}(?:[./-]\d{1,2}[./-]|\.?\s+[^\W\d_]+\s+))?"
     other_year = rf"(?!/(?!{year})\d{{4}}|\s+(?:af|of)\s+{day}(?!{year})\d{{4}})"
     return re.compile("|".join([
         literal,
-        rf"(?<![\w-]){word}[\s-]+(?:nr\.?\s*)?{number}(?!\d){other_year}",
+        rf"(?<![\w-]){word}[\s-]+(?:(?i:nr)\.?\s*)?{number}(?!\d){other_year}",
         # `nr. 230 of ... 2021` without a type; another type before `nr` is another text.
-        rf"(?<!LBK )(?<!BEK )(?<!LOV )(?<!CIR )(?<!VEJ )(?<![\w-])nr\.?\s*{number}"
-        rf"\s+(?:af|of)\s+{day}{year}(?!\d)",
+        rf"{AFTER_A_TYPE}(?<![\w-])(?i:nr)\.?\s*{number}"
+        rf"(?:/|\s+(?:af|of)\s+{day}){year}(?!\d)",
         rf"(?<!\w){register}/{year}/{number}(?!\d)",
     ]))
 
@@ -307,6 +333,10 @@ def judge(row: dict[str, str], body: str | None, why: str | None,
     if APPLIES.fullmatch(row["state"]):
         return "agrees", f"{seen}, fine for its period" if historic else seen
     expected = REPLACED.fullmatch(row["state"]) is not None
+    if expected and historic:
+        replaced = REPLACED.fullmatch(row["state"])
+        return "agrees", (f"{seen}; the list says replaced on {replaced[2]} by {replaced[1]}, "
+                          "which the site does not confirm")
     if historic == expected:
         return "agrees", seen
     return "differs", f"the list says `{row['state']}`, the site says {seen}"
@@ -488,6 +518,39 @@ def selftest() -> int:
            len(parse_table(_list(_row("LBK-3-2022", "in force")
                                  .replace("| name |", "| x (= other) |")))[1]), 1)
 
+    for form in ["Lovbekendtgørelse 230/2021", "lovbekendtgørelse nr. 230/2021", "lbk 230/2021",
+                 "bekendtgørelse 606/2026", "BEK. 606", "Bekendtgørelsen nr. 606",
+                 "nr. 230/2021", "Ferielov nr. 230 af 12. februar 2021"]:
+        expect(f"stale Danish form `{form}`", red(f"as {form} says"), 1)
+    for other in ["lov nr. 230 af 1. februar 2020", "lov nr. 230 af 1. februar 2021",
+                  "Loven nr. 230/2021", "lov til 230 timer", "ferielov 230",
+                  "lovbekendtgørelse 606/2026", "lovbekendtgørelse nr. 230/2020",
+                  "bekendtgørelse 606/2025", "cirkulære nr. 230/2021"]:
+        expect(f"not that Danish form: `{other}`", red(f"as {other} says"), 0)
+    for kind, form in (("LOV", "lov 5/2019"), ("CIR", "cirkulære nr. 5/2019"),
+                       ("VEJ", "Vejledning 5/2019")):
+        rows5 = _list(_row(f"{kind}-5-2019", f"replaced by {kind}-6-2020 on 2020-01-01"),
+                      _row(f"{kind}-6-2020", "in force"))
+        expect(f"stale long name `{form}`",
+               len(offline({LIST_PATH: rows5, "docs/SECURITY.md": form})), 1)
+
+    expect("an emptied table, offline", len(offline({LIST_PATH: _list()})), 1)
+    expect("an emptied table, online", online(_list(), lambda url: "")[0], 2)
+
+    eli = "https://www.retsinformation.dk/eli/lta/2024/152"
+    for name, row, want in (
+            ("link of another year", _row("LBK-152-2023", "in force", link=eli), 1),
+            ("link of another number", _row("LBK-15-2024", "in force", link=eli), 1),
+            ("circular checked by its second name",
+             _row("MEDST-022-26", "in force", link=eli)
+             .replace("| name |", "| x (= CIR1H 9594/2026) |"), 1),
+            ("circular with the link of its second name",
+             _row("MEDST-022-26", "in force", link=eli)
+             .replace("| name |", "| x (= LBK 152/2024) |"), 0),
+            ("circular without a second name", _row("MEDST-022-26", "in force", link=eli), 0),
+            ("a `hand` row is not compared", _row("LBK-1-2000", "in force", "hand", link=eli), 0)):
+        expect(name, len(parse_table(_list(row))[1]), want)
+
     note = "Verified against BEK 606/2026; replaced by BEK 1017/2026 on 2026-11-27"
     dossier, body = "docs/references/a-research.md", "\nBEK 606 § 3"
     expect("exemption, right pair", red(note + body, dossier), 0)
@@ -561,6 +624,10 @@ def selftest() -> int:
     expect("online: unknown status", run([a], {"1": "<Status>Draft</Status>"})[0], 2)
     gone = _row("LBK-1-2024", "replaced by LBK-2-2024 on 2026-01-01")
     expect("online: replaced and historic", run([gone, b], {"1": historic, "2": valid})[0], 0)
+    out = run([gone, b], {"1": historic, "2": valid})[1]
+    expect("online: the site's date beside the list's, successor not confirmed",
+           ("Historic since 2026-11-20; the list says replaced on 2026-01-01 by LBK-2-2024, "
+            "which the site does not confirm" in out), True)
     expect("online: replaced but valid", run([gone, b], {"1": valid, "2": valid})[0], 1)
     code, out = run([_row("CIR1H-1-2024", "applies to OK24")], {"1": historic})
     expect("online: applies to and historic", (code, "fine for its period" in out), (0, True))
@@ -598,13 +665,12 @@ def selftest() -> int:
            (True, False, False, True))
     expect("online: no list", online(None)[0], 2)
 
-    started = time.monotonic()
-    code, out = run([a, b], {"1": 1.0, "2": valid}, per_request=0.1, total=5)
+    # The hung answers come after 30 s, so only the limits can end these two in time.
+    code, out = run([a, b], {"1": 30.0, "2": valid}, per_request=0.1, total=5)
     expect("limit per request", (code, "no answer in 0.1 s" in out), (2, True))
     code, out = run([_row(f"LBK-{n}-2024", "in force") for n in range(1, 7)],
-                    {str(n): 1.0 for n in range(1, 7)}, per_request=5, total=0.1)
+                    {str(n): 30.0 for n in range(1, 7)}, per_request=5, total=0.1)
     expect("limit for the whole run", (code, out.count("for the whole run were used up")), (2, 6))
-    expect("the limits are kept", time.monotonic() - started < 0.8, True)
 
     for line in bad:
         print(f"FAIL {line}")
