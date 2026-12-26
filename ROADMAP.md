@@ -25,7 +25,7 @@
 
 ## 1. Path to production (the arc)
 
-Loosely sequenced buckets between where we are (S158, checks that prove what they claim, closed; next: what the owner has answered by then, and the comment cleanup) and a system we would consider production-ready.
+Loosely sequenced buckets between where we are (S159, law sources we can trust, closed; next: særlige feriedage from 2027, half care days, and vacation in advance) and a system we would consider production-ready.
 Not commitments or dates — direction.
 
 1. **Docs & governance cleanup** — *in progress.* Tracked in

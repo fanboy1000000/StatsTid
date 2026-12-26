@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | **OPEN** since 2026-12-25. Closing with Fable as the only lens, by the owner's decision of 2026-12-26 (see below) |
+| **Status** | **CLOSED** 2026-12-26 (K `902676ba`). One review lens, Fable, by the owner's decision (see below) |
 | **Theme** | We know which law text is in force before we rest anything on it, and a month's vacation counts when the month has ended. |
 | **Plan** | `.claude/plans/PLAN-s159.md` |
 | **Requirements** | `.claude/plans/s159/refinement/REFINEMENT-s159-r2.md`. Rulings: `.claude/plans/s159/rulings/`. |
@@ -63,18 +63,35 @@ Codex reached its usage limit after the first review of the requirements, and an
 | Short rests added together only when working at home | § 33 stk. 4 | ADR-044 |
 | The AC agreement: 16 claims | `.claude/plans/s159/reports/15906.md` | source register, ruleset audit, danish-agreements |
 
+## External Review (Step 7a)
+
+No external lens (see the exception above). Two fresh Fable reviewers read one half each.
+
+| Cycle | Codex | Fable, code | Fable, law and documents | What changed |
+|---|---|---|---|---|
+| 1, on `cb08154a` | not run | A-W-W 0/1/4 | A-W-W 0/4/4 | Rulings 41 and 42. The year overview said "5 days about to lapse" to somebody who owed 2.52; a question for the expert was answered in the state's own guide; two ministry remarks were marked as law |
+| 2, on `902676ba` (K); documents on `e2143cc4` | not run | APPROVED 0/0/2 | A-W-W 0/1/1 | The one warning (what the law check reads) was fixed before K and confirmed there by the code reviewer. Ruling 43 |
+
+**Unproven notes:** an at-once vacation rule hides a leaver's debt: **open**, QUAL-386. V1 on `SYSTEM_TARGET.md` (does the path give access?): **refuted** in the code.
+
+**Tests on K:** 2743u · 222 demoseed · 5204r · 14s · 3230fe · e2e 8. CI run `51865228665`, green on every job.
+
+**What this sprint could not show:** nobody has clicked through the new pages in a browser; Docker does not run on this machine. The browser tests in CI passed.
+
+**S158's close:** the check's record line was complete and named K `c847e7d8`, every gate had an outcome, the parent was K, and no protected path changed.
+
 ## Task ledger
 
-| Task | What | State |
+| Task | Disposition | What |
 |---|---|---|
-| TASK-15901 | The list of law sources and the law research skill | built, approved by Fable |
-| TASK-15902 | The check of the list | built, approved by Fable |
-| TASK-15903 | Old references replaced, and five that named the wrong section | built, approved by Fable |
-| TASK-15610 | A month's vacation counts when the month has ended | built and merged; approved by Fable but for one wording, now corrected |
-| TASK-15904 | The texts on the vacation tile | built and merged, approved by Fable |
-| TASK-15905 | Research: days owed when the person stays | done, reviewed by Fable |
-| TASK-15906 | Research: the claims that cite the AC agreement of 2019 | done: 16 claims, the section numbers were wrong from the start; the three contradicted ones were known (QUAL-216, 232, 236) |
-| TASK-15907 | Research: what three circulars from December 2026 change (HK, care days, særlige feriedage) | done: QUAL-380, 381; nothing built yet |
-| TASK-15908 | Research: vacation earned during unpaid leave | done: QUAL-383; reviewed by Fable (A-W-W 0/1/4, taken) |
-| TASK-15706 | HR sees and settles days owed from an earlier year | built and merged; approved by Fable, code and security; full CI green (run 51816011929, 17 of 17, at 14727f01) |
-| TASK-15806 | Lines in `SYSTEM_TARGET.md` | all lines written, each approved by the owner; approved by Fable |
+| TASK-15901 | DONE | The list of law sources and the law research skill |
+| TASK-15902 | DONE | The check of the list, in CI and against the official site |
+| TASK-15903 | DONE | Old references replaced, and five that named the wrong section |
+| TASK-15610 | DONE | A month's vacation counts when the month has ended |
+| TASK-15904 | DONE | The texts on the vacation tile say what the number means |
+| TASK-15905 | DONE | Research: days owed when the person stays |
+| TASK-15906 | DONE | Research: 16 claims that cite the AC agreement of 2019; the section numbers were wrong from the start, the three contradicted ones were known (QUAL-216, 232, 236) |
+| TASK-15907 | DONE | Research: three circulars from 2026 on HK, care days and særlige feriedage; QUAL-380, 381 |
+| TASK-15908 | DONE | Research: vacation earned during unpaid leave; QUAL-383, 384 |
+| TASK-15706 | DONE | HR sees and settles days owed from an earlier year; the employee sees the debt and the outcome |
+| TASK-15806 | DONE | `SYSTEM_TARGET.md` says what is built; weekly periods left the requirements; each line approved by the owner |

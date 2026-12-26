@@ -8,6 +8,16 @@
 > true in September. Supersede by adding a section; leave the old one standing.
 
 
+## S159 re-grade (2026-12-26) — law sources we can trust
+
+No grade changes. What moved inside them:
+
+| Domain | Grade | Evidence / what changed |
+|--------|-------|-------------------------|
+| **Domain correctness, vacation** | held, ▲ | A month counts when it has ended, and days owed are no longer hidden (QUAL-369, 372). Known and open: særlige feriedage from 2027 (QUAL-380, High), half care days, long unpaid leave. |
+| **Documentation** | held, ▲ | Every law text has one row with its status, and CI catches a replaced text. Sixteen AC section numbers and five others were wrong and are corrected. |
+| **Governance / review effectiveness** | held, ▼ | One lens only. Two fresh Fable readers at the end found a contradiction on screen that Fable's earlier cycles had missed, so what a second model would have found is unknown. |
+
 ## S158 re-grade (2026-12-24) — checks that prove what they claim
 
 No grade changes. What moved inside them:
