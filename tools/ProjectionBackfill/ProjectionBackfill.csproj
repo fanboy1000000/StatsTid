@@ -14,6 +14,7 @@
        payloads via EventSerializer, INSERTs into the projection tables with
        ON CONFLICT (event_id) DO NOTHING for idempotency. -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <ProjectReference Include="..\..\src\SharedKernel\StatsTid.SharedKernel\StatsTid.SharedKernel.csproj" />
     <ProjectReference Include="..\..\src\Infrastructure\StatsTid.Infrastructure\StatsTid.Infrastructure.csproj" />
   </ItemGroup>
